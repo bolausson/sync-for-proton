@@ -26,8 +26,8 @@ android {
         applicationId = "me.proton.sync"
         minSdk = 29
         targetSdk = 36
-        versionCode = 202002
-        versionName = "2.2.2"
+        versionCode = 202003
+        versionName = "2.2.3"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no
@@ -215,6 +215,15 @@ tasks.withType<Test>().configureEach {
     inputs.files(rootProject.layout.projectDirectory.file("tools/debug/sync-debug.sh"))
         .withPropertyName("debugScript")
         .withPathSensitivity(PathSensitivity.NONE)
+    // ButtonHyphenationTest and RuleEditorChoicesTest read the app's styles and layouts, where a changed attribute
+    // changes no compiled class; ButtonHyphenationTest walks every layout for button toggle groups.
+    inputs.files(
+        fileTree("src/main/res/layout") { include("*.xml") },
+        "src/main/res/values/themes.xml",
+        "src/main/res/values/styles.xml",
+    )
+        .withPropertyName("layoutsAndStyles")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 val roomVersion = "2.6.1"

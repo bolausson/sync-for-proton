@@ -1,5 +1,6 @@
 package me.proton.sync.settings
 
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -74,6 +75,7 @@ class ContactFilterRulesActivity : AppCompatActivity() {
         }
 
         binding.toolbar.setNavigationOnClickListener { finish() }
+        ToolbarTitle.letWrap(binding.toolbar)
         ruleSet = ContactFilterStore.load(this, accountName)
 
         adapter = RuleAdapter()
@@ -210,15 +212,7 @@ class ContactFilterRulesActivity : AppCompatActivity() {
     }
 
     private fun addRule() {
-        val rule = FilterRule(
-            id = UUID.randomUUID().toString(),
-            name = getString(R.string.contact_filters_add),
-            action = RuleAction.EXCLUDE,
-            direction = RuleDirection.DOWNLOAD,
-            match = Combinator.ALL,
-            conditions = emptyList(),
-        )
-        openEditor(rule, isNew = true)
+        openEditor(blankRule(this), isNew = true)
     }
 
     /**
@@ -391,5 +385,15 @@ class ContactFilterRulesActivity : AppCompatActivity() {
                     .putExtra(EXTRA_ACCOUNT_NAME, accountName)
             )
         }
+
+        /** The rule Add rule opens the editor with; also the debug verb rule-editor's "new" (RuleEditorDebug.open). */
+        internal fun blankRule(context: Context) = FilterRule(
+            id = UUID.randomUUID().toString(),
+            name = context.getString(R.string.contact_filters_add),
+            action = RuleAction.EXCLUDE,
+            direction = RuleDirection.DOWNLOAD,
+            match = Combinator.ALL,
+            conditions = emptyList(),
+        )
     }
 }

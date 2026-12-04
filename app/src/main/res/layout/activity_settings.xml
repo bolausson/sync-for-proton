@@ -150,9 +150,16 @@
                                     android:textSize="22sp"
                                     android:textStyle="bold" />
 
+                                <!-- A label wider than its card breaks at a hyphen where the phone has patterns
+                                     for the language, instead of between two letters with no mark. simple instead
+                                     of the high_quality of AppCompat's TextView style, which with hyphenation on
+                                     would also hyphenate a word that fits on the next line. The events label and
+                                     the quick tiles below do the same. -->
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:breakStrategy="simple"
+                                    android:hyphenationFrequency="normal"
                                     android:text="@string/sfp_stat_contacts"
                                     android:textColor="@color/sfp_text_secondary"
                                     android:textSize="12.5sp" />
@@ -194,6 +201,8 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
+                                    android:breakStrategy="simple"
+                                    android:hyphenationFrequency="normal"
                                     android:text="@string/sfp_stat_events"
                                     android:textColor="@color/sfp_text_secondary"
                                     android:textSize="12.5sp" />
@@ -283,11 +292,17 @@
                                 app:tint="@color/sfp_primary"
                                 android:contentDescription="@string/sfp_tile_logs" />
 
+                            <!-- Hyphenated as the stat labels above. A label that wraps takes the whole tile
+                                 width, so textAlignment centres its lines under the icon; a one-line label is
+                                 centred by the tile's gravity either way. The other two tiles do the same. -->
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="7dp"
+                                android:breakStrategy="simple"
+                                android:hyphenationFrequency="normal"
                                 android:text="@string/sfp_tile_logs"
+                                android:textAlignment="center"
                                 android:textColor="@color/sfp_text"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -321,7 +336,10 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="7dp"
+                                android:breakStrategy="simple"
+                                android:hyphenationFrequency="normal"
                                 android:text="@string/sfp_tile_backup"
+                                android:textAlignment="center"
                                 android:textColor="@color/sfp_text"
                                 android:textSize="12sp" />
                         </LinearLayout>
@@ -355,7 +373,10 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="7dp"
+                                android:breakStrategy="simple"
+                                android:hyphenationFrequency="normal"
                                 android:text="@string/sfp_tile_battery"
+                                android:textAlignment="center"
                                 android:textColor="@color/sfp_text"
                                 android:textSize="12sp" />
                         </LinearLayout>

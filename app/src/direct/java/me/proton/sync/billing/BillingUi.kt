@@ -123,11 +123,12 @@ object BillingUi {
             val links = sm.fetchManageLinks()
             activity.lifecycle.removeObserver(closeOnDestroy)
             progress.dismiss()
+            // Each reason is a message: a toast cut them in most languages, and they say what to do next.
             when (links) {
                 is ManageLinks.Offered -> onLinks(links)
-                is ManageLinks.NothingToManage -> toast(activity, R.string.spp_manage_error)
-                is ManageLinks.Unavailable -> toast(activity, R.string.spp_manage_unavailable)
-                is ManageLinks.NoConnection -> toast(activity, R.string.spp_manage_no_connection)
+                is ManageLinks.NothingToManage -> AppDialogBuilder.showMessage(activity, R.string.spp_manage_error)
+                is ManageLinks.Unavailable -> AppDialogBuilder.showMessage(activity, R.string.spp_manage_unavailable)
+                is ManageLinks.NoConnection -> AppDialogBuilder.showMessage(activity, R.string.spp_manage_no_connection)
             }
         }
         manageFetch = job
@@ -176,7 +177,7 @@ object BillingUi {
             items.add(activity.getString(R.string.spp_manage_action_cancel) to it)
         }
         if (items.isEmpty()) {
-            toast(activity, R.string.spp_manage_error)
+            AppDialogBuilder.showMessage(activity, R.string.spp_manage_error)
             return
         }
         val labels = items.map { it.first }.toTypedArray()
@@ -201,7 +202,8 @@ object BillingUi {
      *
      * The dialog stays open until an id is taken. Text that is not an id is answered under the field without
      * asking anyone ([parseSubscriptionField]). An id is checked with the licence proxy before it is stored
-     * ([SubscriptionManager.activate]): a spinner while it runs, then the dialog closes with a toast, or the
+     * ([SubscriptionManager.activate]): a spinner while it runs, then the dialog closes (with a toast when the
+     * subscription is active, with a message that waits for OK when it is stored paused or unpaid), or the
      * reason shows under the field with the text kept for a correction. A refused or unanswered entry never
      * touches the id this phone has.
      */
@@ -307,7 +309,9 @@ object BillingUi {
                 val (closes, message) = outcomeUi(outcome)
                 if (closes) {
                     dialog.dismiss()
-                    toast(activity, message)
+                    // Active: a toast. Stored paused or unpaid: the reason and what to do, which a toast cut in every
+                    // language, as a message that waits for OK.
+                    if (outcome is ActivationOutcome.Activated) toast(activity, message) else AppDialogBuilder.showMessage(activity, message)
                 } else {
                     status.showError(message)
                 }
@@ -348,8 +352,9 @@ object BillingUi {
     }
 
     /**
-     * Whether the dialog closes on [outcome] (with a toast) or stays open, and the message either way. Here and
-     * not next to [ActivationOutcome] because the strings are the direct version's.
+     * Whether the dialog closes on [outcome] (with a toast, or a message dialog when the id is stored paused or
+     * unpaid) or stays open, and the message either way. Here and not next to [ActivationOutcome] because the
+     * strings are the direct version's.
      */
     private fun outcomeUi(outcome: ActivationOutcome): Pair<Boolean, Int> = when (outcome) {
         is ActivationOutcome.Activated -> true to R.string.spp_subscribe_activated
@@ -440,6 +445,32 @@ object BillingUi {
     fun enterIdLabel(context: Context): String? = context.getString(R.string.spp_btn_enter_subscription_id)
 
     /**
+     * The card's hidden Remove licence key (ten taps on the card's icon or title, [me.proton.sync.settings.HiddenLicenceButton]),
+     * for support: it takes the id off this phone, so that the same id, or another, can be entered again. Only while
+     * an id is stored: without one the card's Enter subscription ID is the way in.
+     */
+    fun removeLicenceKeyLabel(context: Context, sm: SubscriptionManager): String? =
+        if (sm.currentSubId().isNullOrBlank()) null else context.getString(R.string.spp_btn_remove_licence_key)
+
+    /**
+     * That button's confirmation: the id goes only when Remove is pressed here ([SubscriptionManager.removeLicense]),
+     * and the card turns into the no-subscription one. Returned for the card, which redraws itself when it closes, and
+     * for the licence_remove debug verb, which presses Remove through the button's own listener. Nullable only to match
+     * the play version, which has no such dialog.
+     */
+    fun confirmRemoveLicenceKey(activity: SyncSettingsActivity, sm: SubscriptionManager): AlertDialog? =
+        AppDialogBuilder(activity)
+            .setTitle(R.string.spp_remove_licence_key_title)
+            .setMessage(R.string.spp_remove_licence_key_message)
+            .setPositiveButton(R.string.spp_remove_licence_key_confirm) { _, _ ->
+                sm.removeLicense()
+                toast(activity, R.string.spp_remove_licence_key_done)
+            }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .create()
+            .also { it.show() }
+
+    /**
      * No button on the trial card: a Paddle trial turns into the paid subscription by itself, and a checkout
      * from here would start a second one.
      */
@@ -516,17 +547,18 @@ object BillingUi {
     private fun openUrl(activity: SyncSettingsActivity, url: String) {
         if (!isAllowedBillingLink(url)) {
             SyncLog.w(TAG, "Refused to open a link to ${linkForLog(url)}: not https on an allowed host")
-            toast(activity, R.string.spp_manage_unavailable)
+            AppDialogBuilder.showMessage(activity, R.string.spp_manage_unavailable)
             return
         }
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
             SyncLog.w(TAG, "No app opened ${linkForLog(url)}: ${e.javaClass.simpleName}")
-            toast(activity, R.string.spp_no_browser)
+            AppDialogBuilder.showMessage(activity, R.string.spp_no_browser)
         }
     }
 
+    /** A confirmation only (an id activated or removed); a reason or an error is [AppDialogBuilder.showMessage]'s. */
     private fun toast(activity: SyncSettingsActivity, message: Int) {
         Toast.makeText(activity, activity.getString(message), Toast.LENGTH_LONG).show()
     }

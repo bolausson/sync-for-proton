@@ -1241,6 +1241,10 @@
         </LinearLayout>
 
         <!-- ───────── ACTIONS ───────── -->
+        <!-- One button a row, each at full width with its info icon at the row's end, so both icons line
+             up. Side by side, half a card was too narrow: the labels split between letters in many of the
+             25 languages, and English "Re-authenticate" at a larger font size came out as "Re-" /
+             "authenticat" / "e". 8dp apart, as the other stacked buttons. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -1257,6 +1261,14 @@
                 android:text="@string/btn_sync_all_now" />
 
             <ImageView android:id="@+id/info_btn_sync_now" style="@style/InfoIcon" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="8dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_reauth"
@@ -1264,7 +1276,6 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="10dp"
                 android:minWidth="0dp"
                 android:text="@string/btn_reauthenticate" />
 

@@ -135,7 +135,7 @@
     <string name="toast_redownloading">Atkārtoti lejupielādē %s no Proton…</string>
     <string name="toast_uploading">Augšupielādē lokālos %s uz Proton…</string>
     <string name="toast_resync_failed">Atkārtota sinhronizācija neizdevās: %s</string>
-    <string name="toast_preparing_resync">Sagatavo atkārtotu sinhronizāciju, tas var aizņemt dažas sekundes…</string>
+    <string name="toast_preparing_resync">Sagatavo atkārtotu sinhronizāciju…</string>
     <string name="toast_resync_in_flight">Atkārtota sinhronizācija jau notiek, lūdzu, uzgaidiet</string>
     <string name="label_contacts_lower">kontaktus</string>
     <string name="label_calendar_lower">kalendāru</string>
@@ -318,6 +318,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Kāda lietotne pievienoja notikumu „%1$s“ kalendārā %2$s. Citi, kam ir piekļuve šim kalendāram, to redzētu.</string>
     <string name="action_new_event_move">Pārvietot uz %1$s</string>
     <string name="action_new_event_publish">Publicēt</string>
+    <string name="notification_new_event_hold_move">Pārvietot</string>
+    <string name="notification_new_event_hold_keep">Paturēt</string>
+    <string name="notification_new_event_hold_publish">Publicēt</string>
     <plurals name="label_new_event_holds">
         <item quantity="zero">%d notikumi gaida jūsu izvēli</item>
         <item quantity="one">%d notikums gaida jūsu izvēli</item>

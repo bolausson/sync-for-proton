@@ -36,9 +36,10 @@ import java.util.concurrent.ConcurrentHashMap
  * The load runs in the screen's lifecycleScope, so turning the phone or changing the language cancels it (only reads
  * were sent). Its key unlock blocks, and a cancellation cannot stop it, so Cancel and the screen's end free the row at
  * once instead of when the abandoned load returns ([busy] holds one token per load). A change runs on [saveScope] and
- * completes across that: its toast's text is read while the screen is alive and shown with the application context, a
- * tap on the row meanwhile shows the waiting dialog until the change ends, and the redrawn card shows the result from
- * the record (the screen's preference listener).
+ * completes across that: its answer's text is read while the screen is alive (a change made is a toast; a refusal or a
+ * failure is a message with OK, or a toast with the application context once the screen is gone), a tap on the row
+ * meanwhile shows the waiting dialog until the change ends, and the redrawn card shows the result from the record (the
+ * screen's preference listener).
  *
  * No subscription gate, as with the name repair: it changes a Proton setting and a flag on the phone. It asks for a
  * sync only when Proton confirmed a calendar that has no row on this phone yet: the ordinary calendar sync that brings
@@ -95,7 +96,7 @@ internal class DefaultCalendarPicker(private val activity: AppCompatActivity, pr
 
     private val service by lazy {
         val deps = EntryPointAccessors.fromApplication(activity.applicationContext, BackupDependenciesEntryPoint::class.java)
-        // A moved primary row renames the Move button of the prompts about new events in shared calendars.
+        // A moved primary row re-targets the Move button of the prompts about new events in shared calendars.
         DefaultCalendarService(deps.apiClient(), deps.sessionManager(), deps.keyManager(), database.calendarSyncDao()) { context, account ->
             NewEventHolds.refreshOutsideSync(context, account, database)
         }
@@ -156,8 +157,8 @@ internal class DefaultCalendarPicker(private val activity: AppCompatActivity, pr
                 // The activity's context, alive here: below Android 13 only it carries the in-app language.
                 is Load.Failed -> when (load.kind) {
                     Kind.INCOMPLETE -> message(R.string.default_calendar_incomplete)
-                    Kind.AUTH -> Toast.makeText(activity, R.string.error_session_expired, Toast.LENGTH_LONG).show()
-                    Kind.UNREACHABLE -> Toast.makeText(activity, R.string.default_calendar_unreachable, Toast.LENGTH_LONG).show()
+                    Kind.AUTH -> message(R.string.error_session_expired)
+                    Kind.UNREACHABLE -> message(R.string.default_calendar_unreachable)
                 }
                 Load.NoOwnCalendar -> message(R.string.default_calendar_none_own)
                 is Load.Ready -> present(account, load.offer, debug, fixture)
@@ -260,7 +261,15 @@ internal class DefaultCalendarPicker(private val activity: AppCompatActivity, pr
                 withContext(Dispatchers.Main) {
                     activity.lifecycle.removeObserver(observer)
                     dismissIfAttached(progress)
-                    Toast.makeText(app, texts.getValue(toastFor(outcome)), Toast.LENGTH_LONG).show()
+                    val text = texts.getValue(toastFor(outcome))
+                    // A change made stays a toast. A refusal or a failure waits for OK while its screen is there; the
+                    // change outlives a screen that is gone, and then it is the toast, in the language read while the
+                    // screen was alive.
+                    if (outcome == SaveOutcome.Saved || activity.isFinishing || activity.isDestroyed) {
+                        Toast.makeText(app, text, Toast.LENGTH_LONG).show()
+                    } else {
+                        message(text)
+                    }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -285,8 +294,11 @@ internal class DefaultCalendarPicker(private val activity: AppCompatActivity, pr
         }
     }
 
-    /** A message about the list with OK, dismissed with the screen. */
-    private fun message(text: Int) {
+    /** A message about the list or a change with OK, dismissed with the screen. */
+    private fun message(text: Int) = message(activity.getText(text))
+
+    /** [message] with a text already read, such as a change's answer read while the screen was alive. */
+    private fun message(text: CharSequence) {
         val dialog = AppDialogBuilder(activity)
             .setTitle(R.string.label_default_calendar)
             .setMessage(text)

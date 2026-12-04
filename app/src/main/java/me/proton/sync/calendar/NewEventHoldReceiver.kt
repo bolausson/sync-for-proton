@@ -13,7 +13,7 @@ import me.proton.sync.SyncLog
 
 /**
  * The buttons of the prompt about a new event in a shared calendar (SyncNotificationHelper.showNewEventHoldPrompt):
- * Move to the default calendar, Keep on phone, Publish. Every answer goes through [NewEventHoldActions.answer], the
+ * Move (to the default calendar), Keep (on phone), Publish. Every answer goes through [NewEventHoldActions.answer], the
  * one handler the decision dialog and the debug verbs use too, which also asks for the sync an answer needs and takes
  * the prompt down. Nothing runs on the main thread: the answer reads the provider and the database.
  */
@@ -28,7 +28,7 @@ class NewEventHoldReceiver : BroadcastReceiver() {
             ACTION_PUBLISH -> NewEventHoldActions.Choice.PUBLISH
             else -> return
         }
-        // The calendar the Move button named: a default changed since the prompt was drawn refuses the tap.
+        // The calendar the Move button was drawn for: a default changed since the prompt was drawn refuses the tap.
         val target = intent.getLongExtra(EXTRA_TARGET_CALENDAR_ID, -1L).takeIf { it >= 0 }
         val app = context.applicationContext
         val pending = goAsync()

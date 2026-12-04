@@ -81,9 +81,24 @@ class ReleaseStringsTest {
         "notification_contacts_delete_refused_summary",
         "notification_events_delete_refused_title",
         "notification_events_delete_refused_summary",
+        // 2.2.3: the re-sync's progress toasts, shortened to fit a toast's two lines (toast_redownloading and
+        // toast_uploading in Estonian only).
+        "toast_preparing_resync",
+        "toast_redownloading",
+        "toast_uploading",
+        // 2.2.3: the new-event prompt's notification buttons, one word each; the dialog keeps action_new_event_move,
+        // remote_deletion_keep and action_new_event_publish.
+        "notification_new_event_hold_move",
+        "notification_new_event_hold_keep",
+        "notification_new_event_hold_publish",
     )
 
     private val directKeys = listOf(
+        "spp_btn_remove_licence_key",
+        "spp_remove_licence_key_title",
+        "spp_remove_licence_key_message",
+        "spp_remove_licence_key_confirm",
+        "spp_remove_licence_key_done",
         "spp_btn_enter_subscription_id",
         "spp_subscribe_dialog_title",
         "spp_subscribe_dialog_message",
@@ -128,13 +143,38 @@ class ReleaseStringsTest {
 
     private fun label(xml: File) = "${xml.parentFile!!.parentFile!!.parentFile!!.name}/${xml.parentFile!!.name}"
 
-    /** The text of the string or plurals named [key], or null; fails when the name is declared more than once. */
+    /**
+     * A \u escape, as values-et and other files write some characters: the backslashes before it (group 1) are an even
+     * run, so its own backslash is not escaped.
+     */
+    private val escape = Regex("""(?<!\\)((?:\\\\)*)\\u([0-9a-fA-F]{4})""")
+
+    /** A numeric character reference, decimal or hexadecimal. */
+    private val characterReference = Regex("&#(?:([0-9]+)|x([0-9a-fA-F]+));")
+
+    /**
+     * [raw] with its numeric character references and then its \u escapes decoded, in the resource compiler's order
+     * (the XML parser resolves references before aapt2 reads backslash escapes), so the checks see the text as Android
+     * shows it: an escaped dash or space is a dash or space, and a \u after an escaped backslash stays as written.
+     */
+    private fun decoded(raw: String): String =
+        escape.replace(
+            characterReference.replace(raw) {
+                val (decimal, hex) = it.destructured
+                String(Character.toChars(if (hex.isNotEmpty()) hex.toInt(16) else decimal.toInt()))
+            }
+        ) { it.groupValues[1] + it.groupValues[2].toInt(16).toChar() }
+
+    /**
+     * The text of the string or plurals named [key], decoded ([decoded]), or null; fails when the name is declared more
+     * than once.
+     */
     private fun value(xml: File, key: String): String? {
         val text = xml.readText()
         val declarations = Regex("<(string|plurals) name=\"${Regex.escape(key)}\"").findAll(text).count()
         assertTrue("${label(xml)}: $key is declared $declarations times", declarations <= 1)
         return Regex("<(string|plurals) name=\"${Regex.escape(key)}\"[^>]*>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
-            .find(text)?.groupValues?.get(2)
+            .find(text)?.groupValues?.get(2)?.let { decoded(it) }
     }
 
     private fun assertComplete(sourceSet: String, keys: List<String>) {
@@ -172,6 +212,18 @@ class ReleaseStringsTest {
     }
 
     @Test
+    fun `the new-event prompt's notification buttons are one short word in every language`() {
+        // Android puts the three on one line and cuts a longer label; Verschieben and Verplaatsen are the longest, 11.
+        for (xml in languages("main")) {
+            for (key in listOf("notification_new_event_hold_move", "notification_new_event_hold_keep", "notification_new_event_hold_publish")) {
+                val text = value(xml, key)!!
+                assertFalse("${label(xml)}: $key: $text", text.any { it.isWhitespace() } || text.contains('%'))
+                assertTrue("${label(xml)}: $key: $text", text.length <= 11)
+            }
+        }
+    }
+
+    @Test
     fun `no language names the seller or quotes a Manage subscription link Paddle's email does not have`() {
         // Checked against a real Paddle email (2.0.3): "Manage subscription" is a heading there, in the customer's
         // language, over a payment-method link and a cancel link; and the seller's display name is no longer BEO.
@@ -195,11 +247,10 @@ class ReleaseStringsTest {
      */
     @Test
     fun `no quote opened with the low mark closes with an ASCII quote`() {
-        val escape = Regex("\\\\u([0-9a-fA-F]{4})")
         val open = Char(0x201E)
         val bad = Regex("$open[^\"“”<]*?(?<!\\\\)\"")
         for (xml in languages("main") + languages("direct")) {
-            val text = escape.replace(xml.readText()) { it.groupValues[1].toInt(16).toChar().toString() }
+            val text = decoded(xml.readText())
             val found = bad.findAll(text).map { it.value }.toList()
             assertTrue("${label(xml)}: $found", found.isEmpty())
         }

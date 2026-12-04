@@ -7,7 +7,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.StaticLayout
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -149,6 +152,22 @@ class LogViewerActivity : AppCompatActivity() {
         }
 
         binding.toolbar.setNavigationOnClickListener { finish() }
+        ToolbarTitle.letWrap(binding.toolbar)
+        // The count's place depends on the strip's width: decided again after the first layout and whenever that width
+        // changes (a window resized). Just before the next frame rather than in the middle of a layout, and when the
+        // count moves that frame is dropped, so the old place is never drawn.
+        binding.logFilterStrip.addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left == oldRight - oldLeft) return@addOnLayoutChangeListener
+            val observer = v.viewTreeObserver
+            observer.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (observer.isAlive) observer.removeOnPreDrawListener(this)
+                    val before = binding.logFilterStrip.orientation
+                    placeLogCount()
+                    return binding.logFilterStrip.orientation == before
+                }
+            })
+        }
 
         val layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         binding.logRecycler.layoutManager = layoutManager
@@ -197,7 +216,9 @@ class LogViewerActivity : AppCompatActivity() {
                         )
                         Toast.makeText(this, getString(R.string.toast_logs_copied), Toast.LENGTH_SHORT).show()
                     } catch (_: Exception) {
-                        Toast.makeText(this, getString(R.string.toast_log_too_large_to_copy), Toast.LENGTH_LONG).show()
+                        // A message: a toast cut the pointer to those buttons in most languages. A viewer closed
+                        // meanwhile gets the toast.
+                        AppDialogBuilder.showMessage(this, R.string.toast_log_too_large_to_copy)
                     }
                 }
             }
@@ -277,16 +298,52 @@ class LogViewerActivity : AppCompatActivity() {
             adapter.addLine(record)
             if (autoScroll) binding.logRecycler.scrollToPosition(adapter.itemCount - 1)
         }
-        updateCount()
+        updateCount(fromNewLine = true)
     }
 
-    private fun updateCount() {
+    /** [fromNewLine]: a line just arrived, see [placeLogCount]. */
+    private fun updateCount(fromNewLine: Boolean = false) {
         binding.textLogCount.text = Plurals.text(this@LogViewerActivity, R.plurals.label_log_count, totalCount, shownCount, totalCount)
+        placeLogCount(fromNewLine)
+    }
+
+    /**
+     * The line count beside the filter while it fits there in at most two lines with no word broken; otherwise (large
+     * font and display sizes, long languages) on a line of its own below the filter, right aligned, so it neither
+     * breaks into a column of single characters nor takes the console's height. What decides it, the strip's width,
+     * the filter's and the text, does not depend on where the count is. A new line ([fromNewLine]) only ever moves the
+     * count below: in Croatian, Romanian and Slovenian the plural makes the text shorter again as the total grows, and
+     * the console would jump with it. Opening, the filter, Clear and a change of width decide both ways.
+     */
+    private fun placeLogCount(fromNewLine: Boolean = false) {
+        if (fromNewLine && binding.logFilterStrip.orientation == LinearLayout.VERTICAL) return
+        val strip = binding.logFilterStrip
+        val count = binding.textLogCount
+        val filterWidth = binding.logFilterRow.width
+        if (strip.width == 0 || filterWidth == 0) return
+        val gap = resources.getDimensionPixelSize(R.dimen.log_count_gap)
+        val beside = strip.width - strip.paddingStart - strip.paddingEnd - filterWidth - gap
+        val text = count.text
+        val fits = beside > 0 &&
+            text.split(' ').all { count.paint.measureText(it) <= beside } &&
+            (text.isEmpty() || StaticLayout.Builder.obtain(text, 0, text.length, count.paint, beside)
+                .setBreakStrategy(count.breakStrategy)
+                .setHyphenationFrequency(count.hyphenationFrequency)
+                .build().lineCount <= 2)
+        val below = !fits
+        if (below == (strip.orientation == LinearLayout.VERTICAL)) return
+        strip.orientation = if (below) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        count.layoutParams = (count.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (below) ViewGroup.LayoutParams.MATCH_PARENT else 0
+            weight = if (below) 0f else 1f
+            marginStart = if (below) 0 else gap
+            topMargin = if (below) gap / 2 else 0
+        }
     }
 
     private fun updateAutoScrollButton() {
-        // Keep the label static ("Auto-scroll") and show state via the icon + opacity.
-        // This avoids long translations being clipped in the bottom bar.
+        // The label stays the same ("Auto-scroll") and the state shows as opacity, so the button never changes width. A
+        // long translation wraps within the room the icons leave (activity_log_viewer.xml).
         binding.btnAutoScroll.alpha = if (autoScroll) 1.0f else 0.5f
     }
 
@@ -299,13 +356,8 @@ class LogViewerActivity : AppCompatActivity() {
             try {
                 work()
             } catch (e: Exception) {
-                handler.post {
-                    Toast.makeText(
-                        this,
-                        getString(R.string.toast_export_failed, e.message ?: ""),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                // A dialog: the error's own text has any length. A viewer closed meanwhile gets it as a toast.
+                handler.post { AppDialogBuilder.showMessage(this, getString(R.string.toast_export_failed, e.message ?: "")) }
             }
         }.apply { isDaemon = true }.start()
     }

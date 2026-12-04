@@ -142,11 +142,13 @@
             android:name=".calendar.NewEventHoldReceiver"
             android:exported="false" />
 
-        <!-- Login activity -->
+        <!-- Login activity. adjustResize: with the keyboard open the sign-in screen scrolls above it
+             (LoginActivity pads its root with the keyboard's inset) instead of the window being panned. -->
         <activity
             android:name=".account.LoginActivity"
             android:exported="true"
-            android:theme="@style/Theme.SyncForProton">
+            android:theme="@style/Theme.SyncForProton"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -213,6 +215,21 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Keeps the language picked in the Language row on Android 12 and older: AppCompat stores it
+             only with this opt-in, and without it the app fell back to the phone's language whenever its
+             process ended. Android 13 and later keep it themselves; there AppCompat hands its own record
+             to Android once, and AppLanguageHandOver (at start) keeps that from resetting a language
+             Android already holds. Never started: AppCompat reads the meta-data from the disabled service
+             and enables it as its mark that the hand-over is done. -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
     </application>
 

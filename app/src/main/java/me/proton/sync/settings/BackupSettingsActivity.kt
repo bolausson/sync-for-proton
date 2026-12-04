@@ -9,7 +9,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -74,6 +73,7 @@ class BackupSettingsActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
         binding.toolbar.setNavigationOnClickListener { finish() }
+        ToolbarTitle.letWrap(binding.toolbar)
 
         // Every control here is drawn from the stored settings, on create and on every resume, never from Android's
         // saved view state. Restored after a rotation, a language change or process death, a position saved before the
@@ -185,7 +185,7 @@ class BackupSettingsActivity : AppCompatActivity() {
             }
             if (checked && binding.switchEncrypt.isChecked && !hasPassphrase()) {
                 binding.switchBackupEnabled.isChecked = false
-                Toast.makeText(this, R.string.backup_toast_set_passphrase_first, Toast.LENGTH_LONG).show()
+                AppDialogBuilder.showMessage(this, R.string.backup_toast_set_passphrase_first)
                 return@setOnCheckedChangeListener
             }
             prefs.edit().putBoolean(SyncPreferences.KEY_BACKUP_ENABLED, checked).apply()
@@ -401,7 +401,7 @@ class BackupSettingsActivity : AppCompatActivity() {
     private fun promptTestPassphrase() {
         val storedEnc = prefs.getString(SyncPreferences.KEY_BACKUP_PASSPHRASE_ENC, null)
         if (storedEnc.isNullOrEmpty()) {
-            Toast.makeText(this, R.string.backup_passphrase_not_set, Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, R.string.backup_passphrase_not_set)
             return
         }
         val d = resources.displayMetrics.density
@@ -448,7 +448,7 @@ class BackupSettingsActivity : AppCompatActivity() {
     private fun runManualBackup() {
         if (!SafBackupStorage.hasValidPermission(this)) { promptChooseFolderFirst(); return }
         if (binding.switchEncrypt.isChecked && !hasPassphrase()) {
-            Toast.makeText(this, R.string.backup_toast_set_passphrase_first, Toast.LENGTH_LONG).show(); return
+            AppDialogBuilder.showMessage(this, R.string.backup_toast_set_passphrase_first); return
         }
         saveIntervalAndRetention()
 

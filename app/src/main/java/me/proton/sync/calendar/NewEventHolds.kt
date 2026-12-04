@@ -529,8 +529,8 @@ internal object NewEventHolds {
 
     /**
      * [sweep] and [refreshPrompts] outside a calendar sync: after an answer, when the settings screen or the decision
-     * dialog opens, and after the Default calendar row moved the primary row (the prompts name it on their Move
-     * button). Reads this account's mappings from [database] and opens its own provider client. Returns at once when
+     * dialog opens, and after the Default calendar row moved the primary row (the prompts' Move button carries
+     * it). Reads this account's mappings from [database] and opens its own provider client. Returns at once when
      * nothing is held, without the calendar permission, or when the mappings cannot be read. On a background thread;
      * never throws but for a cancellation.
      */

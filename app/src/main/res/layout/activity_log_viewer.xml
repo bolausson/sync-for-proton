@@ -8,8 +8,9 @@
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
+        style="@style/Widget.SyncForProton.Toolbar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
+        android:layout_height="wrap_content"
         app:title="@string/title_sync_logs"
         app:navigationIcon="?attr/homeAsUpIndicator"
         app:navigationContentDescription="@string/btn_navigate_back"
@@ -22,6 +23,7 @@
          contained. The line count keeps the filtering visible: a reader can see at a glance
          that the view is a subset and that the full log is larger. -->
     <LinearLayout
+        android:id="@+id/log_filter_strip"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
@@ -31,45 +33,54 @@
         android:paddingEnd="14dp"
         android:paddingVertical="6dp">
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/group_log_filter"
+        <!-- The filter and its info icon stay together when the count moves below them. -->
+        <LinearLayout
+            android:id="@+id/log_filter_row"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:singleSelection="true"
-            app:selectionRequired="true">
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_filter_sync"
-                style="@style/Widget.SyncForProton.Button.Segment"
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/group_log_filter"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:text="@string/label_log_filter_sync" />
+                android:layout_height="wrap_content"
+                app:singleSelection="true"
+                app:selectionRequired="true">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_filter_all"
-                style="@style/Widget.SyncForProton.Button.Segment"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:text="@string/label_log_filter_all" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_filter_sync"
+                    style="@style/Widget.SyncForProton.Button.Segment"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/label_log_filter_sync" />
 
-        <!-- Next to the control it explains: which lines are drawn is not the same question
-             as which lines are recorded or sent, and that distinction is not self-evident
-             from two words on a segmented button. -->
-        <ImageView
-            android:id="@+id/info_log_filter"
-            style="@style/InfoIcon.Console" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_filter_all"
+                    style="@style/Widget.SyncForProton.Button.Segment"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/label_log_filter_all" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
 
-        <View
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
+            <!-- Next to the control it explains: which lines are drawn is not the same question
+                 as which lines are recorded or sent, and that distinction is not self-evident
+                 from two words on a segmented button. -->
+            <ImageView
+                android:id="@+id/info_log_filter"
+                style="@style/InfoIcon.Console" />
+        </LinearLayout>
 
-        <!-- Monospace, because it is a measurement of the console it labels. -->
+        <!-- Monospace, because it is a measurement of the console it labels. It takes the rest of the row, right
+             aligned. Where it would need more than two lines there, or break a word (large font and display sizes),
+             LogViewerActivity.placeLogCount moves it to a line of its own below the filter. -->
         <TextView
             android:id="@+id/text_log_count"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
             android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/log_count_gap"
+            android:gravity="end"
             android:fontFamily="monospace"
             android:textColor="@color/sfp_console_text_dim"
             android:textSize="11.5sp" />
@@ -131,23 +142,27 @@
             android:paddingHorizontal="10dp"
             android:paddingTop="6dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_auto_scroll"
-                style="@style/Widget.SyncForProton.Button.Ghost"
-                android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minHeight="40dp"
-                android:text="@string/btn_auto_scroll"
-                android:textSize="12.5sp"
-                app:icon="@drawable/ic_vertical_align_bottom_24"
-                app:iconSize="16dp"
-                app:iconPadding="6dp"
-                app:iconGravity="textStart" />
-
-            <View
+            <!-- The room the four icons leave: they are measured first, so a long label wraps here instead of
+                 pushing Save and Share past the edge. A label that fits looks as before. -->
+            <FrameLayout
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_auto_scroll"
+                    style="@style/Widget.SyncForProton.Button.Ghost"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start|center_vertical"
+                    android:minHeight="40dp"
+                    android:text="@string/btn_auto_scroll"
+                    android:textSize="12.5sp"
+                    app:icon="@drawable/ic_vertical_align_bottom_24"
+                    app:iconSize="16dp"
+                    app:iconPadding="6dp"
+                    app:iconGravity="textStart" />
+            </FrameLayout>
 
             <ImageButton
                 android:id="@+id/btn_clear"

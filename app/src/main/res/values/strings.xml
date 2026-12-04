@@ -38,7 +38,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.2</string>
+    <string name="version_label" translatable="false">v2.2.3</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -212,7 +212,7 @@
     <string name="toast_redownloading">Re-downloading %s from Proton…</string>
     <string name="toast_uploading">Uploading local %s to Proton…</string>
     <string name="toast_resync_failed">Re-sync failed: %s</string>
-    <string name="toast_preparing_resync">Preparing re-sync, this can take a few seconds…</string>
+    <string name="toast_preparing_resync">Preparing re-sync…</string>
     <string name="toast_resync_in_flight">Re-sync already running, please wait</string>
     <string name="label_contacts_lower">contacts</string>
     <string name="label_calendar_lower">calendar</string>
@@ -481,20 +481,30 @@
          notification_new_event_hold_body_unknown_app: when Android recorded no app; %1$s = the event title, %2$s = the
          calendar's name.
          action_new_event_move: %1$s = the user's default calendar, where the event goes instead of the shared one. The
-         first notification button and the dialog's main button: keep it short, three buttons share one line.
+         decision dialog's main button; the notification has notification_new_event_hold_move.
          action_new_event_publish: sends the event to the shared calendar, so that its members see it; NOT "make public
-         on the internet". Very short: the third notification button.
+         on the internet". The decision dialog's button; the notification has notification_new_event_hold_publish.
+         notification_new_event_hold_move, notification_new_event_hold_keep, notification_new_event_hold_publish: the
+         notification's three buttons. ONE word each: Android puts all three on one line, about 320 dp together on a
+         narrow phone, and cuts a longer label with an ellipsis. Use the verb of action_new_event_move,
+         remote_deletion_keep and action_new_event_publish (info_new_event_holds_body quotes them) in its shortest
+         natural form. Move = into the user's own default calendar; Keep = on this phone only, never sent to Proton;
+         Publish = to the shared calendar's members, NOT public on the internet.
          label_new_event_holds: the account card's header line (with a warning sign), the Calendar section row that
          opens the dialogs one by one, and the title of those dialogs.
          label_new_event_kept: the Calendar section row listing the events the user kept on this phone, and the title of
          their dialogs.
          info_new_event_holds_body: behind both rows' info icons and below the event in the dialog; the one place that
-         says what Keep on phone costs. "Keep on phone" is remote_deletion_keep, the button's own text. -->
+         says what Keep on phone costs. "Keep on phone" is remote_deletion_keep, the dialog button's own text; the
+         notification shortens it to notification_new_event_hold_keep. -->
     <string name="notification_new_event_hold_title">New event in a shared calendar</string>
     <string name="notification_new_event_hold_body">%1$s added “%2$s” to %3$s. Others who share this calendar would see it.</string>
     <string name="notification_new_event_hold_body_unknown_app">An app added “%1$s” to %2$s. Others who share this calendar would see it.</string>
     <string name="action_new_event_move">Move to %1$s</string>
     <string name="action_new_event_publish">Publish</string>
+    <string name="notification_new_event_hold_move">Move</string>
+    <string name="notification_new_event_hold_keep">Keep</string>
+    <string name="notification_new_event_hold_publish">Publish</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d event waiting for your choice</item>
         <item quantity="other">%d events waiting for your choice</item>

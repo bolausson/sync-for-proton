@@ -126,7 +126,7 @@
     <string name="toast_redownloading">Downloader %s igen fra Proton…</string>
     <string name="toast_uploading">Uploader lokale %s til Proton…</string>
     <string name="toast_resync_failed">Gensynkronisering mislykkedes: %s</string>
-    <string name="toast_preparing_resync">Forbereder gensynkronisering, det kan tage et par sekunder…</string>
+    <string name="toast_preparing_resync">Forbereder gensynkronisering…</string>
     <string name="toast_resync_in_flight">Gensynkronisering kører allerede, vent venligst</string>
     <string name="label_contacts_lower">kontakter</string>
     <string name="label_calendar_lower">kalender</string>
@@ -325,6 +325,9 @@
     <string name="notification_new_event_hold_body_unknown_app">En app har tilføjet “%1$s” til %2$s. Andre, der har adgang til denne kalender, ville se begivenheden.</string>
     <string name="action_new_event_move">Flyt til %1$s</string>
     <string name="action_new_event_publish">Frigiv</string>
+    <string name="notification_new_event_hold_move">Flyt</string>
+    <string name="notification_new_event_hold_keep">Behold</string>
+    <string name="notification_new_event_hold_publish">Frigiv</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d begivenhed venter på dit valg</item>
         <item quantity="other">%d begivenheder venter på dit valg</item>

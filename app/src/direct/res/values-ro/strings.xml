@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Serviciul de abonamente nu este disponibil. Încercați din nou mai târziu.</string>
     <string name="spp_manage_no_connection">Nu există conexiune. Verificați dacă telefonul este conectat la internet, apoi încercați din nou.</string>
     <string name="spp_no_browser">Nu s-a găsit niciun browser. Instalați sau activați unul, apoi încercați din nou.</string>
+    <string name="spp_btn_remove_licence_key">Eliminați cheia de licență</string>
+    <string name="spp_remove_licence_key_title">Eliminați cheia de licență?</string>
+    <string name="spp_remove_licence_key_message">Conturile dvs. Proton și datele lor rămân pe acest telefon. Se elimină doar cheia de licență: ID-ul abonamentului care permite acestui telefon să se sincronizeze. Sincronizarea se oprește aici până când introduceți din nou una. Abonamentul dvs. la Paddle nu este anulat și continuă.</string>
+    <string name="spp_remove_licence_key_confirm">Eliminați</string>
+    <string name="spp_remove_licence_key_done">Cheia de licență a fost eliminată.</string>
 </resources>

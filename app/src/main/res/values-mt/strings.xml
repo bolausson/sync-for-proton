@@ -139,7 +139,7 @@
     <string name="toast_redownloading">Qed jerġa\' jniżżel %s minn Proton…</string>
     <string name="toast_uploading">Qed jittrasferixxi %s lokali fuq Proton…</string>
     <string name="toast_resync_failed">Ir-ri-sinkronizzazzjoni falliet: %s</string>
-    <string name="toast_preparing_resync">Qed nipprepara r-ri-sinkronizzazzjoni, dan jista\' jieħu ftit sekondi…</string>
+    <string name="toast_preparing_resync">Qed nipprepara r-ri-sinkronizzazzjoni…</string>
     <string name="toast_resync_in_flight">Ir-ri-sinkronizzazzjoni diġà għaddejja, jekk jogħġbok stenna</string>
     <string name="label_contacts_lower">kuntatti</string>
     <string name="label_calendar_lower">kalendarju</string>
@@ -332,6 +332,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Xi app żiedet “%1$s” fil-kalendarju %2$s. Jekk jintbagħat, il-membri l-oħra ta\' dan il-kalendarju jarawh.</string>
     <string name="action_new_event_move">Ċaqlaq għal %1$s</string>
     <string name="action_new_event_publish">Ippubblika</string>
+    <string name="notification_new_event_hold_move">Ċaqlaq</string>
+    <string name="notification_new_event_hold_keep">Żomm</string>
+    <string name="notification_new_event_hold_publish">Ippubblika</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d avveniment qed jistenna l-għażla tiegħek</item>
         <item quantity="two">%d avvenimenti qed jistennew l-għażla tiegħek</item>

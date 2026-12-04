@@ -125,7 +125,7 @@
     <string name="toast_redownloading">Ponovno prenašanje %s iz Proton…</string>
     <string name="toast_uploading">Nalaganje lokalnih %s v Proton…</string>
     <string name="toast_resync_failed">Ponovna sinhronizacija ni uspela: %s</string>
-    <string name="toast_preparing_resync">Pripravljanje ponovne sinhronizacije, to lahko traja nekaj sekund…</string>
+    <string name="toast_preparing_resync">Pripravljanje ponovne sinhronizacije…</string>
     <string name="toast_resync_in_flight">Ponovna sinhronizacija že poteka, počakajte, prosim</string>
     <string name="label_contacts_lower">stiki</string>
     <string name="label_calendar_lower">koledar</string>
@@ -326,6 +326,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Neka aplikacija je dodala dogodek »%1$s« v koledar %2$s. Videli bi ga drugi, s katerimi si delite ta koledar.</string>
     <string name="action_new_event_move">Premakni v: %1$s</string>
     <string name="action_new_event_publish">Objavi</string>
+    <string name="notification_new_event_hold_move">Premakni</string>
+    <string name="notification_new_event_hold_keep">Obdrži</string>
+    <string name="notification_new_event_hold_publish">Objavi</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d dogodek čaka na vašo odločitev</item>
         <item quantity="two">%d dogodka čakata na vašo odločitev</item>

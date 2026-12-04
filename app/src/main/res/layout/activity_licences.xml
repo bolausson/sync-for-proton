@@ -16,8 +16,9 @@
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
+            style="@style/Widget.SyncForProton.Toolbar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
+            android:layout_height="wrap_content"
             app:title="@string/link_third_party_licences"
             app:navigationIcon="?attr/homeAsUpIndicator"
             app:navigationContentDescription="@string/btn_navigate_back"

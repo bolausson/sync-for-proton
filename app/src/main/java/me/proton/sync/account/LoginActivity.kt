@@ -20,6 +20,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import me.proton.sync.ProtonSyncApp
 import me.proton.sync.api.SrpAuthHandler
 import me.proton.sync.backup.BackupFlowController
+import me.proton.sync.backup.ImportManager
 import me.proton.sync.billing.SubscriptionManager
 import me.proton.sync.db.SyncDatabase
 import me.proton.sync.databinding.ActivityLoginBinding
@@ -83,34 +84,39 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        // Already signed in and neither adding an account nor re-authenticating: this screen only opens settings.
+        @Suppress("DEPRECATION")
+        val authenticatorResponse: AccountAuthenticatorResponse? =
+            intent.getParcelableExtra(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE)
+        val existingAccounts = AccountManager.get(this).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
+        val isAddAccount = authenticatorResponse != null || intent.getBooleanExtra(SyncConstants.EXTRA_ADD_ACCOUNT, false)
+        val isReauth = intent.getBooleanExtra(SyncConstants.EXTRA_REAUTH, false)
+        val forwardToSettings = existingAccounts.isNotEmpty() && !isAddAccount && !isReauth
+        // A restored language that waits (ImportManager.setPendingLanguage) while this screen stays: it replaced the
+        // import's screen while the result dialog was up (a rotation), after a restore that brought no account or on
+        // the add-account screen. Before super.onCreate, as in SyncSettingsActivity: on 12 and older AppCompat's
+        // onCreate takes it in place, on 13 and later Android restarts this screen in it. A screen that opens settings
+        // applies it in openSettings instead.
+        if (!forwardToSettings) ImportManager.applyPendingLanguage(this)
         super.onCreate(savedInstanceState)
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // Edge-to-edge wipes any XML padding on the root, so we apply the screen's
-        // design padding here on top of the system-bar insets — otherwise the inputs
-        // and login button render flush against the screen edges on gesture-nav phones.
-        val hPad = resources.getDimensionPixelSize(R.dimen.login_screen_horizontal_padding)
-        val vPad = resources.getDimensionPixelSize(R.dimen.login_screen_vertical_padding)
+        // The root takes the system bars and the keyboard as padding, as every screen does. Its one child,
+        // login_scroll, then ends above the keyboard and scrolls a focused field into view when the keyboard
+        // opens: NestedScrollView does that when its own height changes, and ignores its own padding when it
+        // does. The design padding (login_screen_*) is the scrolling content's own, in activity_login.xml.
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            v.setPadding(hPad + bars.left, vPad + bars.top, hPad + bars.right, vPad + bars.bottom)
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
 
-        @Suppress("DEPRECATION")
-        accountAuthenticatorResponse =
-            intent.getParcelableExtra(AccountManager.KEY_ACCOUNT_AUTHENTICATOR_RESPONSE)
+        accountAuthenticatorResponse = authenticatorResponse
 
         binding.btnLogin.setOnClickListener { onButtonClick() }
 
-        // If already logged in and not adding/re-authenticating, open settings
-        val existingAccounts = AccountManager.get(this).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
-        val isAddAccount = accountAuthenticatorResponse != null
-                || intent.getBooleanExtra(SyncConstants.EXTRA_ADD_ACCOUNT, false)
-        val isReauth = intent.getBooleanExtra(SyncConstants.EXTRA_REAUTH, false)
-        if (existingAccounts.isNotEmpty() && !isAddAccount && !isReauth) {
-            startActivity(android.content.Intent(this, SyncSettingsActivity::class.java))
-            finish()
+        if (forwardToSettings) {
+            openSettings()
             return
         }
 
@@ -134,8 +140,7 @@ class LoginActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed &&
                     AccountManager.get(this).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).isNotEmpty()
                 ) {
-                    startActivity(android.content.Intent(this, SyncSettingsActivity::class.java))
-                    finish()
+                    openSettings()
                 }
             },
         )
@@ -149,6 +154,31 @@ class LoginActivity : AppCompatActivity() {
 
         // Request runtime permissions for contacts and calendar
         requestSyncPermissions()
+    }
+
+    /**
+     * Settings in place of this screen, which finishes. A restored language that waits
+     * (ImportManager.applyPendingLanguage: a restore from this screen, or one whose screen a rotation replaced) is
+     * applied in between: after the finish, so Android does not restart this screen for it (a restarted sign-in screen
+     * would open settings again), and before the start, so settings opens in it (Android takes an app's language when
+     * it creates the screen's record). Without one, the usual order.
+     *
+     * Android 10 and 11 still restart a finishing screen that AppCompat restarts for a new language (12 and later skip
+     * it), and that restart opens settings again from onCreate. So settings is started with CLEAR_TOP and SINGLE_TOP:
+     * a second start reaches the settings screen already open (onNewIntent, which ignores a plain intent) instead of
+     * stacking another one.
+     */
+    private fun openSettings() {
+        val settings = Intent(this, SyncSettingsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (ImportManager.hasPendingLanguage(this)) {
+            finish()
+            ImportManager.applyPendingLanguage(this)
+            startActivity(settings)
+        } else {
+            startActivity(settings)
+            finish()
+        }
     }
 
     private fun requestSyncPermissions() {
@@ -606,8 +636,9 @@ class LoginActivity : AppCompatActivity() {
      * recoverable, and clearly explained by the settings screen they land on next.
      *
      * Without an active subscription the button reads "Continue" instead of "Start syncing", and a
-     * choice is followed by a toast saying sync starts once a subscription is active: the choice is
-     * kept, but the subscription gate stops every sync until then.
+     * choice is followed by a message, closed with OK before the settings open, saying sync starts
+     * once a subscription is active: the choice is kept, but the subscription gate stops every sync
+     * until then.
      */
     private fun askWhatToSync(displayName: String, then: () -> Unit) {
         val account = android.accounts.Account(displayName, ProtonSyncApp.ACCOUNT_TYPE)
@@ -635,11 +666,10 @@ class LoginActivity : AppCompatActivity() {
                         "subscription ${if (syncAllowed) "active" else "inactive"}"
                 )
                 if (!syncAllowed && (picked[0] || picked[1])) {
-                    android.widget.Toast.makeText(
-                        this, getString(R.string.setup_choose_saved_inactive), android.widget.Toast.LENGTH_LONG
-                    ).show()
+                    AppDialogBuilder.showMessage(this, R.string.setup_choose_saved_inactive, onClosed = then)
+                } else {
+                    then()
                 }
-                then()
             }
             .show()
     }
@@ -709,6 +739,10 @@ class LoginActivity : AppCompatActivity() {
     private fun showError(message: String) {
         binding.textError.text = message
         binding.textError.visibility = View.VISIBLE
+        // Under Sign in the message can sit behind the keyboard, or below the screen's edge at large font sizes:
+        // scroll it into view once it is laid out (posted, so it runs after the layout this change asks for).
+        val error = binding.textError
+        error.post { error.requestRectangleOnScreen(android.graphics.Rect(0, 0, error.width, error.height), false) }
     }
 
     private fun clearError() {

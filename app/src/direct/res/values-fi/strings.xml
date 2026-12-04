@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Tilauspalvelu ei ole käytettävissä. Yritä myöhemmin uudelleen.</string>
     <string name="spp_manage_no_connection">Ei yhteyttä. Tarkista, että puhelimesi on verkossa, ja yritä sitten uudelleen.</string>
     <string name="spp_no_browser">Selainta ei löytynyt. Asenna tai ota käyttöön jokin selain ja yritä sitten uudelleen.</string>
+    <string name="spp_btn_remove_licence_key">Poista lisenssiavain</string>
+    <string name="spp_remove_licence_key_title">Poistetaanko lisenssiavain?</string>
+    <string name="spp_remove_licence_key_message">Proton-tilisi ja niiden tiedot pysyvät tässä puhelimessa. Vain lisenssiavain poistetaan: tilaustunnus, jolla tämä puhelin synkronoi. Synkronointi pysähtyy täällä, kunnes annat avaimen uudelleen. Paddlen tilaustasi ei peruta, ja se jatkuu.</string>
+    <string name="spp_remove_licence_key_confirm">Poista</string>
+    <string name="spp_remove_licence_key_done">Lisenssiavain poistettu.</string>
 </resources>

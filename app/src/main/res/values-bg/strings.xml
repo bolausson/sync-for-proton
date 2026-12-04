@@ -121,7 +121,7 @@
     <string name="toast_redownloading">Повторно изтегляне на %s от Proton…</string>
     <string name="toast_uploading">Качване на локални %s в Proton…</string>
     <string name="toast_resync_failed">Повторната синхронизация е неуспешна: %s</string>
-    <string name="toast_preparing_resync">Подготвя се повторна синхронизация, може да отнеме няколко секунди…</string>
+    <string name="toast_preparing_resync">Подготвя се повторна синхронизация…</string>
     <string name="toast_resync_in_flight">Повторната синхронизация вече се изпълнява, моля, изчакайте</string>
     <string name="label_contacts_lower">контакти</string>
     <string name="label_calendar_lower">календар</string>
@@ -312,6 +312,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Някое приложение добави събитието „%1$s“ в календара %2$s. Другите, които имат достъп до този календар, биха го видели.</string>
     <string name="action_new_event_move">Преместване в %1$s</string>
     <string name="action_new_event_publish">Публикуване</string>
+    <string name="notification_new_event_hold_move">Премести</string>
+    <string name="notification_new_event_hold_keep">Запази</string>
+    <string name="notification_new_event_hold_publish">Публикувай</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d събитие чака вашето решение</item>
         <item quantity="other">%d събития чакат вашето решение</item>

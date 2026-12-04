@@ -1,7 +1,6 @@
 package me.proton.sync.settings
 
 import android.accounts.AccountManager
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -164,14 +163,12 @@ internal object ContactFilterPreviewUi {
         )
     } catch (_: Exception) {
         withContext(Dispatchers.Main) {
-            Toast.makeText(
+            // A dialog: the cause's own text has any length, which a toast would cut after two lines. No result
+            // dialog follows, and run() dismisses the reading dialog under it right after.
+            AppDialogBuilder.showMessage(
                 activity,
-                activity.getString(
-                    R.string.contact_filter_preview_failed,
-                    cause.message ?: cause.javaClass.simpleName
-                ),
-                Toast.LENGTH_LONG,
-            ).show()
+                activity.getString(R.string.contact_filter_preview_failed, cause.message ?: cause.javaClass.simpleName),
+            )
         }
         null
     }

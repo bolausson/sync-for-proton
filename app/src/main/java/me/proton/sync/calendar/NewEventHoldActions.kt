@@ -76,10 +76,10 @@ internal object NewEventHoldActions {
      * Applies [choice] to the held series whose parent row is [eventId] of [account], from [origin] ("notification",
      * "dialog", "debug"). [expectedState] is the state the button was drawn for (null: the debug verb, any state its
      * choice allows): an entry in another state now gives [Outcome.NOT_WAITING]. [expectedTargetCalendarId] is the
-     * calendar the Move button named, when it named one: a default changed since the prompt was drawn gives
-     * [Outcome.FAILED], and the prompt is posted again with the new name. [requestSync] false (the debug verbs' nosync)
-     * skips only the sync request, and says so. Then the prompts are brought up to date, and one UserAction line says
-     * what happened; never a title. Never throws but for a cancellation.
+     * calendar the Move button was drawn for, when it had one: a default changed since the prompt was drawn gives
+     * [Outcome.FAILED], and the prompt is posted again for the new default. [requestSync] false (the debug verbs'
+     * nosync) skips only the sync request, and says so. Then the prompts are brought up to date, and one UserAction
+     * line says what happened; never a title. Never throws but for a cancellation.
      */
     suspend fun answer(
         context: Context,

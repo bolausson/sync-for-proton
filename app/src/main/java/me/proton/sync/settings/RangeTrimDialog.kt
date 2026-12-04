@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.AccessibilityDelegateCompat
@@ -72,7 +71,8 @@ internal class RangeTrimDialog(private val activity: AppCompatActivity, private 
                 if (activity.isFinishing || activity.isDestroyed) return@launch
                 if (loaded == null) {
                     SyncLog.w(TAG, "Remove older events: the calendars of '${account.name}' could not be read; nothing shown")
-                    if (!offer) Toast.makeText(activity, R.string.trim_read_failed, Toast.LENGTH_LONG).show()
+                    // Titled as the two messages below are; a toast cut this reason in most languages.
+                    if (!offer) AppDialogBuilder.showMessage(activity, R.string.trim_read_failed, title = R.string.trim_dialog_title)
                     return@launch
                 }
                 val choices = RangeTrimRunner.choices(prefs, account.name)

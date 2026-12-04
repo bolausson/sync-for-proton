@@ -134,18 +134,26 @@ class DefaultCalendarPickerDebugTest {
         // Each kind reaches its own text on the row.
         val show = body(source("settings/DefaultCalendarPicker.kt"), "fun show(account: Account, debug: Debug? = null) {")
         assertTrue(show, show.contains("Kind.INCOMPLETE -> message(R.string.default_calendar_incomplete)"))
-        assertTrue(show, show.contains("Kind.UNREACHABLE -> Toast.makeText(activity, R.string.default_calendar_unreachable, Toast.LENGTH_LONG).show()"))
+        // Since 2.2.3 a failed load is the titled message with OK too, no longer a toast that cut it after two lines.
+        assertTrue(show, show.contains("Kind.UNREACHABLE -> message(R.string.default_calendar_unreachable)"))
+        assertTrue(show, show.contains("Kind.AUTH -> message(R.string.error_session_expired)"))
+        assertFalse(show, show.contains("Toast."))
     }
 
     @Test
-    fun `the checked calendar applies nothing, and a change's toast reads its text while the screen is alive`() {
+    fun `the checked calendar applies nothing, and a change's answer reads its text while the screen is alive`() {
         val picker = source("settings/DefaultCalendarPicker.kt")
         // The load brought the phone in line already; the list may be older than a change made since.
         assertTrue(!picker.contains("bringInLine"))
         val picked = body(picker, "private fun onPicked(")
         val texts = picked.indexOf("val texts = TOASTS.associateWith { activity.getString(it) }")
         assertTrue(picked, texts >= 0 && texts < picked.indexOf("saveScope.launch {"))
-        assertTrue(picked, picked.contains("Toast.makeText(app, texts.getValue(toastFor(outcome)), Toast.LENGTH_LONG)"))
+        // A change made is a toast; a refusal or a failure is the titled message while the screen is there, and the toast
+        // (read while it was alive) once it is gone, since a dialog on a gone screen would crash.
+        val answer = picked.substringAfter("val text = texts.getValue(toastFor(outcome))", "")
+        assertTrue(picked, answer.contains("if (outcome == SaveOutcome.Saved || activity.isFinishing || activity.isDestroyed) {"))
+        assertTrue(answer, answer.contains("Toast.makeText(app, text, Toast.LENGTH_LONG).show()") && answer.contains("message(text)"))
+        assertTrue(picker, picker.contains("private fun message(text: CharSequence) {"))
     }
 
     @Test

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Login & 2FA screens — applied programmatically because the
-         window-insets listener overwrites root padding. -->
+    <!-- Sign-in screen (and its 2FA and mailbox password steps): the padding of the scrolling
+         content in activity_login.xml. LoginActivity pads the root with the insets only. -->
     <dimen name="login_screen_horizontal_padding">24dp</dimen>
     <dimen name="login_screen_vertical_padding">32dp</dimen>
 
@@ -40,4 +40,7 @@
     <dimen name="sfp_text_row_sub">12.5sp</dimen>
     <dimen name="sfp_text_row_value">14.5sp</dimen>
     <dimen name="sfp_text_button">15.5sp</dimen>
+
+    <!-- the log viewer's line count: its gap to the filter beside it (LogViewerActivity.placeLogCount) -->
+    <dimen name="log_count_gap">8dp</dimen>
 </resources>

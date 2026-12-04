@@ -56,12 +56,26 @@ class ProtonSyncApp : Application() {
         // the user keeps one) is open.
         val settingsRepair = repairSettingTypes()
         applyVerboseLoggingPref()
+        // Tells when the app is left, which hides the subscription card's hidden Remove licence key again.
+        registerActivityLifecycleCallbacks(me.proton.sync.settings.HiddenLicenceButton.lifecycleCallbacks)
         // Resume the user-chosen file log if it was enabled and the folder grant still holds.
         // This is the only path that writes the log to storage; without it the log lives in
         // memory only and does not survive the process.
         FileLogController.initFromPrefs(this)
         SyncLog.i(TAG, "${getString(R.string.app_name)} ${getString(R.string.version_label)} starting (verbose=${SyncLog.isVerboseEnabled()})")
         settingsRepair?.let { SyncLog.w(TAG, it) }
+        // Before any activity starts. On Android 12 and older a restored language still waiting is applied first: the
+        // app ended while the import's result dialog was up (ImportManager.setPendingLanguage), and AppCompat holds it
+        // for every screen that attaches. On 13 and later the first settings or sign-in screen applies it instead: a
+        // screen's record takes the app's language once, when it is created, and Android 15 and later attach one
+        // restored from Recents only after this. Then AppLanguageHandOver: Android (13 and later) and AppCompat's own
+        // record (12 and older) keep the app language, and KEY_APP_LANGUAGE_TAG is the settings backup's copy. On 12
+        // and older that copy is the later choice wherever it differs from AppCompat's record (a pick from before
+        // 2.2.3, or a language AppCompat held only in memory when the app ended), so it is handed to AppCompat. On 13
+        // and later AppCompat's one-time hand-over of its record could otherwise reset the language the user picked.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) me.proton.sync.backup.ImportManager.applyPendingLanguage(this)
+        AppLanguageHandOver.keepEarlierPick(this)
+        AppLanguageHandOver.protect(this)
         // The field evidence for event times: which tz data java.time uses here, whether it looks stuck,
         // and whether the app may contact tzurl.org ("Update time zones online").
         logTimeZoneSource()

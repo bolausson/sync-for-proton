@@ -135,11 +135,22 @@ class SubscriptionManager @Inject constructor(
         return true
     }
 
-    /** Forget the stored subscription id (user-initiated). */
-    fun clearLicense() {
+    /**
+     * The card's hidden Remove licence key (BillingUi.confirmRemoveLicenceKey): this phone forgets its id and what the
+     * licence checks stored about it, as a fresh install has none, so the card becomes the no-subscription one, whose
+     * Enter subscription ID takes the same id again, or another. Sync stops here at once. Paddle's subscription is not
+     * touched: it renews or ends as before, and its id works on any phone it is entered on.
+     *
+     * NoSubscription, not Expired: the check of a phone without an id says Expired when a product was ever stored, and a
+     * deliberate removal is no ended subscription. A check still running for the old id is dropped when it lands
+     * (applyVerdict compares the id it checked with the stored one). The id itself is never logged.
+     */
+    @Synchronized
+    fun removeLicense() {
         prefs.edit().remove(SyncPreferences.KEY_PADDLE_SUB_ID).remove(SyncPreferences.KEY_LICENSE_CONFIRMED).apply()
         clearGrace()
-        scope.launch { refreshState() }
+        transition(SubscriptionState.NoSubscription)
+        SyncLog.i(TAG, "Subscription id removed from this phone (the card's hidden Remove licence key)")
     }
 
     /**

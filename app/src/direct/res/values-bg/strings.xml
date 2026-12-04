@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Услугата за абонаменти е недостъпна. Моля, опитайте отново по-късно.</string>
     <string name="spp_manage_no_connection">Няма връзка. Проверете дали телефонът ви е свързан с интернет, след което опитайте отново.</string>
     <string name="spp_no_browser">Не е намерен браузър. Инсталирайте или активирайте такъв, след което опитайте отново.</string>
+    <string name="spp_btn_remove_licence_key">Премахване на лицензионния ключ</string>
+    <string name="spp_remove_licence_key_title">Да се премахне ли лицензионният ключ?</string>
+    <string name="spp_remove_licence_key_message">Акаунтите ви в Proton и данните им остават на този телефон. Премахва се само лицензионният ключ: идентификаторът на абонамента, с който този телефон се синхронизира. Синхронизирането спира тук, докато не въведете отново ключ. Абонаментът ви при Paddle не се отменя и продължава.</string>
+    <string name="spp_remove_licence_key_confirm">Премахване</string>
+    <string name="spp_remove_licence_key_done">Лицензионният ключ е премахнат.</string>
 </resources>

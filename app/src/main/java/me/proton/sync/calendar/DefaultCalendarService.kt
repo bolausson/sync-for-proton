@@ -33,7 +33,7 @@ internal class DefaultCalendarService(
     /**
      * Runs after [bringInLine] wrote the phone's primary rows (a change Proton confirmed, or the load bringing the phone
      * in line): on the caller's background thread, after PrimaryCalendarPicks.applyOutsideSync has released its lock.
-     * The prompts about new events held in shared calendars name the default calendar on their Move button
+     * The prompts about new events held in shared calendars carry the default calendar in their Move button
      * (NewEventHolds.refreshOutsideSync). Must not throw.
      */
     private val afterPrimaryRowsMoved: suspend (Context, Account) -> Unit = { _, _ -> },

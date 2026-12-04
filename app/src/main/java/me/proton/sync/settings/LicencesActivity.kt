@@ -81,6 +81,7 @@ class LicencesActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
         binding.toolbar.setNavigationOnClickListener { finish() }
+        ToolbarTitle.letWrap(binding.toolbar)
 
         // The rows arrive after the first layout, so the scroll position of a rotation waits for them.
         adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY

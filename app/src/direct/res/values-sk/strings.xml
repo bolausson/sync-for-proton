@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Služba predplatného nie je dostupná. Skúste to znova neskôr.</string>
     <string name="spp_manage_no_connection">Žiadne pripojenie. Skontrolujte, či je telefón pripojený k internetu, a skúste to znova.</string>
     <string name="spp_no_browser">Nenašiel sa žiadny prehliadač. Nainštalujte alebo povoľte prehliadač a skúste to znova.</string>
+    <string name="spp_btn_remove_licence_key">Odstrániť licenčný kľúč</string>
+    <string name="spp_remove_licence_key_title">Odstrániť licenčný kľúč?</string>
+    <string name="spp_remove_licence_key_message">Vaše účty Proton a ich údaje zostanú v tomto telefóne. Odstráni sa len licenčný kľúč: ID predplatného, vďaka ktorému sa tento telefón synchronizuje. Synchronizácia sa tu zastaví, kým znova nezadáte kľúč. Vaše predplatné u Paddle sa nezruší a pokračuje ďalej.</string>
+    <string name="spp_remove_licence_key_confirm">Odstrániť</string>
+    <string name="spp_remove_licence_key_done">Licenčný kľúč bol odstránený.</string>
 </resources>

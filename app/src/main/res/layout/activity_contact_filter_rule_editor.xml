@@ -9,8 +9,9 @@
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
+        style="@style/Widget.SyncForProton.Toolbar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
+        android:layout_height="wrap_content"
         app:navigationIcon="?attr/homeAsUpIndicator"
         app:navigationContentDescription="@string/btn_navigate_back"
         app:titleTextAppearance="@style/TextAppearance.SyncForProton.ScreenTitle" />
@@ -41,7 +42,14 @@
             </com.google.android.material.textfield.TextInputLayout>
 
             <!-- Reads as a sentence: this rule DOES x, in DIRECTION y, when CONDITIONS hold. The
-                 three controls are stacked in that order so the screen can be read straight down. -->
+                 three controls are stacked in that order so the screen can be read straight down.
+                 Each control is a vertical stack of full-width choices whose rows meet, so it still
+                 reads as one control: the group squares the inner corners and overlaps the strokes.
+                 Side by side, MaterialButtonToggleGroup.addView cut every label to one line with
+                 "..." after this XML was read ("Both ways" in 21 languages, "Don't sync" in 18), so
+                 the screen also lifts that limit in code (ContactFilterRuleEditorActivity.letChoicesWrap).
+                 The groups' 6dp margins stand in for the insets the choices no longer have; a margin on
+                 a choice itself would be lost, as a vertical group sets its children's margins. -->
             <TextView style="@style/ContactFilterSectionLabel"
                 android:text="@string/contact_filter_edit_action" />
 
@@ -49,22 +57,23 @@
                 android:id="@+id/group_action"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:orientation="vertical"
                 app:singleSelection="true"
                 app:selectionRequired="true">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_action_sync"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/contact_filters_action_sync" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_action_exclude"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/contact_filters_action_exclude" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
@@ -76,34 +85,31 @@
                 android:id="@+id/group_direction"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:orientation="vertical"
                 app:singleSelection="true"
                 app:selectionRequired="true">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_dir_download"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textSize="12sp"
                     android:text="@string/contact_filters_direction_download" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_dir_upload"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textSize="12sp"
                     android:text="@string/contact_filters_direction_upload" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_dir_both"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textSize="12sp"
                     android:text="@string/contact_filters_direction_both" />
             </com.google.android.material.button.MaterialButtonToggleGroup>
 
@@ -114,22 +120,23 @@
                 android:id="@+id/group_match"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:orientation="vertical"
                 app:singleSelection="true"
                 app:selectionRequired="true">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_match_all"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/contact_filter_match_all" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_match_any"
-                    style="@style/Widget.SyncForProton.Button.Ghost"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
+                    style="@style/Widget.SyncForProton.Button.Ghost.Choice"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/contact_filter_match_any" />
             </com.google.android.material.button.MaterialButtonToggleGroup>

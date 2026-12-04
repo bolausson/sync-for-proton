@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Prenumerationstjänsten är inte tillgänglig. Försök igen senare.</string>
     <string name="spp_manage_no_connection">Ingen anslutning. Kontrollera att din telefon är online och försök sedan igen.</string>
     <string name="spp_no_browser">Ingen webbläsare hittades. Installera eller aktivera en och försök sedan igen.</string>
+    <string name="spp_btn_remove_licence_key">Ta bort licensnyckel</string>
+    <string name="spp_remove_licence_key_title">Ta bort licensnyckeln?</string>
+    <string name="spp_remove_licence_key_message">Dina Proton-konton och deras data finns kvar på den här telefonen. Bara licensnyckeln tas bort: prenumerations-ID:t som låter den här telefonen synkronisera. Synkroniseringen stoppar här tills du anger en igen. Din prenumeration hos Paddle sägs inte upp och fortsätter.</string>
+    <string name="spp_remove_licence_key_confirm">Ta bort</string>
+    <string name="spp_remove_licence_key_done">Licensnyckeln har tagits bort.</string>
 </resources>

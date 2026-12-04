@@ -9,7 +9,6 @@ import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import com.android.billingclient.api.ProductDetails
 import kotlinx.coroutines.CoroutineScope
@@ -53,7 +52,7 @@ object BillingUi {
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: Exception) {
-            Toast.makeText(activity, activity.getString(R.string.error_billing_unavailable), Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(activity, R.string.error_billing_unavailable)
         }
     }
 
@@ -122,6 +121,17 @@ object BillingUi {
     @Suppress("UNUSED_PARAMETER")
     fun enterIdLabel(context: Context): String? = null
 
+    /**
+     * No hidden Remove licence key here: a Google Play subscription belongs to the Google account, and this phone
+     * stores no id that could be taken off it. Ten taps on the card's icon or title therefore show nothing.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun removeLicenceKeyLabel(context: Context, sm: SubscriptionManager): String? = null
+
+    /** Never reached (no label above); the licence_remove debug verb gets null. */
+    @Suppress("UNUSED_PARAMETER")
+    fun confirmRemoveLicenceKey(activity: SyncSettingsActivity, sm: SubscriptionManager): androidx.appcompat.app.AlertDialog? = null
+
     /** The trial card's button. */
     fun upgradeLabel(context: Context): String? = context.getString(R.string.btn_upgrade)
 
@@ -159,7 +169,7 @@ object BillingUi {
                 // Play may answer after the screen has gone (Back while it was asked); a dialog shown then would crash.
                 if (activity.isFinishing || activity.isDestroyed) return@withContext
                 if (details == null) {
-                    Toast.makeText(activity, activity.getString(R.string.error_billing_unavailable), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(activity, R.string.error_billing_unavailable)
                     return@withContext
                 }
                 val plans = PlayOfferSelection.plans(offersOf(details))
@@ -181,7 +191,7 @@ object BillingUi {
                     )
                 }
                 if (rows.isEmpty()) {
-                    Toast.makeText(activity, activity.getString(R.string.error_billing_unavailable), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(activity, R.string.error_billing_unavailable)
                     return@withContext
                 }
                 // The title and the disclosure speak for every row: "no charge before day 7" only when it

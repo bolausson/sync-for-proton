@@ -14,12 +14,13 @@ import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import com.google.android.material.button.MaterialButton
 import com.google.gson.Gson
 import dagger.hilt.android.AndroidEntryPoint
 import me.proton.sync.R
@@ -58,6 +59,8 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityContactFilterRuleEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // Straight after inflation, which is where the toggle groups cut every choice to one line.
+        letChoicesWrap(binding)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -82,6 +85,8 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
         binding.toolbar.title = getString(
             if (isNew) R.string.contact_filter_edit_title_new else R.string.contact_filter_edit_title
         )
+        // After the title: the layout has none, and Toolbar creates the title's view with the first one.
+        ToolbarTitle.letWrap(binding.toolbar)
         binding.toolbar.setNavigationOnClickListener { finish() }
 
         binding.inputName.setText(rule.name)
@@ -320,7 +325,8 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
                     else -> null
                 }
                 if (complaint != null) {
-                    Toast.makeText(this, complaint, Toast.LENGTH_LONG).show()
+                    // Over the condition dialog, which stays open with what was typed.
+                    AppDialogBuilder.showMessage(this, complaint)
                     return@setOnClickListener
                 }
 
@@ -407,7 +413,7 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
     private fun preview() {
         val draft = currentRule()
         if (draft.conditions.isEmpty()) {
-            Toast.makeText(this, R.string.contact_filter_needs_condition, Toast.LENGTH_LONG).show()
+            AppDialogBuilder.showMessage(this, R.string.contact_filter_needs_condition)
             return
         }
 
@@ -428,13 +434,13 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
     private fun save() {
         val draft = currentRule()
         if (draft.name.isEmpty()) {
-            Toast.makeText(this, R.string.contact_filter_needs_name, Toast.LENGTH_LONG).show()
+            AppDialogBuilder.showMessage(this, R.string.contact_filter_needs_name)
             return
         }
         if (draft.conditions.isEmpty()) {
             // The evaluator treats a conditionless rule as never matching, which is the safe
             // reading, but saving one silently is just a rule that does nothing.
-            Toast.makeText(this, R.string.contact_filter_needs_condition, Toast.LENGTH_LONG).show()
+            AppDialogBuilder.showMessage(this, R.string.contact_filter_needs_condition)
             return
         }
         rule = draft
@@ -446,8 +452,9 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
         // Revision bumped here rather than in the list screen's onStop: an edit made through this
         // screen is a deliberate change and has to invalidate the cached verdicts.
         ContactFilterStore.save(this, accountName, set.copy(rules = rules, revision = set.revision + 1))
-        Toast.makeText(this, R.string.contact_filters_saved, Toast.LENGTH_SHORT).show()
-        finish()
+        // The rule is stored already. The message says when it applies, which a toast cut in many languages, and the
+        // editor closes when the message does (OK, Back or a tap outside).
+        AppDialogBuilder.showMessage(this, R.string.contact_filters_saved) { finish() }
     }
 
     private fun confirmDelete() {
@@ -489,6 +496,26 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
                     .putExtra(EXTRA_IS_NEW, isNew)
                     .putExtra(EXTRA_RULE_JSON, Gson().toJson(rule))
             )
+        }
+
+        /**
+         * Lets every choice of the three toggle groups wrap instead of ending in "...".
+         *
+         * MaterialButtonToggleGroup.addView (Material 1.14, setupButtonChild) sets maxLines 1 and ellipsize END on each
+         * button after its XML was read, so no layout or style attribute can undo it. This runs after inflation, and the
+         * groups never get a button later. Stacked full width the labels have room; at a large font size a long one now
+         * takes a second line, whole, instead of being cut. Internal so a debug build can lay the editor out off screen
+         * through the same code (RuleEditorDebug.measure, the verb rule-editor-measure).
+         */
+        internal fun letChoicesWrap(binding: ActivityContactFilterRuleEditorBinding) {
+            for (group in listOf(binding.groupAction, binding.groupDirection, binding.groupMatch)) {
+                for (choice in group.children) {
+                    if (choice is MaterialButton) {
+                        choice.maxLines = Int.MAX_VALUE
+                        choice.ellipsize = null
+                    }
+                }
+            }
         }
     }
 }

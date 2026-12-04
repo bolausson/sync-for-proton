@@ -130,10 +130,10 @@
     <string name="toast_calendar_sync_started">Kalendri s\u00fcnkroonimine alustatud</string>
     <string name="toast_sync_started">S\u00fcnkroonimine alustatud</string>
     <string name="toast_sync_nothing_enabled">Pole midagi sünkroonida: kontaktid ja kalender on välja lülitatud</string>
-    <string name="toast_redownloading">%s allalaadimine Proton serverist\u2026</string>
-    <string name="toast_uploading">Kohalike %s \u00fcleslaadimine Proton serverisse\u2026</string>
+    <string name="toast_redownloading">Allalaadimine Protonist: %s\u2026</string>
+    <string name="toast_uploading">\u00dcleslaadimine Protonisse: %s\u2026</string>
     <string name="toast_resync_failed">\u00dcmbers\u00fcnkroonimine eba\u00f5nnestus: %s</string>
-    <string name="toast_preparing_resync">\u00dcmbers\u00fcnkroonimise ettevalmistamine, see v\u00f5ib v\u00f5tta m\u00f5ne sekundi\u2026</string>
+    <string name="toast_preparing_resync">\u00dcmbers\u00fcnkroonimise ettevalmistamine\u2026</string>
     <string name="toast_resync_in_flight">\u00dcmbers\u00fcnkroonimine juba k\u00e4ib, palun oodake</string>
     <string name="label_contacts_lower">kontaktid</string>
     <string name="label_calendar_lower">kalender</string>
@@ -311,6 +311,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Üks rakendus lisas sündmuse „%1$s“ kalendrisse %2$s. Teised, kellel on sellele kalendrile juurdepääs, näeksid seda.</string>
     <string name="action_new_event_move">Teisalda kalendrisse %1$s</string>
     <string name="action_new_event_publish">Avalda</string>
+    <string name="notification_new_event_hold_move">Teisalda</string>
+    <string name="notification_new_event_hold_keep">Säilita</string>
+    <string name="notification_new_event_hold_publish">Avalda</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d sündmus ootab teie valikut</item>
         <item quantity="other">%d sündmust ootab teie valikut</item>

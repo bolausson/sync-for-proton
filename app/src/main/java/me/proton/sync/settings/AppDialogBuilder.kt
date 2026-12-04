@@ -1,11 +1,15 @@
 package me.proton.sync.settings
 
+import android.app.Activity
 import android.content.Context
 import android.content.DialogInterface
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.LinearLayoutCompat
 
 /**
  * The builder of every dialog of this app ([DialogBuilderSourceTest] keeps it so): AppCompat's own, except that neither
@@ -32,6 +36,7 @@ class AppDialogBuilder(context: Context) : AlertDialog.Builder(context) {
         dialog.create()
         dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.let(::showWholeTitle)
         for (which in BUTTONS) dialog.getButton(which)?.let(::wrapLabel)
+        letMessageGiveWay(dialog)
         return dialog
     }
 
@@ -69,6 +74,50 @@ class AppDialogBuilder(context: Context) : AlertDialog.Builder(context) {
             button.maxLines = Int.MAX_VALUE
             button.ellipsize = null
         }
+
+        /**
+         * A dialog with both a message and a view of its own (a field, a list): AppCompat's AlertDialogLayout then stops
+         * measuring its panels itself and stacks them as a plain vertical LinearLayoutCompat, which gives the message,
+         * measured first, all the height it asks for. On a large font that left the view and the buttons none: an
+         * Italian Fairphone 6 at the largest font size showed "Enter subscription ID" with only its scrolling message, no
+         * field and no buttons (2026-12-03). With a weight on the message's panel, the view and the buttons are measured
+         * at their full height and the message gives way: it keeps the height that is left, and scrolls. A dialog that
+         * fits is laid out exactly as before, since a weight changes nothing while nothing overflows.
+         */
+        internal fun letMessageGiveWay(dialog: AlertDialog) {
+            val message = dialog.findViewById<View>(androidx.appcompat.R.id.contentPanel) ?: return
+            val custom = dialog.findViewById<View>(androidx.appcompat.R.id.customPanel) ?: return
+            if (message.visibility == View.GONE || custom.visibility == View.GONE) return
+            val params = message.layoutParams as? LinearLayoutCompat.LayoutParams ?: return
+            params.weight = 1f
+            message.layoutParams = params
+        }
+
+        /**
+         * [text] in a dialog with OK: how a reason, an error or an instruction is shown since 2.2.3. These were toasts,
+         * which Android 12 and later cut after two lines, and most of them ran longer than that in some of the app's
+         * languages at a larger font size, some already at the default one. A message wraps and scrolls. [title]: the
+         * flow's own title, 0 for none. [onClosed] runs however the dialog closes (OK, Back, a tap outside).
+         * A screen that is finishing or gone has no window for a dialog (showing one would crash), so it gets the toast as
+         * before, with the text already read in the screen's language, and [onClosed] runs at once.
+         */
+        internal fun showMessage(activity: Activity, text: CharSequence, @StringRes title: Int = 0, onClosed: (() -> Unit)? = null) {
+            if (activity.isFinishing || activity.isDestroyed) {
+                Toast.makeText(activity.applicationContext, text, Toast.LENGTH_LONG).show()
+                onClosed?.invoke()
+                return
+            }
+            AppDialogBuilder(activity)
+                .apply { if (title != 0) setTitle(title) }
+                .setMessage(text)
+                .setPositiveButton(android.R.string.ok, null)
+                .apply { if (onClosed != null) setOnDismissListener { onClosed() } }
+                .show()
+        }
+
+        /** [showMessage] with the string [text], read through [activity]: below Android 13 only it carries the in-app language. */
+        internal fun showMessage(activity: Activity, @StringRes text: Int, @StringRes title: Int = 0, onClosed: (() -> Unit)? = null) =
+            showMessage(activity, activity.getText(text), title, onClosed)
 
         /** Whether [view]'s last line ends in "...", which is how DialogTitle cuts a title. */
         internal fun isCut(view: TextView): Boolean {

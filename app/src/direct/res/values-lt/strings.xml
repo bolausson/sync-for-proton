@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Prenumeratos paslauga nepasiekiama. Bandykite dar kartą vėliau.</string>
     <string name="spp_manage_no_connection">Nėra ryšio. Patikrinkite, ar telefonas prijungtas prie interneto, ir bandykite dar kartą.</string>
     <string name="spp_no_browser">Naršyklė nerasta. Įdiekite arba įjunkite naršyklę ir bandykite dar kartą.</string>
+    <string name="spp_btn_remove_licence_key">Pašalinti licencijos raktą</string>
+    <string name="spp_remove_licence_key_title">Pašalinti licencijos raktą?</string>
+    <string name="spp_remove_licence_key_message">Jūsų Proton paskyros ir jų duomenys lieka šiame telefone. Pašalinamas tik licencijos raktas: prenumeratos ID, su kuriuo šis telefonas sinchronizuojamas. Sinchronizavimas čia sustoja, kol vėl įvesite raktą. Jūsų Paddle prenumerata neatšaukiama ir tęsiasi.</string>
+    <string name="spp_remove_licence_key_confirm">Pašalinti</string>
+    <string name="spp_remove_licence_key_done">Licencijos raktas pašalintas.</string>
 </resources>

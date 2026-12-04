@@ -27,6 +27,7 @@
 
         <!-- default component styles -->
         <item name="materialCardViewStyle">@style/Widget.SyncForProton.Card</item>
+        <item name="materialButtonStyle">@style/Widget.SyncForProton.MaterialButton</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.SyncForProton.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.SyncForProton.Medium</item>
     </style>
@@ -52,6 +53,20 @@
 
     <style name="Widget.SyncForProton.Card.Hero">
         <item name="cardCornerRadius">@dimen/sfp_radius_hero</item>
+    </style>
+
+    <!-- What every MaterialButton falls back on (the theme's materialButtonStyle) for an attribute that
+         neither the button nor its own style sets: Material's Button plus hyphenation. Without it a word
+         wider than its button is split between two letters with no mark, and not even a hyphen in the
+         word is a break point. simple, TextView's own default for buttons, still breaks a label where
+         it fits word by word and hyphenates only a word that cannot fit on a line of its own. A language
+         the phone has no hyphenation patterns for still splits such a word between letters. Dialog
+         buttons get it too: Material's alert dialog overlays set only buttonBarButtonStyle. A button
+         held to one line with an ellipsis needs hyphenationFrequency none (as Segment), or Android draws
+         a hyphen after the "...". -->
+    <style name="Widget.SyncForProton.MaterialButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:breakStrategy">simple</item>
+        <item name="android:hyphenationFrequency">normal</item>
     </style>
 
     <!-- buttons: Filled primary -->
@@ -86,6 +101,20 @@
         <item name="iconTint">@color/sfp_text</item>
     </style>
 
+    <!-- One choice of a vertical MaterialButtonToggleGroup (the contact filter rule editor): a Ghost
+         button whose row meets the next one, so the stack still reads as one control. The group squares
+         the inner corners and lays each stroke over the one above; the 6dp insets of a plain Ghost button
+         would leave a gap between the rows instead, so the row itself is the 48dp touch target. The
+         padding only shows once the text is taller than the row: a label that wraps, or the largest font
+         sizes. -->
+    <style name="Widget.SyncForProton.Button.Ghost.Choice">
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
     <!-- Segment of a single-choice filter, sized and coloured for the dark console strip
          rather than the light Calm surfaces. Deliberately quieter than Ghost: this picks a
          lens on what is already on screen, it does not perform an action. -->
@@ -104,6 +133,9 @@
         <item name="android:textColor">@color/sfp_segment_text</item>
         <item name="backgroundTint">@color/sfp_segment_bg</item>
         <item name="rippleColor">@color/sfp_brand_violet</item>
+        <!-- MaterialButtonToggleGroup holds each segment to one line and cuts a long label with an
+             ellipsis. With the theme's hyphenation on, Android would draw a hyphen after it ("...-"). -->
+        <item name="android:hyphenationFrequency">none</item>
     </style>
 
     <!-- Quiet text action. Sits below Ghost in the hierarchy: for things that must stay findable
@@ -126,6 +158,17 @@
         <item name="android:textSize">@dimen/sfp_text_button</item>
         <item name="android:textColor">@color/sfp_danger</item>
         <item name="iconTint">@color/sfp_danger</item>
+    </style>
+
+    <!-- A screen's toolbar whose title may take a second line (ToolbarTitle.letWrap). The layout gives the toolbar
+         wrap_content; here it keeps the usual height as its minimum (?attr/actionBarSize: 56dp, 48dp in landscape, 64dp
+         on a tablet), so the bar grows only for a second line. The back arrow is held to that height as the fixed height
+         held it before (Material's own 56dp would make a landscape bar taller), and is centred on a taller title; in a
+         bar of the usual height that is where it always was. -->
+    <style name="Widget.SyncForProton.Toolbar" parent="Widget.MaterialComponents.Toolbar">
+        <item name="android:minHeight">?attr/actionBarSize</item>
+        <item name="maxButtonHeight">?attr/actionBarSize</item>
+        <item name="buttonGravity">center_vertical</item>
     </style>
 
     <!-- text appearances -->

@@ -33,7 +33,9 @@
                 android:src="@android:drawable/ic_lock_lock"
                 android:contentDescription="@string/label_subscription" />
 
+            <!-- Ten taps on it, or on the icon, show the hidden Remove licence key (HiddenLicenceButton). -->
             <TextView
+                android:id="@+id/text_subscription_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -90,6 +92,18 @@
                 android:layout_height="wrap_content"
                 android:minHeight="36dp"
                 android:text="@string/btn_manage_subscription"
+                android:textAllCaps="false"
+                android:visibility="gone"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                app:cornerRadius="8dp" />
+
+            <!-- Direct version only, hidden: ten taps on the card's icon or title show it (HiddenLicenceButton), while
+                 a subscription id is stored (BillingUi.removeLicenceKeyLabel). -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_subscription_remove_licence_key"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="36dp"
                 android:textAllCaps="false"
                 android:visibility="gone"
                 style="@style/Widget.MaterialComponents.Button.TextButton"

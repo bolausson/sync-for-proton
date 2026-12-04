@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Le service d\'abonnement est indisponible. Veuillez réessayer plus tard.</string>
     <string name="spp_manage_no_connection">Pas de connexion. Vérifiez que votre téléphone est connecté à Internet, puis réessayez.</string>
     <string name="spp_no_browser">Aucun navigateur trouvé. Installez ou activez un navigateur, puis réessayez.</string>
+    <string name="spp_btn_remove_licence_key">Supprimer la clé de licence</string>
+    <string name="spp_remove_licence_key_title">Supprimer la clé de licence ?</string>
+    <string name="spp_remove_licence_key_message">Vos comptes Proton et leurs données restent sur ce téléphone. Seule la clé de licence est supprimée : l\'identifiant d\'abonnement qui permet à ce téléphone de se synchroniser. La synchronisation s\'arrête ici jusqu\'à ce que vous en saisissiez une à nouveau. Votre abonnement chez Paddle n\'est pas résilié et continue.</string>
+    <string name="spp_remove_licence_key_confirm">Supprimer</string>
+    <string name="spp_remove_licence_key_done">Clé de licence supprimée.</string>
 </resources>

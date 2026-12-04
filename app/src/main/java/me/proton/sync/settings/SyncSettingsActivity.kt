@@ -23,11 +23,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import dagger.hilt.android.AndroidEntryPoint
+import me.proton.sync.AppLanguageHandOver
 import me.proton.sync.Plurals
 import me.proton.sync.ProtonSyncApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,6 +59,7 @@ import me.proton.sync.account.SignInErrors
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.backup.BackupFlowController
 import me.proton.sync.backup.BackupFormat
+import me.proton.sync.backup.ImportManager
 import me.proton.sync.billing.BillingUi
 import me.proton.sync.billing.ScheduledChange
 import me.proton.sync.billing.SubscriptionGate
@@ -221,6 +224,14 @@ class SyncSettingsActivity : AppCompatActivity() {
     /** Opened by an adb debug command ([handleDebugCommand]): no start-up notices either, except tz_warning show. */
     private var openedByDebugCommand = false
 
+    /**
+     * The account whose card the card_expand debug verb opened: the card builder keeps that card open, because the
+     * screen rebuilds its cards collapsed (onResume, sync and account changes) after the verb has run. Cleared when
+     * that card is collapsed by a tap, replaced by the next card_expand, and not kept when the screen is recreated.
+     * Only the verb sets it, so otherwise the cards start collapsed as always.
+     */
+    private var debugExpandedCard: String? = null
+
     /** The battery dialog went up in this onCreate: the next start-up dialog follows when it is dismissed. */
     private var batteryDialogShown = false
 
@@ -238,7 +249,15 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
+        // A restored language that waits (ImportManager.setPendingLanguage): this screen replaced the import's screen
+        // while its result dialog was up, which a rotation does. Before super.onCreate, so on Android 12 and older
+        // AppCompat's own onCreate takes it in place; on 13 and later Android restarts this screen in it.
+        val restoredLanguageApplied = ImportManager.applyPendingLanguage(this)
         super.onCreate(savedInstanceState)
+        // Android 13 and later: back from Recents after the app ended, this screen's record may still hold a language the
+        // app has since left (AppLanguageHandOver.realignRestoredScreen restarts it in the right one). Not after a
+        // restored language just now: Android restarts this screen in that one anyway.
+        if (savedInstanceState != null && !restoredLanguageApplied) AppLanguageHandOver.realignRestoredScreen(this)
         restoredInstance = savedInstanceState != null
         resumeTzNotice = savedInstanceState?.getBoolean(KEY_TZ_NOTICE_SHOWING, false) == true
         // Opened for the decision about a new event in a shared calendar: still no other start-up dialog once re-created.
@@ -432,11 +451,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                 throw e
             } catch (e: Exception) {
                 progress.dismiss()
-                Toast.makeText(
+                AppDialogBuilder.showMessage(
                     this@SyncSettingsActivity,
                     getString(R.string.name_repair_failed, e.message ?: e.javaClass.simpleName),
-                    Toast.LENGTH_LONG
-                ).show()
+                    title = R.string.label_name_repair,
+                )
                 return@launch
             }
             progress.dismiss()
@@ -469,19 +488,25 @@ class SyncSettingsActivity : AppCompatActivity() {
                             // navigated off, and swallowing it here would also break cancellation.
                             throw e
                         } catch (e: Exception) {
-                            Toast.makeText(
+                            AppDialogBuilder.showMessage(
                                 this@SyncSettingsActivity,
                                 getString(R.string.name_repair_failed, e.message ?: e.javaClass.simpleName),
-                                Toast.LENGTH_LONG
-                            ).show()
+                                title = R.string.label_name_repair,
+                            )
                             return@launch
                         }
-                        val text = if (outcome.failed == 0) {
-                            Plurals.text(this@SyncSettingsActivity, R.plurals.name_repair_done, outcome.repaired, outcome.repaired)
+                        // All repaired: a toast. Some left unchanged is a partial failure, and its second number lost its
+                        // meaning where a toast cut it (Greek with four digits): a message with the flow's title.
+                        if (outcome.failed == 0) {
+                            val text = Plurals.text(this@SyncSettingsActivity, R.plurals.name_repair_done, outcome.repaired, outcome.repaired)
+                            Toast.makeText(this@SyncSettingsActivity, text, Toast.LENGTH_LONG).show()
                         } else {
-                            Plurals.text(this@SyncSettingsActivity, R.plurals.name_repair_partial, outcome.repaired, outcome.repaired, outcome.failed)
+                            AppDialogBuilder.showMessage(
+                                this@SyncSettingsActivity,
+                                Plurals.text(this@SyncSettingsActivity, R.plurals.name_repair_partial, outcome.repaired, outcome.repaired, outcome.failed),
+                                title = R.string.label_name_repair,
+                            )
                         }
-                        Toast.makeText(this@SyncSettingsActivity, text, Toast.LENGTH_LONG).show()
                     }
                 }
                 .setNegativeButton(R.string.btn_cancel, null)
@@ -531,7 +556,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 if (chosen == current) return@setSingleChoiceItems
                 ContactNameMode.set(this, accountName, chosen)
                 onChosen(chosen)
-                Toast.makeText(this, R.string.name_mode_changed, Toast.LENGTH_LONG).show()
+                AppDialogBuilder.showMessage(this, R.string.name_mode_changed)
                 // The re-apply rides the next sync rather than starting one here: it only rewrites
                 // contacts Proton has no structured name for, and it should not queue a full sync
                 // behind a setting the user may still be reading about.
@@ -1009,7 +1034,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         val account = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).firstOrNull { it.name == name } ?: return
         if (fromCreate) openedForNewEventHold = true
         if (account.name in fullResyncInFlightAccounts) {
-            Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
             return
         }
         newEventHoldDialog.show(account, walk = NewEventHoldDialog.Walk.WAITING) { refreshNewEventHolds(account) }
@@ -1037,15 +1062,22 @@ class SyncSettingsActivity : AppCompatActivity() {
      *
      * - `backup_export`: the export, with accounts and a password when one is given, settings only otherwise.
      * - `backup_import`: the import of that file, as the button runs it when the user confirms and skips
-     *   any account already on the phone: accounts, settings, then the subscription step.
+     *   any account already on the phone: accounts, settings, then the subscription step, without the
+     *   result dialog.
+     * - `backup_import_dialog`: the same through the button's own last step, with its result dialog
+     *   (BackupFlowController.applyImport).
      * - `backup_restore_subscription`: only the subscription step, without accounts or settings.
      *
      * Logs outcomes only, never credentials, the subscription id or the password.
      */
     private fun handleDebugBackupCommand(command: String, passphrase: String?, fileName: String?) {
         val tag = "DebugCommand"
-        val name = fileName?.takeIf { it.matches(Regex("[A-Za-z0-9._-]+")) }
-            ?: "debug-backup.${me.proton.sync.backup.BackupFormat.EXTENSION}"
+        // A name it cannot take is refused rather than replaced by the default file, which would import another backup.
+        if (fileName != null && !fileName.matches(Regex("[A-Za-z0-9._-]+"))) {
+            SyncLog.w(tag, "$command ignored: a file name may hold only letters, digits, '.', '_' and '-'")
+            return
+        }
+        val name = fileName ?: "debug-backup.${me.proton.sync.backup.BackupFormat.EXTENSION}"
         val file = java.io.File(getExternalFilesDir("debug"), name)
         val uri = android.net.Uri.fromFile(file)
         lifecycleScope.launch(Dispatchers.IO) {
@@ -1073,22 +1105,42 @@ class SyncSettingsActivity : AppCompatActivity() {
             val info = outcome.info
             SyncLog.i(
                 tag,
-                "$command: file from the ${info.sourceFlavor} version ${info.sourceVersionCode}, " +
+                "$command: $name from the ${info.sourceFlavor} version ${info.sourceVersionCode}, " +
                     "this is the ${me.proton.sync.BuildConfig.FLAVOR} version; encrypted=${info.encrypted}, " +
                     "accounts=${payload.accounts.size}, settings=${payload.settings.size}, " +
                     "subscription id in file=${payload.subscriptionId != null}"
             )
-            if (command == "backup_import") {
-                val result = me.proton.sync.backup.ImportManager.apply(
-                    this@SyncSettingsActivity, sessionManager, keyManager, syncDatabase, payload,
-                    overwriteNames = emptySet(), restoreSettings = true
-                )
-                SyncLog.i(tag, "backup_import: $result")
+            if (command == "backup_import_dialog") {
+                // The button's own last step, on the main thread as the button starts it.
+                withContext(Dispatchers.Main) {
+                    if (!isFinishing && !isDestroyed) backupController.debugApplyImport(payload)
+                    else SyncLog.w(tag, "backup_import_dialog: the screen closed before the import")
+                }
+                return@launch
             }
-            val taken = me.proton.sync.backup.ImportManager.restoreSubscription(subscriptionManager, payload)
-            SyncLog.i(tag, "$command: subscription id taken=$taken")
-            withContext(Dispatchers.Main) {
-                if (!isFinishing && !isDestroyed) buildAccountCards()
+            // As the button (BackupFlowController.applyImport): the restore runs to its end even when this screen goes
+            // meanwhile, and the subscription and the language still follow.
+            withContext(NonCancellable) {
+                val result = if (command == "backup_import") {
+                    me.proton.sync.backup.ImportManager.apply(
+                        this@SyncSettingsActivity, sessionManager, keyManager, syncDatabase, payload,
+                        overwriteNames = emptySet(), restoreSettings = true
+                    ).also { SyncLog.i(tag, "backup_import: $it") }
+                } else {
+                    null
+                }
+                val taken = me.proton.sync.backup.ImportManager.restoreSubscription(subscriptionManager, payload)
+                SyncLog.i(tag, "$command: subscription id taken=$taken")
+                withContext(Dispatchers.Main) {
+                    if (!isFinishing && !isDestroyed) {
+                        // The button's onImportComplete on this screen.
+                        buildAccountCards()
+                        refreshTimeZoneUpdatesUi()
+                    }
+                    // As the import button does once its result is seen, also with the screen gone: last, because the
+                    // open screens then restart in the restored language.
+                    result?.restoredLanguage?.let { me.proton.sync.backup.ImportManager.applyRestoredLanguage(applicationContext, it) }
+                }
             }
         }
     }
@@ -1103,9 +1155,16 @@ class SyncSettingsActivity : AppCompatActivity() {
      * the button does, minus its confirmation dialog:
      *
      *   debug_command = sync | remove_account | resync_remote | resync_local | backup_export | backup_import |
-     *                   backup_restore_subscription   (see handleDebugBackupCommand) |
+     *                   backup_import_dialog | backup_restore_subscription   (see handleDebugBackupCommand) |
      *                   billing_offers | plan_picker | billing_start | billing_sheet (plan = monthly | yearly) |
-     *                   billing_manage | billing_update_payment | licences | logs | backup_settings | debug_log (file) |
+     *                   billing_manage | billing_update_payment | licence_reveal |
+     *                   licence_remove (confirm = its Remove pressed: the stored id is taken off this phone) |
+     *                   licences | logs | backup_settings | debug_log (file) |
+     *                   dialog_titles (file, or show = a title string's name, body) |
+     *                   app_language (tag = a language code of the app | system | show) |
+     *                   signin_screen (step = keyboard | error) | rule_editor_measure |
+     *                   backup_export_cancel (probe = empty | kept, close = cancel | back | outside | destroy) |
+     *                   message_probe (name, lang, toast, title, arg1 to arg4) |
      *                   log_redaction_probe | email_code (address) |
      *                   backup_reminder (part = export) | backup_scheduled |
      *                   srp_modulus (username) | signin_probe (username) |
@@ -1118,7 +1177,8 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   range (mode = all | custom, past, future) | external (state = on | off) | sweep_reset |
      *                   card_switch (switch = contacts | calendar | poll_attendees | external | notify_progress |
      *                   notify_contacts | notify_calendar | invites | updates | cancellations | invite_title,
-     *                   state = on | off) |
+     *                   state = on | off) | card_button (section) | card_expand (actions) | contact_filters |
+     *                   rule_editor (rule = new | edit | a name part, choices = the choices' names, comma-separated) |
      *                   trim (mode = check | on | off | interrupt, calendar = a name part | all) |
      *                   trim_dialog (offer, press = positive | negative) |
      *                   default_calendar (mode = list | open | cancel | pick, calendar = a name part, fixture = none |
@@ -1128,7 +1188,8 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   default_calendar_fixture (mode = fail | null | real | name, calendar = a name part) |
      *                   event_holds | event_hold (event_id, choice = move | keep | publish, expected_target, nosync) |
      *                   event_hold_dialog (event_id or -1, list = waiting | kept, press = move | keep | publish | none,
-     *                   nosync)
+     *                   nosync) |
+     *                   event_hold_prompt_fixture (lang = a language code, nomove, nopublish, clear; no account)
      *   account       = the account name as shown on its card
      *   section       = contacts | calendar | all   (default all)
      *
@@ -1157,7 +1218,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             SyncLog.w(tag, "'$command' ignored: not a fresh command from the debug entry point")
             return
         }
-        if (command == "backup_export" || command == "backup_import" || command == "backup_restore_subscription") {
+        if (command == "backup_export" || command == "backup_import" || command == "backup_import_dialog" ||
+            command == "backup_restore_subscription"
+        ) {
             handleDebugBackupCommand(command, passphrase, fileName)
             return
         }
@@ -1165,6 +1228,26 @@ class SyncSettingsActivity : AppCompatActivity() {
         when (command) {
             "billing_offers" -> {
                 BillingUi.debugLogOffers(this, subscriptionManager)
+                return
+            }
+            // The subscription card's hidden Remove licence key: ten taps on the card's title through its own
+            // listener, as a finger would give them.
+            "licence_reveal" -> {
+                debugLicenceReveal(tag)
+                return
+            }
+            // That button's confirmation dialog, as its tap opens it; with confirm=true its Remove is pressed too.
+            // Refused where the card offers no such button: no stored subscription id, or the play version.
+            "licence_remove" -> {
+                val confirm = intent.getBooleanExtra("confirm", false)
+                intent.removeExtra("confirm")
+                if (BillingUi.removeLicenceKeyLabel(this, subscriptionManager) == null) {
+                    SyncLog.w(tag, "licence_remove ignored: the card offers no Remove licence key (no stored subscription id, or the play version)")
+                    return
+                }
+                val dialog = showRemoveLicenceKeyDialog()
+                SyncLog.i(tag, "licence_remove: dialog=${dialog != null}, confirm=$confirm")
+                if (confirm) dialog?.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.performClick()
                 return
             }
             // The play version's plan picker; in the direct version, the Enter subscription ID dialog.
@@ -1186,15 +1269,40 @@ class SyncSettingsActivity : AppCompatActivity() {
                 openLicences()
                 return
             }
+            // The Language row's choice, through its handler (tag = a language code of the app, or system for "Auto
+            // (system default)"), or with show where the choice is kept, changing nothing (debugAppLanguage).
+            "app_language" -> {
+                debugAppLanguage(intent, tag)
+                return
+            }
             // The Logs and Backups tiles, through the buttons they press.
             "logs" -> {
                 SyncLog.i(tag, "logs: opening the log viewer")
                 binding.btnViewLogs.performClick()
                 return
             }
+            // The Add account button: the sign-in screen, for a screenshot; step = keyboard or error then acts on that
+            // new screen through its views, sending nothing (SignInScreenDebug).
+            "signin_screen" -> {
+                SignInScreenDebug.open(this, binding.btnAddAccount, intent)
+                return
+            }
             "backup_settings" -> {
                 SyncLog.i(tag, "backup_settings: opening the data backup settings")
                 binding.btnDataBackups.performClick()
+                return
+            }
+            // The rule editor's seven choices in every language of the app, laid out off screen at this phone's width,
+            // font size and theme through the screen's own code (RuleEditorDebug.measure). Opens nothing.
+            "rule_editor_measure" -> {
+                RuleEditorDebug.measure(this)
+                return
+            }
+            // Test fixture: a full export's passphrase prompt for a probe file it makes in the backup folder (probe =
+            // empty | kept), closed as close says (cancel | back | outside | destroy), then whether the file is still
+            // there; the probe is removed. Never exports (ExportCancelDebug).
+            "backup_export_cancel" -> {
+                me.proton.sync.backup.ExportCancelDebug.run(this, backupController, intent)
                 return
             }
             // The log viewer's Save button, into files/debug/ instead of a picked document.
@@ -1221,6 +1329,13 @@ class SyncSettingsActivity : AppCompatActivity() {
                     val name = fileName?.takeIf { it.matches(Regex("[A-Za-z0-9._-]+")) } ?: "dialog-titles.txt"
                     DialogTitleDebug.run(this, java.io.File(getExternalFilesDir("debug"), name))
                 }
+                return
+            }
+            // A string or plural as a reason's or an error's message dialog (AppDialogBuilder.showMessage, with title a
+            // string's name for the flow's title), or as a toast, in a language of the app: MessageProbeDebug. Logs the
+            // name, the language and the length.
+            "message_probe" -> {
+                MessageProbeDebug.run(this, intent)
                 return
             }
             // Test fixture: one line in each form the redaction knows, with made-up values. Since 2.0.4 SyncLog redacts
@@ -1499,6 +1614,13 @@ class SyncSettingsActivity : AppCompatActivity() {
                 refreshTimeZoneUpdatesUi()
                 return
             }
+            // Test fixture: one made-up prompt about a new event in a shared calendar, as a sync posts one, under a
+            // made-up account name (refused while an account has it), in a language of the app (lang); clear takes it
+            // down. Reads and writes no hold store, calendar, account or Proton (debugEventHoldPromptFixture).
+            "event_hold_prompt_fixture" -> {
+                debugEventHoldPromptFixture(intent, tag)
+                return
+            }
         }
         val am = AccountManager.get(this)
         val name = intent.getStringExtra("account")
@@ -1622,6 +1744,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                     SyncLog.i(tag, "card_switch: '$which' $state for '${account.name}'" + if (already) " (it already was)" else "")
                 }
             }
+            // A sync button of the account's card (section: contacts, calendar, all = Sync now), through its own
+            // listener as a tap runs it: a real sync, as the button starts one. Never the long press (full re-sync).
+            "card_button" -> debugCardButton(account, section, tag)
+            // The card header's tap, for a screenshot; actions also scrolls its last rows into view. Starts nothing.
+            "card_expand" -> debugCardExpand(account, intent, tag)
             // Test fixture: forget the custom range's daily sweep marks, so each calendar's next sync sweeps again.
             "sweep_reset" -> {
                 val prefs = PreferenceManager.getDefaultSharedPreferences(this)
@@ -1717,8 +1844,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             // on a waiting or kept event, keep on a waiting one. Move and publish then ask for the calendar sync as the
             // user's own, as the buttons do; nosync skips only that request, and while Android's automatic sync is on
             // Android still syncs after a Move (a provider change) and any later sync sends a published event. Keep
-            // sends nothing anywhere. expected_target is the calendar a Move button named, as the notification's
-            // carries it: another than the default now gives FAILED and the prompt again with the new name.
+            // sends nothing anywhere. expected_target is the calendar a Move button was drawn for, as the
+            // notification's carries it: another than the default now gives FAILED and the prompt again for the new
+            // default.
             "event_hold" -> {
                 val eventId = intent.getLongExtra("event_id", -1L)
                 val choice = debugHoldChoice(intent.getStringExtra("choice"))
@@ -1847,6 +1975,13 @@ class SyncSettingsActivity : AppCompatActivity() {
                     }
                 }
             }
+            // The contact filter rule editor without a tap (RuleEditorDebug.open): rule = new opens a blank rule as the
+            // rule list's Add rule does, choices preset as if tapped; edit the same blank rule as a stored one is shown;
+            // a name part the first stored rule whose name contains it, as a tap on its row. Nothing is stored unless
+            // Save or Delete is pressed on the phone.
+            "rule_editor" -> RuleEditorDebug.open(this, account.name, intent)
+            // The card's Contact filters row, through its own listener: the account's rule list. Starts nothing.
+            "contact_filters" -> debugContactFilters(account, tag)
             else -> SyncLog.w(tag, "Unknown command '$command'")
         }
     }
@@ -1857,6 +1992,164 @@ class SyncSettingsActivity : AppCompatActivity() {
         "keep" -> me.proton.sync.calendar.NewEventHoldActions.Choice.KEEP
         "publish" -> me.proton.sync.calendar.NewEventHoldActions.Choice.PUBLISH
         else -> null
+    }
+
+    /**
+     * The card_button debug verb: the sync button of [account]'s card for [section] (contacts, calendar, or all for Sync
+     * now), pressed through its own listener once the screen has rebuilt its cards (posted: onResume rebuilds them after
+     * a command ran). A button a finger cannot press now (off while a sync runs or waits, or a re-sync is prepared) is
+     * not pressed. Never the long press, which offers the full re-sync.
+     */
+    private fun debugCardButton(account: Account, section: String, tag: String) {
+        binding.root.post {
+            val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding
+            val button = when (section) {
+                "contacts" -> card?.btnSyncContacts
+                "calendar" -> card?.btnSyncCalendar
+                else -> card?.btnSyncNow
+            }
+            when {
+                button == null -> SyncLog.w(tag, "card_button ignored: no card for '${account.name}'")
+                !button.isEnabled -> SyncLog.w(
+                    tag,
+                    "card_button: $section not pressed for '${account.name}': the button is off while a sync runs or " +
+                        "waits, or a re-sync is prepared",
+                )
+                else -> {
+                    SyncLog.i(tag, "card_button: pressing $section for '${account.name}'")
+                    button.performClick()
+                }
+            }
+        }
+    }
+
+    /**
+     * The licence_reveal debug verb: ten taps on the subscription card's title through its own listener. Posted,
+     * because on a screen this command creates, onCreate sets that listener (setupSubscriptionBanner) only after
+     * handleDebugCommand has run, and a performClick() on a view without a listener does nothing.
+     */
+    private fun debugLicenceReveal(tag: String) {
+        binding.root.post {
+            repeat(HiddenLicenceButton.TAPS) { binding.subscriptionCard.textSubscriptionTitle.performClick() }
+            SyncLog.i(
+                tag,
+                "licence_reveal: shown=${HiddenLicenceButton.shown}, " +
+                    "button=${binding.subscriptionCard.btnSubscriptionRemoveLicenceKey.visibility == View.VISIBLE}",
+            )
+        }
+    }
+
+    /**
+     * The card_expand debug verb: [account]'s card header tapped through its own listener, posted because onResume
+     * rebuilds the cards after a command ran. The card then stays open through this screen's later rebuilds
+     * ([debugExpandedCard]) until a tap collapses it or another card_expand opens another card; a restart of the
+     * screen (rotation, language or dark mode) shows every card collapsed again. The extra actions also scrolls the
+     * card's last rows (Sync now, Re-authenticate, Remove) into view once the expansion (250 ms) is done. Starts
+     * nothing.
+     */
+    private fun debugCardExpand(account: Account, intent: Intent, tag: String) {
+        val actions = intent.getBooleanExtra("actions", false)
+        intent.removeExtra("actions")
+        binding.root.post {
+            val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding
+            if (card == null) {
+                SyncLog.w(tag, "card_expand ignored: no card for '${account.name}'")
+                return@post
+            }
+            if (card.accountContent.visibility != View.VISIBLE) card.accountHeader.performClick()
+            // Only after the tap, so the card opens through the header's own listener; from here on the builder keeps
+            // it open.
+            debugExpandedCard = account.name
+            if (actions) {
+                val last = card.btnRemoveAccount
+                last.postDelayed({ last.requestRectangleOnScreen(android.graphics.Rect(0, 0, last.width, last.height), true) }, 400L)
+            }
+            SyncLog.i(tag, "card_expand: '${account.name}' expanded" + if (actions) ", last rows in view" else "")
+        }
+    }
+
+    /** The contact_filters debug verb: the Contact filters row of [account]'s card, through its own listener (posted). */
+    private fun debugContactFilters(account: Account, tag: String) {
+        binding.root.post {
+            val row = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding?.rowContactFilters
+            if (row == null) {
+                SyncLog.w(tag, "contact_filters ignored: no card for '${account.name}'")
+                return@post
+            }
+            SyncLog.i(tag, "contact_filters: opening the contact filter rules of '${account.name}'")
+            row.performClick()
+        }
+    }
+
+    /**
+     * The app_language debug verb: the extra tag is one of the app's language codes, or system for "Auto (system
+     * default)", applied through the Language row's own handler ([applyAppLanguage]) once the screen is resumed, as a
+     * tap would be; show logs where the choice is kept (AppCompat, the app's own preference, whether AppCompat's
+     * one-time hand-over of its own record to Android's per-app language is marked done (Android 13 and later) or
+     * whether that record exists (below Android 13), Android's per-app language, this screen's configuration) and
+     * changes nothing.
+     */
+    private fun debugAppLanguage(intent: Intent, tag: String) {
+        val raw = intent.getStringExtra("tag")
+        intent.removeExtra("tag")
+        val appCompat = androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        if (raw == "show") {
+            val handOver = packageManager.getComponentEnabledSetting(
+                android.content.ComponentName(this, me.proton.sync.AppLanguageHandOver.HOLDER_SERVICE)
+            )
+            val platform = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                getSystemService(android.app.LocaleManager::class.java)?.applicationLocales?.toLanguageTags()
+            } else {
+                "none below Android 13"
+            }
+            val stored = PreferenceManager.getDefaultSharedPreferences(this).getString(SyncPreferences.KEY_APP_LANGUAGE_TAG, null)
+            // The hand-over exists only on Android 13 and later; below, AppCompat's own record is what keeps the choice
+            // (read through LocaleManagerCompat, which reads that record below 13; '' = no record).
+            val handOverText = when {
+                android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ->
+                    "only on Android 13 and later; AppCompat's record '" +
+                        androidx.core.app.LocaleManagerCompat.getApplicationLocales(this).toLanguageTags() + "'"
+                handOver == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "done"
+                else -> "not done ($handOver)"
+            }
+            SyncLog.i(
+                tag,
+                "app_language show: AppCompat '$appCompat', stored '$stored', hand-over $handOverText, " +
+                    "Android '$platform', this screen '${resources.configuration.locales.toLanguageTags()}'",
+            )
+            return
+        }
+        val language = if (raw == "system") "" else raw.orEmpty()
+        val asLanguage = android.content.res.Configuration(resources.configuration)
+            .apply { setLocale(java.util.Locale.forLanguageTag(language)) }
+        // Each strings.xml names its own language, so a code the app does not ship (it would show English) is refused.
+        val shipped = language.isEmpty() || (language.matches(Regex("[a-z]{2}")) &&
+            createConfigurationContext(asLanguage).getString(R.string.plural_rules_language) == language)
+        if (raw == null || !shipped) {
+            SyncLog.w(tag, "app_language ignored: '$raw' is not one of the app's languages, system or show")
+            return
+        }
+        SyncLog.i(tag, "app_language: $raw (was '$appCompat')")
+        binding.root.post { applyAppLanguage(language) }
+    }
+
+    /**
+     * The event_hold_prompt_fixture debug verb: one made-up prompt about a new event in a shared calendar, posted as a
+     * sync posts one (NewEventHoldDebug.postPromptFixture) in the extra lang or, without one, the app's language as a sync
+     * posts it, with Move unless nomove and Publish unless nopublish; clear takes it down. Reads and writes no hold store, calendar, account or Proton.
+     */
+    private fun debugEventHoldPromptFixture(intent: Intent, tag: String) {
+        val lang = intent.getStringExtra("lang")?.takeIf { it.matches(Regex("[a-z]{2}")) }
+        val clear = intent.getBooleanExtra("clear", false)
+        val move = !intent.getBooleanExtra("nomove", false)
+        val publish = !intent.getBooleanExtra("nopublish", false)
+        for (extra in listOf("lang", "clear", "nomove", "nopublish")) intent.removeExtra(extra)
+        if (clear) {
+            me.proton.sync.calendar.NewEventHoldDebug.clearPromptFixture(this)
+            SyncLog.i(tag, "event_hold_prompt_fixture: taken down")
+        } else {
+            me.proton.sync.calendar.NewEventHoldDebug.postPromptFixture(this, lang, move, publish, tag)
+        }
     }
 
     /** What a manual sync request actually started. requestSync ignores setSyncAutomatically. */
@@ -1902,6 +2195,16 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupSubscriptionBanner() {
+        // Ten taps on the card's icon or title show the hidden Remove licence key (direct version only: the play
+        // version's BillingUi.removeLicenceKeyLabel is null, so its card never shows the button).
+        val revealTap = View.OnClickListener {
+            if (HiddenLicenceButton.tap(android.os.SystemClock.elapsedRealtime())) {
+                SyncLog.i("SyncSettings", "Subscription card: the hidden Remove licence key is shown")
+                updateSubscriptionBanner()
+            }
+        }
+        binding.subscriptionCard.iconSubscription.setOnClickListener(revealTap)
+        binding.subscriptionCard.textSubscriptionTitle.setOnClickListener(revealTap)
         // Tied to this screen's lifecycle: a free-standing scope kept every destroyed instance (each
         // rotation or language change) collecting and redrawing for the life of the process. While
         // stopped nothing is drawn; StateFlow hands the current value over again on restart.
@@ -1913,6 +2216,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             }
         }
     }
+
+    /**
+     * The hidden Remove licence key's tap: its confirmation (direct version), with the card redrawn once the dialog
+     * closes. A removal from a card that already reads "no subscription" changes no state, and the state collector alone
+     * would then leave the button standing.
+     */
+    private fun showRemoveLicenceKeyDialog(): androidx.appcompat.app.AlertDialog? =
+        BillingUi.confirmRemoveLicenceKey(this, subscriptionManager)?.also { it.setOnDismissListener { updateSubscriptionBanner() } }
 
     private fun updateSubscriptionBanner() {
         val card = binding.subscriptionCard
@@ -1926,6 +2237,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         card.subscriptionButtonRow.orientation = LinearLayout.HORIZONTAL
         // Only the direct version shows it, and only in the branches that call showEnterIdButton.
         card.btnSubscriptionEnterId.visibility = View.GONE
+        // Shown below, after the state's own buttons, only once ten taps revealed it.
+        card.btnSubscriptionRemoveLicenceKey.visibility = View.GONE
 
         when (state) {
             SubscriptionState.Unknown,
@@ -2034,6 +2347,17 @@ class SyncSettingsActivity : AppCompatActivity() {
                 showEnterIdButton(card)
                 card.iconSubscription.setImageResource(android.R.drawable.stat_notify_error)
             }
+        }
+
+        // The hidden Remove licence key (direct version): on any card while an id is stored, once ten taps on the
+        // card's icon or title showed it, until the app is left (HiddenLicenceButton). After a removal the card is the
+        // no-subscription one, whose Enter subscription ID takes the same id again, or another.
+        val removeLabel = if (HiddenLicenceButton.shown) BillingUi.removeLicenceKeyLabel(this, subscriptionManager) else null
+        if (removeLabel != null) {
+            card.btnSubscriptionRemoveLicenceKey.text = removeLabel
+            card.btnSubscriptionRemoveLicenceKey.visibility = View.VISIBLE
+            card.btnSubscriptionRemoveLicenceKey.setOnClickListener { showRemoveLicenceKeyDialog() }
+            card.subscriptionButtonRow.orientation = LinearLayout.VERTICAL
         }
 
         // With the buttons that open Paddle's portal, so it is read before either is tapped (direct version
@@ -2162,10 +2486,11 @@ class SyncSettingsActivity : AppCompatActivity() {
             val alias = accountManager.getUserData(account, "alias")
             cardBinding.valueAlias.text = alias ?: displayName
 
-            // --- Expand/collapse: always starts collapsed, however many accounts there are ---
-            var expanded = false
-            cardBinding.accountContent.visibility = View.GONE
-            cardBinding.expandIcon.rotation = 0f
+            // --- Expand/collapse: always starts collapsed, however many accounts there are (in a debug build, the
+            // card the card_expand verb opened stays open: debugExpandedCard) ---
+            var expanded = debugExpandedCard == account.name
+            cardBinding.accountContent.visibility = if (expanded) View.VISIBLE else View.GONE
+            cardBinding.expandIcon.rotation = if (expanded) 180f else 0f
 
             cardBinding.accountHeader.setOnClickListener {
                 expanded = !expanded
@@ -2173,6 +2498,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                     expandView(cardBinding.accountContent)
                     cardBinding.expandIcon.animate().rotation(180f).setDuration(200).start()
                 } else {
+                    if (debugExpandedCard == account.name) debugExpandedCard = null
                     collapseView(cardBinding.accountContent)
                     cardBinding.expandIcon.animate().rotation(0f).setDuration(200).start()
                     updateStatusLine(cardBinding, abAccount, account)
@@ -2227,14 +2553,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             refreshNewEventHolds(account)
             cardBinding.rowNewEventHolds.setOnClickListener {
                 if (account.name in fullResyncInFlightAccounts) {
-                    Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
                     return@setOnClickListener
                 }
                 newEventHoldDialog.show(account, walk = NewEventHoldDialog.Walk.WAITING) { refreshNewEventHolds(account) }
             }
             cardBinding.rowNewEventKept.setOnClickListener {
                 if (account.name in fullResyncInFlightAccounts) {
-                    Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
                     return@setOnClickListener
                 }
                 newEventHoldDialog.show(account, walk = NewEventHoldDialog.Walk.KEPT) { refreshNewEventHolds(account) }
@@ -2649,23 +2975,23 @@ class SyncSettingsActivity : AppCompatActivity() {
             // --- Per-section sync buttons ---
             cardBinding.btnSyncContacts.setOnClickListener {
                 if (!subscriptionManager.isSyncAllowed()) {
-                    Toast.makeText(this, getString(R.string.sync_disabled_no_subscription), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
                     return@setOnClickListener
                 }
                 if (account.name in fullResyncInFlightAccounts) {
-                    Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
                     return@setOnClickListener
                 }
                 SyncLog.i("UserAction", "Manual contacts sync requested for '${account.name}'")
                 // Announcing a sync that was declined is worse than saying nothing: the user
                 // switched the type off, tapped a button, and was told it had started.
+                // Started: a toast. Declined: the reason, as a message a toast no longer cuts.
                 val started = requestManualSync(account, abAccount, "contacts").contacts
-                Toast.makeText(
-                    this,
-                    if (started) getString(R.string.toast_contacts_sync_started)
-                    else getString(R.string.toast_resync_skipped, getString(R.string.sync_contacts)),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                if (started) {
+                    Toast.makeText(this, getString(R.string.toast_contacts_sync_started), Toast.LENGTH_SHORT).show()
+                } else {
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, getString(R.string.sync_contacts)))
+                }
             }
             cardBinding.btnSyncContacts.setOnLongClickListener {
                 showFullResyncDialog(account, abAccount, "contacts")
@@ -2674,21 +3000,20 @@ class SyncSettingsActivity : AppCompatActivity() {
 
             cardBinding.btnSyncCalendar.setOnClickListener {
                 if (!subscriptionManager.isSyncAllowed()) {
-                    Toast.makeText(this, getString(R.string.sync_disabled_no_subscription), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
                     return@setOnClickListener
                 }
                 if (account.name in fullResyncInFlightAccounts) {
-                    Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
                     return@setOnClickListener
                 }
                 SyncLog.i("UserAction", "Manual calendar sync requested for '${account.name}'")
                 val started = requestManualSync(account, abAccount, "calendar").calendar
-                Toast.makeText(
-                    this,
-                    if (started) getString(R.string.toast_calendar_sync_started)
-                    else getString(R.string.toast_resync_skipped, getString(R.string.sync_calendar)),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                if (started) {
+                    Toast.makeText(this, getString(R.string.toast_calendar_sync_started), Toast.LENGTH_SHORT).show()
+                } else {
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, getString(R.string.sync_calendar)))
+                }
             }
             cardBinding.btnSyncCalendar.setOnLongClickListener {
                 showFullResyncDialog(account, abAccount, "calendar")
@@ -2698,11 +3023,11 @@ class SyncSettingsActivity : AppCompatActivity() {
             // --- Sync all ---
             cardBinding.btnSyncNow.setOnClickListener {
                 if (!subscriptionManager.isSyncAllowed()) {
-                    Toast.makeText(this, getString(R.string.sync_disabled_no_subscription), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
                     return@setOnClickListener
                 }
                 if (account.name in fullResyncInFlightAccounts) {
-                    Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+                    AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
                     return@setOnClickListener
                 }
                 SyncLog.i("UserAction", "Manual sync (contacts + calendar) requested for '${account.name}'")
@@ -2710,12 +3035,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                 // This one said "Sync started" whatever happened, so an account with both types
                 // switched off reported a sync on every tap and never ran one.
                 val started = requestManualSync(account, abAccount, "all")
-                Toast.makeText(
-                    this,
-                    if (started.contacts || started.calendar) getString(R.string.toast_sync_started)
-                    else getString(R.string.toast_sync_nothing_enabled),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                if (started.contacts || started.calendar) {
+                    Toast.makeText(this, getString(R.string.toast_sync_started), Toast.LENGTH_SHORT).show()
+                } else {
+                    AppDialogBuilder.showMessage(this, R.string.toast_sync_nothing_enabled)
+                }
             }
 
             cardBinding.btnSyncNow.setOnLongClickListener {
@@ -2988,19 +3312,16 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     private fun applyDisplayNameRename(account: Account, newName: String) {
+        // Each answer is a message: the name in it has any length, which a toast cut after two lines.
         if (newName.isBlank()) {
-            Toast.makeText(this, R.string.toast_display_name_blank, Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, R.string.toast_display_name_blank)
             return
         }
         if (newName == account.name) return
 
         val am = accountManager
         if (am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).any { it.name == newName }) {
-            Toast.makeText(
-                this,
-                getString(R.string.toast_display_name_taken, newName),
-                Toast.LENGTH_LONG
-            ).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_display_name_taken, newName))
             return
         }
 
@@ -3013,14 +3334,10 @@ class SyncSettingsActivity : AppCompatActivity() {
                 .putBoolean(SyncPreferences.displayNameUserChosenKey(newName), true)
                 .putBoolean(SyncPreferences.displayNameRecoveryOfferedKey(newName), true)
                 .apply()
-            Toast.makeText(
-                this,
-                getString(R.string.toast_display_name_renamed, newName),
-                Toast.LENGTH_SHORT
-            ).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_display_name_renamed, newName))
             buildAccountCards()
         } else {
-            Toast.makeText(this, R.string.toast_display_name_failed, Toast.LENGTH_LONG).show()
+            AppDialogBuilder.showMessage(this, R.string.toast_display_name_failed)
         }
     }
 
@@ -3371,11 +3688,11 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     private fun showFullResyncDialog(account: Account, abAccount: Account, section: String = "all") {
         if (!subscriptionManager.isSyncAllowed()) {
-            Toast.makeText(this, getString(R.string.sync_disabled_no_subscription), Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
             return
         }
         if (account.name in fullResyncInFlightAccounts) {
-            Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
             return
         }
         val sectionLabel = when (section) {
@@ -3592,9 +3909,7 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     private fun performFullResyncRemoteToLocal(account: Account, abAccount: Account, requested: String = "all") {
         val section = sectionsStillEnabled(account, abAccount, requested) ?: run {
-            Toast.makeText(
-                this, getString(R.string.toast_resync_skipped, skippedSyncTypes), Toast.LENGTH_LONG,
-            ).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
             return
         }
         SyncLog.i("UserAction", "Force Remote→Local resync requested for '${account.name}' (section=$section)")
@@ -3745,7 +4060,8 @@ class SyncSettingsActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 SyncLog.e("UserAction", "Force Remote→Local local-wipe/sync-request FAILED for '${account.name}' (section=$section): ${e.message} - mappings/events may persist and the next sync could unchanged-skip and re-download nothing", e)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                    // The error's own text has any length. This job outlives the screen: a gone one gets the toast.
+                    AppDialogBuilder.showMessage(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: ""))
                 }
             } finally {
                 withContext(Dispatchers.Main) { markResyncEnd(account.name) }
@@ -3755,9 +4071,7 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     private fun performFullResyncLocalToRemote(account: Account, abAccount: Account, requested: String = "all") {
         val section = sectionsStillEnabled(account, abAccount, requested) ?: run {
-            Toast.makeText(
-                this, getString(R.string.toast_resync_skipped, skippedSyncTypes), Toast.LENGTH_LONG,
-            ).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
             return
         }
         SyncLog.i("UserAction", "Force Local→Remote resync requested for '${account.name}' (section=$section)")
@@ -3842,7 +4156,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
+                    // As in performFullResyncRemoteToLocal: a message, or the toast once the screen is gone.
+                    AppDialogBuilder.showMessage(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: ""))
                 }
             } finally {
                 withContext(Dispatchers.Main) { markResyncEnd(account.name) }
@@ -3971,13 +4286,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 SyncLog.w("SyncSettings", "Failed to compose report: ${e.message}")
-                runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        getString(R.string.toast_send_report_failed, e.message ?: ""),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                // A message (the error's text has any length), or the toast if the screen closed meanwhile.
+                runOnUiThread { AppDialogBuilder.showMessage(this, getString(R.string.toast_send_report_failed, e.message ?: "")) }
             }
         }.apply { isDaemon = true }.start()
     }
@@ -4141,7 +4451,7 @@ class SyncSettingsActivity : AppCompatActivity() {
     private fun setupSyncAllAccountsButton() {
         binding.btnSyncAllAccounts.setOnClickListener {
             if (!subscriptionManager.isSyncAllowed()) {
-                Toast.makeText(this, getString(R.string.sync_disabled_no_subscription), Toast.LENGTH_SHORT).show()
+                AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
                 return@setOnClickListener
             }
             val accounts = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
@@ -4160,12 +4470,12 @@ class SyncSettingsActivity : AppCompatActivity() {
             }
             // The count of accounts that actually started one, not of accounts that exist. With every
             // type switched off everywhere this used to report syncing three accounts and sync none.
-            Toast.makeText(
-                this,
-                if (syncing == 0) getString(R.string.toast_sync_nothing_enabled)
-                else Plurals.text(this@SyncSettingsActivity, R.plurals.toast_sync_all_started, syncing, syncing),
-                Toast.LENGTH_SHORT
-            ).show()
+            // None started: the reason, as a message, as the card's own Sync now button gives it.
+            if (syncing == 0) {
+                AppDialogBuilder.showMessage(this, R.string.toast_sync_nothing_enabled)
+            } else {
+                Toast.makeText(this, Plurals.text(this@SyncSettingsActivity, R.plurals.toast_sync_all_started, syncing, syncing), Toast.LENGTH_SHORT).show()
+            }
         }
         binding.btnSyncAllAccounts.setOnLongClickListener {
             showForceResyncAllDialog()
@@ -4179,11 +4489,11 @@ class SyncSettingsActivity : AppCompatActivity() {
      */
     private fun showForceResyncAllDialog() {
         if (!subscriptionManager.isSyncAllowed()) {
-            Toast.makeText(this, getString(R.string.sync_disabled_no_subscription), Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
             return
         }
         if (fullResyncInFlightAccounts.isNotEmpty()) {
-            Toast.makeText(this, getString(R.string.toast_resync_in_flight), Toast.LENGTH_SHORT).show()
+            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
             return
         }
         val accounts = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
@@ -4487,23 +4797,33 @@ class SyncSettingsActivity : AppCompatActivity() {
             AppDialogBuilder(this)
                 .setTitle(getString(R.string.label_language))
                 .setSingleChoiceItems(languageNames, checkedIdx) { dialog, which ->
-                    val tag = languageTags[which]
-                    val localeList = if (tag.isEmpty()) {
-                        androidx.core.os.LocaleListCompat.getEmptyLocaleList()
-                    } else {
-                        androidx.core.os.LocaleListCompat.forLanguageTags(tag)
-                    }
-                    androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(localeList)
-                    // Also written to our own preferences, because AppCompat keeps the chosen
-                    // locale in framework state that the settings backup cannot see. Without this
-                    // a restore brought back every preference on this screen except the language.
-                    PreferenceManager.getDefaultSharedPreferences(this)
-                        .edit().putString(SyncPreferences.KEY_APP_LANGUAGE_TAG, tag).apply()
+                    applyAppLanguage(languageTags[which])
                     dialog.dismiss()
                 }
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .show()
         }
+    }
+
+    /**
+     * The Language row's choice: [language] is one of the app's language tags, or "" for "Auto (system default)". Also
+     * the app_language debug verb's (debugAppLanguage).
+     */
+    private fun applyAppLanguage(language: String) {
+        // A pick here wins over a restored language still waiting (ImportManager.setPendingLanguage): forgotten before
+        // this screen restarts in the pick, since its onCreate would apply the restored one over it.
+        ImportManager.clearPendingLanguage(this)
+        val localeList = if (language.isEmpty()) {
+            androidx.core.os.LocaleListCompat.getEmptyLocaleList()
+        } else {
+            androidx.core.os.LocaleListCompat.forLanguageTags(language)
+        }
+        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(localeList)
+        // Also written to our own preferences, because AppCompat keeps the chosen
+        // locale in framework state that the settings backup cannot see. Without this
+        // a restore brought back every preference on this screen except the language.
+        PreferenceManager.getDefaultSharedPreferences(this)
+            .edit().putString(SyncPreferences.KEY_APP_LANGUAGE_TAG, language).apply()
     }
 
     /** @return true when the dialog went up. */

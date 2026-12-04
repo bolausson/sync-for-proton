@@ -125,7 +125,7 @@
     <string name="toast_redownloading">Opätovné sťahovanie %s z Proton…</string>
     <string name="toast_uploading">Nahrávanie lokálnych %s do Proton…</string>
     <string name="toast_resync_failed">Opätovná synchronizácia zlyhala: %s</string>
-    <string name="toast_preparing_resync">Pripravuje sa opätovná synchronizácia, môže to trvať niekoľko sekúnd…</string>
+    <string name="toast_preparing_resync">Pripravuje sa opätovná synchronizácia…</string>
     <string name="toast_resync_in_flight">Opätovná synchronizácia už prebieha, čakajte, prosím</string>
     <string name="label_contacts_lower">kontakty</string>
     <string name="label_calendar_lower">kalendár</string>
@@ -326,6 +326,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Niektorá aplikácia pridala udalosť „%1$s“ do kalendára %2$s. Videli by ju ostatní, s ktorými tento kalendár zdieľate.</string>
     <string name="action_new_event_move">Presunúť do: %1$s</string>
     <string name="action_new_event_publish">Publikovať</string>
+    <string name="notification_new_event_hold_move">Presunúť</string>
+    <string name="notification_new_event_hold_keep">Ponechať</string>
+    <string name="notification_new_event_hold_publish">Publikovať</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d udalosť čaká na vaše rozhodnutie</item>
         <item quantity="few">%d udalosti čakajú na vaše rozhodnutie</item>

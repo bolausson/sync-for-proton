@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Usługa subskrypcji jest niedostępna. Spróbuj ponownie później.</string>
     <string name="spp_manage_no_connection">Brak połączenia. Sprawdź, czy telefon jest połączony z internetem, a następnie spróbuj ponownie.</string>
     <string name="spp_no_browser">Nie znaleziono przeglądarki. Zainstaluj lub włącz przeglądarkę, a następnie spróbuj ponownie.</string>
+    <string name="spp_btn_remove_licence_key">Usuń klucz licencyjny</string>
+    <string name="spp_remove_licence_key_title">Usunąć klucz licencyjny?</string>
+    <string name="spp_remove_licence_key_message">Twoje konta Proton i ich dane pozostają na tym telefonie. Usuwany jest tylko klucz licencyjny: identyfikator subskrypcji, dzięki któremu ten telefon się synchronizuje. Synchronizacja zatrzymuje się tutaj, dopóki ponownie nie wprowadzisz klucza. Twoja subskrypcja w Paddle nie zostaje anulowana i trwa dalej.</string>
+    <string name="spp_remove_licence_key_confirm">Usuń</string>
+    <string name="spp_remove_licence_key_done">Klucz licencyjny usunięty.</string>
 </resources>

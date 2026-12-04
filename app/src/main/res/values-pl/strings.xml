@@ -130,7 +130,7 @@
     <string name="toast_redownloading">Ponowne pobieranie %s z Proton…</string>
     <string name="toast_uploading">Przesy\u0142anie lokalnych %s do Proton…</string>
     <string name="toast_resync_failed">Resynchronizacja nie powiod\u0142a si\u0119: %s</string>
-    <string name="toast_preparing_resync">Przygotowywanie resynchronizacji, mo\u017ce to potrwa\u0107 kilka sekund\u2026</string>
+    <string name="toast_preparing_resync">Przygotowywanie resynchronizacji\u2026</string>
     <string name="toast_resync_in_flight">Resynchronizacja jest ju\u017c w toku, prosz\u0119 czeka\u0107</string>
     <string name="label_contacts_lower">kontakty</string>
     <string name="label_calendar_lower">kalendarz</string>
@@ -339,6 +339,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Jedna z aplikacji dodała wydarzenie „%1$s” do kalendarza %2$s. Zobaczyłyby je inne osoby, z którymi współdzielisz ten kalendarz.</string>
     <string name="action_new_event_move">Przenieś do: %1$s</string>
     <string name="action_new_event_publish">Opublikuj</string>
+    <string name="notification_new_event_hold_move">Przenieś</string>
+    <string name="notification_new_event_hold_keep">Zachowaj</string>
+    <string name="notification_new_event_hold_publish">Opublikuj</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d wydarzenie oczekuje na Twoją decyzję</item>
         <item quantity="few">%d wydarzenia oczekują na Twoją decyzję</item>

@@ -138,7 +138,7 @@
     <string name="toast_redownloading">%s opnieuw downloaden van Proton…</string>
     <string name="toast_uploading">Lokale %s uploaden naar Proton…</string>
     <string name="toast_resync_failed">Hersynchronisatie mislukt: %s</string>
-    <string name="toast_preparing_resync">Hersynchronisatie wordt voorbereid, dit kan enkele seconden duren…</string>
+    <string name="toast_preparing_resync">Hersynchronisatie wordt voorbereid…</string>
     <string name="toast_resync_in_flight">Hersynchronisatie is al bezig, even geduld</string>
     <string name="label_contacts_lower">contacten</string>
     <string name="label_calendar_lower">agenda</string>
@@ -325,6 +325,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Een app heeft “%1$s” toegevoegd aan %2$s. Anderen met toegang tot deze agenda zouden de gebeurtenis zien.</string>
     <string name="action_new_event_move">Naar %1$s verplaatsen</string>
     <string name="action_new_event_publish">Vrijgeven</string>
+    <string name="notification_new_event_hold_move">Verplaatsen</string>
+    <string name="notification_new_event_hold_keep">Houden</string>
+    <string name="notification_new_event_hold_publish">Vrijgeven</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d gebeurtenis wacht op uw keuze</item>
         <item quantity="other">%d gebeurtenissen wachten op uw keuze</item>

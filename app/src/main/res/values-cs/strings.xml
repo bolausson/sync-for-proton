@@ -130,7 +130,7 @@
     <string name="toast_redownloading">Znovu se stahuj\u00ed %s z Proton…</string>
     <string name="toast_uploading">Nahr\u00e1v\u00e1n\u00ed lok\u00e1ln\u00edch %s do Proton…</string>
     <string name="toast_resync_failed">Resynchronizace se nezda\u0159ila: %s</string>
-    <string name="toast_preparing_resync">P\u0159\u00edprava resynchronizace, m\u016f\u017ee to trvat n\u011bkolik sekund\u2026</string>
+    <string name="toast_preparing_resync">P\u0159\u00edprava resynchronizace\u2026</string>
     <string name="toast_resync_in_flight">Resynchronizace ji\u017e prob\u00edh\u00e1, pros\u00edm \u010dekejte</string>
     <string name="label_contacts_lower">kontakty</string>
     <string name="label_calendar_lower">kalend\u00e1\u0159</string>
@@ -338,6 +338,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Některá aplikace přidala událost „%1$s“ do kalendáře %2$s. Viděli by ji ostatní, se kterými tento kalendář sdílíte.</string>
     <string name="action_new_event_move">Přesunout do: %1$s</string>
     <string name="action_new_event_publish">Publikovat</string>
+    <string name="notification_new_event_hold_move">Přesunout</string>
+    <string name="notification_new_event_hold_keep">Ponechat</string>
+    <string name="notification_new_event_hold_publish">Publikovat</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d událost čeká na vaše rozhodnutí</item>
         <item quantity="few">%d události čekají na vaše rozhodnutí</item>

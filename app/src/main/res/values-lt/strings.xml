@@ -137,7 +137,7 @@
     <string name="toast_redownloading">Pakartotinai atsisiunčiama %s iš Proton…</string>
     <string name="toast_uploading">Įkeliami vietiniai %s į Proton…</string>
     <string name="toast_resync_failed">Pakartotinė sinchronizacija nepavyko: %s</string>
-    <string name="toast_preparing_resync">Ruošiama pakartotinė sinchronizacija, tai gali užtrukti kelias sekundes…</string>
+    <string name="toast_preparing_resync">Ruošiama pakartotinė sinchronizacija…</string>
     <string name="toast_resync_in_flight">Pakartotinė sinchronizacija jau vyksta, palaukite</string>
     <string name="label_contacts_lower">kontaktus</string>
     <string name="label_calendar_lower">kalendorių</string>
@@ -325,6 +325,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Kita programėlė įtraukė įvykį „%1$s“ į kalendorių %2$s. Jį matytų ir kiti, turintys prieigą prie šio kalendoriaus.</string>
     <string name="action_new_event_move">Perkelti į %1$s</string>
     <string name="action_new_event_publish">Paskelbti</string>
+    <string name="notification_new_event_hold_move">Perkelti</string>
+    <string name="notification_new_event_hold_keep">Palikti</string>
+    <string name="notification_new_event_hold_publish">Paskelbti</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d įvykis laukia jūsų sprendimo</item>
         <item quantity="few">%d įvykiai laukia jūsų sprendimo</item>

@@ -126,7 +126,7 @@
     <string name="toast_redownloading">Ladataan %s uudelleen Protonista…</string>
     <string name="toast_uploading">Ladataan paikallisia %s Protoniin…</string>
     <string name="toast_resync_failed">Uudelleensynkronointi epäonnistui: %s</string>
-    <string name="toast_preparing_resync">Valmistellaan uudelleensynkronointia, tämä voi kestää muutaman sekunnin…</string>
+    <string name="toast_preparing_resync">Valmistellaan uudelleensynkronointia…</string>
     <string name="toast_resync_in_flight">Uudelleensynkronointi on jo käynnissä, odota</string>
     <string name="label_contacts_lower">yhteystiedot</string>
     <string name="label_calendar_lower">kalenteri</string>
@@ -325,6 +325,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Jokin sovellus lisäsi tapahtuman ”%1$s” kalenteriin %2$s. Muut, joilla on pääsy tähän kalenteriin, näkisivät sen.</string>
     <string name="action_new_event_move">Siirrä kalenteriin %1$s</string>
     <string name="action_new_event_publish">Julkaise</string>
+    <string name="notification_new_event_hold_move">Siirrä</string>
+    <string name="notification_new_event_hold_keep">Säilytä</string>
+    <string name="notification_new_event_hold_publish">Julkaise</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d tapahtuma odottaa valintaasi</item>
         <item quantity="other">%d tapahtumaa odottaa valintaasi</item>

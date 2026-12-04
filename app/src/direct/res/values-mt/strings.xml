@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Is-servizz tal-abbonament mhux disponibbli. Jekk jogħġbok erġa\' pprova iktar tard.</string>
     <string name="spp_manage_no_connection">M\'hemmx konnessjoni. Iċċekkja li t-telefon tiegħek huwa online, imbagħad erġa\' pprova.</string>
     <string name="spp_no_browser">Ma nstab l-ebda browser. Installa jew attiva wieħed, imbagħad erġa\' pprova.</string>
+    <string name="spp_btn_remove_licence_key">Neħħi ċ-ċavetta tal-liċenzja</string>
+    <string name="spp_remove_licence_key_title">Tneħħi ċ-ċavetta tal-liċenzja?</string>
+    <string name="spp_remove_licence_key_message">Il-kontijiet Proton tiegħek u d-data tagħhom jibqgħu fuq dan it-telefon. Titneħħa biss iċ-ċavetta tal-liċenzja: l-ID tal-abbonament li jħalli lil dan it-telefon jissinkronizza. Is-sinkronizzazzjoni tieqaf hawn sakemm iddaħħal waħda mill-ġdid. L-abbonament tiegħek ma\' Paddle ma jiġix ikkanċellat u jkompli għaddej.</string>
+    <string name="spp_remove_licence_key_confirm">Neħħi</string>
+    <string name="spp_remove_licence_key_done">Iċ-ċavetta tal-liċenzja tneħħiet.</string>
 </resources>

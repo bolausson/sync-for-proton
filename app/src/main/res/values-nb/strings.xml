@@ -126,7 +126,7 @@
     <string name="toast_redownloading">Laster ned %s på nytt fra Proton…</string>
     <string name="toast_uploading">Laster opp lokale %s til Proton…</string>
     <string name="toast_resync_failed">Resynkronisering mislyktes: %s</string>
-    <string name="toast_preparing_resync">Forbereder resynkronisering, dette kan ta noen sekunder…</string>
+    <string name="toast_preparing_resync">Forbereder resynkronisering…</string>
     <string name="toast_resync_in_flight">Resynkronisering pågår allerede, vennligst vent</string>
     <string name="label_contacts_lower">kontakter</string>
     <string name="label_calendar_lower">kalender</string>
@@ -326,6 +326,9 @@
     <string name="notification_new_event_hold_body_unknown_app">En app har lagt til «%1$s» i %2$s. Andre som har tilgang til denne kalenderen, ville se hendelsen.</string>
     <string name="action_new_event_move">Flytt til %1$s</string>
     <string name="action_new_event_publish">Frigi</string>
+    <string name="notification_new_event_hold_move">Flytt</string>
+    <string name="notification_new_event_hold_keep">Behold</string>
+    <string name="notification_new_event_hold_publish">Frigi</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d hendelse venter på valget ditt</item>
         <item quantity="other">%d hendelser venter på valget ditt</item>

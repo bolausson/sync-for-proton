@@ -217,7 +217,7 @@ object BackupSettings {
         "app_language_tag" to STRING,
         // "Update time zones online" (SyncPreferences.KEY_TIMEZONE_UPDATES), a device-wide switch on
         // the same card as the two logging switches. A choice, not device-bound and not secret.
-        // ImportManager applies it at once, as it does the language.
+        // ImportManager applies it at once; the language waits for the import's caller (ImportResult.restoredLanguage).
         "online_timezone_updates_enabled" to BOOLEAN,
     )
 

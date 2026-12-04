@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">De abonnementsdienst is niet beschikbaar. Probeer het later opnieuw.</string>
     <string name="spp_manage_no_connection">Geen verbinding. Controleer of de telefoon online is en probeer het dan opnieuw.</string>
     <string name="spp_no_browser">Geen browser gevonden. Installeer een browser of schakel er een in en probeer het dan opnieuw.</string>
+    <string name="spp_btn_remove_licence_key">Licentiesleutel verwijderen</string>
+    <string name="spp_remove_licence_key_title">Licentiesleutel verwijderen?</string>
+    <string name="spp_remove_licence_key_message">Uw Proton-accounts en hun gegevens blijven op deze telefoon. Alleen de licentiesleutel wordt verwijderd: de abonnements-ID waarmee deze telefoon synchroniseert. De synchronisatie stopt hier totdat u er opnieuw een invoert. Uw abonnement bij Paddle wordt niet opgezegd en loopt door.</string>
+    <string name="spp_remove_licence_key_confirm">Verwijderen</string>
+    <string name="spp_remove_licence_key_done">Licentiesleutel verwijderd.</string>
 </resources>

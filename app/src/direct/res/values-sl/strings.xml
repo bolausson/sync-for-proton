@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Storitev za naročnine ni na voljo. Poskusite znova pozneje.</string>
     <string name="spp_manage_no_connection">Ni povezave. Preverite, ali je telefon povezan z internetom, in poskusite znova.</string>
     <string name="spp_no_browser">Brskalnika ni bilo mogoče najti. Namestite ali omogočite brskalnik in poskusite znova.</string>
+    <string name="spp_btn_remove_licence_key">Odstrani licenčni ključ</string>
+    <string name="spp_remove_licence_key_title">Želite odstraniti licenčni ključ?</string>
+    <string name="spp_remove_licence_key_message">Vaši računi Proton in njihovi podatki ostanejo v tem telefonu. Odstrani se samo licenčni ključ: ID naročnine, s katerim se ta telefon sinhronizira. Sinhronizacija se tukaj ustavi, dokler znova ne vnesete ključa. Vaša naročnina pri Paddlu ni preklicana in še naprej teče.</string>
+    <string name="spp_remove_licence_key_confirm">Odstrani</string>
+    <string name="spp_remove_licence_key_done">Licenčni ključ je odstranjen.</string>
 </resources>

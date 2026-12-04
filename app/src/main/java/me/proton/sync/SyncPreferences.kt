@@ -480,13 +480,29 @@ object SyncPreferences {
     // ---- Diagnostic / debug settings (device-wide) ----
 
     /**
-     * The app language the user picked, as a BCP-47 tag ("" means follow the system).
+     * The app language the user picked, as a BCP-47 tag ("" means follow the system): the settings
+     * backup's copy, written by the Language row and by a restore, since the language in force lives
+     * outside SharedPreferences, where an export cannot see it.
      *
-     * AppCompat is the authority at runtime; this is a shadow copy kept purely so the settings
-     * backup can carry it, since setApplicationLocales stores framework state that a
-     * SharedPreferences export cannot see.
+     * Android 13 and later hold that language themselves and can change it in their own settings:
+     * there start-up never applies this key (a restore applies the language it brings), and an
+     * export reads the language from Android, using the key only to tell whether the user ever chose
+     * one. On Android 12 and older AppCompat keeps it in a record of its own, and start-up hands this
+     * key to AppCompat wherever the two differ (AppLanguageHandOver.keepEarlierPick).
      */
     const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
+
+    /**
+     * A restored app language not applied yet (ImportManager.setPendingLanguage and applyPendingLanguage): kept from
+     * the import's last step until a screen or a start applies it. Device-local, never part of a backup.
+     */
+    const val KEY_PENDING_APP_LANGUAGE = "pending_app_language"
+
+    /**
+     * Android 13 and later: the language Android held when [KEY_PENDING_APP_LANGUAGE] began to wait. Another one by
+     * the time it would be applied means the user picked it since, and the restored one is dropped. Device-local.
+     */
+    const val KEY_PENDING_APP_LANGUAGE_OVER = "pending_app_language_over"
 
     /** Key for the runtime verbose-logging toggle (see SyncLog.setVerboseEnabled). */
     const val KEY_VERBOSE_LOGGING = "verbose_logging_enabled"
@@ -656,7 +672,8 @@ object SyncPreferences {
         KEY_SUBSCRIPTION_LAST_CHECK, KEY_SUBSCRIPTION_PURCHASE_TOKEN, KEY_PADDLE_SUB_ID,
         KEY_LICENSE_FIRST_FAILED, KEY_SUBSCRIPTION_PAYMENT_FAILED, KEY_SUBSCRIPTION_PAUSED, KEY_SUBSCRIPTION_SUSPENDED,
         KEY_SUBSCRIPTION_SCHEDULED_CHANGE, KEY_SUBSCRIPTION_SCHEDULED_CHANGE_AT, KEY_LICENSE_CONFIRMED,
-        KEY_APP_LANGUAGE_TAG, KEY_VERBOSE_LOGGING, KEY_FILE_LOGGING, KEY_LOG_FOLDER_URI,
+        KEY_APP_LANGUAGE_TAG, KEY_PENDING_APP_LANGUAGE, KEY_PENDING_APP_LANGUAGE_OVER, KEY_VERBOSE_LOGGING,
+        KEY_FILE_LOGGING, KEY_LOG_FOLDER_URI,
         KEY_TIMEZONE_UPDATES, KEY_TZ_OUTDATED_NOTICE_ANSWER, KEY_TZ_OUTDATED_NOTICE_LAST_SHOWN_MS,
         KEY_TZ_RETIME_REQUESTED_IDENTITY, KEY_TZURL_SEEN_VERSION, KEY_DEBUG_TZDATA_VERSION_OVERRIDE,
         KEY_BACKUP_ENABLED, KEY_BACKUP_FOLDER_URI, KEY_BACKUP_INTERVAL_DAYS,

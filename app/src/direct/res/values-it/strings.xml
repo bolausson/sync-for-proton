@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Il servizio di abbonamento non è disponibile. Riprova più tardi.</string>
     <string name="spp_manage_no_connection">Nessuna connessione. Controlla che il tuo telefono sia connesso a Internet, poi riprova.</string>
     <string name="spp_no_browser">Nessun browser trovato. Installane o attivane uno, poi riprova.</string>
+    <string name="spp_btn_remove_licence_key">Rimuovi chiave di licenza</string>
+    <string name="spp_remove_licence_key_title">Rimuovere la chiave di licenza?</string>
+    <string name="spp_remove_licence_key_message">I tuoi account Proton e i loro dati restano su questo telefono. Viene rimossa solo la chiave di licenza: l\'ID abbonamento che permette a questo telefono di sincronizzarsi. La sincronizzazione si ferma qui finché non ne inserisci di nuovo una. Il tuo abbonamento con Paddle non viene annullato e continua.</string>
+    <string name="spp_remove_licence_key_confirm">Rimuovi</string>
+    <string name="spp_remove_licence_key_done">Chiave di licenza rimossa.</string>
 </resources>

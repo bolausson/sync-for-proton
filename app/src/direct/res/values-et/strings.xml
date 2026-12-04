@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Tellimusteenus pole saadaval. Palun proovige hiljem uuesti.</string>
     <string name="spp_manage_no_connection">Ühendus puudub. Kontrollige, kas telefon on internetiga ühendatud, ja proovige seejärel uuesti.</string>
     <string name="spp_no_browser">Brauserit ei leitud. Installige või lubage mõni brauser ja proovige seejärel uuesti.</string>
+    <string name="spp_btn_remove_licence_key">Eemalda litsentsivõti</string>
+    <string name="spp_remove_licence_key_title">Kas eemaldada litsentsivõti?</string>
+    <string name="spp_remove_licence_key_message">Teie Protoni kontod ja nende andmed jäävad sellesse telefoni. Eemaldatakse ainult litsentsivõti: tellimuse ID, millega see telefon sünkroonib. Sünkroonimine peatub siin, kuni sisestate uuesti võtme. Teie Paddle\'i tellimust ei tühistata ja see jätkub.</string>
+    <string name="spp_remove_licence_key_confirm">Eemalda</string>
+    <string name="spp_remove_licence_key_done">Litsentsivõti eemaldati.</string>
 </resources>

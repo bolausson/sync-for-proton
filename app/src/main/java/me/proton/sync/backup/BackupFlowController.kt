@@ -1,7 +1,10 @@
 package me.proton.sync.backup
 
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.View
 import android.widget.LinearLayout
@@ -10,9 +13,15 @@ import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.checkbox.MaterialCheckBox
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.proton.sync.Plurals
@@ -205,8 +214,13 @@ class BackupFlowController(
         return layout
     }
 
-    /** Step 2b (export, full only): prompt for + confirm the passphrase, then export. */
-    private fun promptExportPassphrase(uri: Uri) {
+    /**
+     * Step 2b (export, full only): prompt for + confirm the passphrase, then export. The picker has created the file at
+     * [uri] by now, empty: a prompt that closes without the export starting has it removed again ([PickedExportFile]).
+     * Internal, and returns the prompt it shows, for the debug verb backup-export-cancel ([ExportCancelDebug]), which
+     * closes it the ways a user can.
+     */
+    internal fun promptExportPassphrase(uri: Uri): AlertDialog {
         val d = activity.resources.displayMetrics.density
         val pad = (24 * d).toInt()
         val container = LinearLayout(activity).apply {
@@ -226,6 +240,7 @@ class BackupFlowController(
             .setPositiveButton(R.string.backup_btn_export, null) // overridden below to validate before dismiss
             .setNegativeButton(android.R.string.cancel, null)
             .create()
+        val picked = pickedExportFile(uri)
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val p1 = passphrase.text?.toString() ?: ""
@@ -240,11 +255,45 @@ class BackupFlowController(
                     passphraseConfirmLayout.error = activity.getString(R.string.backup_error_passphrase_mismatch)
                     return@setOnClickListener
                 }
+                picked.exportStarted()
                 dialog.dismiss()
                 runExport(uri, p1)
             }
         }
+        settleWhenClosed(dialog, picked)
         dialog.show()
+        return dialog
+    }
+
+    /**
+     * The file the picker created at [uri], removed again while still empty when the passphrase prompt closes without
+     * the export starting. The removal runs on a worker in a scope of its own: the screen's scope ends when the screen
+     * goes away, which is one of the times it runs.
+     */
+    private fun pickedExportFile(uri: Uri): PickedExportFile {
+        val resolver = activity.applicationContext.contentResolver
+        return PickedExportFile { CoroutineScope(Dispatchers.IO).launch { PickedExportFile.removeIfEmpty(resolver, uri) } }
+    }
+
+    /**
+     * Settles [picked] however [dialog] closes. Cancel, Back and a tap outside reach the dismiss listener. The screen
+     * going away (a rotation recreates it without the prompt) reaches ON_DESTROY, which starts the removal itself, as
+     * early as it can: Android runs a dismiss listener only after the destroy, and the permission the picker gave for the
+     * file ends with a screen that finishes. ON_DESTROY also closes the dialog while its window still exists, or Android
+     * reports a leaked window.
+     */
+    private fun settleWhenClosed(dialog: AlertDialog, picked: PickedExportFile) {
+        val closeOnDestroy = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                picked.promptClosed()
+                dialog.dismiss()
+            }
+        }
+        activity.lifecycle.addObserver(closeOnDestroy)
+        dialog.setOnDismissListener {
+            activity.lifecycle.removeObserver(closeOnDestroy)
+            picked.promptClosed()
+        }
     }
 
     /** Step 3 (export): gather, (encrypt,) write. [passphrase] is a local — never parked in a field. */
@@ -409,43 +458,102 @@ class BackupFlowController(
      */
     private fun applyImport(payload: BackupPayload, overwriteNames: Set<String>) {
         activity.lifecycleScope.launch(Dispatchers.IO) {
-            val result = ImportManager.apply(
-                activity, sessionManager, keyManager, syncDatabase, payload, overwriteNames, restoreSettings = true
-            )
-            withContext(Dispatchers.Main) {
-                // Before the finishing check: the licence is part of the restore, not of the dialog.
-                ImportManager.restoreSubscription(subscriptionManager, payload)
-                if (activity.isFinishing || activity.isDestroyed) return@withContext
-                val accountsTouched = result.imported + result.overwritten + result.skipped + result.failed
-                val message = when {
-                    // Settings-only backup (no accounts in the file): report what actually happened.
-                    accountsTouched == 0 && result.settingsRestored ->
-                        activity.getString(R.string.backup_import_done_settings)
-                    accountsTouched == 0 ->
-                        activity.getString(R.string.backup_import_done_empty)
-                    else -> {
-                        val base = activity.getString(
-                            R.string.backup_import_done_body,
-                            result.imported, result.overwritten, result.skipped, result.failed
-                        )
-                        if (result.settingsRestored)
-                            base + "\n\n" + activity.getString(R.string.backup_import_done_settings)
-                        else base
-                    }
-                }
-                // Fire onImportComplete on DISMISS, not before the dialog: a callback that
-                // navigates + finishes the Activity (the first-run login screen does this)
-                // would otherwise leave this dialog to crash on a finishing window. The
-                // settings caller (rebuild cards) is unaffected — the dialog is modal, so
-                // the rebuild simply happens the moment the user taps Dismiss.
-                AppDialogBuilder(activity)
-                    .setTitle(R.string.backup_import_done_title)
-                    .setMessage(message)
-                    .setPositiveButton(R.string.btn_info_dismiss, null)
-                    .setOnDismissListener { onImportComplete() }
-                    .show()
+            val screen = coroutineContext.job
+            // The restore runs to its end even when this screen goes meanwhile (rotated, closed, or restarted by
+            // Android): no account is left half imported, and the licence and the language still follow. Only the
+            // result dialog needs the screen.
+            withContext(NonCancellable) {
+                val result = ImportManager.apply(
+                    activity, sessionManager, keyManager, syncDatabase, payload, overwriteNames, restoreSettings = true
+                )
+                withContext(Dispatchers.Main) { showImportResult(payload, result, screen) }
             }
         }
+    }
+
+    /**
+     * Debug builds (the backup-import-dialog verb): how the import button's flow ends for a backup already read, when
+     * the user confirms and skips any account already on the phone: [applyImport], with its result dialog.
+     */
+    internal fun debugApplyImport(payload: BackupPayload) = applyImport(payload, emptySet())
+
+    /**
+     * After [ImportManager.apply], on the main thread: the licence step, then the result dialog. A language the
+     * restore brought ([ImportManager.ImportResult.restoredLanguage]) waits as pending (ImportManager.setPendingLanguage)
+     * and is applied when that dialog closes, after onImportComplete: the open screens then restart in it. The sign-in
+     * screen's onImportComplete applies it itself, between its finish and the start of settings
+     * (LoginActivity.openSettings): applied before the finish, the restart of the sign-in screen would open settings a
+     * second time; applied after the start, settings would open in the old language. With no screen left to show the
+     * dialog ([screen] cancelled, or finishing) it is applied at once, except below Android 13 while the screen is
+     * only finishing: AppCompat would restart it, Android 10 and 11 do restart a finishing screen, and a restarted
+     * sign-in screen opens settings after the user left; there it follows right after the destroy. When the screen
+     * goes while the dialog is up (a rotation or a dark mode switch restarts it), the screen that replaces it applies
+     * it as it starts (SyncSettingsActivity, LoginActivity). When the app ended first, the next start does on Android
+     * 12 and older, and the first settings or sign-in screen on 13 and later.
+     */
+    private fun showImportResult(payload: BackupPayload, result: ImportManager.ImportResult, screen: Job) {
+        // Before the screen check: the licence is part of the restore, not of the dialog.
+        ImportManager.restoreSubscription(subscriptionManager, payload)
+        val app = activity.applicationContext
+        result.restoredLanguage?.let { ImportManager.setPendingLanguage(app, it) }
+        if (!screen.isActive || activity.isFinishing || activity.isDestroyed) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || activity.isDestroyed) {
+                ImportManager.applyPendingLanguage(app)
+            } else {
+                // Below 13 a screen that is only finishing still has its AppCompat screen registered, which AppCompat
+                // would restart. Right after its destroy instead: ON_DESTROY comes before onDestroy, so the posted call
+                // runs once AppCompat has let the screen go, and a settings screen below restarts in the language.
+                activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_DESTROY) {
+                        Handler(Looper.getMainLooper()).post { ImportManager.applyPendingLanguage(app) }
+                    }
+                })
+            }
+            return
+        }
+        val accountsTouched = result.imported + result.overwritten + result.skipped + result.failed
+        val message = when {
+            // Settings-only backup (no accounts in the file): report what actually happened.
+            accountsTouched == 0 && result.settingsRestored ->
+                activity.getString(R.string.backup_import_done_settings)
+            accountsTouched == 0 ->
+                activity.getString(R.string.backup_import_done_empty)
+            else -> {
+                val base = activity.getString(
+                    R.string.backup_import_done_body,
+                    result.imported, result.overwritten, result.skipped, result.failed
+                )
+                if (result.settingsRestored)
+                    base + "\n\n" + activity.getString(R.string.backup_import_done_settings)
+                else base
+            }
+        }
+        // Fire onImportComplete on DISMISS, not before the dialog: a callback that
+        // navigates + finishes the Activity (the first-run login screen does this)
+        // would otherwise leave this dialog to crash on a finishing window. The
+        // settings caller (rebuild cards) is unaffected — the dialog is modal, so
+        // the rebuild simply happens the moment the user taps Dismiss.
+        val dialog = AppDialogBuilder(activity)
+            .setTitle(R.string.backup_import_done_title)
+            .setMessage(message)
+            .setPositiveButton(R.string.btn_info_dismiss, null)
+            .create()
+        // The screen going while the dialog is up would remove the dialog without its dismiss listener. ON_DESTROY closes
+        // it while its window still exists, as settleWhenClosed does, and applies nothing: inside a restart that would
+        // restart the new screen a second time (a restarted sign-in screen then opens settings twice).
+        val onDestroy = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss()
+        }
+        activity.lifecycle.addObserver(onDestroy)
+        dialog.setOnDismissListener {
+            activity.lifecycle.removeObserver(onDestroy)
+            // A destroyed screen has nothing left to do: the one that replaces it builds itself and applies the language.
+            if (!activity.isDestroyed) {
+                onImportComplete()
+                ImportManager.applyPendingLanguage(app)
+            }
+        }
+        dialog.show()
     }
 
     /**

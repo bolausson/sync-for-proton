@@ -3,9 +3,11 @@ package me.proton.sync.backup
 import android.accounts.AccountManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.preference.PreferenceManager
 import me.proton.sync.BuildConfig
 import me.proton.sync.SyncLog
+import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncUtils
 import me.proton.sync.account.AccountSessionManager
 import org.json.JSONObject
@@ -101,7 +103,18 @@ object ExportManager {
     /** Collect the allowlisted subset of default SharedPreferences, preserving value types. */
     private fun gatherSettings(context: Context): Map<String, Any?> {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        return prefs.all.filterKeys { BackupSettings.isExportable(it) }
+        val settings = prefs.all.filterKeys { BackupSettings.isExportable(it) }.toMutableMap()
+        // Android 13 and later keep the app language themselves and can change it in their own settings, which never
+        // write our copy: the backup carries the language in force. Not added for a user who never chose one (no copy,
+        // none held), so their restore leaves the other phone's language alone. Below 13 only the Language row and a
+        // restore change the language, and both write the copy.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val held = context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales
+            if (held != null && (!held.isEmpty || SyncPreferences.KEY_APP_LANGUAGE_TAG in settings)) {
+                settings[SyncPreferences.KEY_APP_LANGUAGE_TAG] = held.toLanguageTags()
+            }
+        }
+        return settings
     }
 
     /** Decrypt-on-read every account into a self-contained [BackupAccount]. */

@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Az előfizetési szolgáltatás nem érhető el. Próbálja újra később.</string>
     <string name="spp_manage_no_connection">Nincs kapcsolat. Ellenőrizze, hogy a telefonja csatlakozik-e az internethez, majd próbálja újra.</string>
     <string name="spp_no_browser">Nem található böngésző. Telepítsen vagy engedélyezzen egyet, majd próbálja újra.</string>
+    <string name="spp_btn_remove_licence_key">Licenckulcs eltávolítása</string>
+    <string name="spp_remove_licence_key_title">Eltávolítja a licenckulcsot?</string>
+    <string name="spp_remove_licence_key_message">A Proton-fiókjai és azok adatai ezen a telefonon maradnak. Csak a licenckulcs kerül eltávolításra: az az előfizetési azonosító, amellyel ez a telefon szinkronizál. A szinkronizálás itt leáll, amíg újra meg nem ad egyet. A Paddle-nél lévő előfizetése nem szűnik meg, és tovább fut.</string>
+    <string name="spp_remove_licence_key_confirm">Eltávolítás</string>
+    <string name="spp_remove_licence_key_done">A licenckulcs eltávolítva.</string>
 </resources>

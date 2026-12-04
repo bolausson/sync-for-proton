@@ -133,7 +133,7 @@
     <string name="toast_redownloading">%s wird von Proton neu heruntergeladen…</string>
     <string name="toast_uploading">Lokale %s werden zu Proton hochgeladen…</string>
     <string name="toast_resync_failed">Neusynchronisierung fehlgeschlagen: %s</string>
-    <string name="toast_preparing_resync">Neusynchronisierung wird vorbereitet, das kann einige Sekunden dauern…</string>
+    <string name="toast_preparing_resync">Neusynchronisierung wird vorbereitet…</string>
     <string name="toast_resync_in_flight">Neusynchronisierung läuft bereits, bitte warten</string>
     <string name="label_contacts_lower">Kontakte</string>
     <string name="label_calendar_lower">Kalender</string>
@@ -311,6 +311,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Eine App hat „%1$s“ zum Kalender %2$s hinzugefügt. Andere mit Zugriff auf diesen Kalender würden den Termin sehen.</string>
     <string name="action_new_event_move">In %1$s verschieben</string>
     <string name="action_new_event_publish">Freigeben</string>
+    <string name="notification_new_event_hold_move">Verschieben</string>
+    <string name="notification_new_event_hold_keep">Behalten</string>
+    <string name="notification_new_event_hold_publish">Freigeben</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d Termin wartet auf Ihre Entscheidung</item>
         <item quantity="other">%d Termine warten auf Ihre Entscheidung</item>

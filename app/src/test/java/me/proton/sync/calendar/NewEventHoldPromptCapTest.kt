@@ -195,9 +195,15 @@ class NewEventHoldPromptCapTest {
         assertTrue("the app's sources are where the test runs (${files.size} files)", files.size > 100)
         for (call in listOf("showNewEventHoldPrompt(", "showNewEventHoldSummary(")) {
             val callers = files.filter { f -> code(f.readText()).lines().any { it.contains(call) && !it.contains("fun $call") } }
-            assertEquals(call, listOf("NewEventHolds.kt"), callers.map { it.name })
+            // One caller more for the prompt: the debug fixture (event-hold-prompt), one made-up prompt of its own account.
+            val expected = if (call == "showNewEventHoldPrompt(") listOf("NewEventHoldDebug.kt", "NewEventHolds.kt") else listOf("NewEventHolds.kt")
+            assertEquals(call, expected, callers.map { it.name }.sorted())
             assertEquals(call, 1, Regex(Regex.escape("SyncNotificationHelper.$call")).findAll(holds).count())
         }
+        val fixture = squash(code(source("java/me/proton/sync/calendar/NewEventHoldDebug.kt")))
+        assertEquals(fixture, 1, Regex(Regex.escape("showNewEventHoldPrompt(")).findAll(fixture).count())
+        assertTrue(fixture, fixture.contains("SyncNotificationHelper.showNewEventHoldPrompt(texts, FIXTURE_ACCOUNT, prompt, alert = false)"))
+        assertTrue(fixture, fixture.contains("const val FIXTURE_ACCOUNT = "))
         // postPrompts runs only under the lock, and the summary is posted only from it.
         assertEquals(1, holds.lines().count { it.contains("postPrompts(") && !it.contains("fun postPrompts(") })
         assertEquals(1, holds.lines().count { it.contains("showOrCancelSummary(") && !it.contains("fun showOrCancelSummary(") })

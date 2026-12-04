@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Níl an tseirbhís síntiúis ar fáil. Bain triail eile as níos déanaí le do thoil.</string>
     <string name="spp_manage_no_connection">Gan nasc. Seiceáil go bhfuil do ghuthán ar líne, ansin bain triail eile as.</string>
     <string name="spp_no_browser">Níor aimsíodh aon bhrabhsálaí. Suiteáil nó cumasaigh ceann, ansin bain triail eile as.</string>
+    <string name="spp_btn_remove_licence_key">Bain an eochair cheadúnais</string>
+    <string name="spp_remove_licence_key_title">An eochair cheadúnais a bhaint?</string>
+    <string name="spp_remove_licence_key_message">Fanann do chuntais Proton agus a gcuid sonraí ar an bhfón seo. Ní bhaintear ach an eochair cheadúnais: an t-aitheantas síntiúis a ligeann don fhón seo sioncrónú. Stopann an sioncrónú anseo go dtí go gcuireann tú ceann isteach arís. Ní chuirtear do shíntiús le Paddle ar ceal, agus leanann sé ar aghaidh.</string>
+    <string name="spp_remove_licence_key_confirm">Bain</string>
+    <string name="spp_remove_licence_key_done">Baineadh an eochair cheadúnais.</string>
 </resources>

@@ -41,4 +41,10 @@
     <string name="spp_manage_unavailable">The subscription service is unavailable. Please try again later.</string>
     <string name="spp_manage_no_connection">No connection. Check that your phone is online, then try again.</string>
     <string name="spp_no_browser">No browser found. Install or enable one, then try again.</string>
+    <!-- The subscription card's hidden Remove licence key: ten taps on the card's icon or title show it. -->
+    <string name="spp_btn_remove_licence_key">Remove licence key</string>
+    <string name="spp_remove_licence_key_title">Remove licence key?</string>
+    <string name="spp_remove_licence_key_message">Your Proton accounts and their data stay on this phone. Only the licence key is removed: the subscription ID that lets this phone sync. Sync stops here until you enter one again. Your subscription with Paddle is not cancelled and keeps running.</string>
+    <string name="spp_remove_licence_key_confirm">Remove</string>
+    <string name="spp_remove_licence_key_done">Licence key removed.</string>
 </resources>

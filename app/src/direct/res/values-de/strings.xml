@@ -34,4 +34,9 @@
     <string name="spp_manage_unavailable">Der Abonnementdienst ist nicht verfügbar. Bitte versuchen Sie es später erneut.</string>
     <string name="spp_manage_no_connection">Keine Verbindung. Prüfen Sie, ob Ihr Telefon online ist, und versuchen Sie es dann erneut.</string>
     <string name="spp_no_browser">Kein Browser gefunden. Installieren oder aktivieren Sie einen und versuchen Sie es dann erneut.</string>
+    <string name="spp_btn_remove_licence_key">Lizenzschlüssel entfernen</string>
+    <string name="spp_remove_licence_key_title">Lizenzschlüssel entfernen?</string>
+    <string name="spp_remove_licence_key_message">Ihre Proton-Konten und deren Daten bleiben auf diesem Telefon. Entfernt wird nur der Lizenzschlüssel: die Abo-ID, mit der dieses Telefon synchronisiert. Die Synchronisierung stoppt hier, bis Sie wieder einen eingeben. Ihr Abonnement bei Paddle wird nicht gekündigt und läuft weiter.</string>
+    <string name="spp_remove_licence_key_confirm">Entfernen</string>
+    <string name="spp_remove_licence_key_done">Lizenzschlüssel entfernt.</string>
 </resources>

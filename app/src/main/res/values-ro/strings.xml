@@ -123,7 +123,7 @@
     <string name="toast_redownloading">Se redesc\u0103rc\u0103 %s de pe Proton\u2026</string>
     <string name="toast_uploading">Se \u00eencarc\u0103 %s local pe Proton\u2026</string>
     <string name="toast_resync_failed">Re-sincronizare e\u0219uat\u0103: %s</string>
-    <string name="toast_preparing_resync">Se preg\u0103te\u0219te re-sincronizarea, poate dura c\u00e2teva secunde\u2026</string>
+    <string name="toast_preparing_resync">Se preg\u0103te\u0219te re-sincronizarea\u2026</string>
     <string name="toast_resync_in_flight">Re-sincronizare deja în curs, vă rugăm să așteptați</string>
     <string name="label_contacts_lower">contacte</string>
     <string name="label_calendar_lower">calendar</string>
@@ -319,6 +319,9 @@
     <string name="notification_new_event_hold_body_unknown_app">O aplicație a adăugat „%1$s” în calendarul %2$s. Ceilalți membri ai acestui calendar l-ar vedea.</string>
     <string name="action_new_event_move">Mutați în %1$s</string>
     <string name="action_new_event_publish">Publicați</string>
+    <string name="notification_new_event_hold_move">Mutați</string>
+    <string name="notification_new_event_hold_keep">Păstrați</string>
+    <string name="notification_new_event_hold_publish">Publicați</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d eveniment așteaptă alegerea dumneavoastră</item>
         <item quantity="few">%d evenimente așteaptă alegerea dumneavoastră</item>

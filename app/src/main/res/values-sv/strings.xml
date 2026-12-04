@@ -126,7 +126,7 @@
     <string name="toast_redownloading">Laddar ner %s igen från Proton…</string>
     <string name="toast_uploading">Laddar upp lokala %s till Proton…</string>
     <string name="toast_resync_failed">Omsynkronisering misslyckades: %s</string>
-    <string name="toast_preparing_resync">Förbereder omsynkronisering, det kan ta några sekunder…</string>
+    <string name="toast_preparing_resync">Förbereder omsynkronisering…</string>
     <string name="toast_resync_in_flight">Omsynkronisering pågår redan, vänta</string>
     <string name="label_contacts_lower">kontakter</string>
     <string name="label_calendar_lower">kalender</string>
@@ -326,6 +326,9 @@
     <string name="notification_new_event_hold_body_unknown_app">En app har lagt till ”%1$s” i %2$s. Andra som delar den här kalendern skulle se den.</string>
     <string name="action_new_event_move">Flytta till %1$s</string>
     <string name="action_new_event_publish">Publicera</string>
+    <string name="notification_new_event_hold_move">Flytta</string>
+    <string name="notification_new_event_hold_keep">Behåll</string>
+    <string name="notification_new_event_hold_publish">Publicera</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d händelse väntar på ditt val</item>
         <item quantity="other">%d händelser väntar på ditt val</item>

@@ -121,7 +121,7 @@
     <string name="toast_redownloading">%s \u00fajrat\u00f6lt\u00e9se a Proton szerverr\u0151l\u2026</string>
     <string name="toast_uploading">Helyi %s felt\u00f6lt\u00e9se a Proton szerverre\u2026</string>
     <string name="toast_resync_failed">\u00dajraszinkroniz\u00e1l\u00e1s sikertelen: %s</string>
-    <string name="toast_preparing_resync">\u00dajraszinkroniz\u00e1l\u00e1s el\u0151k\u00e9sz\u00edt\u00e9se, ez n\u00e9h\u00e1ny m\u00e1sodpercig tarthat\u2026</string>
+    <string name="toast_preparing_resync">\u00dajraszinkroniz\u00e1l\u00e1s el\u0151k\u00e9sz\u00edt\u00e9se\u2026</string>
     <string name="toast_resync_in_flight">\u00dajraszinkroniz\u00e1l\u00e1s m\u00e1r folyamatban, k\u00e9rj\u00fck, v\u00e1rj</string>
     <string name="label_contacts_lower">n\u00e9vjegyek</string>
     <string name="label_calendar_lower">napt\u00e1r</string>
@@ -311,6 +311,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Egy alkalmazás felvette a(z) „%1$s” eseményt a(z) %2$s naptárba. Mások is látnák, akik hozzáférnek ehhez a naptárhoz.</string>
     <string name="action_new_event_move">Áthelyezés ide: %1$s</string>
     <string name="action_new_event_publish">Közzététel</string>
+    <string name="notification_new_event_hold_move">Áthelyezés</string>
+    <string name="notification_new_event_hold_keep">Megtartás</string>
+    <string name="notification_new_event_hold_publish">Közzététel</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d esemény döntésre vár</item>
         <item quantity="other">%d esemény döntésre vár</item>

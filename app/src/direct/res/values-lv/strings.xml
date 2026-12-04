@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Abonementu pakalpojums nav pieejams. Lūdzu, vēlāk mēģiniet vēlreiz.</string>
     <string name="spp_manage_no_connection">Nav savienojuma. Pārbaudiet, vai jūsu tālrunis ir tiešsaistē, un pēc tam mēģiniet vēlreiz.</string>
     <string name="spp_no_browser">Netika atrasta neviena pārlūkprogramma. Instalējiet vai iespējojiet kādu pārlūkprogrammu un pēc tam mēģiniet vēlreiz.</string>
+    <string name="spp_btn_remove_licence_key">Noņemt licences atslēgu</string>
+    <string name="spp_remove_licence_key_title">Vai noņemt licences atslēgu?</string>
+    <string name="spp_remove_licence_key_message">Jūsu Proton konti un to dati paliek šajā tālrunī. Tiek noņemta tikai licences atslēga: abonementa ID, ar kuru šis tālrunis sinhronizējas. Sinhronizācija šeit apstājas, līdz atkal ievadīsiet atslēgu. Jūsu abonements pakalpojumā Paddle netiek atcelts un turpinās.</string>
+    <string name="spp_remove_licence_key_confirm">Noņemt</string>
+    <string name="spp_remove_licence_key_done">Licences atslēga ir noņemta.</string>
 </resources>

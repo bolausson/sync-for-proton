@@ -123,6 +123,27 @@ class NewEventHoldWiringTest {
     }
 
     @Test
+    fun `the prompt's buttons are one word of their own, and the dialog keeps the longer labels`() {
+        // Android puts a notification's buttons on one line and cuts a longer label (2.2.3): the prompt has keys of its
+        // own, one word each, and names no calendar; the dialog keeps "Move to <calendar>" and "Keep on phone".
+        val prompt = squash(code(body(source("java/me/proton/sync/SyncNotificationHelper.kt"), "internal fun showNewEventHoldPrompt(")))
+        val own = listOf("notification_new_event_hold_move", "notification_new_event_hold_keep", "notification_new_event_hold_publish")
+        for (key in own) {
+            assertEquals(prompt, 1, Regex(Regex.escape("context.getString(R.string.$key),")).findAll(prompt).count())
+        }
+        for (key in listOf("action_new_event_move", "remote_deletion_keep", "action_new_event_publish")) {
+            assertFalse(prompt, prompt.contains("R.string.$key"))
+        }
+        assertFalse(prompt, prompt.contains("target.name"))
+        val dialog = squash(code(source("java/me/proton/sync/settings/NewEventHoldDialog.kt")))
+        assertTrue(dialog, dialog.contains("activity.getString(R.string.action_new_event_move, target.name)"))
+        assertEquals(dialog, 2, Regex(Regex.escape("R.string.remote_deletion_keep")).findAll(dialog).count())
+        assertTrue(dialog, dialog.contains("R.string.action_new_event_publish"))
+        // The dialog shares only the title (notification_new_event_hold_title), never a button key of the notification.
+        for (key in own) assertFalse(dialog, dialog.contains("R.string.$key"))
+    }
+
+    @Test
     fun `Move refuses a series whose exception sits in any calendar but the target`() {
         // An app that moved only the parent leaves its exceptions where they were, possibly in a third calendar, where the
         // next upload would send the series a second time; the closing assert counts every live exception of a moved row
@@ -267,7 +288,7 @@ class NewEventHoldWiringTest {
         assertTrue(dialog, dialog.contains("expectedState = shownState"))
         val decide = squash(actions.substringAfter("private suspend fun decide(").substringBefore("private fun applyChoice("))
         assertTrue(decide, decide.contains("if (expectedState != null && entry.state != expectedState) {"))
-        // A stale Move label is refused before anything is read or written.
+        // A Move drawn for a calendar that is no longer the default is refused before anything is read or written.
         val move = squash(actions.substringAfter("private fun move(").substringBefore("private fun gone("))
         val compared = move.indexOf("if (expectedTarget != null && expectedTarget != target.calendarId) {")
         val read = move.indexOf("seriesRows(client, entry, mappedEventIds)")

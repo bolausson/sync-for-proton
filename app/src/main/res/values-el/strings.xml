@@ -126,7 +126,7 @@
     <string name="toast_redownloading">Εκ νέου λήψη %s από το Proton…</string>
     <string name="toast_uploading">Μεταφόρτωση τοπικών %s στο Proton…</string>
     <string name="toast_resync_failed">Ο επανασυγχρονισμός απέτυχε: %s</string>
-    <string name="toast_preparing_resync">Προετοιμασία επανασυγχρονισμού, μπορεί να διαρκέσει λίγα δευτερόλεπτα…</string>
+    <string name="toast_preparing_resync">Προετοιμασία επανασυγχρονισμού…</string>
     <string name="toast_resync_in_flight">Ο επανασυγχρονισμός εκτελείται ήδη, περιμένετε</string>
     <string name="label_contacts_lower">επαφές</string>
     <string name="label_calendar_lower">ημερολόγιο</string>
@@ -325,6 +325,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Μια εφαρμογή πρόσθεσε το «%1$s» στο ημερολόγιο %2$s. Τα άλλα μέλη αυτού του ημερολογίου θα το έβλεπαν.</string>
     <string name="action_new_event_move">Μετακίνηση στο %1$s</string>
     <string name="action_new_event_publish">Δημοσίευση</string>
+    <string name="notification_new_event_hold_move">Μετακίνηση</string>
+    <string name="notification_new_event_hold_keep">Διατήρηση</string>
+    <string name="notification_new_event_hold_publish">Δημοσίευση</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d συμβάν περιμένει την επιλογή σας</item>
         <item quantity="other">%d συμβάντα περιμένουν την επιλογή σας</item>

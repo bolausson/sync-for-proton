@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Η υπηρεσία συνδρομών δεν είναι διαθέσιμη. Δοκιμάστε ξανά αργότερα.</string>
     <string name="spp_manage_no_connection">Δεν υπάρχει σύνδεση. Ελέγξτε αν το τηλέφωνό σας είναι συνδεδεμένο στο διαδίκτυο και δοκιμάστε ξανά.</string>
     <string name="spp_no_browser">Δεν βρέθηκε πρόγραμμα περιήγησης. Εγκαταστήστε ή ενεργοποιήστε ένα και δοκιμάστε ξανά.</string>
+    <string name="spp_btn_remove_licence_key">Κατάργηση κλειδιού άδειας χρήσης</string>
+    <string name="spp_remove_licence_key_title">Κατάργηση του κλειδιού άδειας χρήσης;</string>
+    <string name="spp_remove_licence_key_message">Οι λογαριασμοί σας Proton και τα δεδομένα τους παραμένουν σε αυτό το τηλέφωνο. Καταργείται μόνο το κλειδί άδειας χρήσης: το αναγνωριστικό συνδρομής που επιτρέπει σε αυτό το τηλέφωνο να συγχρονίζεται. Ο συγχρονισμός σταματά εδώ μέχρι να εισαγάγετε ξανά ένα κλειδί. Η συνδρομή σας στο Paddle δεν ακυρώνεται και συνεχίζεται.</string>
+    <string name="spp_remove_licence_key_confirm">Κατάργηση</string>
+    <string name="spp_remove_licence_key_done">Το κλειδί άδειας χρήσης καταργήθηκε.</string>
 </resources>

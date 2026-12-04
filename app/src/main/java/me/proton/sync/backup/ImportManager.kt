@@ -4,6 +4,7 @@ import android.accounts.Account
 import android.accounts.AccountManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.preference.PreferenceManager
@@ -52,7 +53,13 @@ object ImportManager {
         val skipped: Int,
         val overwritten: Int,
         val failed: Int,
-        val settingsRestored: Boolean
+        val settingsRestored: Boolean,
+        /**
+         * The app language the restore brought ("" = Auto), for the caller to apply on the main thread once the
+         * import is over: through [setPendingLanguage] and [applyPendingLanguage], or [applyRestoredLanguage]. Null
+         * when the backup carries none.
+         */
+        val restoredLanguage: String? = null,
     )
 
     sealed class ReadOutcome {
@@ -231,8 +238,11 @@ object ImportManager {
         }
 
         var settingsRestored = false
+        var restoredLanguage: String? = null
         if (restoreSettings) {
             settingsRestored = writeSettings(context, payload.settings)
+            // Applied by the caller once the import is over (see writeSettings).
+            restoredLanguage = payload.settings[SyncPreferences.KEY_APP_LANGUAGE_TAG] as? String
         }
         // The backup carries every account's intervals and fallback switches, skipped ones included,
         // and they were written after provisioning armed anything.
@@ -263,7 +273,90 @@ object ImportManager {
         }
 
         SyncLog.i(TAG, "Import: imported=$imported overwritten=$overwritten skipped=$skipped failed=$failed settings=$settingsRestored")
-        return ImportResult(imported, skipped, overwritten, failed, settingsRestored)
+        return ImportResult(imported, skipped, overwritten, failed, settingsRestored, restoredLanguage)
+    }
+
+    /**
+     * The app language a restore brought ([ImportResult.restoredLanguage], "" = Auto), applied once the import is
+     * over, on the main thread. The app's open screens then restart in it, so it must not run while the import's own
+     * screen still has work to do. On Android 13 and later straight through Android's LocaleManager, which needs no
+     * open screen (AppCompat's setApplicationLocales does nothing there while none is registered), and nothing when
+     * Android holds that language already, so no screen restarts for nothing. On 12 and older through AppCompat,
+     * which keeps its record and restarts its screens itself, and also skips a language it holds. Never throws.
+     */
+    fun applyRestoredLanguage(context: Context, tag: String) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val manager = context.getSystemService(android.app.LocaleManager::class.java) ?: return
+                val wanted = android.os.LocaleList.forLanguageTags(tag)
+                if (manager.applicationLocales == wanted) return
+                manager.applicationLocales = wanted
+            } else {
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                    androidx.core.os.LocaleListCompat.forLanguageTags(tag)
+                )
+            }
+            SyncLog.i(TAG, "Applied the restored app language '${tag.ifBlank { "Auto" }}'")
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not apply the restored language '$tag': ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * Keeps a restored language ([ImportResult.restoredLanguage]) until it is applied ([applyPendingLanguage]): by the
+     * import's last step; by a screen that replaces the import's screen meanwhile (a rotation restarts it while the
+     * result dialog is up): settings as it starts, a sign-in screen as it starts or on its way to settings; and when the
+     * app ended first, at the next start on Android 12 and older, by the first of those screens on 13 and later. On 13
+     * and later the language Android holds now is kept with it, so a language picked in Android's own settings
+     * meanwhile wins. Never part of a backup.
+     */
+    fun setPendingLanguage(context: Context, tag: String) {
+        val held = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales?.toLanguageTags()
+        } else {
+            null
+        }
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putString(SyncPreferences.KEY_PENDING_APP_LANGUAGE, tag)
+            .putString(SyncPreferences.KEY_PENDING_APP_LANGUAGE_OVER, held)
+            .apply()
+    }
+
+    /** Whether a restored language waits to be applied ([setPendingLanguage]). */
+    fun hasPendingLanguage(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context).contains(SyncPreferences.KEY_PENDING_APP_LANGUAGE)
+
+    /** Forgets a restored language that waits ([setPendingLanguage]): a language picked in the app wins over it. */
+    fun clearPendingLanguage(context: Context) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .remove(SyncPreferences.KEY_PENDING_APP_LANGUAGE)
+            .remove(SyncPreferences.KEY_PENDING_APP_LANGUAGE_OVER)
+            .apply()
+    }
+
+    /**
+     * The restored language that waits ([setPendingLanguage]), applied once ([applyRestoredLanguage]) and forgotten.
+     * On Android 13 and later not applied when Android now holds another language than when it began to wait: the
+     * user picked one in Android's own settings since. Main thread. Returns whether a waiting language was applied.
+     */
+    fun applyPendingLanguage(context: Context): Boolean {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val tag = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE, null) ?: return false
+        val over = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE_OVER, null)
+        clearPendingLanguage(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && over != null) {
+            val now = context.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales?.toLanguageTags()
+            if (now != null && now != over) {
+                SyncLog.i(
+                    TAG,
+                    "Restored app language '${tag.ifBlank { "Auto" }}' not applied: the app's language became " +
+                        "'${now.ifBlank { "Auto" }}' meanwhile"
+                )
+                return false
+            }
+        }
+        applyRestoredLanguage(context, tag)
+        return true
     }
 
     /**
@@ -427,21 +520,14 @@ object ImportManager {
                     "a ${kindOf(settings[key])} is not a valid ${BackupSettings.describe(key)}"
             )
         }
-        // The language is stored twice on purpose: our own key so the backup can carry it, and
-        // AppCompat's framework state, which is what actually takes effect. Writing only the
-        // preference would restore a language the app then ignored.
-        (settings[SyncPreferences.KEY_APP_LANGUAGE_TAG] as? String)?.let { tag ->
-            try {
-                val locales = if (tag.isBlank()) {
-                    androidx.core.os.LocaleListCompat.getEmptyLocaleList()
-                } else {
-                    androidx.core.os.LocaleListCompat.forLanguageTags(tag)
-                }
-                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(locales)
-            } catch (e: Exception) {
-                SyncLog.w(TAG, "Could not apply the restored language '$tag': ${e.javaClass.simpleName}")
-            }
-        }
+        // The language is stored twice on purpose: our own key, written above, so the backup can carry it,
+        // and the one that takes effect and lasts: Android's own on 13 and later, AppCompat's record on 12
+        // and older (the autoStoreLocales opt-in in AndroidManifest.xml, see AppLanguageHandOver). The second
+        // is not set here but by the caller once the import is over, on the main thread
+        // (ImportResult.restoredLanguage, applyPendingLanguage): a new language restarts the open screens,
+        // which in the middle of the import would end its screen and with it the result dialog, and
+        // AppCompat may only restart a screen from the main thread (from this one it failed, and on
+        // Android 12 could leave the screen unable to lay out).
         // "Update time zones online" takes effect at the next sync, which reads the preference written
         // above (TimeZoneRuleSource.snapshot) and re-times the events already stored when the rule source
         // changed. Ask for that sync now, as the switch itself does. Never ical4j's updater: that stays off

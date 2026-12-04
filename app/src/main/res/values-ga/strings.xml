@@ -139,7 +139,7 @@
     <string name="toast_redownloading">Ag ath-íoslódáil %s ó Proton…</string>
     <string name="toast_uploading">Ag uaslódáil %s áitiúla go Proton…</string>
     <string name="toast_resync_failed">Theip ar ath-shioncronú: %s</string>
-    <string name="toast_preparing_resync">Ag ullmhú an ath-shioncronaithe, d\'fhéadfadh sé seo cúpla soicind a thógáil…</string>
+    <string name="toast_preparing_resync">Ag ullmhú an ath-shioncronaithe…</string>
     <string name="toast_resync_in_flight">Tá ath-shioncronú ar siúl cheana féin, fan, le do thoil</string>
     <string name="label_contacts_lower">teagmhálaithe</string>
     <string name="label_calendar_lower">féilire</string>
@@ -332,6 +332,9 @@
     <string name="notification_new_event_hold_body_unknown_app">Chuir aip éigin “%1$s” leis an bhféilire %2$s. D\'fheicfeadh baill eile an fhéilire seo é.</string>
     <string name="action_new_event_move">Bog chuig %1$s</string>
     <string name="action_new_event_publish">Foilsigh</string>
+    <string name="notification_new_event_hold_move">Bog</string>
+    <string name="notification_new_event_hold_keep">Coinnigh</string>
+    <string name="notification_new_event_hold_publish">Foilsigh</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d imeacht ag fanacht le do rogha</item>
         <item quantity="two">%d imeacht ag fanacht le do rogha</item>

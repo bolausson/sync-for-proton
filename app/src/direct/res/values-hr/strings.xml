@@ -30,4 +30,9 @@
     <string name="spp_manage_unavailable">Usluga pretplate nije dostupna. Pokušajte ponovno kasnije.</string>
     <string name="spp_manage_no_connection">Nema veze s poslužiteljem. Provjerite je li vaš telefon povezan s internetom, a zatim pokušajte ponovno.</string>
     <string name="spp_no_browser">Nije pronađen nijedan preglednik. Instalirajte ili omogućite preglednik, a zatim pokušajte ponovno.</string>
+    <string name="spp_btn_remove_licence_key">Ukloni licencni ključ</string>
+    <string name="spp_remove_licence_key_title">Ukloniti licencni ključ?</string>
+    <string name="spp_remove_licence_key_message">Vaši Proton računi i njihovi podaci ostaju na ovom telefonu. Uklanja se samo licencni ključ: ID pretplate s kojim se ovaj telefon sinkronizira. Sinkronizacija se ovdje zaustavlja dok ponovno ne unesete ključ. Vaša pretplata kod Paddlea nije otkazana, nego i dalje traje.</string>
+    <string name="spp_remove_licence_key_confirm">Ukloni</string>
+    <string name="spp_remove_licence_key_done">Licencni ključ je uklonjen.</string>
 </resources>

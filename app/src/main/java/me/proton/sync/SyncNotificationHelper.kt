@@ -779,7 +779,11 @@ object SyncNotificationHelper {
 
     // ===================== Bulk-deletion safety prompt =====================
 
-    private fun ensureAlertsChannel(context: Context) {
+    /**
+     * Also called by NewEventHoldDebug.postPromptFixture before it switches the prompt's language, so the channel is
+     * named in the app's language, as a sync names it.
+     */
+    internal fun ensureAlertsChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (nm?.getNotificationChannel(CHANNEL_ID_ALERTS) == null) {
@@ -945,9 +949,12 @@ object SyncNotificationHelper {
     /**
      * Ask what to do with a new event that an app which is not a calendar app wrote into a calendar someone else shared
      * with [accountName] ([me.proton.sync.calendar.NewEventHoldRules]): Move to the default calendar, Keep on phone,
-     * Publish. One notification per series on purpose, as for a collision: each answer decides where one event goes,
-     * and a grouped answer would be blind. At most NewEventHoldRules.MAX_PROMPTS of them per account, which
-     * NewEventHolds.refreshPrompts alone posts; the waiting series past them share [showNewEventHoldSummary]. Tapping
+     * Publish. Its buttons read one word each (notification_new_event_hold_*): Android puts them on one line and cuts a
+     * longer label, so only the dialog says "Move to <calendar>" and "Keep on phone". One notification per series on
+     * purpose, as for a collision: each answer decides where one event goes, and a grouped answer would be blind. At
+     * most NewEventHoldRules.MAX_PROMPTS of them per account, which NewEventHolds.refreshPrompts alone posts for an
+     * account (debug builds: NewEventHoldDebug.postPromptFixture posts one made-up prompt under a made-up account
+     * name, refused while an account has it); the waiting series past them share [showNewEventHoldSummary]. Tapping
      * it opens the decision dialog for that event.
      *
      * [alert] only for a series held in this sync run; every other post (the next sync's, one after the screen opened)
@@ -981,7 +988,7 @@ object SyncNotificationHelper {
                 action = act
                 // The Move target is part of the intent's identity, not only an extra: a re-post with a new default
                 // calendar then makes a new PendingIntent instead of rewriting the one a shown notification holds, so a
-                // notification whose update Android dropped still sends the calendar its button names, which answer()
+                // notification whose update Android dropped still sends the calendar it was drawn for, which answer()
                 // refuses once that is no longer the default.
                 identifier = "${entry.eventId}:${target?.calendarId ?: -1L}"
                 putExtra(me.proton.sync.calendar.NewEventHoldReceiver.EXTRA_ACCOUNT_NAME, accountName)
@@ -1032,19 +1039,19 @@ object SyncNotificationHelper {
         if (target != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.addAction(button(
                 android.R.drawable.ic_menu_revert,
-                context.getString(R.string.action_new_event_move, target.name),
+                context.getString(R.string.notification_new_event_hold_move),
                 action(me.proton.sync.calendar.NewEventHoldReceiver.ACTION_MOVE, nId + 1),
             ))
         }
         builder.addAction(button(
             android.R.drawable.ic_menu_save,
-            context.getString(R.string.remote_deletion_keep),
+            context.getString(R.string.notification_new_event_hold_keep),
             action(me.proton.sync.calendar.NewEventHoldReceiver.ACTION_KEEP, nId + 2),
         ))
         if (prompt.canPublish && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.addAction(button(
                 android.R.drawable.ic_menu_upload,
-                context.getString(R.string.action_new_event_publish),
+                context.getString(R.string.notification_new_event_hold_publish),
                 action(me.proton.sync.calendar.NewEventHoldReceiver.ACTION_PUBLISH, nId + 3),
             ))
         }
