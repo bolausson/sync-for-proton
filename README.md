@@ -1,6 +1,6 @@
-# Sync for Proton
+# Sync for Proton (unofficial)
 
-**Sync for Proton** syncs your Proton Contacts and Proton Calendar into Android's
+**Sync for Proton (unofficial)** syncs your Proton Contacts and Proton Calendar into Android's
 native contacts and calendar, so they work everywhere on your phone: the dialer,
 lock screen, smartwatch, and any calendar or contacts app. No Google account required.
 
