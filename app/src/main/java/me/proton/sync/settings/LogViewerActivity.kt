@@ -355,6 +355,9 @@ class LogViewerActivity : AppCompatActivity() {
         Thread {
             try {
                 work()
+            } catch (_: me.proton.sync.DebugLog.NeedsPhoneRestart) {
+                // A share that only a phone restart lets through says so (B-096).
+                handler.post { AppDialogBuilder.showMessage(this, R.string.error_log_share_restart) }
             } catch (e: Exception) {
                 // A dialog: the error's own text has any length. A viewer closed meanwhile gets it as a toast.
                 handler.post { AppDialogBuilder.showMessage(this, getString(R.string.toast_export_failed, e.message ?: "")) }

@@ -622,13 +622,11 @@ object SyncNotificationHelper {
     fun showOngoing(context: Context, accountName: String, syncType: String) {
         // Always track active types so the body composes correctly when the user
         // re-enables the toggle mid-sync — but only post if the per-account preference
-        // is on (default true).
-        val activeTypes: Set<String> = synchronized(activeSyncLock) {
-            activeSyncTypes.getOrPut(accountName) { mutableSetOf() }.also { it.add(syncType) }.toSet()
+        // is on (default true; refreshProgressNotification checks it).
+        synchronized(activeSyncLock) {
+            activeSyncTypes.getOrPut(accountName) { mutableSetOf() }.add(syncType)
+            refreshProgressNotification(context, accountName)
         }
-        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        if (!prefs.getBoolean(SyncPreferences.notifySyncInProgressKey(accountName), true)) return
-        postProgressNotification(context, accountName, activeTypes)
     }
 
     /**
@@ -641,9 +639,8 @@ object SyncNotificationHelper {
         synchronized(activeSyncLock) {
             activeSyncTypes.remove(accountName)
             progressByAccount.remove(accountName)
+            refreshProgressNotification(context, accountName)
         }
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm?.cancel(progressNotificationId(accountName))
     }
 
     /**
@@ -664,14 +661,11 @@ object SyncNotificationHelper {
         current: Int,
         total: Int
     ) {
-        val activeTypes: Set<String> = synchronized(activeSyncLock) {
+        synchronized(activeSyncLock) {
+            if (activeSyncTypes[accountName].isNullOrEmpty()) return // adapter cleared before progress arrived
             progressByAccount[accountName] = ProgressEntry(syncType, phase, current, total)
-            (activeSyncTypes[accountName] ?: emptySet()).toSet()
+            refreshProgressNotification(context, accountName)
         }
-        if (activeTypes.isEmpty()) return // adapter cleared before progress arrived
-        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        if (!prefs.getBoolean(SyncPreferences.notifySyncInProgressKey(accountName), true)) return
-        postProgressNotification(context, accountName, activeTypes)
     }
 
     /**
@@ -679,26 +673,37 @@ object SyncNotificationHelper {
      * is still active; clears the notification entirely once both types are done.
      */
     fun clearOngoing(context: Context, accountName: String, syncType: String) {
-        val remaining: Set<String> = synchronized(activeSyncLock) {
+        synchronized(activeSyncLock) {
             // Drop progress entry only if it belonged to the type that's finishing —
             // otherwise the other type's progress should stay on screen.
             progressByAccount[accountName]?.let { if (it.syncType == syncType) progressByAccount.remove(accountName) }
-            val s = activeSyncTypes[accountName] ?: return@synchronized emptySet()
-            s.remove(syncType)
-            if (s.isEmpty()) {
-                activeSyncTypes.remove(accountName)
-                progressByAccount.remove(accountName)
+            activeSyncTypes[accountName]?.let { s ->
+                s.remove(syncType)
+                if (s.isEmpty()) {
+                    activeSyncTypes.remove(accountName)
+                    progressByAccount.remove(accountName)
+                }
             }
-            s.toSet()
+            // Other type still syncing: re-posted with a refined body, so the user sees "Contacts" instead of "Contacts
+            // and calendar" once one finishes. Nothing left: taken down.
+            refreshProgressNotification(context, accountName)
         }
+    }
 
-        val nm = context.getSystemService(NotificationManager::class.java)
-        if (remaining.isEmpty()) {
-            nm?.cancel(progressNotificationId(accountName))
+    /**
+     * Shows the progress notification for the types of [accountName] active now, or takes it down when none is (or the
+     * account's "show while syncing" switch is off). Called with [activeSyncLock] held, so the last change decides what
+     * shows. Posting outside the lock let a stale post land after a take-down: contacts and calendar ending within the
+     * same millisecond (both refused at once, as when Proton asks for a human verification on every call) left a
+     * "syncing" notification up after both had finished. The re-post for the type still running also ignored the switch.
+     */
+    private fun refreshProgressNotification(context: Context, accountName: String) {
+        val active = activeSyncTypes[accountName]?.toSet().orEmpty()
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (active.isEmpty() || !prefs.getBoolean(SyncPreferences.notifySyncInProgressKey(accountName), true)) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(progressNotificationId(accountName))
         } else {
-            // Other type still syncing — re-post with a refined body so the user
-            // sees "Contacts" instead of "Contacts and calendar" once one finishes.
-            postProgressNotification(context, accountName, remaining)
+            postProgressNotification(context, accountName, active)
         }
     }
 
@@ -1301,6 +1306,9 @@ object SyncNotificationHelper {
             NetworkCause.SECURE_CONNECTION -> return R.string.error_ssl
             null -> Unit
         }
+        // A sync that failed because Proton asks for a human verification (SyncUtils.savePostSyncResult): only signing
+        // in again answers it, which neither the retry nor a tap on Sync does.
+        if (rawError.contains(me.proton.sync.api.HumanVerification.SYNC_FAILURE_REASON)) return R.string.error_verification_required
         val lower = rawError.lowercase()
         return when {
             lower.contains("unable to resolve host") || lower.contains("unknownhostexception") ->

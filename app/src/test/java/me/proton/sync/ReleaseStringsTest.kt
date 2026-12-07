@@ -91,6 +91,13 @@ class ReleaseStringsTest {
         "notification_new_event_hold_move",
         "notification_new_event_hold_keep",
         "notification_new_event_hold_publish",
+        // 2.2.4: Proton asking for a human verification during a sync: its notification and the card's reason.
+        "notification_verification_title",
+        "notification_verification_message",
+        "error_verification_required",
+        "info_2fa_after_captcha",
+        // B-096: the debug log cannot be shared until the phone restarts.
+        "error_log_share_restart",
     )
 
     private val directKeys = listOf(

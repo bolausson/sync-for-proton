@@ -32,13 +32,15 @@
     <!-- Sign-in failures, chosen by Proton's error code (SignInErrors) -->
     <string name="error_login_verification_refused">Proton did not accept the verification. Please sign in again and complete the check once more.</string>
     <string name="error_login_account_disabled">Proton reports that this account is disabled. Sign in at proton.me or contact Proton support to find out why.</string>
+    <string name="error_login_session_limit">This Proton account has as many devices and sessions signed in as Proton allows (Proton\'s limit, not Sync for Proton\'s). In a browser, sign in at account.proton.me, open “Security and privacy” → “Session management” and revoke the sessions you no longer use. You can also change your Proton plan or ask your organisation\'s admin. Then sign in here again.</string>
+    <string name="error_login_username_refused">Proton does not accept this name for signing in. Enter your Proton username or your main Proton address instead.</string>
     <string name="error_login_sso_unsupported">This account signs in through an organisation\'s single sign-on (SSO). Sync for Proton supports password sign-in only.</string>
     <string name="error_login_untrusted_server">Sign-in was stopped because this connection could not be confirmed as Proton\'s. Check your network (a public Wi-Fi login page or a filtering proxy can cause this) and try again.</string>
     <!-- The app appends the status and Proton's code in brackets, for example " (HTTP 422, code 2001)" -->
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.3</string>
+    <string name="version_label" translatable="false">v2.2.6</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -383,6 +385,18 @@
     <string name="notification_channel_conflict_description">Contact conflict resolution</string>
     <string name="notification_auth_title">Sync for Proton: Sign in required</string>
     <string name="notification_auth_message">Session expired for %s. Tap to sign in again.</string>
+    <string name="notification_verification_title">Sync for Proton: Verification required</string>
+    <string name="notification_verification_message">Proton wants to verify %s, for example with a CAPTCHA. Tap to sign in again and complete it.</string>
+    <string name="error_verification_required">Proton wants to verify this account, for example with a CAPTCHA. Tap Re-authenticate on this account to sign in again and complete it.</string>
+    <string name="info_2fa_after_captcha">Verification done. Enter the current 6-digit code from your authenticator app.</string>
+    <string name="error_verification_session_approval">Proton wants this sign-in approved on another device where you are signed in to Proton. Sync for Proton cannot receive that approval, so the sign-in stopped. Ignore that request on the other device and try again later.</string>
+    <!-- The app appends what stopped it in brackets: method names, in English, for example " (payment)" -->
+    <string name="error_verification_unsupported">Proton asks for a kind of verification that Sync for Proton cannot show. Sign in at proton.me in a browser to see what Proton needs, then try again.</string>
+    <string name="error_verification_result_unusable">Sync for Proton cannot pass this verification on to Proton. Please choose another way to verify.</string>
+    <string name="error_verification_page_failed">Proton\'s verification page could not continue.</string>
+    <string name="info_verification_again">Proton asks for one more verification for this sign-in.</string>
+    <string name="error_signin_interrupted">The sign-in was interrupted while you were verifying. Please sign in again.</string>
+    <string name="btn_retry">Retry</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Could not unlock data</string>
     <string name="notification_decrypt_failed_message">Could not decrypt %s. Tap to sign in again: you may need to enter your mailbox password.</string>
 
@@ -392,11 +406,12 @@
     <string name="btn_continue">Continue</string>
     <string name="toast_signed_in_as">Signed in as %s</string>
     <string name="toast_reauth_success">Re-authenticated successfully</string>
-    <string name="error_captcha_cancelled">CAPTCHA verification cancelled</string>
+    <string name="error_captcha_cancelled">Verification cancelled</string>
 
     <!-- LogViewerActivity.kt -->
     <string name="toast_logs_copied">Logs copied to clipboard</string>
     <string name="toast_export_failed">Export failed: %s</string>
+    <string name="error_log_share_restart">Android still holds an old record of this app, so the debug log cannot be shared. Restart the phone, then try again.</string>
     <string name="toast_log_saved">Log saved</string>
     <string name="toast_save_failed">Save failed: %s</string>
     <string name="label_export_logs_chooser">Export logs</string>

@@ -8,13 +8,18 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.EditText
+import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
 import me.proton.sync.R
 import me.proton.sync.SyncLog
+import me.proton.sync.account.AccountSession
 import me.proton.sync.account.LoginActivity
+import me.proton.sync.account.LoginStepState
+import me.proton.sync.api.SrpAuthHandler
 
 /**
  * Debug builds' signin-screen verb (tools/debug/sync-debug.sh signin-screen, through
@@ -22,8 +27,12 @@ import me.proton.sync.account.LoginActivity
  * opens the sign-in screen. A step then acts on that new screen from outside, through its views, so LoginActivity has no
  * debug code: keyboard focuses the password field and opens the keyboard, as a tap on the field does; error empties the
  * password field and presses Sign in, which stops at its own "enter username and password" message before any network
- * call. Never types anything, and presses Sign in only on a sign-in screen this verb opened, at its first step (no code
- * or mailbox password asked for), with the password field empty. Logs focus and visibility only.
+ * call; twofactor puts a made-up second-factor step into the screen's kept progress (LoginStepState) and recreates the
+ * screen, as a dark-mode or font-size change does, then for [WATCH_MS] logs every recreation of the sign-in screen and
+ * the step it shows after it (a rotation must log none: the screen handles it itself). Never types anything, presses
+ * Sign in only on a sign-in screen this verb opened, at its first step (no code or mailbox password asked for), with the
+ * password field empty, and keeps Verify switched off on the made-up step, so a tap cannot send a typed code either.
+ * Logs focus and visibility only.
  */
 internal object SignInScreenDebug {
     private const val TAG = "DebugCommand"
@@ -31,15 +40,19 @@ internal object SignInScreenDebug {
     private const val WAIT_MS = 10_000L
     /** Time for the screen to take the window focus, and then for the keyboard to come up. */
     private const val SETTLE_MS = 700L
+    /** How long twofactor watches the sign-in screen's recreations. */
+    private const val WATCH_MS = 60_000L
+    /** The made-up account of the twofactor step. */
+    private const val FIXTURE_ACCOUNT = "sync-fixture@example.com"
 
     private val handler = Handler(Looper.getMainLooper())
 
-    /** Takes the step (keyboard, error, or none) off [intent], arms it, and presses [addAccount]. */
+    /** Takes the step (keyboard, error, twofactor, or none) off [intent], arms it, and presses [addAccount]. */
     fun open(activity: AppCompatActivity, addAccount: View, intent: Intent) {
         val step = intent.getStringExtra("step")
         intent.removeExtra("step")
-        if (step != null && step != "keyboard" && step != "error") {
-            SyncLog.w(TAG, "signin_screen ignored: step must be keyboard or error, not '$step'")
+        if (step != null && step != "keyboard" && step != "error" && step != "twofactor") {
+            SyncLog.w(TAG, "signin_screen ignored: step must be keyboard, error or twofactor, not '$step'")
             return
         }
         if (step != null) {
@@ -118,6 +131,80 @@ internal object SignInScreenDebug {
                         "message shown=${message?.visibility == View.VISIBLE}",
                 )
             }
+            "twofactor" -> {
+                // Made up: no request was made for it, and none is sent, since Verify is never pressed.
+                val state = ViewModelProvider(screen as ComponentActivity)[LoginStepState::class.java]
+                state.pendingLoginResult = SrpAuthHandler.LoginResult(
+                    session = AccountSession(FIXTURE_ACCOUNT, accessToken = "fixture", refreshToken = "fixture", uid = "fixture"),
+                    requires2FA = true,
+                    password = "fixture",
+                )
+                val watch = Recreations(screen.application)
+                screen.application.registerActivityLifecycleCallbacks(watch)
+                handler.postDelayed(watch, WATCH_MS)
+                SyncLog.i(TAG, "signin_screen twofactor: a made-up second-factor step kept, recreating the screen; watching ${WATCH_MS / 1000} s")
+                signIn.isEnabled = false
+                screen.recreate()
+            }
+        }
+    }
+
+    /** Which step [screen] shows: its field groups' visibility. */
+    private fun stepShown(screen: Activity): String {
+        fun shown(id: Int) = screen.findViewById<View>(id)?.visibility == View.VISIBLE
+        return "sign-in fields=${shown(R.id.login_fields)}, code fields=${shown(R.id.totp_fields)}, " +
+            "mailbox fields=${shown(R.id.mailbox_password_fields)}"
+    }
+
+    /** True when [screen] holds the made-up second-factor step of the twofactor step. */
+    private fun holdsFixture(screen: Activity): Boolean =
+        ViewModelProvider(screen as ComponentActivity)[LoginStepState::class.java]
+            .pendingLoginResult?.session?.accountName == FIXTURE_ACCOUNT
+
+    /**
+     * Logs every recreation of the sign-in screen (created again with its saved state) and the step it then shows. Verify
+     * goes off only on the screen that holds the made-up step, and when the watch ends that step is removed and its screen
+     * closed, so no later recreation brings it back with Verify on.
+     */
+    private class Recreations(private val application: Application) : Application.ActivityLifecycleCallbacks, Runnable {
+        private var count = 0
+        private val recreated = HashSet<Activity>()
+        private var last: java.lang.ref.WeakReference<Activity>? = null
+
+        /** The watch is over: the made-up step goes, with its screen. */
+        override fun run() {
+            application.unregisterActivityLifecycleCallbacks(this)
+            val screen = last?.get()
+            if (screen != null && !screen.isFinishing && !screen.isDestroyed && holdsFixture(screen)) {
+                ViewModelProvider(screen as ComponentActivity)[LoginStepState::class.java].pendingLoginResult = null
+                screen.finish()
+            }
+            SyncLog.i(TAG, "signin_screen twofactor: watch over, $count recreation(s) of the sign-in screen; made-up step closed")
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+            if (savedInstanceState != null && activity is LoginActivity) recreated.add(activity)
+        }
+
+        override fun onActivityResumed(activity: Activity) {
+            if (!recreated.remove(activity)) return
+            // The made-up step must not send a code typed into it: Verify stays off there (the screen leaves it alone
+            // until a sign-in step of its own runs). Any other sign-in screen is left as it is.
+            if (holdsFixture(activity)) {
+                activity.findViewById<View>(R.id.btn_login)?.isEnabled = false
+                last = java.lang.ref.WeakReference(activity)
+            }
+            count++
+            val n = count
+            handler.postDelayed({ SyncLog.i(TAG, "signin_screen twofactor: recreation $n, ${stepShown(activity)}") }, SETTLE_MS)
+        }
+
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) {
+            recreated.remove(activity)
         }
     }
 }

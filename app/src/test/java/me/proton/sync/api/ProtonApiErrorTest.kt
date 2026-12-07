@@ -41,6 +41,34 @@ class ProtonApiErrorTest {
         }
     }
 
+    /**
+     * The device limit's Error is HTML ending in a link that signs out every session, with a token in its URL (Proton's
+     * own test fixture for MaxSessionsLoginGuard has this shape). Only its Code is ever logged, whatever form the link has.
+     */
+    @Test
+    fun `the device limit never yields its Error`() {
+        val text = "You have reached the maximum number of active sessions. Sign out of an existing session or upgrade your plan."
+        val link = "https://account.proton.me/lite?action=sign-out#token=FIXTURE-SIGNOUT-JWT"
+        for (error in listOf(
+            "$text <a href=\\\"$link\\\">Manage account</a>",
+            "$text $link",
+            "$text <a href=\\\"$link",
+        )) {
+            val body = """{"Code":10406,"Error":"$error"}"""
+            val out = ProtonApiError.describe(body)
+            assertEquals(" (Code 10406)", out)
+            for (leak in listOf("FIXTURE-SIGNOUT-JWT", "token", "lite?action", "account.proton.me")) {
+                assertFalse("leaked $leak", out.contains(leak))
+            }
+        }
+        // A body cut before the end still yields only the Code.
+        assertEquals(" (Code 10406)", ProtonApiError.describe("""{"Code":10406,"Error":"$text $link"""))
+        assertEquals(" (Code 10406)", ProtonApiError.format(10406, "$text $link"))
+        // Every other code keeps its Error.
+        assertEquals(" (Code 10003: x)", ProtonApiError.format(10003, "x"))
+        assertEquals(" (Error: x)", ProtonApiError.format(null, "x"))
+    }
+
     @Test
     fun `a refresh reply never yields a token`() {
         val ok = """{"Code":1000,"AccessToken":"ACCESS-SECRET-1","RefreshToken":"REFRESH-SECRET-1","UID":"uid-1"}"""

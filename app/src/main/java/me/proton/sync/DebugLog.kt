@@ -158,9 +158,23 @@ object DebugLog {
 
         val file = File(context.cacheDir, fileName())
         file.writeText(build(context))
-        val uri = FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
+        val uri = try {
+            FileProvider.getUriForFile(context, context.packageName + AUTHORITY_SUFFIX, file)
+        } catch (e: IllegalArgumentException) {
+            if (unregisteredAppProviders(context).isNullOrEmpty()) throw e
+            SyncLog.w("DebugLog", "Cannot share the debug log until the phone restarts: ${e.message}")
+            throw NeedsPhoneRestart(e)
+        }
         return file to uri
     }
+
+    /**
+     * The debug log cannot be shared until the phone restarts (B-096): Android holds the app's providers without their
+     * authorities and still keeps an earlier install's entry under the FileProvider's, so FileProvider reads its paths
+     * with that install's resource ids and refuses the file. The share and Send report buttons say so, instead of the
+     * library's text or a mail app that could not open.
+     */
+    class NeedsPhoneRestart(cause: Throwable) : Exception(cause.message, cause)
 
     /**
      * Share sheet with the attachment intact.

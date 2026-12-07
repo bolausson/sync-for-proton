@@ -30,6 +30,8 @@
     <string name="error_fido2_not_supported">V\u00e1\u0161 \u00fa\u010det pou\u017e\u00edv\u00e1 hardwarov\u00fd bezpe\u010dnostn\u00ed kl\u00ed\u010d (FIDO2). Sync for Proton aktu\u00e1ln\u011b podporuje pouze k\u00f3dy z autentiza\u010dn\u00ed aplikace (TOTP). P\u0159idejte si pros\u00edm k\u00f3d TOTP ve webov\u00e9m nastaven\u00ed Proton jako z\u00e1lohu a pot\u00e9 se zde p\u0159ihla\u0161te.</string>
     <string name="error_login_verification_refused">Proton ověření nepřijal. Přihlaste se znovu a dokončete ověření ještě jednou.</string>
     <string name="error_login_account_disabled">Proton hlásí, že tento účet je deaktivován. Přihlaste se na proton.me nebo se obraťte na podporu Protonu a zjistěte důvod.</string>
+    <string name="error_login_session_limit">K tomuto účtu Proton je již přihlášeno tolik zařízení a relací, kolik Proton povoluje (jde o limit Protonu, ne aplikace Sync for Proton). V prohlížeči se přihlaste na account.proton.me, otevřete „Bezpečnost a soukromí“ → „Správce relací“ a zrušte relace, které už nepoužíváte. Můžete také změnit svůj plán Proton nebo se obrátit na správce své organizace. Poté se zde znovu přihlaste.</string>
+    <string name="error_login_username_refused">Proton toto jméno k přihlášení nepřijímá. Zadejte místo toho své uživatelské jméno nebo hlavní adresu Proton.</string>
     <string name="error_login_sso_unsupported">Tento účet se přihlašuje přes jednotné přihlašování (SSO) organizace. Sync for Proton podporuje pouze přihlášení heslem.</string>
     <string name="error_login_untrusted_server">Přihlášení bylo zastaveno, protože nebylo možné potvrdit, že jde o připojení k Protonu. Zkontrolujte svou síť (může to způsobit přihlašovací stránka veřejné Wi-Fi nebo filtrující proxy) a zkuste to znovu.</string>
     <string name="error_login_proton_refused">Proton nemohl dokončit přihlášení. Zkuste to prosím za chvíli znovu.</string>
@@ -190,6 +192,17 @@
     <string name="notification_channel_conflict_description">\u0158e\u0161en\u00ed konflikt\u016f kontakt\u016f</string>
     <string name="notification_auth_title">Sync for Proton: Vy\u017eadov\u00e1no p\u0159ihl\u00e1\u0161en\u00ed</string>
     <string name="notification_auth_message">Relace vypr\u0161ela pro %s. Klepn\u011bte pro op\u011btovn\u00e9 p\u0159ihl\u00e1\u0161en\u00ed.</string>
+    <string name="notification_verification_title">Sync for Proton: Vyžadováno ověření</string>
+    <string name="notification_verification_message">Proton chce ověřit %s, například pomocí CAPTCHA. Klepněte, přihlaste se znovu a ověření dokončete.</string>
+    <string name="error_verification_required">Proton chce ověřit tento účet, například pomocí CAPTCHA. Klepněte u tohoto účtu na „Znovu ověřit“, přihlaste se znovu a ověření dokončete.</string>
+    <string name="info_2fa_after_captcha">Ověření dokončeno. Zadejte aktuální 6místný kód z vaší ověřovací aplikace.</string>
+    <string name="error_verification_session_approval">Proton požaduje schválení tohoto přihlášení na jiném zařízení, kde jste přihlášeni k Protonu. Sync for Proton toto schválení nemůže přijmout, proto bylo přihlášení zastaveno. Tuto žádost na druhém zařízení ignorujte a zkuste to později znovu.</string>
+    <string name="error_verification_unsupported">Proton vyžaduje druh ověření, který Sync for Proton nemůže zobrazit. Přihlaste se v prohlížeči na proton.me, zjistěte, co Proton potřebuje, a pak to zkuste znovu.</string>
+    <string name="error_verification_result_unusable">Sync for Proton nemůže toto ověření předat Protonu. Zvolte prosím jiný způsob ověření.</string>
+    <string name="error_verification_page_failed">Ověřovací stránka Protonu nemohla pokračovat.</string>
+    <string name="info_verification_again">Proton pro toto přihlášení vyžaduje ještě jedno ověření.</string>
+    <string name="error_signin_interrupted">Přihlášení bylo během ověřování přerušeno. Přihlaste se prosím znovu.</string>
+    <string name="btn_retry">Zkusit znovu</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Nelze odemknout data</string>
     <string name="notification_decrypt_failed_message">Nelze de\u0161ifrovat %s. Klepn\u011bte pro op\u011btovn\u00e9 p\u0159ihl\u00e1\u0161en\u00ed: mo\u017en\u00e1 budete muset zadat heslo schr\u00e1nky.</string>
 
@@ -198,10 +211,11 @@
     <string name="btn_continue">Pokra\u010dovat</string>
     <string name="toast_signed_in_as">P\u0159ihl\u00e1\u0161en jako %s</string>
     <string name="toast_reauth_success">\u00dasp\u011b\u0161n\u011b znovu ov\u011b\u0159eno</string>
-    <string name="error_captcha_cancelled">Ov\u011b\u0159en\u00ed CAPTCHA zru\u0161eno</string>
+    <string name="error_captcha_cancelled">Ověření zrušeno</string>
 
     <string name="toast_logs_copied">Protokol zkop\u00edrov\u00e1n do schr\u00e1nky</string>
     <string name="toast_export_failed">Export se nezda\u0159il: %s</string>
+    <string name="error_log_share_restart">Android stále uchovává starý záznam o této aplikaci, takže ladicí protokol nelze sdílet. Restartujte telefon a pak to zkuste znovu.</string>
     <string name="toast_log_saved">Protokol uložen</string>
     <string name="toast_save_failed">Uložení se nezdařilo: %s</string>
     <string name="label_export_logs_chooser">Exportovat protokol</string>

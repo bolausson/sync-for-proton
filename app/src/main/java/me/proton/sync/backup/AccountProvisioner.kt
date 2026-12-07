@@ -83,6 +83,13 @@ object AccountProvisioner {
         // Back in good standing — drop any backoff so the sync below can run.
         SyncUtils.clearSyncPause(context, displayName)
         SyncUtils.clearSyncPause(context, protonUsername)
+        // And what a human verification left, as a re-authentication does: its records, its mark, and the "sign in again"
+        // notification, which this sign-in answers.
+        for (name in setOf(displayName, protonUsername)) {
+            SyncUtils.clearVerificationFailures(context, name)
+            me.proton.sync.api.HumanVerification.clear(name)
+            ProtonSyncApp.cancelReLoginNotification(context, name)
+        }
 
         val existing = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
         // Whether this is a brand new account or one signing in again. enableSync only describes

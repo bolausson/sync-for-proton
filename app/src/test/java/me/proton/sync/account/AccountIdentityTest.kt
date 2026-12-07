@@ -7,8 +7,9 @@ import org.junit.Test
 
 /**
  * The decision behind LoginActivity's two sign-in guards (AccountIdentity): a name already used by an
- * account of ANOTHER sign-in is refused, because requests are routed by that bare name and the sign-in
- * would otherwise write its session over that account.
+ * account of ANOTHER sign-in is refused. The typed name keys the sign-in's key rings (KeyManager) and
+ * verification marks until it finishes, and the alias prompt's name is where the final session is stored:
+ * either would otherwise put this sign-in's keys or session onto that account.
  */
 class AccountIdentityTest {
 

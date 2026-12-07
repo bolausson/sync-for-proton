@@ -15,7 +15,7 @@ import me.proton.sync.api.models.EventAttendee
  * **What the lists hold.** The two this app reads, the calendar list (`GET calendar/v1`, which fills
  * `CalendarInfo.members`) and the bootstrap, hold the account's OWN entries, normally exactly one.
  * Proton web types the calendar list `CalendarWithOwnMembers` and builds the same shape from
- * `calendar/v1/{id}/members`; its `getMemberAndAddress` (shared/lib/calendar/members.ts), which its
+ * `calendar/v1/{id}/members`; its `getMemberAndAddress` (packages/calendar/members.ts), which its
  * event saves and deletes go through, falls back to the bootstrap's first entry because "it is
  * assumed the list of members only contain yourself". Measured on 2026-09-21: the list a sharee
  * receives holds their own entry, not the owner's. Everybody's entries come only from
@@ -103,7 +103,7 @@ private const val OWNER_PERMISSION_BITS = 1 or 2
  *
  * Proton's Android calendar reads the same bit off the user's own entry (Calendar.isOwner); web
  * compares the calendar's Owner.Email with the address of its first own entry (getIsOwnedCalendar in
- * shared/lib/calendar/calendar.ts), the same entry by another route. Reading the bits of `Members[0]`
+ * packages/calendar/calendarTaxonomy.ts), the same entry by another route. Reading the bits of `Members[0]`
  * made an owner listed first look like us.
  *
  * [userAddresses] must be lowercase, as `KeyManager.getAddressEmails` returns them.
@@ -119,7 +119,7 @@ internal fun isCalendarOwner(members: List<CalendarMember>?, userAddresses: Set<
  * that is what [ownMember] matches on, and any other entry's address belongs to another participant.
  * The sets built from this used to add `Members[0].email`, which made that participant "us" whenever
  * the first entry was theirs. Proton web finds the user among an event's attendees from the user's own
- * addresses alone (getSelfAddressData in shared/lib/calendar/deserialize.ts), never from a member.
+ * addresses alone (getSelfAddressData in packages/calendar/deserialize.ts), never from a member.
  *
  * [userAddresses] must be lowercase, as `KeyManager.getAddressEmails` returns them; the account name is
  * lowercased here.
@@ -142,7 +142,7 @@ internal fun ownAddresses(userAddresses: Set<String>, accountName: String): Set<
  * somebody else, such as the owner of a calendar shared with this account: that answer is theirs.
  *
  * Web finds the user's attendee by comparing canonical addresses (getSelfAddressData in
- * shared/lib/calendar/deserialize.ts) and then reads that attendee's own X-PM-TOKEN; when several of
+ * packages/calendar/deserialize.ts) and then reads that attendee's own X-PM-TOKEN; when several of
  * the user's addresses are invited, it prefers an active address whose attendee has answered.
  */
 internal fun ownAttendeeId(attendees: List<EventAttendee>, uid: String, ownAddresses: Iterable<String>): String? {

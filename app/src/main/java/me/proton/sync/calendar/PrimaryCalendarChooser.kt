@@ -14,10 +14,10 @@ import me.proton.sync.api.models.CalendarInfo
  *
  * ## The rule, mirrored from Proton
  *
- * Web, `getDefaultCalendar` (WebClients packages/shared/lib/calendar/calendar.ts):
+ * Web, `getDefaultCalendar` (WebClients packages/calendar/calendar.ts):
  * the owned personal calendars, narrowed to the probably active ones, then `getPreferredCalendar` with DefaultCalendarID.
- * The settings router (applications/account/.../calendar/CalendarSettingsRouter.tsx) calls it on the list it has
- * sorted with `sortCalendars`: owned personal calendars first, then by the member's Priority, a stable sort.
+ * The settings router (packages/settings/src/containers/calendar/CalendarSettingsRouter.tsx) calls it on the list
+ * it has sorted with `sortCalendars`: owned personal calendars first, then by the member's Priority, a stable sort.
  * `getPreferredCalendar` takes the calendar DefaultCalendarID names if it is in that list, else the list's first.
  * That calendar carries the "Default" badge. Only owned personal calendars get a "Set as default" button
  * (MyCalendarsSection.tsx hands CalendarsTable.tsx `myCalendars`, and the button needs

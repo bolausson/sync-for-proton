@@ -6,11 +6,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import me.proton.sync.ProtonSyncApp
 import me.proton.sync.SyncLog
 import me.proton.sync.account.AccountSession
-import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.api.models.Fido2Info
+import me.proton.sync.api.models.KeySaltInfo
 import me.proton.sync.api.models.SrpAuthRequest
 import me.proton.sync.api.models.TwoFactorInfo
 import me.proton.sync.api.models.TwoFactorRequest
+import me.proton.sync.api.models.UserInfo
 import me.proton.sync.crypto.KeyManager
 import me.proton.sync.crypto.SrpCrypto
 import javax.inject.Inject
@@ -32,7 +33,6 @@ class SrpAuthHandler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val apiClient: ProtonApiClient,
     private val keyManager: KeyManager,
-    private val sessionManager: AccountSessionManager
 ) {
     data class LoginResult(
         val session: AccountSession,
@@ -41,23 +41,30 @@ class SrpAuthHandler @Inject constructor(
     )
 
     /**
-     * Perform SRP login. Returns a LoginResult indicating whether 2FA is needed.
+     * Proton asked for a human verification (Code 9001) on [target], the request that got it: the sign-in screen
+     * shows it when it offers a method Proton's page completes (VerificationMethods.decide) and retries its step, the
+     * answer going with that request (HumanVerification.solved). The name stays from when only a CAPTCHA was answered.
      */
     class CaptchaRequiredException(
         val token: String,
         val webUrl: String,
-        val methods: List<String>
-    ) : Exception("CAPTCHA required")
+        val methods: List<String>,
+        val target: HumanVerification.Target
+    ) : Exception("Human verification required")
 
-    suspend fun login(username: String, password: String): LoginResult {
+    /**
+     * Perform SRP login. Returns a LoginResult indicating whether 2FA is needed. [owner] is the sign-in screen that
+     * sends it, so a human verification answered there goes with that screen's retry only (null: a debug probe).
+     */
+    suspend fun login(username: String, password: String, owner: HumanVerification.SignInOwner? = null): LoginResult {
         // Step 1: Get auth info
-        val authInfoResponse = apiClient.getAuthInfo(mapOf("Username" to username, "Intent" to "Proton"))
+        val authInfoResponse = apiClient.getAuthInfo(owner, mapOf("Username" to username, "Intent" to "Proton"))
         if (!authInfoResponse.isSuccessful) {
             val errorBody = authInfoResponse.errorBody()?.string() ?: "no body"
             // Check for CAPTCHA requirement
-            checkForCaptcha(errorBody)
+            checkForCaptcha(errorBody, authInfoResponse.raw().request)
             // Code and Error only, never the body (a 9001 body carries a verification token)
-            throw refused("Auth info failed", authInfoResponse.code(), errorBody)
+            throw refused("Auth info failed", authInfoResponse.code(), errorBody, signInName = true)
         }
         val authInfo = authInfoResponse.body() ?: run {
             SyncLog.e(TAG, "Auth info failed: HTTP ${authInfoResponse.code()} with an empty body")
@@ -98,16 +105,16 @@ class SrpAuthHandler @Inject constructor(
             srpSession = authInfo.srpSession
         )
 
-        val authResponse = apiClient.authenticate(authRequest)
+        val authResponse = apiClient.authenticate(owner, authRequest)
         // Before the success check: a skewed clock is most interesting precisely when the
         // sign-in then goes wrong.
         logClockSkew(authResponse.headers())
         if (!authResponse.isSuccessful) {
             val errorBody = authResponse.errorBody()?.string() ?: "no body"
-            checkForCaptcha(errorBody)
+            checkForCaptcha(errorBody, authResponse.raw().request)
             // Code and Error only, never the body. A wrong password reads
             // "Authentication failed: HTTP 422 (Code 8002: ...)".
-            throw refused("Authentication failed", authResponse.code(), errorBody)
+            throw refused("Authentication failed", authResponse.code(), errorBody, signInName = true)
         }
         val auth = authResponse.body() ?: run {
             SyncLog.e(TAG, "Authentication failed: HTTP ${authResponse.code()} with an empty body")
@@ -160,6 +167,8 @@ class SrpAuthHandler @Inject constructor(
         val totpEnabled = auth.twoFactor?.totp == 1
         if (anyTwoFactor && !totpEnabled) {
             SyncLog.w(TAG, "Account $username uses FIDO2-only 2FA - not supported")
+            // Proton created a session that nothing will use: ended, so it does not count toward the device limit.
+            me.proton.sync.account.PendingSessionEnds.endRecorded(context, apiClient, session, "a sign-in stopped for its FIDO2-only second factor")
             throw Fido2OnlyException()
         }
         val requires2FA = totpEnabled
@@ -173,7 +182,7 @@ class SrpAuthHandler @Inject constructor(
      * computed or sent. Returns a line for the log, without the username.
      */
     suspend fun probeModulus(username: String): String {
-        val response = apiClient.getAuthInfo(mapOf("Username" to username, "Intent" to "Proton"))
+        val response = apiClient.getAuthInfo(null, mapOf("Username" to username, "Intent" to "Proton"))
         val info = response.body()
         if (!response.isSuccessful || info == null || info.code != 1000) {
             // The error body is read only here, after body() came back empty.
@@ -190,12 +199,14 @@ class SrpAuthHandler @Inject constructor(
     }
 
     /**
-     * Submit a TOTP 2FA code.
+     * Submit a TOTP 2FA code. [owner] is the sign-in screen whose attempt it goes out with (HumanVerification.SignInOwner,
+     * which holds [session] with its latest tokens).
      */
-    suspend fun submit2fa(session: AccountSession, totpCode: String) {
+    suspend fun submit2fa(session: AccountSession, totpCode: String, owner: HumanVerification.SignInOwner? = null) {
         run {
             val response = apiClient.submitTwoFactor(
                 accountName = session.accountName,
+                owner = owner,
                 body = TwoFactorRequest(twoFactorCode = totpCode)
             )
 
@@ -206,6 +217,9 @@ class SrpAuthHandler @Inject constructor(
                 // undiagnosable for exactly this reason: its screenshot carried more
                 // information than its log.
                 val errorBody = response.errorBody()?.string()
+                // Human verification asked for at the second factor: answered on the sign-in screen, which then asks for
+                // the current code and sends it with the solved token.
+                if (errorBody != null) checkForCaptcha(errorBody, response.raw().request)
                 val apiError = ProtonApiError.parse(errorBody)
                 val detail = ProtonApiError.describe(errorBody).ifEmpty { " (no API error body)" }
                 SyncLog.w(TAG, "2FA verification failed for ${session.accountName}: HTTP ${response.code()}$detail")
@@ -235,27 +249,53 @@ class SrpAuthHandler @Inject constructor(
     }
 
     /**
-     * Fetch user keys and unlock the key ring.
-     * Must be called after login (and 2FA if required) completes.
+     * What a key read ([fetchAndUnlockUserKeys]) has fetched so far, kept by the sign-in screen across a human
+     * verification: the retry resumes at the request that asked, as Proton's clients retry only that request, instead
+     * of sending the earlier ones again without the solved token, where Proton could ask on each in turn. Memory only.
+     * Plain classes, never data classes: the user information holds the encrypted keys, which a toString would print.
      */
-    suspend fun fetchAndUnlockUserKeys(session: AccountSession, password: String): AccountSession {
+    class KeyReadProgress {
+        internal var user: UserInfo? = null
+        internal var salts: SaltSelection? = null
+    }
+
+    /** The key salt chosen for the primary user key, every salt read, and where the choice came from (for the log). */
+    internal class SaltSelection(val keySalt: String?, val allSalts: List<KeySaltInfo>?, val source: String)
+
+    /**
+     * Fetch user keys and unlock the key ring.
+     * Must be called after login (and 2FA if required) completes. [progress] carries what an attempt that a human
+     * verification interrupted had already read, so its retry resumes at the request that asked. [owner] is the sign-in
+     * screen whose attempt the reads go out with (HumanVerification.SignInOwner), never the account's own session.
+     */
+    suspend fun fetchAndUnlockUserKeys(
+        session: AccountSession,
+        password: String,
+        progress: KeyReadProgress = KeyReadProgress(),
+        owner: HumanVerification.SignInOwner? = null,
+    ): AccountSession {
         return run {
             // Fetch user info to get the encrypted private key. The account name rides along as a
             // request tag, which is never sent.
-            val userResponse = apiClient.getUser(session.accountName)
-            if (!userResponse.isSuccessful) {
-                // Code and Error only: the raw body went into both the log and the exception text.
-                val errorBody = userResponse.errorBody()?.string()
-                val detail = "HTTP ${userResponse.code()}" + ProtonApiError.describe(errorBody)
-                SyncLog.e(TAG, "User info failed: $detail")
-                throw AuthException(
-                    "Failed to fetch user info: $detail",
-                    httpStatus = userResponse.code(),
-                    protonCode = ProtonApiError.parse(errorBody)?.first
-                )
+            val user = progress.user ?: run {
+                val userResponse = apiClient.getUser(session.accountName, owner)
+                if (!userResponse.isSuccessful) {
+                    // Code and Error only: the raw body went into both the log and the exception text.
+                    val errorBody = userResponse.errorBody()?.string()
+                    // Proton can ask for human verification again here, right after a sign-in whose CAPTCHA was solved
+                    // (2.2.4): the sign-in screen answers it and reads the keys again, the solved token going with this call.
+                    if (errorBody != null) checkForCaptcha(errorBody, userResponse.raw().request)
+                    val detail = "HTTP ${userResponse.code()}" + ProtonApiError.describe(errorBody)
+                    SyncLog.e(TAG, "User info failed: $detail")
+                    throw AuthException(
+                        "Failed to fetch user info: $detail",
+                        httpStatus = userResponse.code(),
+                        protonCode = ProtonApiError.parse(errorBody)?.first
+                    )
+                }
+                (userResponse.body()?.user ?: throw AuthException("Failed to fetch user info: empty response body"))
+                    .also { progress.user = it }
             }
-            val user = userResponse.body()?.user
-                ?: throw AuthException("Failed to fetch user info: empty response body")
 
             // Find the user key to unlock first.
             //
@@ -294,9 +334,15 @@ class SrpAuthHandler @Inject constructor(
             var keySaltForKey: String? = session.keySalt
             var saltSource = "auth-keySalt"
             var allSalts: List<me.proton.sync.api.models.KeySaltInfo>? = null
-            if (primaryKeyId != null) {
+            val keptSalts = progress.salts
+            if (keptSalts != null) {
+                // Read before a human verification interrupted the key read further on: not asked again.
+                keySaltForKey = keptSalts.keySalt
+                allSalts = keptSalts.allSalts
+                saltSource = keptSalts.source + "-kept"
+            } else if (primaryKeyId != null) {
                 try {
-                    val saltsResponse = apiClient.getKeySalts(session.accountName)
+                    val saltsResponse = apiClient.getKeySalts(session.accountName, owner)
                     if (saltsResponse.isSuccessful) {
                         val salts = saltsResponse.body()?.keySalts
                         allSalts = salts
@@ -315,13 +361,27 @@ class SrpAuthHandler @Inject constructor(
                             }
                         }
                     } else {
-                        SyncLog.w(TAG, "Failed to fetch key salts: HTTP ${saltsResponse.code()}${saltsResponse.protonErrorSuffix()}, using auth keySalt")
+                        val errorBody = try { saltsResponse.errorBody()?.string() } catch (_: Exception) { null }
+                        // A verification asked for here would otherwise end in a sign-in that "succeeds" without the
+                        // keys: the sign-in screen answers it like the user information call's.
+                        if (errorBody != null) checkForCaptcha(errorBody, saltsResponse.raw().request)
+                        // Proton refused the verification this request carried (its retry after a CAPTCHA): the
+                        // sign-in ends as one whose verification was refused, not without the keys.
+                        if (ProtonApiError.parse(errorBody)?.first == ProtonApiError.CODE_TOKEN_INVALID) {
+                            throw refused("Key salts refused the verification", saltsResponse.code(), errorBody)
+                        }
+                        SyncLog.w(TAG, "Failed to fetch key salts: HTTP ${saltsResponse.code()}${ProtonApiError.describe(errorBody)}, using auth keySalt")
                         saltSource = "auth-keySalt-on-http-${saltsResponse.code()}"
                     }
+                } catch (e: CaptchaRequiredException) {
+                    throw e
+                } catch (e: AuthException) {
+                    throw e // a verification page that is not Proton's, or a refused verification
                 } catch (e: Exception) {
                     SyncLog.w(TAG, "Failed to fetch key salts, using auth keySalt", e)
                     saltSource = "auth-keySalt-on-exception"
                 }
+                progress.salts = SaltSelection(keySaltForKey, allSalts, saltSource)
             }
             SyncLog.i(
                 TAG,
@@ -370,7 +430,10 @@ class SrpAuthHandler @Inject constructor(
                     }
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Failed to unlock user key ring for ${session.accountName}: ${describeCauseChain(e)}", e)
-                    sessionManager.clearKeyMaterial(session.accountName)
+                    // Not clearKeyMaterial: here the passphrase came from what was typed, so a failure proves the
+                    // typed one wrong, not the account's stored one stale (the sync path clears that one: SyncUtils).
+                    // A re-authentication with a mistyped mailbox password used to wipe the account's stored one,
+                    // and an account backed out of that way could no longer unlock its keys (2.2.5).
                     throw KeyUnlockException(
                         accountName = session.accountName,
                         passwordMode = session.passwordMode,
@@ -381,7 +444,7 @@ class SrpAuthHandler @Inject constructor(
                 // Fetch address keys and unlock them so contact decryption works.
                 // Contacts are encrypted to the address key, not the primary user key.
                 try {
-                    val addressesResponse = apiClient.getAddresses(session.accountName)
+                    val addressesResponse = apiClient.getAddresses(session.accountName, owner)
                     if (addressesResponse.isSuccessful) {
                         val addresses = addressesResponse.body()?.addresses ?: emptyList()
                         val allAddressKeys = addresses.flatMap { addr ->
@@ -399,8 +462,21 @@ class SrpAuthHandler @Inject constructor(
                             SyncLog.d(TAG, "No address keys found for ${session.accountName}")
                         }
                     } else {
-                        SyncLog.w(TAG, "Failed to fetch addresses: HTTP ${addressesResponse.code()}${addressesResponse.protonErrorSuffix()}")
+                        val errorBody = try { addressesResponse.errorBody()?.string() } catch (_: Exception) { null }
+                        // Without the address keys no contact decrypts: a verification asked for here is answered on
+                        // the sign-in screen too, instead of a sign-in that "succeeds" and then never syncs.
+                        if (errorBody != null) checkForCaptcha(errorBody, addressesResponse.raw().request)
+                        // Proton refused the verification this request carried (its retry after a CAPTCHA): the
+                        // sign-in ends as one whose verification was refused, not without the address keys.
+                        if (ProtonApiError.parse(errorBody)?.first == ProtonApiError.CODE_TOKEN_INVALID) {
+                            throw refused("Addresses refused the verification", addressesResponse.code(), errorBody)
+                        }
+                        SyncLog.w(TAG, "Failed to fetch addresses: HTTP ${addressesResponse.code()}${ProtonApiError.describe(errorBody)}")
                     }
+                } catch (e: CaptchaRequiredException) {
+                    throw e
+                } catch (e: AuthException) {
+                    throw e // a verification page that is not Proton's, or a refused verification
                 } catch (e: Exception) {
                     SyncLog.w(TAG, "Failed to fetch/unlock address keys for ${session.accountName}", e)
                 }
@@ -426,7 +502,13 @@ class SrpAuthHandler @Inject constructor(
         cause: Throwable? = null,
         val httpStatus: Int? = null,
         val protonCode: Int? = null,
-        val untrustedServer: Boolean = false
+        val untrustedServer: Boolean = false,
+        /**
+         * True when Proton refused the name typed to sign in: HTTP 422 with Code 2001 (INVALID_VALUE) on auth info or
+         * the sign-in itself, "Invalid username" or "Invalid email address" (WebClients credentialsErrors.ts). The
+         * sign-in screen then says which names work (B-046).
+         */
+        val usernameRefused: Boolean = false,
     ) : Exception(message, cause)
 
     /**
@@ -505,10 +587,17 @@ class SrpAuthHandler @Inject constructor(
      * Error, never the body (see [checkForCaptcha]: a 9001 body carries a bearer token). The Code
      * is what separates a wrong password (8002) from everything else a 422 can mean.
      */
-    private fun refused(what: String, httpStatus: Int, errorBody: String?): AuthException {
+    private fun refused(what: String, httpStatus: Int, errorBody: String?, signInName: Boolean = false): AuthException {
         val line = "$what: HTTP $httpStatus" + ProtonApiError.describe(errorBody).ifEmpty { " (no API error body)" }
         SyncLog.e(TAG, line)
-        return AuthException(line, httpStatus = httpStatus, protonCode = ProtonApiError.parse(errorBody)?.first)
+        val code = ProtonApiError.parse(errorBody)?.first
+        return AuthException(
+            line,
+            httpStatus = httpStatus,
+            protonCode = code,
+            // [signInName]: a call whose only input from the user is the name (auth info, the sign-in itself).
+            usernameRefused = signInName && httpStatus == 422 && code == ProtonApiError.CODE_INVALID_VALUE,
+        )
     }
 
     /**
@@ -533,7 +622,8 @@ class SrpAuthHandler @Inject constructor(
         }
     }
 
-    private fun checkForCaptcha(errorBody: String) {
+    /** Throws [CaptchaRequiredException] for [request] when [errorBody] is Proton's Code 9001; else returns. */
+    private fun checkForCaptcha(errorBody: String, request: okhttp3.Request) {
         try {
             val json = com.google.gson.JsonParser.parseString(errorBody).asJsonObject
             val code = json.get("Code")?.asInt
@@ -556,13 +646,14 @@ class SrpAuthHandler @Inject constructor(
                 // Milestone: without this a support log jumps straight from "SRP login OK"
                 // to nothing, and you cannot tell whether Proton demanded verification at
                 // all. Host only, never the token: it is a bearer credential for this
-                // login attempt.
+                // login attempt. The path names the call that asked (no ids in these paths).
+                val target = HumanVerification.targetOf(request)
                 SyncLog.i(
                     TAG,
-                    "Human verification required (Code 9001): methods=$methods, " +
+                    "Human verification required (Code 9001) on ${target.method} ${target.pathSuffix}: methods=$methods, " +
                         "host=${runCatching { android.net.Uri.parse(webUrl).host }.getOrNull() ?: "(none)"}"
                 )
-                throw CaptchaRequiredException(token, webUrl, methods)
+                throw CaptchaRequiredException(token, webUrl, methods, target)
             }
         } catch (e: CaptchaRequiredException) {
             throw e

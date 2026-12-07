@@ -26,20 +26,48 @@ internal object ProtonApiError {
     // Codes from WebClients packages/shared/lib/errors.ts (API_CUSTOM_ERROR_CODES) and
     // go-proton-api response.go. Only the ones the app acts on are named here.
 
+    /**
+     * INVALID_VALUE: at the sign-in (POST auth/v4, HTTP 422) a username Proton cannot accept there, "Invalid username"
+     * or "Invalid email address" for one with an @ (WebClients credentialsErrors.ts: InvalidUsernameError, "it's the
+     * username to fix"), for example an address that is not one Proton lets the account sign in with.
+     */
+    const val CODE_INVALID_VALUE = 2001
+
     /** INVALID_LOGIN (go-proton-api PasswordWrong): wrong password, or a wrong 2FA code at auth/v4/2fa. */
     const val CODE_INVALID_LOGIN = 8002
 
     /** AUTH_SWITCH_TO_SSO: the account signs in through its organisation's SSO only. */
     const val CODE_SWITCH_TO_SSO = 8100
 
-    /** HUMAN_VERIFICATION_REQUIRED: a CAPTCHA first; Details holds the token and the page. */
+    /** HUMAN_VERIFICATION_REQUIRED: a verification first (a CAPTCHA, a code, ...); Details holds the token and the page. */
     const val CODE_HUMAN_VERIFICATION = 9001
 
     /** AUTH_ACCOUNT_DISABLED: Proton disabled the account. */
     const val CODE_ACCOUNT_DISABLED = 10003
 
-    /** TOKEN_INVALID (go-proton-api HumanValidationInvalidToken): a solved CAPTCHA was not accepted. */
+    /** TOKEN_INVALID (go-proton-api HumanValidationInvalidToken): a solved verification was not accepted. */
     const val CODE_TOKEN_INVALID = 12087
+
+    /**
+     * SESSION_LIMIT_REACHED (WebClients errors.ts, 056caa3ebe, 2026-11-26): POST auth/v4 refuses a sign-in with HTTP 422
+     * after the password was accepted when the account is signed in on as many devices as its plan allows. Proton's own
+     * account app is not counted (credentialsErrors.ts), so this app is. The Error is HTML that ends in a link which
+     * signs out every session, a token in its URL: never logged ([ERROR_NEVER_LOGGED]).
+     */
+    const val CODE_SESSION_LIMIT_REACHED = 10406
+
+    /**
+     * SESSION_VERIFICATION_PENDING (WebClients errors.ts, 348a395027, 2026-11-30): an answer of GET
+     * account/v1/session-verifications/{uid}/status, which Proton's sign-in pages poll while the user approves a sign-in
+     * on another device (the session-notification verification). The app never calls it: named for the manifest.
+     */
+    const val CODE_SESSION_VERIFICATION_PENDING = 10408
+
+    /** SESSION_VERIFICATION_EXPIRED: that poll's answer once the approval was denied or expired. Never called either. */
+    const val CODE_SESSION_VERIFICATION_EXPIRED = 10409
+
+    /** Codes whose Error is never logged, only the Code: see each code. */
+    private val ERROR_NEVER_LOGGED = setOf(CODE_SESSION_LIMIT_REACHED)
 
     private val CODE_FIELD = Regex("\"Code\"\\s*:\\s*(\\d+)")
     private val ERROR_FIELD = Regex("\"Error\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
@@ -83,7 +111,7 @@ internal object ProtonApiError {
 
     /** [describe] for a Code and Error already in hand, for example per-operation results. */
     fun format(code: Int?, error: String?, withError: Boolean = true): String {
-        val text = if (withError) clean(error) else null
+        val text = if (withError && (code == null || code !in ERROR_NEVER_LOGGED)) clean(error) else null
         return when {
             code != null && text != null -> " (Code $code: $text)"
             code != null -> " (Code $code)"

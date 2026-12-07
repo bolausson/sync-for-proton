@@ -84,16 +84,56 @@ class AccountNameTagTest {
     @Test
     fun `every endpoint except sign-in and token refresh names its account with exactly one String tag`() {
         val untagged = mutableListOf<String>()
+        // The sign-in's own calls have no account yet: their one tag is the sign-in screen (2.2.5), so a human
+        // verification answered there goes with that screen's retry only (HumanVerification.SignInOwner).
+        val signIn = setOf("getAuthInfo", "authenticate")
+        // The calls a sign-in makes after the password name the account and carry the screen as well: they go out with
+        // the screen's own attempt (SignInOwner.session), never the account's session.
+        val afterPassword = setOf("submitTwoFactor", "getUser", "getKeySalts", "getAddresses")
         for (m in endpoints) {
             val tagged = m.parameterAnnotations.indices.filter { i -> m.parameterAnnotations[i].any { it is Tag } }
-            when (tagged.size) {
-                0 -> untagged += m.name
-                1 -> assertEquals("${m.name}: the tag must be the account name", String::class.java, m.parameterTypes[tagged[0]])
+            val types = tagged.map { m.parameterTypes[it] }
+            when {
+                tagged.isEmpty() -> untagged += m.name
+                m.name in afterPassword ->
+                    assertEquals("${m.name}: its tags", listOf(String::class.java, HumanVerification.SignInOwner::class.java), types)
+                tagged.size == 1 -> {
+                    val expected = if (m.name in signIn) HumanVerification.SignInOwner::class.java else String::class.java
+                    assertEquals("${m.name}: the tag's type", expected, types.single())
+                }
                 else -> throw AssertionError("${m.name} has ${tagged.size} @Tag parameters")
             }
         }
         // A new endpoint that forgets the tag would go out without a token and fail with 401.
-        assertEquals(setOf("getAuthInfo", "authenticate", "refreshToken"), untagged.toSet())
+        assertEquals(setOf("refreshToken"), untagged.toSet())
+        assertTrue("the sign-in calls carry the screen's tag", endpoints.map { it.name }.containsAll(signIn + afterPassword))
+    }
+
+    @Test
+    fun `a sign-in's calls go out with its screen's attempt and never with the account's session`() = runBlocking<Unit> {
+        // The owner's device test (2026-12-06): the attempt used to sit in the session store under the account's name,
+        // where the settings card took it for the account's own session. Now the screen holds it; its calls carry it.
+        val screen = HumanVerification.SignInOwner()
+        screen.hold(AccountSession(BUERO, accessToken = "attempt-token", refreshToken = "attempt-refresh", uid = "attempt-uid"))
+        val api = api()
+        api.getUser(BUERO, screen)
+        api.getKeySalts(BUERO, screen)
+        api.getAddresses(BUERO, screen)
+        api.submitTwoFactor(BUERO, screen, me.proton.sync.api.models.TwoFactorRequest(twoFactorCode = "123456"))
+        api.getUser(BUERO) // the account's own read meanwhile (a sync)
+        assertEquals(List(4) { "Bearer attempt-token" } + "Bearer token-h", sent.map { it.header("Authorization") })
+        assertEquals(List(4) { "attempt-uid" } + "uid-h", sent.map { it.header("x-pm-uid") })
+    }
+
+    @Test
+    fun `a sign-in's call without an attempt, or to a sign-in endpoint, carries no credentials at all`() = runBlocking<Unit> {
+        val screen = HumanVerification.SignInOwner()
+        val api = api()
+        api.getUser(BUERO, screen) // nothing held: never the account's session instead
+        screen.hold(AccountSession(BUERO, accessToken = "attempt-token", refreshToken = "attempt-refresh", uid = "attempt-uid"))
+        api.getAuthInfo(screen, mapOf("Username" to "someone"))
+        assertEquals(listOf<String?>(null, null), sent.map { it.header("Authorization") })
+        assertEquals(listOf<String?>(null, null), sent.map { it.header("x-pm-uid") })
     }
 
     @Test

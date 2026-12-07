@@ -283,17 +283,22 @@ class ContactsSyncAdapter(
         provider: ContentProviderClient,
         syncResult: SyncResult
     ) {
-        val triggerType = SyncTriggerType.fromExtras(extras)
-        SyncLog.i(TAG, "Starting contacts sync for ${account.name} (${triggerType.label})")
-
+        // A human verification Proton asks for from now on, the preflight's requests included, is this run's
+        // (SyncUtils.savePostSyncResult).
+        val syncStartedMs = System.currentTimeMillis()
         // The sync adapter receives the address book account, but the API session
         // is stored on the main account. Look up the parent account.
         val parentAccountName = AccountManager.get(context).getUserData(account, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME)
             ?: account.name
         val parentAccount = Account(parentAccountName, ProtonSyncApp.ACCOUNT_TYPE)
+        val triggerType = SyncTriggerType.fromExtras(extras)
+        // A full re-sync's forced run (its flag in the extras): a verification failure stays a soft error for it, so
+        // Android's retry, which carries the flag, finishes the re-sync (SyncUtils.savePostSyncResult).
+        val forcedResync = SyncUtils.forcedResyncOf(extras)
+        SyncLog.i(TAG, "Starting contacts sync for ${account.name} (${triggerType.label})")
 
         val isManual = extras.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false)
-        when (val pf = SyncUtils.runSyncPreflight(
+        val syncSessionUid = when (val pf = SyncUtils.runSyncPreflight(
             context = context,
             parentAccount = parentAccount,
             sessionManager = sessionManager,
@@ -305,7 +310,7 @@ class ContactsSyncAdapter(
             tag = TAG
         )) {
             is SyncUtils.PreflightResult.Abort -> return
-            is SyncUtils.PreflightResult.Proceed -> { /* continue below */ }
+            is SyncUtils.PreflightResult.Proceed -> pf.session.uid
         }
 
         if (!isManual && isRedundantFollowUp(account, provider)) return
@@ -333,7 +338,10 @@ class ContactsSyncAdapter(
             syncTypeLabel = "Contacts",
             err = err,
             syncResult = syncResult,
-            tag = TAG
+            tag = TAG,
+            syncStartedMs = syncStartedMs,
+            forcedResync = forcedResync,
+            sessionStillCurrent = sessionManager.isAccountsSession(parentAccountName, syncSessionUid),
         )
     }
 

@@ -7,8 +7,9 @@ package me.proton.sync.account
  * Why the guards exist. Requests are routed to an account by its bare NAME (the `@Tag accountName` on
  * every ProtonApiClient call; X-Proton-Account-Name up to 1.11.4), and two kinds of name share that
  * namespace: the display names of the accounts already on the phone, and, while a sign-in is in
- * progress, the typed username its temporary session is stored under (SrpAuthHandler.login). Nothing
- * stopped the two from meeting. AccountSessionManager.storeSession writes onto any AccountManager row of
+ * progress, the typed username its calls name and its key rings are kept under (its session was stored
+ * under it up to 2.2.4; since 2.2.5 the sign-in screen holds it, SignInOwner). Nothing stopped the two
+ * from meeting. AccountSessionManager.storeSession writes onto any AccountManager row of
  * that name, so signing in as "work" while another Proton identity's account was called "work" replaced
  * that account's tokens, UID and key salt (and KeyManager its key ring), and from then on it synced the
  * other identity's data. Picking an existing display name at the alias prompt did the same through

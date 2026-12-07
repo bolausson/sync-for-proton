@@ -121,7 +121,8 @@ object ExportManager {
     private fun gatherAccounts(context: Context, sessionManager: AccountSessionManager): List<BackupAccount> {
         val am = AccountManager.get(context)
         return sessionManager.getAllAccounts().mapNotNull { account ->
-            val session = sessionManager.getSession(account.name) ?: return@mapNotNull null
+            // The account's own session as stored, with the in-memory tokens of that same session only (2.2.5).
+            val session = sessionManager.getAccountsOwnSession(account.name) ?: return@mapNotNull null
             val protonUsername = am.getUserData(account, "proton_username") ?: account.name
             BackupAccount(
                 displayName = account.name,

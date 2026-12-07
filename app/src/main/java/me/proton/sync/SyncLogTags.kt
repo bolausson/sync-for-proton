@@ -34,6 +34,9 @@ object SyncLogTags {
         "BackupWorker",
         "UserAction",
         "SyncNotify",
+        // Ending the Proton sessions the app no longer uses (a removed account's, a re-authentication's): its
+        // refusals are warnings, shown anyway; its successes belong next to the account's other actions.
+        "SessionRevoker",
     )
 
     /**
@@ -41,7 +44,7 @@ object SyncLogTags {
      *
      * Warnings and errors pass from *any* tag. Without that escape hatch the view would
      * hide the one line a stuck user most needs to see — a sign-in or verification failure
-     * is tagged `LoginActivity` or `Captcha`, neither of which is sync activity.
+     * is tagged `LoginActivity` or `Verification`, neither of which is sync activity.
      */
     fun isSyncLine(record: LogRecord): Boolean =
         record.severity >= 2 || (record.tag in SYNC_TAGS && record.severity >= 1)

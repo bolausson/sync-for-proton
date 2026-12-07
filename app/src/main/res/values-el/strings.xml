@@ -30,6 +30,8 @@
     <string name="error_fido2_not_supported">Ο λογαριασμός σας χρησιμοποιεί κλειδί ασφαλείας υλικού (FIDO2). Το Sync for Proton υποστηρίζει προς το παρόν μόνο κωδικούς από εφαρμογές ελέγχου ταυτότητας (TOTP). Προσθέστε έναν κωδικό TOTP ως εφεδρικό στις ρυθμίσεις του Proton στο web και, στη συνέχεια, συνδεθείτε εδώ.</string>
     <string name="error_login_verification_refused">Το Proton δεν αποδέχτηκε την επαλήθευση. Συνδεθείτε ξανά και ολοκληρώστε τον έλεγχο άλλη μία φορά.</string>
     <string name="error_login_account_disabled">Το Proton αναφέρει ότι αυτός ο λογαριασμός είναι απενεργοποιημένος. Συνδεθείτε στο proton.me ή επικοινωνήστε με την υποστήριξη του Proton για να μάθετε τον λόγο.</string>
+    <string name="error_login_session_limit">Αυτός ο λογαριασμός Proton έχει φτάσει τον μέγιστο αριθμό συνδεδεμένων συσκευών και συνεδριών (όριο του Proton, όχι του Sync for Proton). Συνδεθείτε στο account.proton.me από πρόγραμμα περιήγησης, ανοίξτε «Ασφάλεια και απόρρητο» → «Διαχείριση συνεδρίας» και ανακαλέστε τις συνεδρίες που δεν χρησιμοποιείτε πλέον. Μπορείτε επίσης να αλλάξετε το πρόγραμμά σας στο Proton ή να απευθυνθείτε στον διαχειριστή του οργανισμού σας. Στη συνέχεια, συνδεθείτε ξανά εδώ.</string>
+    <string name="error_login_username_refused">Το Proton δεν δέχεται αυτό το όνομα για σύνδεση. Εισαγάγετε στη θέση του το όνομα χρήστη σας ή την κύρια διεύθυνσή σας στο Proton.</string>
     <string name="error_login_sso_unsupported">Αυτός ο λογαριασμός συνδέεται μέσω ενιαίας σύνδεσης (SSO) ενός οργανισμού. Το Sync for Proton υποστηρίζει μόνο σύνδεση με κωδικό πρόσβασης.</string>
     <string name="error_login_untrusted_server">Η σύνδεση διακόπηκε, επειδή δεν ήταν δυνατό να επιβεβαιωθεί ότι αυτή η σύνδεση δικτύου ανήκει στο Proton. Ελέγξτε το δίκτυό σας (αυτό μπορεί να οφείλεται σε σελίδα σύνδεσης δημόσιου Wi-Fi ή σε διακομιστή μεσολάβησης με φιλτράρισμα) και δοκιμάστε ξανά.</string>
     <string name="error_login_proton_refused">Το Proton δεν μπόρεσε να ολοκληρώσει τη σύνδεση. Δοκιμάστε ξανά σε λίγο.</string>
@@ -182,6 +184,17 @@
     <string name="notification_channel_conflict_description">Επίλυση συγκρούσεων επαφών</string>
     <string name="notification_auth_title">Sync for Proton: Απαιτείται σύνδεση</string>
     <string name="notification_auth_message">Η συνεδρία έληξε για %s. Πατήστε για να συνδεθείτε ξανά.</string>
+    <string name="notification_verification_title">Sync for Proton: Απαιτείται επαλήθευση</string>
+    <string name="notification_verification_message">Το Proton θέλει να επαληθεύσει τον λογαριασμό %s, για παράδειγμα με CAPTCHA. Πατήστε για να συνδεθείτε ξανά και να ολοκληρώσετε την επαλήθευση.</string>
+    <string name="error_verification_required">Το Proton θέλει να επαληθεύσει αυτόν τον λογαριασμό, για παράδειγμα με CAPTCHA. Πατήστε «Επαναπιστοποίηση» σε αυτόν τον λογαριασμό για να συνδεθείτε ξανά και να ολοκληρώσετε την επαλήθευση.</string>
+    <string name="info_2fa_after_captcha">Η επαλήθευση ολοκληρώθηκε. Εισαγάγετε τον τρέχοντα 6ψήφιο κωδικό από την εφαρμογή ελέγχου ταυτότητας.</string>
+    <string name="error_verification_session_approval">Το Proton ζητά να εγκριθεί αυτή η σύνδεση σε άλλη συσκευή όπου έχετε συνδεθεί στο Proton. Το Sync for Proton δεν μπορεί να λάβει αυτήν την έγκριση, οπότε η σύνδεση διακόπηκε. Αγνοήστε αυτό το αίτημα στην άλλη συσκευή και δοκιμάστε ξανά αργότερα.</string>
+    <string name="error_verification_unsupported">Το Proton ζητά ένα είδος επαλήθευσης που το Sync for Proton δεν μπορεί να εμφανίσει. Συνδεθείτε στο proton.me από πρόγραμμα περιήγησης για να δείτε τι χρειάζεται το Proton και, στη συνέχεια, δοκιμάστε ξανά.</string>
+    <string name="error_verification_result_unusable">Το Sync for Proton δεν μπορεί να προωθήσει αυτήν την επαλήθευση στο Proton. Επιλέξτε άλλον τρόπο επαλήθευσης.</string>
+    <string name="error_verification_page_failed">Η σελίδα επαλήθευσης του Proton δεν μπόρεσε να συνεχίσει.</string>
+    <string name="info_verification_again">Το Proton ζητά ακόμη μία επαλήθευση για αυτήν τη σύνδεση.</string>
+    <string name="error_signin_interrupted">Η σύνδεση διακόπηκε κατά την επαλήθευση. Συνδεθείτε ξανά.</string>
+    <string name="btn_retry">Επανάληψη</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Δεν ήταν δυνατό το ξεκλείδωμα των δεδομένων</string>
     <string name="notification_decrypt_failed_message">Δεν ήταν δυνατή η αποκρυπτογράφηση του %s. Πατήστε για να συνδεθείτε ξανά: ενδέχεται να χρειαστεί να εισαγάγετε τον κωδικό του γραμματοκιβωτίου σας.</string>
 
@@ -190,10 +203,11 @@
     <string name="btn_continue">Συνέχεια</string>
     <string name="toast_signed_in_as">Συνδεδεμένος ως %s</string>
     <string name="toast_reauth_success">Η επαναπιστοποίηση ολοκληρώθηκε επιτυχώς</string>
-    <string name="error_captcha_cancelled">Η επαλήθευση CAPTCHA ακυρώθηκε</string>
+    <string name="error_captcha_cancelled">Η επαλήθευση ακυρώθηκε</string>
 
     <string name="toast_logs_copied">Τα αρχεία καταγραφής αντιγράφηκαν στο πρόχειρο</string>
     <string name="toast_export_failed">Η εξαγωγή απέτυχε: %s</string>
+    <string name="error_log_share_restart">Το Android διατηρεί ακόμη μια παλιά καταχώριση αυτής της εφαρμογής, οπότε δεν είναι δυνατή η κοινή χρήση του αρχείου εντοπισμού σφαλμάτων. Επανεκκινήστε το τηλέφωνο και, στη συνέχεια, δοκιμάστε ξανά.</string>
     <string name="toast_log_saved">Το αρχείο καταγραφής αποθηκεύτηκε</string>
     <string name="toast_save_failed">Η αποθήκευση απέτυχε: %s</string>
     <string name="label_export_logs_chooser">Εξαγωγή αρχείων καταγραφής</string>

@@ -56,6 +56,8 @@ import me.proton.sync.contacts.ContactNameMode
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.account.LoginActivity
 import me.proton.sync.account.SignInErrors
+import me.proton.sync.api.HumanVerification
+import me.proton.sync.api.AuthInterceptor
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.backup.BackupFlowController
 import me.proton.sync.backup.BackupFormat
@@ -1162,7 +1164,7 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   licences | logs | backup_settings | debug_log (file) |
      *                   dialog_titles (file, or show = a title string's name, body) |
      *                   app_language (tag = a language code of the app | system | show) |
-     *                   signin_screen (step = keyboard | error) | rule_editor_measure |
+     *                   signin_screen (step = keyboard | error | twofactor) | rule_editor_measure |
      *                   backup_export_cancel (probe = empty | kept, close = cancel | back | outside | destroy) |
      *                   message_probe (name, lang, toast, title, arg1 to arg4) |
      *                   log_redaction_probe | email_code (address) |
@@ -1281,10 +1283,24 @@ class SyncSettingsActivity : AppCompatActivity() {
                 binding.btnViewLogs.performClick()
                 return
             }
-            // The Add account button: the sign-in screen, for a screenshot; step = keyboard or error then acts on that
-            // new screen through its views, sending nothing (SignInScreenDebug).
+            // The Send report to developer button, through its listener: the mail chooser with the debug log attached, or
+            // the message why it cannot be attached (B-096: until the phone restarts). Sends nothing by itself.
+            "send_report" -> {
+                SyncLog.i(tag, "send_report: pressing Send report to developer")
+                binding.btnSendReport.performClick()
+                return
+            }
+            // The Add account button: the sign-in screen, for a screenshot; step = keyboard, error or twofactor then acts on
+            // that new screen through its views and its kept progress, sending nothing (SignInScreenDebug).
             "signin_screen" -> {
                 SignInScreenDebug.open(this, binding.btnAddAccount, intent)
+                return
+            }
+            // Test fixture, not a user action: a sign-in with made-up values through the Add account button, whose own
+            // calls get canned answers on the phone (10406, or a 9001 with given methods and a played or real
+            // verification page), so nothing reaches Proton (SignInFixtureDebug).
+            "signin_fixture" -> {
+                SignInFixtureDebug.run(this, binding.btnAddAccount, intent)
                 return
             }
             "backup_settings" -> {
@@ -1502,7 +1518,14 @@ class SyncSettingsActivity : AppCompatActivity() {
                         srpAuthHandler.login(username, "sfp-probe-" + java.util.UUID.randomUUID())
                         "unexpected: Proton accepted a random password"
                     } catch (e: me.proton.sync.api.SrpAuthHandler.CaptchaRequiredException) {
-                        "human verification required (Code 9001); the sign-in screen would open the CAPTCHA"
+                        val methods = me.proton.sync.api.VerificationMethods.normalize(e.methods)
+                        val decision = when (me.proton.sync.api.VerificationMethods.decide(methods, e.webUrl, e.token)) {
+                            is me.proton.sync.api.VerificationMethods.Decision.OpenPage -> "would open Proton's verification page"
+                            me.proton.sync.api.VerificationMethods.Decision.SessionApprovalOnly -> "would stop: an approval on another device only"
+                            me.proton.sync.api.VerificationMethods.Decision.Unsupported -> "would stop: no method the page completes"
+                        }
+                        "human verification required (Code 9001), methods=[${me.proton.sync.api.VerificationMethods.printable(methods)}]; " +
+                            "the sign-in screen $decision"
                     } catch (e: Exception) {
                         "${SignInErrors.kindOf(e)}: \"${SignInErrors.message(this@SyncSettingsActivity, e)}\""
                     }
@@ -1749,6 +1772,41 @@ class SyncSettingsActivity : AppCompatActivity() {
             "card_button" -> debugCardButton(account, section, tag)
             // The card header's tap, for a screenshot; actions also scrolls its last rows into view. Starts nothing.
             "card_expand" -> debugCardExpand(account, intent, tag)
+            // Test fixture (human verification, 2.2.4): on = every request of the account except the sign-in (and the sign-in screen's own)
+            // gets a synthetic Code 9001 answer ("human verification required") without the network, as a customer's
+            // phone got from Proton, so its next sync pauses and posts the verification notification. off = Proton
+            // answers again, and the account's mark, its sync pause and that notification go. stop = Proton answers
+            // again and its mark is dropped, as if it had aged out, while the pause, the notification and each type's
+            // recorded failure stay: the next clean sync of each failed type the user starts takes them down, as when
+            // Proton stops asking by itself. Nothing is sent to Proton by any of them.
+            "verification_probe" -> {
+                val mode = intent.getStringExtra("mode")
+                intent.removeExtra("mode")
+                when (mode) {
+                    "on" -> {
+                        AuthInterceptor.debugAnswerVerificationRequiredFor = account.name
+                        SyncLog.i(tag, "verification_probe on: requests of '${account.name}' other than the sign-in get Code 9001")
+                    }
+                    "off" -> {
+                        if (AuthInterceptor.debugAnswerVerificationRequiredFor == account.name) {
+                            AuthInterceptor.debugAnswerVerificationRequiredFor = null
+                        }
+                        HumanVerification.clear(account.name)
+                        SyncUtils.clearSyncPause(this, account.name)
+                        SyncUtils.clearVerificationFailures(this, account.name)
+                        ProtonSyncApp.cancelReLoginNotification(this, account.name)
+                        SyncLog.i(tag, "verification_probe off: '${account.name}' answered by Proton again; mark, pause and notification cleared")
+                    }
+                    "stop" -> {
+                        if (AuthInterceptor.debugAnswerVerificationRequiredFor == account.name) {
+                            AuthInterceptor.debugAnswerVerificationRequiredFor = null
+                        }
+                        HumanVerification.clear(account.name)
+                        SyncLog.i(tag, "verification_probe stop: '${account.name}' answered by Proton again, mark aged out; pause and notification left to the next clean syncs")
+                    }
+                    else -> SyncLog.w(tag, "verification_probe: mode must be on, off or stop, not '$mode'")
+                }
+            }
             // Test fixture: forget the custom range's daily sweep marks, so each calendar's next sync sweeps again.
             "sweep_reset" -> {
                 val prefs = PreferenceManager.getDefaultSharedPreferences(this)
@@ -3419,12 +3477,13 @@ class SyncSettingsActivity : AppCompatActivity() {
         val deps = dagger.hilt.android.EntryPointAccessors.fromApplication(
             applicationContext, me.proton.sync.backup.BackupDependenciesEntryPoint::class.java
         )
-        val api = deps.apiClient()
         // Read the session HERE, on the calling thread, before the caller tears the account down. The
         // first version launched the coroutine and let it look the session up for itself, which lost the
         // race every time: HTTP 401, and the session still listed on Proton afterwards.
-        val session = sessionManager.getSession(accountName)
-        if (session == null || session.accessToken.isEmpty() || session.uid.isEmpty()) {
+        // The account's own session as stored, with the in-memory tokens of that same session only (a re-authentication's
+        // attempt is held by its own screen, which ends it itself when it closes).
+        val session = sessionManager.getAccountsOwnSession(accountName)
+        if (session == null || session.uid.isEmpty() || (session.accessToken.isEmpty() && session.refreshToken.isEmpty())) {
             SyncLog.w(
                 "UserAction",
                 "No usable session for the account being removed, so Proton cannot be told to end it; " +
@@ -3432,28 +3491,10 @@ class SyncSettingsActivity : AppCompatActivity() {
             )
             return
         }
-        val bearer = "Bearer ${session.accessToken}"
-        val uid = session.uid
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val response = api.revokeSession(accountName, bearer, uid)
-                if (response.isSuccessful) {
-                    SyncLog.i("UserAction", "Signed the removed account out of Proton; its session is revoked")
-                } else {
-                    SyncLog.w(
-                        "UserAction",
-                        "Proton did not accept the sign-out for the removed account (HTTP ${response.code()}${response.protonErrorSuffix()}); " +
-                            "its session will stay valid until it expires on its own"
-                    )
-                }
-            } catch (e: Exception) {
-                SyncLog.w(
-                    "UserAction",
-                    "Could not reach Proton to sign the removed account out (${e.javaClass.simpleName}); " +
-                        "its session will stay valid until it expires on its own"
-                )
-            }
-        }
+        // Its own credentials, read above; on an expired access token it is refreshed once, with its own refresh token,
+        // only to end it (SessionRevoker). Up to 2.2.4 an expired token left the session valid until it expired. Recorded
+        // until the end is settled, so one that fails (no network) is tried again at the next start (PendingSessionEnds).
+        me.proton.sync.account.PendingSessionEnds.endRecorded(applicationContext, deps.apiClient(), session, "the removed account's session")
     }
 
     /**
@@ -3808,6 +3849,9 @@ class SyncSettingsActivity : AppCompatActivity() {
     ) {
         ContentResolver.setIsSyncable(account, authority, 1)
         ContentResolver.setSyncAutomatically(account, authority, enabled)
+        // A type switched off no longer counts as failing for a human verification: when it was the only one, the
+        // "verification required" notification and the pause come down (never another reason's notification).
+        if (!enabled) SyncUtils.takeDownVerificationIfNoneLeft(this, parentAccountName, "SyncSettings")
         // Through the shared writer, which reads the account's schedule. This used to arm a
         // hardcoded hour, one row above the schedule setting: choose "Manual only", toggle this
         // switch off and on, and the hourly sync was back. That is the exact tap somebody
@@ -4284,6 +4328,10 @@ class SyncSettingsActivity : AppCompatActivity() {
                         Intent.createChooser(intent, getString(R.string.send_report_chooser_title))
                     )
                 }
+            } catch (_: me.proton.sync.DebugLog.NeedsPhoneRestart) {
+                // A log that only a phone restart lets through says so, not a mail app that could not open (B-096;
+                // DebugLog logs why).
+                runOnUiThread { AppDialogBuilder.showMessage(this, R.string.error_log_share_restart) }
             } catch (e: Exception) {
                 SyncLog.w("SyncSettings", "Failed to compose report: ${e.message}")
                 // A message (the error's text has any length), or the toast if the screen closed meanwhile.

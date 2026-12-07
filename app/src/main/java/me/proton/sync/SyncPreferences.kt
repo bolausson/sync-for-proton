@@ -573,6 +573,33 @@ object SyncPreferences {
     fun syncPausedUntilKey(accountName: String) =
         "sync_paused_until_$accountName"
 
+    /**
+     * Set while the last sync of [syncType] ("contacts" or "calendar") for [accountName] failed because Proton asks for a
+     * human verification (SyncUtils.noteVerificationFailure), with the time it did. The "verification required"
+     * notification and the sync pause stay up while either type of the account has one. Stored, so a later process
+     * knows too. Not exported (BackupSettings).
+     */
+    fun verificationFailedKey(syncType: String, accountName: String) =
+        "verification_failed_${syncType}_$accountName"
+
+    /** A full re-sync's direction, as SyncUtils.forcedResyncOf reads it from a run's force flag. */
+    const val FORCED_RESYNC_REMOTE_TO_LOCAL = "remote_to_local"
+    const val FORCED_RESYNC_LOCAL_TO_REMOTE = "local_to_remote"
+
+    /**
+     * The reason of the "sign in again" notification up for [accountName] (ProtonSyncApp.AuthFailReason's name), so a
+     * rename posts the same one again under the new name. Not exported (BackupSettings).
+     */
+    fun reLoginReasonKey(accountName: String) =
+        "relogin_reason_$accountName"
+
+    /** When the "verification required" notification of [accountName] was last posted (SyncUtils.shouldPostVerificationNotice). */
+    fun verificationPostedAtKey(accountName: String) =
+        "verification_posted_at_$accountName"
+
+    /** How long after the verification notification went (tapped, swiped, a reboot) it may be posted again. */
+    const val VERIFICATION_REPOST_MS = 30L * 60L * 1000L
+
     /** How long to back off scheduled syncs after an auth/unlock failure (30 minutes). */
     const val SYNC_PAUSE_AFTER_AUTH_FAIL_MS = 30L * 60L * 1000L
 
@@ -736,7 +763,8 @@ object SyncPreferences {
         "include_external_calendars_", "invite_subject_include_title_",
         "notify_sync_in_progress_", "poll_attendee_status_",
         "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_",
-        "sync_paused_until_", "contact_name_mode_", "contact_name_mode_reapply_",
+        "sync_paused_until_", "verification_failed_contacts_", "verification_failed_calendar_", "relogin_reason_", "verification_posted_at_",
+        "contact_name_mode_", "contact_name_mode_reapply_",
         "last_contacts_sync_", "last_contacts_sync_failed_", "last_calendar_sync_", "last_calendar_sync_failed_",
     )
 

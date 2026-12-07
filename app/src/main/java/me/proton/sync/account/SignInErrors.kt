@@ -15,7 +15,10 @@ import me.proton.sync.api.SrpAuthHandler
  * never by its text; the exception's message stays technical and goes to the log only.
  *
  * The codes mapped are the ones Proton's own sign-in handles (WebClients LoginForm.tsx for 8100
- * and 8002, LoginContainer.tsx for 10003) plus 12087, a solved CAPTCHA Proton did not accept.
+ * and 8002, LoginContainer.tsx for 10003, credentialsErrors.ts for 10406, the device limit, and for 2001
+ * on the sign-in's own calls, a name Proton does not accept there) plus 12087,
+ * a solved verification Proton did not accept. 10408 and 10409 answer a poll the app never makes
+ * (ProtonApiError), so they stay a generic refusal.
  * Any other refusal gets a generic message with the status and code appended, so a user reporting
  * it can still quote something useful.
  */
@@ -23,9 +26,11 @@ internal object SignInErrors {
 
     enum class Kind {
         WRONG_CREDENTIALS,
+        USERNAME_REFUSED,
         VERIFICATION_REFUSED,
         ACCOUNT_DISABLED,
         SSO_ONLY,
+        SESSION_LIMIT,
         UNTRUSTED_SERVER,
         SESSION_EXPIRED,
         NETWORK,
@@ -38,9 +43,15 @@ internal object SignInErrors {
             // First: a check that failed means the answer may not be Proton's, so its code means nothing.
             e.untrustedServer -> Kind.UNTRUSTED_SERVER
             e.protonCode == ProtonApiError.CODE_INVALID_LOGIN -> Kind.WRONG_CREDENTIALS
+            // 2001 on the sign-in's own calls only (SrpAuthHandler.AuthException.usernameRefused): elsewhere it is any
+            // invalid value, not the name.
+            e.usernameRefused -> Kind.USERNAME_REFUSED
             e.protonCode == ProtonApiError.CODE_TOKEN_INVALID -> Kind.VERIFICATION_REFUSED
             e.protonCode == ProtonApiError.CODE_ACCOUNT_DISABLED -> Kind.ACCOUNT_DISABLED
             e.protonCode == ProtonApiError.CODE_SWITCH_TO_SSO -> Kind.SSO_ONLY
+            // At any step and status: Proton's web sign-in shows it for a 422 at the password
+            // step, the only place it can come from today.
+            e.protonCode == ProtonApiError.CODE_SESSION_LIMIT_REACHED -> Kind.SESSION_LIMIT
             e.httpStatus == 401 -> Kind.SESSION_EXPIRED
             else -> Kind.PROTON_REFUSED
         }
@@ -82,9 +93,11 @@ internal object SignInErrors {
             Kind.WRONG_CREDENTIALS ->
                 // At auth/v4/2fa, 8002 means the code was wrong, not the password.
                 context.getString(if (twoFactor) R.string.error_2fa_failed else R.string.error_login_failed)
+            Kind.USERNAME_REFUSED -> context.getString(R.string.error_login_username_refused)
             Kind.VERIFICATION_REFUSED -> context.getString(R.string.error_login_verification_refused)
             Kind.ACCOUNT_DISABLED -> context.getString(R.string.error_login_account_disabled)
             Kind.SSO_ONLY -> context.getString(R.string.error_login_sso_unsupported)
+            Kind.SESSION_LIMIT -> context.getString(R.string.error_login_session_limit)
             Kind.UNTRUSTED_SERVER -> context.getString(R.string.error_login_untrusted_server)
             Kind.SESSION_EXPIRED -> context.getString(R.string.error_session_expired)
             Kind.NETWORK -> context.getString(R.string.error_network)

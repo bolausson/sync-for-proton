@@ -19,7 +19,9 @@ import android.net.Uri
  * covers Proton's other domains and hCaptcha, which Proton's human-verification
  * flow has historically embedded (and which our privacy policy discloses). Blocked
  * hosts are logged by the callers, so a legitimate host we missed would show up in
- * a diagnostic log as "Captcha blocked ...". Extend the list here if that ever happens.
+ * a diagnostic log as "Verification blocked ..." (the verification screen's WebView: a request, a navigation or a
+ * service-worker fetch) or "Captcha blocked: verification URL rejected" (SrpAuthHandler's check of the WebUrl).
+ * Extend the list here if that ever happens.
  */
 object CaptchaHostPolicy {
 

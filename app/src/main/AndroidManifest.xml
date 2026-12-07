@@ -143,11 +143,15 @@
             android:exported="false" />
 
         <!-- Login activity. adjustResize: with the keyboard open the sign-in screen scrolls above it
-             (LoginActivity pads its root with the keyboard's inset) instead of the window being panned. -->
+             (LoginActivity pads its root with the keyboard's inset) instead of the window being panned.
+             configChanges (here and on the CAPTCHA screen): a rotation, a resize or unfolding keeps the screen, so
+             a sign-in step and a CAPTCHA in progress stay. No layout or value depends on orientation or size;
+             changes not listed (dark mode, font size, language) still recreate it, and LoginStepState keeps the step. -->
         <activity
             android:name=".account.LoginActivity"
             android:exported="true"
             android:theme="@style/Theme.SyncForProton"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -170,6 +174,7 @@
         <activity
             android:name=".account.CaptchaActivity"
             android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:theme="@style/Theme.SyncForProton" />
 
         <!-- Log viewer activity -->
@@ -214,6 +219,21 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- androidx.startup's provider without WorkManager's initializer: WorkManager starts at its first use, with
+             the configuration ProtonSyncApp gives it (Configuration.Provider). A phone that holds this app's
+             providers without their authorities does not start them with the app, and every start of the app then
+             stopped at its first WorkManager call (B-096). The other initializers stay. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
         </provider>
 
         <!-- Keeps the language picked in the Language row on Android 12 and older: AppCompat stores it

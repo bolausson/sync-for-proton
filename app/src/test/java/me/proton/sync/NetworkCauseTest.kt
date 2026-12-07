@@ -303,7 +303,8 @@ class NetworkCauseTest {
     fun `the thrown error's text carries its cause too, and the first recorded reason stands in for none`() {
         val post = squash(code(body(source("main/java/me/proton/sync/SyncUtils.kt"), "fun savePostSyncResult(")))
         assertTrue(post, post.contains("val reason = NetworkCause.describe(err?.message, err) ?: swallowed"))
-        assertTrue(post, post.contains("val errMsg = reason ?: \"Sync incomplete\""))
+        // A sync Proton asked a human verification for stores its own reason, which the card explains (2.2.4).
+        assertTrue(post, post.contains("val errMsg = if (verificationRequired) HumanVerification.SYNC_FAILURE_REASON else reason ?: \"Sync incomplete\""))
         assertTrue(post, post.contains("SyncLog.w(tag, \"\$syncTypeLabel sync FAILED for \$parentAccountName: \${reason ?: \"no reason recorded\"}\")"))
         val record = squash(code(body(source("main/java/me/proton/sync/SyncUtils.kt"), "fun recordSwallowedFailure(")))
         assertTrue(record, record.contains("val text = NetworkCause.describe(message, cause) if (text.isNullOrBlank()) return swallowedFailures.putIfAbsent(\"\$syncType:\$accountName\", text)"))

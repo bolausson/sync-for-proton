@@ -30,6 +30,8 @@
     <string name="error_fido2_not_supported">Kontoen din bruker en maskinvarebasert sikkerhetsnøkkel (FIDO2). Sync for Proton støtter foreløpig bare koder fra autentiseringsapper (TOTP). Legg til en TOTP-kode som reserve i Protons nettinnstillinger, og logg deretter inn her.</string>
     <string name="error_login_verification_refused">Proton godtok ikke verifiseringen. Logg inn på nytt og fullfør kontrollen én gang til.</string>
     <string name="error_login_account_disabled">Proton oppgir at denne kontoen er deaktivert. Logg inn på proton.me eller kontakt Protons kundestøtte for å finne ut hvorfor.</string>
+    <string name="error_login_session_limit">Denne Proton-kontoen er allerede logget inn på så mange enheter og i så mange økter som Proton tillater (en grense som Proton setter, ikke Sync for Proton). Logg inn på account.proton.me i en nettleser, åpne «Sikkerhet og personvern» → «Administrasjon av økter» og tilbakekall de øktene du ikke lenger bruker. Du kan også bytte Proton-abonnement eller spørre administratoren i organisasjonen din. Logg deretter inn her igjen.</string>
+    <string name="error_login_username_refused">Proton godtar ikke dette navnet for innlogging. Skriv heller inn Proton-brukernavnet ditt eller Proton-hovedadressen din.</string>
     <string name="error_login_sso_unsupported">Denne kontoen logger inn via en organisasjons enkel pålogging (SSO). Sync for Proton støtter bare innlogging med passord.</string>
     <string name="error_login_untrusted_server">Innloggingen ble stoppet fordi det ikke kunne bekreftes at tilkoblingen går til Proton. Sjekk nettverket ditt (en påloggingsside for offentlig Wi-Fi eller en filtrerende proxy kan føre til dette), og prøv igjen.</string>
     <string name="error_login_proton_refused">Proton kunne ikke fullføre innloggingen. Prøv igjen om litt.</string>
@@ -182,6 +184,17 @@
     <string name="notification_channel_conflict_description">Kontaktkonfliktløsning</string>
     <string name="notification_auth_title">Sync for Proton: Innlogging påkrevd</string>
     <string name="notification_auth_message">Økten har utløpt for %s. Trykk for å logge inn igjen.</string>
+    <string name="notification_verification_title">Sync for Proton: Bekreftelse påkrevd</string>
+    <string name="notification_verification_message">Proton vil verifisere %s, for eksempel med en CAPTCHA. Trykk for å logge inn igjen og fullføre verifiseringen.</string>
+    <string name="error_verification_required">Proton vil verifisere denne kontoen, for eksempel med en CAPTCHA. Trykk på «Autentiser på nytt» for denne kontoen for å logge inn igjen og fullføre verifiseringen.</string>
+    <string name="info_2fa_after_captcha">Verifisering fullført. Skriv inn den gjeldende 6-sifrede koden fra autentiseringsappen din.</string>
+    <string name="error_verification_session_approval">Proton vil at denne innloggingen skal godkjennes på en annen enhet der du er logget inn på Proton. Sync for Proton kan ikke motta den godkjenningen, så innloggingen ble avbrutt. Ignorer forespørselen på den andre enheten, og prøv igjen senere.</string>
+    <string name="error_verification_unsupported">Proton ber om en type verifisering som Sync for Proton ikke kan vise. Logg inn på proton.me i en nettleser for å se hva Proton trenger, og prøv deretter igjen.</string>
+    <string name="error_verification_result_unusable">Sync for Proton kan ikke sende denne verifiseringen videre til Proton. Velg en annen måte å verifisere på.</string>
+    <string name="error_verification_page_failed">Verifiseringssiden til Proton kunne ikke fortsette.</string>
+    <string name="info_verification_again">Proton ber om en ekstra verifisering for denne innloggingen.</string>
+    <string name="error_signin_interrupted">Innloggingen ble avbrutt under verifiseringen. Logg inn igjen.</string>
+    <string name="btn_retry">Prøv igjen</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Kunne ikke låse opp data</string>
     <string name="notification_decrypt_failed_message">Kunne ikke dekryptere %s. Trykk for å logge inn igjen: du må kanskje skrive inn postboks-passordet ditt.</string>
 
@@ -190,10 +203,11 @@
     <string name="btn_continue">Fortsett</string>
     <string name="toast_signed_in_as">Logget inn som %s</string>
     <string name="toast_reauth_success">Reautentisering vellykket</string>
-    <string name="error_captcha_cancelled">CAPTCHA-verifisering avbrutt</string>
+    <string name="error_captcha_cancelled">Verifisering avbrutt</string>
 
     <string name="toast_logs_copied">Logger kopiert til utklippstavle</string>
     <string name="toast_export_failed">Eksport mislyktes: %s</string>
+    <string name="error_log_share_restart">Android har fortsatt en gammel oppføring for denne appen, så feilsøkingsloggen kan ikke deles. Start telefonen på nytt, og prøv deretter igjen.</string>
     <string name="toast_log_saved">Loggen er lagret</string>
     <string name="toast_save_failed">Lagring mislyktes: %s</string>
     <string name="label_export_logs_chooser">Eksporter logger</string>

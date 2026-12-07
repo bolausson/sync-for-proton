@@ -149,11 +149,17 @@ class CalendarSyncAdapter(
         provider: ContentProviderClient,
         syncResult: SyncResult
     ) {
+        // A human verification Proton asks for from now on, the preflight's requests included, is this run's
+        // (SyncUtils.savePostSyncResult).
+        val syncStartedMs = System.currentTimeMillis()
         val triggerType = SyncTriggerType.fromExtras(extras)
+        // A full re-sync's forced run (its flag in the extras): a verification failure stays a soft error for it, so
+        // Android's retry, which carries the flag, finishes the re-sync (SyncUtils.savePostSyncResult).
+        val forcedResync = SyncUtils.forcedResyncOf(extras)
         SyncLog.i(TAG, "Starting calendar sync for ${account.name} (${triggerType.label})")
 
         val isManual = extras.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false)
-        when (val pf = SyncUtils.runSyncPreflight(
+        val syncSessionUid = when (val pf = SyncUtils.runSyncPreflight(
             context = context,
             parentAccount = account,
             sessionManager = sessionManager,
@@ -165,7 +171,7 @@ class CalendarSyncAdapter(
             tag = TAG
         )) {
             is SyncUtils.PreflightResult.Abort -> return
-            is SyncUtils.PreflightResult.Proceed -> { /* continue below */ }
+            is SyncUtils.PreflightResult.Proceed -> pf.session.uid
         }
 
         // Run sync uninterruptibly — framework thread interrupts must not cancel API calls
@@ -182,7 +188,10 @@ class CalendarSyncAdapter(
             syncTypeLabel = "Calendar",
             err = err,
             syncResult = syncResult,
-            tag = TAG
+            tag = TAG,
+            syncStartedMs = syncStartedMs,
+            forcedResync = forcedResync,
+            sessionStillCurrent = sessionManager.isAccountsSession(account.name, syncSessionUid),
         )
     }
 

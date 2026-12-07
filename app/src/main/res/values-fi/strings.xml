@@ -30,6 +30,8 @@
     <string name="error_fido2_not_supported">Tilisi käyttää laitteistopohjaista suojausavainta (FIDO2). Sync for Proton tukee tällä hetkellä vain todennussovelluksen koodeja (TOTP). Lisää Protonin verkkoasetuksissa varakeinoksi TOTP-koodi ja kirjaudu sitten sisään täällä.</string>
     <string name="error_login_verification_refused">Proton ei hyväksynyt vahvistusta. Kirjaudu uudelleen sisään ja suorita tarkistus vielä kerran.</string>
     <string name="error_login_account_disabled">Protonin mukaan tämä tili on poistettu käytöstä. Kirjaudu sisään osoitteessa proton.me tai ota yhteyttä Protonin tukeen saadaksesi selville syyn.</string>
+    <string name="error_login_session_limit">Tällä Proton-tilillä on jo niin monta kirjautunutta laitetta ja istuntoa kuin Proton sallii (rajan asettaa Proton, ei Sync for Proton). Kirjaudu selaimella sisään osoitteessa account.proton.me, avaa ”Suojaus ja yksityisyys” → ”Istuntojen hallinta” ja mitätöi istunnot, joita et enää käytä. Voit myös muuttaa Proton-tilaustasi tai kysyä asiaa organisaatiosi ylläpitäjältä. Kirjaudu sitten täällä sisään uudelleen.</string>
+    <string name="error_login_username_refused">Proton ei hyväksy tätä nimeä kirjautumiseen. Anna sen sijaan Proton-käyttäjänimesi tai ensisijainen Proton-osoitteesi.</string>
     <string name="error_login_sso_unsupported">Tälle tilille kirjaudutaan organisaation kertakirjautumisella (SSO). Sync for Proton tukee vain salasanalla kirjautumista.</string>
     <string name="error_login_untrusted_server">Kirjautuminen keskeytettiin, koska yhteyden ei voitu vahvistaa olevan Protonin. Tarkista verkkoyhteytesi (syynä voi olla julkisen Wi-Fi-verkon kirjautumissivu tai suodattava välityspalvelin) ja yritä uudelleen.</string>
     <string name="error_login_proton_refused">Proton ei voinut viedä kirjautumista loppuun. Yritä hetken kuluttua uudelleen.</string>
@@ -182,6 +184,17 @@
     <string name="notification_channel_conflict_description">Yhteystietoristiriitojen ratkaisu</string>
     <string name="notification_auth_title">Sync for Proton: Kirjautuminen vaaditaan</string>
     <string name="notification_auth_message">Istunto on vanhentunut tilille %s. Napauta kirjautuaksesi uudelleen.</string>
+    <string name="notification_verification_title">Sync for Proton: Vahvistus vaaditaan</string>
+    <string name="notification_verification_message">Proton haluaa vahvistaa tilin %s, esimerkiksi CAPTCHA-tarkistuksella. Napauta, kirjaudu uudelleen ja vie vahvistus loppuun.</string>
+    <string name="error_verification_required">Proton haluaa vahvistaa tämän tilin, esimerkiksi CAPTCHA-tarkistuksella. Napauta tämän tilin kohdalla Todenna uudelleen, kirjaudu uudelleen ja vie vahvistus loppuun.</string>
+    <string name="info_2fa_after_captcha">Vahvistus valmis. Anna nykyinen 6-numeroinen koodi todennussovelluksestasi.</string>
+    <string name="error_verification_session_approval">Proton haluaa, että hyväksyt tämän kirjautumisen toisella laitteella, jolla olet kirjautunut Protoniin. Sync for Proton ei voi vastaanottaa tätä hyväksyntää, joten kirjautuminen keskeytyi. Ohita pyyntö toisella laitteella ja yritä myöhemmin uudelleen.</string>
+    <string name="error_verification_unsupported">Proton pyytää vahvistusta tavalla, jota Sync for Proton ei voi näyttää. Kirjaudu selaimella sisään osoitteessa proton.me nähdäksesi, mitä Proton tarvitsee, ja yritä sitten uudelleen.</string>
+    <string name="error_verification_result_unusable">Sync for Proton ei voi välittää tätä vahvistusta Protonille. Valitse toinen vahvistustapa.</string>
+    <string name="error_verification_page_failed">Protonin vahvistussivu ei voinut jatkaa.</string>
+    <string name="info_verification_again">Proton pyytää tähän kirjautumiseen vielä yhden vahvistuksen.</string>
+    <string name="error_signin_interrupted">Kirjautuminen keskeytyi vahvistuksen aikana. Kirjaudu uudelleen sisään.</string>
+    <string name="btn_retry">Yritä uudelleen</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Tietoja ei voitu avata</string>
     <string name="notification_decrypt_failed_message">Kohdetta %s ei voitu purkaa. Napauta kirjautuaksesi uudelleen: sinun on ehkä syötettävä postilaatikon salasanasi.</string>
 
@@ -190,10 +203,11 @@
     <string name="btn_continue">Jatka</string>
     <string name="toast_signed_in_as">Kirjauduttu sisään käyttäjänä %s</string>
     <string name="toast_reauth_success">Uudelleentodennus onnistui</string>
-    <string name="error_captcha_cancelled">CAPTCHA-vahvistus peruutettu</string>
+    <string name="error_captcha_cancelled">Vahvistus peruutettu</string>
 
     <string name="toast_logs_copied">Lokit kopioitu leikepöydälle</string>
     <string name="toast_export_failed">Vienti epäonnistui: %s</string>
+    <string name="error_log_share_restart">Android säilyttää edelleen vanhan merkinnän tästä sovelluksesta, joten vianetsintälokia ei voi jakaa. Käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
     <string name="toast_log_saved">Loki tallennettu</string>
     <string name="toast_save_failed">Tallennus epäonnistui: %s</string>
     <string name="label_export_logs_chooser">Vie lokit</string>

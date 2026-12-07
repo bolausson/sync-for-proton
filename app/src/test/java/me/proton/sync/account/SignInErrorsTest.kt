@@ -25,6 +25,26 @@ class SignInErrorsTest {
         assertEquals(Kind.SSO_ONLY, SignInErrors.kindOf(refused(422, 8100)))
     }
 
+    /** A name Proton does not accept for signing in (B-046): 2001 on the sign-in's own calls, never elsewhere. */
+    @Test
+    fun `a refused name has its own kind on the sign-in calls only`() {
+        val refusedName = AuthException("Authentication failed: HTTP 422 (Code 2001: Invalid email address)",
+            httpStatus = 422, protonCode = 2001, usernameRefused = true)
+        assertEquals(Kind.USERNAME_REFUSED, SignInErrors.kindOf(refusedName))
+        assertEquals("another call's invalid value is a generic refusal", Kind.PROTON_REFUSED, SignInErrors.kindOf(refused(422, 2001)))
+    }
+
+    /** Proton's device limit (10406, 2026-11-26): its own message at any step and status. */
+    @Test
+    fun `the device limit has its own kind at any status`() {
+        assertEquals(Kind.SESSION_LIMIT, SignInErrors.kindOf(refused(422, 10406)))
+        assertEquals(Kind.SESSION_LIMIT, SignInErrors.kindOf(refused(400, 10406)))
+        assertEquals(Kind.UNTRUSTED_SERVER, SignInErrors.kindOf(refused(422, 10406, untrusted = true)))
+        // 10408 and 10409 answer a poll the app never makes: a generic refusal if they ever came.
+        assertEquals(Kind.PROTON_REFUSED, SignInErrors.kindOf(refused(422, 10408)))
+        assertEquals(Kind.PROTON_REFUSED, SignInErrors.kindOf(refused(422, 10409)))
+    }
+
     /** A failed modulus, proof or URL check means the answer may not be Proton's, so its code is ignored. */
     @Test
     fun `an untrusted server wins over any code`() {

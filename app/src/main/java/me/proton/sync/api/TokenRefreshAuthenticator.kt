@@ -1,9 +1,13 @@
 package me.proton.sync.api
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import me.proton.sync.SyncLog
 import com.google.gson.Gson
 import me.proton.sync.ProtonSyncApp
+import me.proton.sync.account.AccountSession
 import me.proton.sync.account.AccountSessionManager
+import me.proton.sync.account.PendingSessionEnds
 import me.proton.sync.api.models.RefreshTokenRequest
 import me.proton.sync.api.models.RefreshTokenResponse
 import okhttp3.Authenticator
@@ -18,7 +22,8 @@ import javax.inject.Singleton
 
 @Singleton
 class TokenRefreshAuthenticator @Inject constructor(
-    private val sessionManager: AccountSessionManager
+    private val sessionManager: AccountSessionManager,
+    @ApplicationContext private val context: Context,
 ) : Authenticator {
 
     private val lock = Any()
@@ -41,6 +46,15 @@ class TokenRefreshAuthenticator @Inject constructor(
         // cost several rounds of diagnosis.
         if (NO_REFRESH_SUFFIXES.any { path.endsWith(it) }) {
             SyncLog.i(TAG, "Not refreshing: $path is an auth endpoint, so 401 means the request was rejected")
+            return null
+        }
+
+        // A sign-in's own call (its screen's tag, 2.2.5) is never refreshed: Proton created that session moments before,
+        // and a refresh racing the screen letting the attempt go (or finishing with it) left a session valid on Proton
+        // with tokens nobody held, or stored a rotated pair nobody kept. The 401 goes to the sign-in, which starts over
+        // and ends its attempt (SessionRevoker refreshes it itself, only to end it).
+        if (response.request.tag(HumanVerification.SignInOwner::class.java) != null) {
+            SyncLog.i(TAG, "Not refreshing a sign-in's own session: the sign-in starts over")
             return null
         }
 
@@ -103,11 +117,27 @@ class TokenRefreshAuthenticator @Inject constructor(
                     val newTokens = gson.fromJson(body, RefreshTokenResponse::class.java)
 
                     if (newTokens != null && newTokens.code == 1000) {
-                        sessionManager.updateTokens(
-                            accountName,
-                            newTokens.accessToken,
-                            newTokens.refreshToken
-                        )
+                        // Of the session refreshed: its copies only (2.2.5). When the account holds another session by
+                        // now (a re-authentication finished while this refresh was in flight, and is ending this one with
+                        // its old tokens, which Proton has just rotated and so takes for gone), the refreshed session is
+                        // ended here with its new tokens, and the request goes on with the account's own session, the
+                        // one the re-authentication stored: failing it as an expired session read as "sign in again".
+                        if (!sessionManager.updateTokens(accountName, latestSession.uid, newTokens.accessToken, newTokens.refreshToken)) {
+                            SyncLog.i(TAG, "Token refreshed for a session the account no longer uses; ending it")
+                            if (!SessionRevoker.endNowBlocking(latestSession.uid, newTokens.accessToken)) {
+                                // Only these new tokens can end it now: recorded for the next start.
+                                PendingSessionEnds.remember(
+                                    context,
+                                    AccountSession(
+                                        accountName = accountName,
+                                        accessToken = newTokens.accessToken,
+                                        refreshToken = newTokens.refreshToken,
+                                        uid = latestSession.uid,
+                                    ),
+                                )
+                            }
+                            return retryWithCurrentSession(response, accountName, latestSession.uid)
+                        }
 
                         SyncLog.i(TAG, "Token refreshed successfully")
 
@@ -128,8 +158,25 @@ class TokenRefreshAuthenticator @Inject constructor(
                 SyncLog.e(TAG, "Token refresh failed", e)
             }
 
-            return null
+            // The refresh did not work, but the account may hold a new session by now (a re-authentication finished while
+            // it was in flight, and its end of this one may have retired the refresh token first): the request goes on
+            // with that one rather than failing as an expired session, which reads as "sign in again".
+            return retryWithCurrentSession(response, accountName, latestSession.uid)
         }
+    }
+
+    /**
+     * The request again with the account's own session, when that is another session than [replacedUid] and usable (a
+     * re-authentication stored it meanwhile); null otherwise, and the request fails as it is.
+     */
+    private fun retryWithCurrentSession(response: Response, accountName: String, replacedUid: String): Request? {
+        val current = sessionManager.getSession(accountName)
+            ?.takeIf { it.uid != replacedUid && it.uid.isNotEmpty() && it.accessToken.isNotEmpty() } ?: return null
+        SyncLog.i(TAG, "Retrying with the session a new sign-in stored meanwhile")
+        return response.request.newBuilder()
+            .header("Authorization", "Bearer ${current.accessToken}")
+            .header("x-pm-uid", current.uid)
+            .build()
     }
 
     private fun responseCount(response: Response): Int {

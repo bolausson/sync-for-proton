@@ -60,8 +60,9 @@ GPLv3. Building our own binding from the MIT source is precisely what keeps that
 
 ## Prerequisites
 
-The commands are for Git Bash on Windows, which build-aar.sh is written for; elsewhere install
-Go, the Android NDK and a JDK with your package manager and set ANDROID_HOME and JAVA_HOME.
+The commands are for Git Bash on Windows, whose paths are build-aar.sh's defaults. On Linux, install
+Go and a JDK with your package manager instead of the two scoop lines, set ANDROID_HOME (an SDK with
+sdkmanager) and JAVA_HOME, and run the rest as shown: the script picks the Linux NDK tools itself.
 
 ```bash
 scoop install go                                            # Go toolchain

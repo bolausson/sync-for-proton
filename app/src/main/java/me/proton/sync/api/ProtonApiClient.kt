@@ -22,11 +22,21 @@ import retrofit2.http.*
 interface ProtonApiClient {
 
     // Auth (v4 endpoints)
+    // The sign-in screen that sends them, as a tag of its own type (never sent): a human verification answered for
+    // one of these calls goes with that screen's retry only (HumanVerification.SignInOwner). Null for the debug probes.
+    // The calls after the password (the second factor, and the user information, key salts and addresses a sign-in
+    // reads) carry it too, and go out with the screen's own attempt (SignInOwner.session), never the account's session.
     @POST("auth/v4/info")
-    suspend fun getAuthInfo(@Body body: Map<String, String>): Response<AuthInfoResponse>
+    suspend fun getAuthInfo(
+        @Tag owner: HumanVerification.SignInOwner?,
+        @Body body: Map<String, String>,
+    ): Response<AuthInfoResponse>
 
     @POST("auth/v4")
-    suspend fun authenticate(@Body body: SrpAuthRequest): Response<AuthResponse>
+    suspend fun authenticate(
+        @Tag owner: HumanVerification.SignInOwner?,
+        @Body body: SrpAuthRequest,
+    ): Response<AuthResponse>
 
     /**
      * Revoke THIS session. Matched to Proton's own Go client (go-proton-api `AuthDelete`).
@@ -48,21 +58,31 @@ interface ProtonApiClient {
     @POST("auth/v4/2fa")
     suspend fun submitTwoFactor(
         @Tag accountName: String? = null,
+        @Tag owner: HumanVerification.SignInOwner? = null,
         @Body body: TwoFactorRequest
     ): Response<Map<String, Any>>
 
     @POST("auth/v4/refresh")
     suspend fun refreshToken(@Body body: RefreshTokenRequest): Response<RefreshTokenResponse>
 
-    // User / Keys
+    // User / keys. A sign-in's reads carry its screen (owner, see Auth above); everyone else's leave it null.
     @GET("users")
-    suspend fun getUser(@Tag accountName: String? = null): Response<UserResponse>
+    suspend fun getUser(
+        @Tag accountName: String? = null,
+        @Tag owner: HumanVerification.SignInOwner? = null,
+    ): Response<UserResponse>
 
     @GET("core/v4/keys/salts")
-    suspend fun getKeySalts(@Tag accountName: String? = null): Response<KeySaltsResponse>
+    suspend fun getKeySalts(
+        @Tag accountName: String? = null,
+        @Tag owner: HumanVerification.SignInOwner? = null,
+    ): Response<KeySaltsResponse>
 
     @GET("addresses")
-    suspend fun getAddresses(@Tag accountName: String? = null): Response<AddressesResponse>
+    suspend fun getAddresses(
+        @Tag accountName: String? = null,
+        @Tag owner: HumanVerification.SignInOwner? = null,
+    ): Response<AddressesResponse>
 
     // Contacts
     @GET("contacts/v4")

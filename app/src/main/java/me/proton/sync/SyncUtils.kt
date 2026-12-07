@@ -15,8 +15,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import android.content.SyncResult
+import android.os.Bundle
 import me.proton.sync.account.AccountSession
 import me.proton.sync.account.AccountSessionManager
+import me.proton.sync.api.HumanVerification
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.TokenRefresher
 import me.proton.sync.api.protonErrorSuffix
@@ -446,8 +448,31 @@ object SyncUtils {
         if (isManual) return false
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val until = prefs.getLong(SyncPreferences.syncPausedUntilKey(accountName), 0L)
-        return until > System.currentTimeMillis()
+        return pauseActive(until, System.currentTimeMillis())
     }
+
+    /**
+     * True while a pause that ends at [until] still holds at [now]. Never for longer than a pause lasts
+     * ([SyncPreferences.SYNC_PAUSE_AFTER_AUTH_FAIL_MS]): a clock set back after the pause began made it last that much longer.
+     */
+    internal fun pauseActive(until: Long, now: Long): Boolean =
+        until > now && until - now <= SyncPreferences.SYNC_PAUSE_AFTER_AUTH_FAIL_MS
+
+    /**
+     * True when a verification notification last posted at [last] may be posted again at [now]: once
+     * [SyncPreferences.VERIFICATION_REPOST_MS] have passed, or when the clock was set back since (which would hold it back).
+     */
+    internal fun repostDue(last: Long, now: Long): Boolean {
+        val elapsed = now - last
+        return elapsed >= SyncPreferences.VERIFICATION_REPOST_MS || elapsed < 0
+    }
+
+    /**
+     * Serialises a verification failure's record, pause and notification with the take-down of the notification and the
+     * pause ([takeDownVerificationIfNoneLeft]): contacts and calendar end at the same moment in two threads, and a take-down
+     * interleaved with the other type's failure left no notification, and no pause, while that type still failed.
+     */
+    private val VERIFICATION_LOCK = Any()
 
     /** Pause scheduled syncs for [accountName] for [SyncPreferences.SYNC_PAUSE_AFTER_AUTH_FAIL_MS]. */
     fun pauseSyncAfterAuthFailure(context: Context, accountName: String) {
@@ -456,6 +481,127 @@ object SyncUtils {
             .edit()
             .putLong(SyncPreferences.syncPausedUntilKey(accountName), until)
             .apply()
+    }
+
+    /** The sync types whose failures for a human verification are recorded per account. */
+    private val VERIFICATION_SYNC_TYPES = listOf("contacts", "calendar")
+
+    /**
+     * Records that a sync of [syncType] for [accountName] failed because Proton asks for a human verification
+     * (savePostSyncResult posts the notification and the pause with it). Stored per type, not kept in memory: Android
+     * ends the app's process between syncs, and the notification and the pause come down only once every type that
+     * failed this way has run clean again ([clearVerificationFailure]).
+     */
+    fun noteVerificationFailure(context: Context, accountName: String, syncType: String) {
+        PreferenceManager.getDefaultSharedPreferences(context)
+            .edit()
+            .putLong(SyncPreferences.verificationFailedKey(syncType, accountName), System.currentTimeMillis())
+            .apply()
+    }
+
+    /**
+     * After a clean sync of [syncType] for [accountName]: drops that type's record; true when it was the account's last
+     * one, so the verification notification and the pause come down. While the other type still fails that way they
+     * stay: taken down by one type's clean run, they came and went with every pair of syncs.
+     */
+    fun clearVerificationFailure(context: Context, accountName: String, syncType: String): Boolean {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val key = SyncPreferences.verificationFailedKey(syncType, accountName)
+        if (!prefs.contains(key)) return false
+        prefs.edit().remove(key).apply()
+        return !hasVerificationFailure(context, accountName)
+    }
+
+    /**
+     * True while a sync type of [accountName] that is switched on has a recorded failure for a human verification. A type
+     * switched off (on the card or in Android's account settings) never runs clean again, so its record would keep the
+     * notification and the pause up for good: it does not count.
+     */
+    fun hasVerificationFailure(context: Context, accountName: String): Boolean {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        return VERIFICATION_SYNC_TYPES.any {
+            prefs.contains(SyncPreferences.verificationFailedKey(it, accountName)) && isTypeSwitchedOn(context, accountName, it)
+        }
+    }
+
+    /**
+     * True when [syncType] of [accountName] syncs (its switch); true too when that cannot be read, or when the account
+     * it lives on is not there yet (an address book renamed with its account only at the next start).
+     */
+    private fun isTypeSwitchedOn(context: Context, accountName: String, syncType: String): Boolean = try {
+        if (syncType == "contacts") {
+            val addressBook = Account(accountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            if (AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK).none { it.name == accountName }) {
+                true
+            } else {
+                android.content.ContentResolver.getSyncAutomatically(addressBook, SyncConstants.AUTHORITY_CONTACTS)
+            }
+        } else {
+            android.content.ContentResolver.getSyncAutomatically(Account(accountName, ProtonSyncApp.ACCOUNT_TYPE), SyncConstants.AUTHORITY_CALENDAR)
+        }
+    } catch (_: Exception) {
+        true
+    }
+
+    /**
+     * Whether a failure for a human verification posts the "verification required" notification now: not while a "sign in
+     * again" notification of [accountName] is up (an update would add nothing), and once it has gone without the problem
+     * being solved (tapped and left, swiped, a reboot) at most every [SyncPreferences.VERIFICATION_REPOST_MS], so a forced
+     * run's retries never alert again and again. Decided on what is showing, not on the records: they outlive a
+     * notification that has gone, and keyed on them no notification ever came back.
+     */
+    fun shouldPostVerificationNotice(context: Context, accountName: String): Boolean {
+        if (ProtonSyncApp.isReLoginNotificationShowing(context, accountName)) return false
+        val last = PreferenceManager.getDefaultSharedPreferences(context)
+            .getLong(SyncPreferences.verificationPostedAtKey(accountName), 0L)
+        return repostDue(last, System.currentTimeMillis())
+    }
+
+    /** Drops every such record of [accountName]: after a re-authentication (and the debug fixture's off). */
+    fun clearVerificationFailures(context: Context, accountName: String) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().apply {
+            for (type in VERIFICATION_SYNC_TYPES) remove(SyncPreferences.verificationFailedKey(type, accountName))
+        }.apply()
+    }
+
+    /**
+     * The full re-sync direction a run carries in its [extras] (SyncPreferences.FORCED_RESYNC_*), else null: only a run
+     * asked for with the force flag applies a full re-sync's rules.
+     */
+    fun forcedResyncOf(extras: Bundle): String? = when {
+        extras.getBoolean(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL, false) -> SyncPreferences.FORCED_RESYNC_REMOTE_TO_LOCAL
+        extras.getBoolean(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE, false) -> SyncPreferences.FORCED_RESYNC_LOCAL_TO_REMOTE
+        else -> null
+    }
+
+    /**
+     * Drops the verification record of [syncType] for [accountName] (its sync ran clean), and takes the "verification
+     * required" notification and the pause down when none is left ([takeDownVerificationIfNoneLeft]). True when they came
+     * down.
+     */
+    fun dropVerificationFailure(context: Context, accountName: String, syncType: String, tag: String): Boolean {
+        clearVerificationFailure(context, accountName, syncType)
+        return takeDownVerificationIfNoneLeft(context, accountName, tag)
+    }
+
+    /**
+     * Takes the "verification required" notification and the pause down when no switched-on sync type of [accountName] is
+     * left failing that way, and the "sign in again" notification last posted is the verification one
+     * ([SyncPreferences.reLoginReasonKey]: a session-expired or keys-locked one shares its id, and stays). Runs after a
+     * clean sync, and when a type is switched off, whose record then no longer counts: a notification whose only failing
+     * type was switched off stayed up otherwise. True when they came down.
+     */
+    fun takeDownVerificationIfNoneLeft(context: Context, accountName: String, tag: String): Boolean {
+        synchronized(VERIFICATION_LOCK) {
+            if (hasVerificationFailure(context, accountName)) return false
+            val reason = PreferenceManager.getDefaultSharedPreferences(context)
+                .getString(SyncPreferences.reLoginReasonKey(accountName), null)
+            if (reason != ProtonSyncApp.AuthFailReason.VERIFICATION_REQUIRED.name) return false
+            SyncLog.i(tag, "No sync of $accountName waits for a human verification any more; syncs resume")
+            clearSyncPause(context, accountName)
+            ProtonSyncApp.cancelReLoginNotification(context, accountName)
+            return true
+        }
     }
 
     /** Clear any active sync-pause for [accountName] — call on (re-)login completion. */
@@ -546,7 +692,16 @@ object SyncUtils {
                     if (session.accessToken.isEmpty() && session.refreshToken.isNotEmpty()) {
                         val refreshed = TokenRefresher.refresh(session.uid, session.refreshToken)
                         if (refreshed != null) {
-                            sessionManager.updateTokens(parentAccount.name, refreshed.accessToken, refreshed.refreshToken)
+                            if (!sessionManager.updateTokens(parentAccount.name, session.uid, refreshed.accessToken, refreshed.refreshToken)) {
+                                // A re-authentication replaced this session while it was refreshed: only these new tokens
+                                // can end it now (its end with the old ones finds them retired), recorded if that fails.
+                                if (!me.proton.sync.api.SessionRevoker.endNowBlocking(session.uid, refreshed.accessToken)) {
+                                    me.proton.sync.account.PendingSessionEnds.remember(
+                                        context,
+                                        session.copy(accessToken = refreshed.accessToken, refreshToken = refreshed.refreshToken),
+                                    )
+                                }
+                            }
                             session = sessionManager.getSession(parentAccount)
                             SyncLog.i(tag, "$syncTypeLabel: minted access token from stored refresh token for ${parentAccount.name}")
                         }
@@ -556,6 +711,12 @@ object SyncUtils {
                 }
             }
             if (session.accessToken.isEmpty()) {
+                if (!sessionManager.isAccountsSession(parentAccount.name, session.uid)) {
+                    // A re-authentication stored a new session while this one was refreshed: the next sync uses it.
+                    SyncLog.i(tag, "$syncTypeLabel sync skipped for ${parentAccount.name}: a new sign-in replaced the session meanwhile")
+                    syncResult.stats.numIoExceptions++
+                    return PreflightResult.Abort
+                }
                 SyncLog.i(tag, "$syncTypeLabel sync skipped for ${parentAccount.name}: no access token (re-auth required)")
                 pauseSyncAfterAuthFailure(context, parentAccount.name)
                 ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.SESSION_EXPIRED)
@@ -583,9 +744,14 @@ object SyncUtils {
             }
         } catch (e: KeysNotUnlockedException) {
             SyncLog.w(tag, "$syncTypeLabel sync aborted for ${parentAccount.name}: ${e.message}")
-            sessionManager.clearKeyMaterial(parentAccount.name)
-            pauseSyncAfterAuthFailure(context, parentAccount.name)
-            ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.KEYS_LOCKED)
+            // Of the session this sync unlocked with only: a re-authentication may have stored a new one meanwhile,
+            // whose keys are fine, and which must not be paused or asked to sign in again (2.2.5).
+            if (sessionManager.clearKeyMaterial(parentAccount.name, session.uid)) {
+                pauseSyncAfterAuthFailure(context, parentAccount.name)
+                ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.KEYS_LOCKED)
+            } else {
+                SyncLog.i(tag, "$syncTypeLabel: a new sign-in replaced the session meanwhile; its keys are left as they are")
+            }
             syncResult.stats.numAuthExceptions++
             return PreflightResult.Abort
         }
@@ -618,12 +784,51 @@ object SyncUtils {
         syncTypeLabel: String,      // "Contacts" / "Calendar" — used in log messages
         err: Exception?,
         syncResult: SyncResult,
-        tag: String
+        tag: String,
+        syncStartedMs: Long,        // when onPerformSync began: only a 9001 seen since then makes this a verification failure
+        forcedResync: String? = null, // the full re-sync's direction when this run was a forced one (forcedResyncOf)
+        // False when the account stores another session than the one this run worked with (a re-authentication finished
+        // meanwhile; syncs go on with the account's own session during a sign-in since 2.2.5): that old session's failure
+        // neither pauses the account nor asks it to sign in again, and is left to Android's retry, which uses the new one.
+        sessionStillCurrent: Boolean = true,
     ) {
         // Step 1: classify err (no-op if err is null)
-        if (err != null) {
+        // Proton asked for a human verification on this account's requests (Code 9001, marked by AuthInterceptor).
+        // It asks again on every call until it is answered, which only the sign-in screen can do: pause, and lead the
+        // user there with a notification that says so, instead of a generic failure on every sync.
+        // A run fails either way: by throwing (err), or by recording its failures and returning (syncResult.hasError(),
+        // as the contacts and calendar fetches do when a call is refused). A device test of 2.2.4 showed a 9001 run of
+        // the second kind, which a check on err alone missed. Only a 9001 this run saw counts: an earlier one does not
+        // make an unrelated failure (no network, say) a verification failure.
+        val verificationRequired = sessionStillCurrent && (err != null || syncResult.hasError()) &&
+            HumanVerification.isRequired(parentAccountName, sinceMs = syncStartedMs)
+        if (verificationRequired) {
+            if (err != null) SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
+            SyncLog.w(tag, "$syncTypeLabel: Proton asks for human verification for $parentAccountName; syncs pause until it signs in again")
+            // A hard error only, as the thrown-error auth path is. An IO count left from the refused calls makes it a
+            // soft error too, which Android retries with backoff, its user-sync extras kept, so each retry ran past the
+            // pause, got 9001 again and re-posted the notification, until the user signed in.
+            // A full re-sync's forced run keeps the soft error: Android's retry of it carries the force flag, and is what
+            // finishes the re-sync as one once Proton stops asking.
+            if (forcedResync == null) syncResult.stats.numIoExceptions = 0
+            syncResult.stats.numAuthExceptions++
+            // Under the lock a take-down holds too (VERIFICATION_LOCK), and the record first: a clean run of the other type,
+            // ending at the same moment, never takes the notification and the pause down between them.
+            synchronized(VERIFICATION_LOCK) {
+                noteVerificationFailure(context, parentAccountName, syncType)
+                pauseSyncAfterAuthFailure(context, parentAccountName)
+                // This type's earlier failure notification (no internet, say) is out of date: this one says what to do.
+                SyncNotificationHelper.clearFailure(context, parentAccountName, syncType)
+                if (shouldPostVerificationNotice(context, parentAccountName)) {
+                    ProtonSyncApp.notifyReLoginRequired(context, parentAccountName, ProtonSyncApp.AuthFailReason.VERIFICATION_REQUIRED)
+                }
+            }
+        } else if (err != null) {
             SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
-            if (isAuthFailure(err)) {
+            if (isAuthFailure(err) && !sessionStillCurrent) {
+                SyncLog.i(tag, "$syncTypeLabel: that was the session a new sign-in replaced meanwhile; not asking to sign in again")
+                syncResult.stats.numIoExceptions++
+            } else if (isAuthFailure(err)) {
                 SyncLog.w(tag, "Auth failure detected for $parentAccountName, notifying user")
                 syncResult.stats.numAuthExceptions++
                 pauseSyncAfterAuthFailure(context, parentAccountName)
@@ -643,28 +848,49 @@ object SyncUtils {
         // Always drain the swallowed-failure slot so a stale entry from a previous
         // run can't bleed into a later success.
         val swallowed = consumeSwallowedFailure(syncType, parentAccountName)
-        val syncFailed = err != null || syncResult.hasError()
+        // A run that worked with a session a re-authentication replaced meanwhile: its failure is the old session's, and
+        // recording it would show "session expired, sign in again" right after the sign-in. Android's retry, or the sync
+        // the re-authentication asked for, reports how the account really fares.
+        val runFailed = err != null || syncResult.hasError()
+        val replacedRun = runFailed && !sessionStillCurrent
+        val syncFailed = runFailed && sessionStillCurrent
         // The reason shown: the thrown error's, else the first one the run recorded. A thrown error's text carries its
         // network cause as a recorded one does (NetworkCause.describe): its message alone ("Connection reset", "Failed to
         // connect to ...") was read as an unexpected error.
         val reason = NetworkCause.describe(err?.message, err) ?: swallowed
-        if (syncFailed) {
-            val errMsg = reason ?: "Sync incomplete"
+        if (replacedRun) {
+            // Neither a failure nor a sync time: the account's own session has not been tried yet.
+            SyncLog.i(tag, "$syncTypeLabel: a new sign-in replaced the session during this run; its failure is not recorded")
+        } else if (syncFailed) {
+            // A verification failure's own reason, which the account card's failure dialog explains (friendlyMessageRes):
+            // the refused call's text alone ("HTTP 422 ...") read as a generic rejected request there.
+            val errMsg = if (verificationRequired) HumanVerification.SYNC_FAILURE_REASON else reason ?: "Sync incomplete"
             prefs.edit()
                 .putLong(SyncPreferences.lastSyncFailedKey(parentAccountName, syncType), now)
                 .putString(SyncPreferences.lastSyncErrorMsgKey(syncType, parentAccountName), errMsg)
                 .apply()
-            SyncNotificationHelper.notifyFailure(context, parentAccountName, syncType, errMsg)
+            // A verification failure already has its own notification, which says what to do; a second one per sync type
+            // would only repeat a failure the user cannot act on there.
+            if (!verificationRequired) SyncNotificationHelper.notifyFailure(context, parentAccountName, syncType, errMsg)
         } else {
             prefs.edit().putLong(SyncPreferences.lastSyncKey(parentAccountName, syncType), now).apply()
             SyncNotificationHelper.clearFailure(context, parentAccountName, syncType)
+            // Proton stopped asking for this type: its record goes. The notification and the pause come down once no type
+            // of the account is left failing for a verification, in this process or a later one; while the other type
+            // still fails, they stay. The mark (HumanVerification) is left to age out: the other type's run, going on
+            // alongside, may have got a 9001, and its failure must still find it.
+            // Not while the account was asked during this run (the other type, alongside): this type's record stays, and a
+            // later clean run takes everything down.
+            if (!HumanVerification.isRequired(parentAccountName, sinceMs = syncStartedMs)) {
+                dropVerificationFailure(context, parentAccountName, syncType, tag)
+            }
         }
 
         // Says which it was. This line read "sync completed" whatever happened, so a run that
         // fetched nothing at all - every request 503 during Proton's outage - signed off in the log
         // exactly like a healthy one, two lines under the error that aborted it. Anyone reading
         // their own debug report saw a completed sync and no reason to look further.
-        if (syncFailed) {
+        if (runFailed) {
             SyncLog.w(tag, "$syncTypeLabel sync FAILED for $parentAccountName: ${reason ?: "no reason recorded"}")
         } else {
             SyncLog.i(tag, "$syncTypeLabel sync completed for $parentAccountName")

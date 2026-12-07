@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -30,7 +31,9 @@ import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncScheduling
 import me.proton.sync.SyncUtils
 import me.proton.sync.R
-import me.proton.sync.api.AuthInterceptor
+import me.proton.sync.api.HumanVerification
+import me.proton.sync.api.VerificationMethods
+import me.proton.sync.api.ProtonApiError
 import me.proton.sync.settings.AppDialogBuilder
 import me.proton.sync.settings.SyncSettingsActivity
 import javax.inject.Inject
@@ -51,6 +54,7 @@ class LoginActivity : AppCompatActivity() {
     @Inject lateinit var syncDatabase: SyncDatabase
     @Inject lateinit var subscriptionManager: SubscriptionManager
     @Inject lateinit var keyManager: me.proton.sync.crypto.KeyManager
+    @Inject lateinit var apiClient: me.proton.sync.api.ProtonApiClient
 
     private lateinit var binding: ActivityLoginBinding
     private var accountAuthenticatorResponse: AccountAuthenticatorResponse? = null
@@ -71,16 +75,35 @@ class LoginActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null && ::backupController.isInitialized) backupController.startImport(uri) }
 
-    private var pendingLoginResult: SrpAuthHandler.LoginResult? = null
-    private var pendingUsername: String? = null
-    private var pendingPassword: String? = null
+    /**
+     * The sign-in's progress, in a ViewModel so that it outlives a recreation of this screen ([LoginStepState]): the
+     * fields below read and write it there.
+     */
+    private val steps: LoginStepState by viewModels()
+
+    /** Set while the second factor is asked for. */
+    private var pendingLoginResult: SrpAuthHandler.LoginResult?
+        get() = steps.pendingLoginResult
+        set(value) { steps.pendingLoginResult = value }
+
+    /** The step a verification on screen was asked for ([CaptchaRetry]), retried once it is answered. */
+    private var captchaRetry: CaptchaRetry?
+        get() = steps.captchaRetry
+        set(value) { steps.captchaRetry = value }
+
+    /** The request that asked ([SrpAuthHandler.CaptchaRequiredException.target]): the answer goes with it. */
+    private var captchaTarget: HumanVerification.Target?
+        get() = steps.captchaTarget
+        set(value) { steps.captchaTarget = value }
 
     /**
      * Set when SRP + 2FA succeeded but the account is in legacy two-password mode and
      * we are now waiting for the user to enter their mailbox password. While non-null,
      * the sign-in button submits the mailbox password instead of restarting login.
      */
-    private var pendingMailboxPasswordResult: SrpAuthHandler.LoginResult? = null
+    private var pendingMailboxPasswordResult: SrpAuthHandler.LoginResult?
+        get() = steps.pendingMailboxPasswordResult
+        set(value) { steps.pendingMailboxPasswordResult = value }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -99,6 +122,8 @@ class LoginActivity : AppCompatActivity() {
         // applies it in openSettings instead.
         if (!forwardToSettings) ImportManager.applyPendingLanguage(this)
         super.onCreate(savedInstanceState)
+        // The Proton sessions this screen's sign-in creates and replaces (SignInSessions), over the app's singletons.
+        steps.attach(applicationContext, apiClient)
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // The root takes the system bars and the keyboard as padding, as every screen does. Its one child,
@@ -152,6 +177,11 @@ class LoginActivity : AppCompatActivity() {
             startActivity(Intent(this, me.proton.sync.settings.LogViewerActivity::class.java))
         }
 
+        // A screen Android recreated (a change it does not handle itself: dark mode, font size, language) shows the step
+        // it was on: the second factor or the mailbox password, kept in LoginStepState. A verification that was on screen
+        // delivers its answer to this new screen, which still knows what to retry.
+        restoreStep()
+
         // Request runtime permissions for contacts and calendar
         requestSyncPermissions()
     }
@@ -202,6 +232,19 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    /** Shows the step [steps] holds: the second factor, the mailbox password, or (nothing held) the sign-in fields. */
+    private fun restoreStep() {
+        when {
+            // Recreated while the second factor was being sent (LoginStepState.secondFactorInFlight): start over.
+            steps.secondFactorInFlight -> {
+                steps.secondFactorInFlight = false
+                resetToLogin(null)
+            }
+            pendingMailboxPasswordResult != null -> showMailboxPasswordInput()
+            pendingLoginResult != null -> show2FAInput()
+        }
+    }
+
     private fun onButtonClick() {
         when {
             pendingMailboxPasswordResult != null -> submitMailboxPassword()
@@ -210,19 +253,24 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun performLogin() {
+    /** [afterVerification]: the retry of a sign-in Proton asked a verification for, whose solved token is pending. */
+    private fun performLogin(afterVerification: Boolean = false) {
         val username = binding.inputUsername.text?.toString()?.trim() ?: ""
         val password = binding.inputPassword.text?.toString() ?: ""
+
+        // A new sign-in starts without an answer solved for an earlier one and never sent (one whose step failed
+        // before it reached the request the answer was for).
+        if (!afterVerification) dropOwnPendings()
 
         if (username.isEmpty() || password.isEmpty()) {
             showError(getString(R.string.error_empty_credentials))
             return
         }
 
-        // Until it finishes, this sign-in's session is stored under the typed username, which
-        // storeSession below writes onto any account of that name. If that account was added with
-        // another sign-in, its tokens and keys would be replaced by these and it would sync the other
-        // Proton account's data (AccountIdentity). Refuse before anything is sent.
+        // This sign-in's calls name the typed username, and its key rings (KeyManager) and verification marks are kept
+        // under it until it finishes (its session is held by this screen only, SignInOwner). If an account of that name
+        // was added with another sign-in, its key rings would be replaced by these and it would sign and encrypt with the
+        // other Proton account's keys (AccountIdentity). Refuse before anything is sent.
         if (AccountIdentity.takenByOtherSignIn(storedUsernames(), username, username)) {
             SyncLog.w("LoginActivity", "Sign-in refused: an account with another sign-in is already named like the typed username")
             showError(getString(R.string.error_login_name_taken, username))
@@ -232,19 +280,24 @@ class LoginActivity : AppCompatActivity() {
         setLoading(true)
         clearError()
 
+        val created = java.util.concurrent.atomic.AtomicReference<AccountSession?>(null)
         scope.launch {
             // Set once finishLogin owns the screen. It fetches the keys in a coroutine of its own and resets
             // the controls on every way out; resetting them here as well re-enabled Sign in during that fetch,
             // and a second tap started a second sign-in whose tokens were stored over the first one's.
             var handedOff = false
             try {
+                // A screen recreated while the sign-in runs cancels this coroutine, and a session Proton has just
+                // created would be dropped with the result: it is ended unless it reached holdSession (finally below).
                 val result = withContext(Dispatchers.IO) {
-                    srpAuthHandler.login(username, password)
+                    srpAuthHandler.login(username, password, steps.signInOwner).also { created.set(it.session) }
                 }
 
-                // Store session temporarily for subsequent API calls
-                val account = Account(result.session.accountName, ProtonSyncApp.ACCOUNT_TYPE)
-                sessionManager.storeSession(account, result.session)
+                // Held by this screen for the sign-in's next calls (SignInOwner.session), never stored under the account:
+                // the session it replaces (a re-authentication's) stays the account's until this sign-in finishes, and is
+                // ended on Proton then; this one is ended if the sign-in does not finish.
+                holdSession(result.session)
+                created.set(null)
 
                 SyncLog.d("LoginActivity", "Login result: requires2FA=${result.requires2FA}")
                 if (result.requires2FA) {
@@ -256,22 +309,7 @@ class LoginActivity : AppCompatActivity() {
                     handedOff = true
                 }
             } catch (e: SrpAuthHandler.CaptchaRequiredException) {
-                // Launch CAPTCHA WebView
-                // Host only. e.webUrl carries ?token=<HumanVerificationToken>, a bearer credential
-                // for this login attempt, and this log is one users are asked to send to support.
-                // Logging the full URL would hand that credential to whoever reads the log.
-                SyncLog.i(
-                    "LoginActivity",
-                    "CAPTCHA required, launching WebView on " +
-                        (runCatching { android.net.Uri.parse(e.webUrl).host }.getOrNull() ?: "(unknown host)")
-                )
-                val intent = android.content.Intent(this@LoginActivity, CaptchaActivity::class.java)
-                intent.putExtra(CaptchaActivity.EXTRA_VERIFY_URL, e.webUrl)
-                intent.putExtra(CaptchaActivity.EXTRA_TOKEN, e.token)
-                pendingUsername = username
-                pendingPassword = password
-                @Suppress("DEPRECATION")
-                startActivityForResult(intent, CAPTCHA_REQUEST_CODE)
+                launchCaptcha(e, CaptchaRetry.SignIn, "sign-in")
             } catch (e: SrpAuthHandler.Fido2OnlyException) {
                 showError(getString(R.string.error_fido2_not_supported))
             } catch (e: SrpAuthHandler.AuthException) {
@@ -284,6 +322,9 @@ class LoginActivity : AppCompatActivity() {
                 showError(SignInErrors.message(this@LoginActivity, e))
             } finally {
                 if (!handedOff) setLoading(false)
+                created.getAndSet(null)?.let {
+                    PendingSessionEnds.endRecorded(applicationContext, apiClient, it, "a sign-in the screen's recreation cancelled")
+                }
             }
         }
     }
@@ -306,14 +347,20 @@ class LoginActivity : AppCompatActivity() {
         clearError()
 
         scope.launch {
+            // A verification Proton asks for here is answered on this screen; the call carries the screen's tag, so it
+            // never marks the account for its syncs (AuthInterceptor).
+            steps.secondFactorInFlight = true
             try {
                 withContext(Dispatchers.IO) {
-                    srpAuthHandler.submit2fa(loginResult.session, totpCode)
+                    srpAuthHandler.submit2fa(loginResult.session, totpCode, steps.signInOwner)
                 }
                 pendingLoginResult = null
                 // Don't setLoading(false) — finishLogin keeps the spinner
                 finishLogin(loginResult)
                 return@launch
+            } catch (e: SrpAuthHandler.CaptchaRequiredException) {
+                // Once the verification is answered, the screen asks for the current code, which goes with the answer.
+                launchCaptcha(e, CaptchaRetry.TwoFactor(loginResult.session.accountName), "second factor")
             } catch (e: SrpAuthHandler.TwoFactorRejectedException) {
                 // Proton rejected the code itself (Code 8002). Explicit rather than falling
                 // through to the generic handler, which reaches the same string only by
@@ -322,15 +369,26 @@ class LoginActivity : AppCompatActivity() {
             } catch (e: SrpAuthHandler.AuthException) {
                 if (SignInErrors.isSessionExpired(e)) {
                     resetToLogin(getString(R.string.error_session_expired))
+                } else if (e.protonCode == ProtonApiError.CODE_TOKEN_INVALID ||
+                    e.protonCode == ProtonApiError.CODE_SESSION_LIMIT_REACHED
+                ) {
+                    // Proton refused the verification sent with the code, or the account is at its device limit: either
+                    // message asks to sign in again (a new code cannot help), so the screen goes back to the sign-in.
+                    resetToLogin(SignInErrors.message(this@LoginActivity, e))
                 } else {
                     showError(SignInErrors.message(this@LoginActivity, e, twoFactor = true))
                 }
+            } catch (e: CancellationException) {
+                throw e // a recreation: the recreated screen reads secondFactorInFlight (restoreStep)
             } catch (e: Exception) {
                 if (SignInErrors.isSessionExpired(e)) {
                     resetToLogin(getString(R.string.error_session_expired))
                 } else {
                     showError(SignInErrors.message(this@LoginActivity, e, twoFactor = true))
                 }
+            } finally {
+                // Not when a recreation cancelled the request: the recreated screen reads the mark (restoreStep).
+                if (isActive) steps.secondFactorInFlight = false
             }
             setLoading(false)
         }
@@ -346,7 +404,11 @@ class LoginActivity : AppCompatActivity() {
      *    Show a separate mailbox-password prompt; on submit we re-call this method
      *    via [submitMailboxPassword] using the entered mailbox password.
      */
-    private fun finishLogin(loginResult: SrpAuthHandler.LoginResult, unlockPassword: String? = null) {
+    private fun finishLogin(
+        loginResult: SrpAuthHandler.LoginResult,
+        unlockPassword: String? = null,
+        progress: SrpAuthHandler.KeyReadProgress = SrpAuthHandler.KeyReadProgress(),
+    ) {
         if (loginResult.session.passwordMode == 2 && unlockPassword == null) {
             // Two-password account, no mailbox password yet — prompt the user and wait.
             SyncLog.i("LoginActivity", "Two-password mode detected for ${loginResult.session.accountName}, prompting for mailbox password")
@@ -360,10 +422,14 @@ class LoginActivity : AppCompatActivity() {
         setLoading(true)
 
         scope.launch {
+            // Proton can ask for a human verification on this sign-in's own calls: answered on this screen; they carry
+            // the screen's tag, so they never mark the account for its syncs (AuthInterceptor).
             try {
                 val finalSession = withContext(Dispatchers.IO) {
-                    srpAuthHandler.fetchAndUnlockUserKeys(loginResult.session, effectivePassword)
+                    srpAuthHandler.fetchAndUnlockUserKeys(loginResult.session, effectivePassword, progress, steps.signInOwner)
                 }
+                HumanVerification.clear(finalSession.accountName)
+                dropOwnPendings()
                 SyncLog.d("LoginActivity", "Login complete with keys for ${finalSession.accountName}")
                 setLoading(false)
                 val reauthAccountName = resolveExistingAccount(finalSession)
@@ -372,6 +438,12 @@ class LoginActivity : AppCompatActivity() {
                 } else {
                     showAliasDialog(finalSession)
                 }
+            } catch (e: SrpAuthHandler.CaptchaRequiredException) {
+                // Proton asked for a verification while the keys were read (user information, key salts or addresses),
+                // right after the password was accepted: answer it and read them on (the session stays; no password is
+                // asked for again).
+                setLoading(false)
+                launchCaptcha(e, CaptchaRetry.UserInfo(loginResult, unlockPassword, progress), "keys")
             } catch (e: SrpAuthHandler.KeyUnlockException) {
                 // Wrong passphrase — for two-password mode, re-prompt; otherwise reset to login.
                 setLoading(false)
@@ -388,6 +460,10 @@ class LoginActivity : AppCompatActivity() {
                     SyncLog.w("LoginActivity", "Key unlock failed in single-password mode", e)
                     resetToLogin(getString(R.string.error_unlock_failed))
                 }
+            } catch (e: CancellationException) {
+                // A recreation cancelled this read (dark mode, font size, language): the recreated screen goes on with the
+                // shared step, and nothing here may reset it (a late reset ended the newer attempt that screen held).
+                throw e
             } catch (e: Exception) {
                 // Before either reset: after 2FA or the mailbox password, nothing else re-enables the
                 // controls, and the screen kept spinning with every field disabled.
@@ -402,6 +478,73 @@ class LoginActivity : AppCompatActivity() {
                 resetToLogin(SignInErrors.message(this@LoginActivity, e))
             }
         }
+    }
+
+    /**
+     * Holds [session], a sign-in's own, in this screen for its next calls ([SignInSessions.hold]; only the screen's tag
+     * if that is not set up, which [onCreate] always does first).
+     */
+    private fun holdSession(session: AccountSession) {
+        val sessions = steps.signInSessions
+        if (sessions != null) sessions.hold(session) else steps.signInOwner.hold(session)
+    }
+
+    /**
+     * Answers [e], a 9001 on [retry]'s step: opens Proton's verification page when it offers a method the page completes
+     * (VerificationMethods.decide), whose answer then goes with the request that asked ([e]'s target), retried by
+     * [retry]'s step (see [onActivityResult]). Otherwise says why the sign-in cannot go on ([stopVerification]). An
+     * answer solved for another request of this sign-in and not sent yet keeps waiting: a retry that runs the whole
+     * sign-in again sends each answer with its own request.
+     */
+    private fun launchCaptcha(e: SrpAuthHandler.CaptchaRequiredException, retry: CaptchaRetry, step: String) {
+        val methods = VerificationMethods.normalize(e.methods)
+        val where = "$step: ${e.target.method} ${e.target.pathSuffix}"
+        when (val decision = VerificationMethods.decide(methods, e.webUrl, e.token)) {
+            is VerificationMethods.Decision.OpenPage -> {
+                // Host only. The URL carries ?token=<HumanVerificationToken>, a bearer credential
+                // for this login attempt, and this log is one users are asked to send to support.
+                // Logging the full URL would hand that credential to whoever reads the log.
+                SyncLog.i(
+                    "LoginActivity",
+                    "Human verification required ($where), opening Proton's verification page on " +
+                        (runCatching { android.net.Uri.parse(decision.url).host }.getOrNull() ?: "(unknown host)") +
+                        ": methods=[${VerificationMethods.printable(methods)}]"
+                )
+                captchaRetry = retry
+                captchaTarget = e.target
+                val intent = android.content.Intent(this, CaptchaActivity::class.java)
+                intent.putExtra(CaptchaActivity.EXTRA_VERIFY_URL, decision.url)
+                intent.putExtra(CaptchaActivity.EXTRA_TOKEN, e.token)
+                // This sign-in already gave an answer: the page says Proton asks for one more, not that one failed.
+                intent.putExtra(CaptchaActivity.EXTRA_AGAIN, steps.ownPendings.isNotEmpty())
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, CAPTCHA_REQUEST_CODE)
+            }
+            VerificationMethods.Decision.SessionApprovalOnly ->
+                stopVerification(retry, where, methods, "only an approval on another device was offered",
+                    getString(R.string.error_verification_session_approval))
+            VerificationMethods.Decision.Unsupported -> {
+                // Only what stopped the page goes in brackets (payment, or the methods it does not complete), never a
+                // method the app shows; nothing when Proton sent no page at all.
+                val blocking = VerificationMethods.blocking(methods, e.webUrl, e.token)
+                stopVerification(retry, where, methods,
+                    if (blocking.isEmpty()) "no verification page was sent" else "no method the page completes",
+                    getString(R.string.error_verification_unsupported) +
+                        (if (blocking.isEmpty()) "" else " (" + VerificationMethods.printable(blocking) + ")"))
+            }
+        }
+    }
+
+    /**
+     * A 9001 the app cannot answer: [message] on the screen. After the sign-in step itself the session is past the
+     * password (a second factor or the keys were asked for next) and the same request would only be asked again, so
+     * the screen starts over at the sign-in. (A cancelled verification does so only while the keys are read; at the
+     * second factor it keeps the code step, where a new code can be tried.)
+     */
+    private fun stopVerification(retry: CaptchaRetry, where: String, methods: List<String>, why: String, message: String) {
+        SyncLog.w("LoginActivity", "Human verification required ($where) but not shown: $why; methods=[${VerificationMethods.printable(methods)}]")
+        setLoading(false)
+        if (retry is CaptchaRetry.SignIn) showError(message) else resetToLogin(message)
     }
 
     private fun showMailboxPasswordInput() {
@@ -573,15 +716,18 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun onLoginComplete(session: AccountSession, displayName: String) {
+        // Only an attempt this screen still holds is finished (2.2.5): one it let go meanwhile was ended on Proton, and
+        // storing it would replace the account's working session with a dead one, and then end the working one too.
+        if (steps.signInOwner.session?.uid != session.uid) {
+            SyncLog.w("LoginActivity", "The sign-in's session was let go before it finished; starting over")
+            resetToLogin(getString(R.string.error_session_expired))
+            return
+        }
         val protonUsername = session.accountName
 
-        // Merge: take refreshed tokens from memory + keys/mailboxPassword from the returned session
-        val latestTokens = sessionManager.getLatestSession(protonUsername)
-        val displaySession = session.copy(
-            accountName = displayName,
-            accessToken = latestTokens?.accessToken ?: session.accessToken,
-            refreshToken = latestTokens?.refreshToken ?: session.refreshToken
-        )
+        // The attempt with its keys and mailbox password, under the chosen name (a sign-in's own session is never
+        // refreshed, so its tokens are the ones Proton gave it).
+        val displaySession = session.copy(accountName = displayName)
 
         // Whether this sign-in ADDS an account or merely re-authenticates one that already
         // exists. It has to be read before provisioning, which creates the account, and it decides
@@ -589,6 +735,11 @@ class LoginActivity : AppCompatActivity() {
         val isNewAccount = AccountManager.get(this)
             .getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
             .none { it.name == displayName }
+        // The session an existing account of that name had STORED (one signing in again under its name), read before it
+        // is replaced: ended on Proton after provisioning (SignInSessions.finish), never the new session. A new account
+        // has none.
+        val previous = if (isNewAccount) null else sessionManager.getPersistedSession(displayName)
+        val previousRecord = steps.signInSessions?.recordReplaced(previous)
 
         // Provision the parent + address-book accounts, persist the session, enable sync,
         // and fire an immediate sync. Shared verbatim with backup import so the two paths
@@ -607,6 +758,7 @@ class LoginActivity : AppCompatActivity() {
             requestInitialSync = !isNewAccount,
             enableSync = false,
         )
+        steps.signInSessions?.finish(displaySession, previous, previousRecord)
 
         val result = Bundle().apply {
             putString(AccountManager.KEY_ACCOUNT_NAME, displayName)
@@ -710,17 +862,33 @@ class LoginActivity : AppCompatActivity() {
      * Re-authentication completed — update the existing account's session without creating a new one.
      */
     private fun onReauthComplete(session: AccountSession, existingAccountName: String) {
+        // Only an attempt this screen still holds is finished (2.2.5): one it let go meanwhile was ended on Proton, and
+        // storing it would replace the account's working session with a dead one, and then end the working one too.
+        if (steps.signInOwner.session?.uid != session.uid) {
+            SyncLog.w("LoginActivity", "The sign-in's session was let go before it finished; starting over")
+            resetToLogin(getString(R.string.error_session_expired))
+            return
+        }
         val account = Account(existingAccountName, ProtonSyncApp.ACCOUNT_TYPE)
         val accountManager = AccountManager.get(this)
-        SyncUtils.clearSyncPause(this, existingAccountName)
-        // Merge: refreshed tokens from memory + keys/mailboxPassword from returned session
-        val latestTokens = sessionManager.getLatestSession(session.accountName)
-        val updatedSession = session.copy(
-            accountName = existingAccountName,
-            accessToken = latestTokens?.accessToken ?: session.accessToken,
-            refreshToken = latestTokens?.refreshToken ?: session.refreshToken
-        )
+        // The attempt with its keys and mailbox password, under the account's name (a sign-in's own session is never
+        // refreshed, so its tokens are the ones Proton gave it).
+        val updatedSession = session.copy(accountName = existingAccountName)
+        // The session the account had STORED until now (the sign-in held its own in this screen only), read and recorded
+        // before it is replaced: ended on Proton below (SignInSessions.finish), never the new one.
+        val previous = sessionManager.getPersistedSession(existingAccountName)
+        val previousRecord = steps.signInSessions?.recordReplaced(previous)
         sessionManager.storeSession(account, updatedSession)
+        // Only now, with the new session stored: a sync of the old one that failed meanwhile and paused the account or
+        // asked it to sign in again is answered here, and one that fails later sees the old session replaced and stays
+        // quiet (SyncUtils.savePostSyncResult). Cleared before the store, such a failure put both back after the sign-in.
+        SyncUtils.clearSyncPause(this, existingAccountName)
+        HumanVerification.clear(existingAccountName)
+        // A "sign in again" notification of this account (session expired, keys locked, verification required) is
+        // answered now, whichever way the user came here: the card's Re-authenticate leaves it up otherwise.
+        SyncUtils.clearVerificationFailures(this, existingAccountName)
+        ProtonSyncApp.cancelReLoginNotification(this, existingAccountName)
+        steps.signInSessions?.finish(updatedSession, previous, previousRecord)
 
         SyncLog.i("LoginActivity", "Re-authentication complete, keys unlocked")
 
@@ -736,7 +904,14 @@ class LoginActivity : AppCompatActivity() {
         finish()
     }
 
+    /** Like [showError], for the next step's instruction rather than a failure: in the regular text colour. */
+    private fun showInfo(message: String) {
+        showError(message)
+        binding.textError.setTextColor(ContextCompat.getColor(this, R.color.sfp_text_secondary))
+    }
+
     private fun showError(message: String) {
+        binding.textError.setTextColor(ContextCompat.getColor(this, R.color.sfp_danger))
         binding.textError.text = message
         binding.textError.visibility = View.VISIBLE
         // Under Sign in the message can sit behind the keyboard, or below the screen's edge at large font sizes:
@@ -752,27 +927,84 @@ class LoginActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == CAPTCHA_REQUEST_CODE && resultCode == RESULT_OK) {
-            val captchaToken = data?.getStringExtra(CaptchaActivity.RESULT_TOKEN)
-            if (captchaToken != null && pendingUsername != null && pendingPassword != null) {
-                SyncLog.i("LoginActivity", "CAPTCHA solved, retrying login")
-                // Store the CAPTCHA token for the next auth attempt
-                AuthInterceptor.pendingCaptchaToken = captchaToken
-                // Retry login
-                performLogin()
-            }
-        } else {
-            showError(getString(R.string.error_captcha_cancelled))
+        if (requestCode != CAPTCHA_REQUEST_CODE) return
+        val retry = captchaRetry
+        val target = captchaTarget
+        captchaRetry = null
+        captchaTarget = null
+        val captchaToken = data?.getStringExtra(CaptchaActivity.RESULT_TOKEN)
+        // The method the page reported: the token's type for Proton. The verification screen returns only these.
+        val tokenType = VerificationMethods.acceptedTokenType(data?.getStringExtra(CaptchaActivity.RESULT_TOKEN_TYPE))
+        if (retry == null || target == null) {
+            // The step to retry is gone: Android ended the app while the verification page was up (the user left to
+            // read an emailed or texted code), and the sign-in's state lived in memory only. The verification screen
+            // restored in the new process closes at once (CaptchaActivity); the sign-in starts over, and says why.
+            SyncLog.w("LoginActivity", "A verification result arrived for a sign-in this screen no longer knows (the app was restarted); starting over")
             setLoading(false)
+            resetToLogin(getString(R.string.error_signin_interrupted))
+            return
         }
+        if (resultCode != RESULT_OK || captchaToken == null || tokenType == null) {
+            setLoading(false)
+            if (retry is CaptchaRetry.UserInfo) {
+                // The password (and any second factor or mailbox password) was already accepted and spent: the step
+                // shown cannot be submitted again, so the screen starts over at the sign-in, consistently.
+                resetToLogin(getString(R.string.error_captcha_cancelled))
+            } else {
+                showError(getString(R.string.error_captcha_cancelled))
+            }
+            return
+        }
+        // The answer goes with the request that asked, retried by its step, and with no other (HumanVerification).
+        when (retry) {
+            is CaptchaRetry.SignIn -> {
+                SyncLog.i("LoginActivity", "Verification answered ($tokenType), retrying login")
+                setPending(HumanVerification.solved(captchaToken, tokenType, target, accountName = null, owner = steps.signInOwner))
+                performLogin(afterVerification = true)
+            }
+            is CaptchaRetry.UserInfo -> {
+                SyncLog.i("LoginActivity", "Verification answered ($tokenType), reading the keys on from where Proton asked")
+                setPending(HumanVerification.solved(captchaToken, tokenType, target, retry.loginResult.session.accountName, owner = steps.signInOwner))
+                finishLogin(retry.loginResult, retry.unlockPassword, retry.progress)
+            }
+            is CaptchaRetry.TwoFactor -> {
+                // The code typed before the verification may have expired while it was answered, and Proton refusing it
+                // would use the answer up: the answer waits for the next code instead, which the user enters now.
+                SyncLog.i("LoginActivity", "Verification answered ($tokenType), asking for the current second-factor code")
+                setPending(HumanVerification.solved(captchaToken, tokenType, target, retry.accountName, owner = steps.signInOwner))
+                setLoading(false)
+                binding.inputTotp.text?.clear()
+                show2FAInput()
+                showInfo(getString(R.string.info_2fa_after_captcha))
+            }
+        }
+    }
+
+    /** Hands [solved] to the next request it answers (AuthInterceptor), as this screen's own ([LoginStepState.ownPendings]). */
+    private fun setPending(solved: HumanVerification.Pending) {
+        HumanVerification.addPending(solved)
+        steps.ownPendings += solved
+    }
+
+    /** Drops the answers this screen set that still wait ([LoginStepState.ownPendings]): a new sign-in, or one finished. */
+    private fun dropOwnPendings() {
+        HumanVerification.dropPendings(steps.ownPendings)
+        steps.ownPendings.clear()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        // An answer this screen set and never sent is dropped when the screen finishes for good, in
+        // LoginStepState.onCleared: there, whichever instance finishes it (one recreated into forwarding to settings too).
         scope.cancel()
     }
 
-    private fun resetToLogin(message: String) {
+    /**
+     * Back to the sign-in fields, with [message] shown (none: no message). An attempt past the password is over: it is
+     * let go and its session ended on Proton ([SignInSessions.abandon]); the account's own session was never touched.
+     */
+    private fun resetToLogin(message: String?) {
+        steps.signInSessions?.abandon("a sign-in attempt that went back to the first step")
         pendingLoginResult = null
         pendingMailboxPasswordResult = null
         binding.totpFields.visibility = View.GONE
@@ -782,7 +1014,7 @@ class LoginActivity : AppCompatActivity() {
         binding.btnLogin.text = getString(R.string.btn_sign_in)
         binding.inputTotp.text?.clear()
         binding.inputMailboxPassword.text?.clear()
-        showError(message)
+        if (message != null) showError(message) else clearError()
     }
 
     companion object {

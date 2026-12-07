@@ -192,13 +192,16 @@ class AddressKeysLockedTest {
         val at = flight.indexOf(unlock)
         assertTrue(flight, at >= 0)
         assertEquals(flight, 1, count(flight, "addressKeysLockedOut("))
-        // The branch a wrong user key passphrase already takes, unchanged: what the flow stops and how it asks.
+        // The branch a wrong user key passphrase already takes: what the flow stops and how it asks. Since 2.2.5 for the
+        // session that failed only: a re-authentication that stored a new session meanwhile is neither cleared, nor
+        // paused, nor asked to sign in again.
         val branch = flight.substring(at + unlock.length).substringBefore("return PreflightResult.Proceed(session)")
         assertTrue(branch, branch.contains(
-            "sessionManager.clearKeyMaterial(parentAccount.name) pauseSyncAfterAuthFailure(context, parentAccount.name) " +
-                "ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.KEYS_LOCKED) " +
-                "syncResult.stats.numAuthExceptions++ return PreflightResult.Abort }"
+            "if (sessionManager.clearKeyMaterial(parentAccount.name, session.uid)) { " +
+                "pauseSyncAfterAuthFailure(context, parentAccount.name) " +
+                "ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.KEYS_LOCKED) } else {"
         ))
+        assertTrue(branch, branch.contains("syncResult.stats.numAuthExceptions++ return PreflightResult.Abort }"))
         // Its existing texts, no new one: "Could not unlock data", "Tap to sign in again".
         val app = squash(code(source("main/java/me/proton/sync/ProtonSyncApp.kt")))
         assertTrue(app, app.contains(

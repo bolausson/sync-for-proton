@@ -25,18 +25,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 @HiltAndroidApp
-class ProtonSyncApp : Application() {
+class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
 
     @Inject lateinit var accountSessionManager: AccountSessionManager
     @Inject lateinit var syncDatabase: SyncDatabase
     @Inject lateinit var subscriptionManager: SubscriptionManager
 
     /**
-     * The earliest the app's own code runs, before any ContentProvider. androidx.startup's provider
-     * initialises WorkManager before [onCreate], and a worker started from there can parse iCal, so
-     * ical4j's time-zone download is switched OFF here, unconditionally and for good: since 1.11.5 no
-     * event time comes from ical4j, and "Update time zones online" uses the app's own client instead
-     * (IcalTimeZoneUpdates, TimeZoneRuleSource).
+     * WorkManager's configuration (the library's defaults). WorkManager starts at its first use (the backup schedule in
+     * [onCreate]), not from androidx.startup's provider before [onCreate]: the manifest takes WorkManager's initializer
+     * out of that provider (B-096). Android starts an app's providers with its process only while it holds them under
+     * their authorities, and a customer's phone (/e/OS 4.5.1, Android 16) held this app's without them: Android still
+     * kept an earlier install's entries for the same authorities, so the direct install that replaced the Play version
+     * went ahead without them (Android's own uninstall removes an app's entries, so how they first stayed behind on that
+     * phone is unknown). The provider did not start with the app, WorkManager was never set up, and the first WorkManager
+     * call stopped every start of 2.2.3 ("WorkManager is not initialized properly"). Restarting the phone clears those
+     * entries; [logUnregisteredProviders] logs a phone in that state.
+     */
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
+    /**
+     * The earliest the app's own code runs, before any ContentProvider. WorkManager starts at its first use in
+     * [onCreate] ([workManagerConfiguration]), and a worker it starts can parse iCal, so ical4j's time-zone download is
+     * switched OFF here, unconditionally and for good: since 1.11.5 no event time comes from ical4j, and "Update time
+     * zones online" uses the app's own client instead (IcalTimeZoneUpdates, TimeZoneRuleSource).
      */
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
@@ -64,6 +77,25 @@ class ProtonSyncApp : Application() {
         FileLogController.initFromPrefs(this)
         SyncLog.i(TAG, "${getString(R.string.app_name)} ${getString(R.string.version_label)} starting (verbose=${SyncLog.isVerboseEnabled()})")
         settingsRepair?.let { SyncLog.w(TAG, it) }
+        // Sessions a sign-in left to end that a process did not get to (PendingSessionEnds): an attempt cut short when
+        // Android ended the app (the user left for an emailed code or an authenticator app), or an end that failed (no
+        // network) of an attempt, a replaced session or a removed account's. Ended now. The app runs in one process, so
+        // every record left belongs to a process that ended. Off the main thread: it reads encrypted preferences.
+        Thread({
+            try {
+                val deps = dagger.hilt.android.EntryPointAccessors.fromApplication(
+                    this, me.proton.sync.backup.BackupDependenciesEntryPoint::class.java
+                )
+                val sessions = deps.sessionManager()
+                // Never a session an account stores: one whose record outlived the sign-in that made it the account's.
+                val storedUids = sessions.getAllAccounts()
+                    .mapNotNull { sessions.getPersistedSession(it.name)?.uid?.takeIf { uid -> uid.isNotEmpty() } }
+                    .toSet()
+                me.proton.sync.account.PendingSessionEnds.endLeftovers(this, deps.apiClient(), storedUids)
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not end the sessions left to end: ${e.javaClass.simpleName}")
+            }
+        }, "EndLeftoverSessions").start()
         // Before any activity starts. On Android 12 and older a restored language still waiting is applied first: the
         // app ended while the import's result dialog was up (ImportManager.setPendingLanguage), and AppCompat holds it
         // for every screen that attaches. On 13 and later the first settings or sign-in screen applies it instead: a
@@ -89,6 +121,7 @@ class ProtonSyncApp : Application() {
             } catch (e: Exception) {
                 SyncLog.w(TAG, "Could not read Room DB schema version: ${e.message}")
             }
+            logUnregisteredProviders()
             // One-time cleanup. The first v1.9.4 build kept an app-private log directory
             // unconditionally. That behaviour is gone, so remove what it left behind instead
             // of leaving up to a megabyte of logs on devices that never asked to store any.
@@ -359,6 +392,18 @@ class ProtonSyncApp : Application() {
             // or contains `_${accountName}_`. Rename all matching keys atomically.
             renameAccountInPrefs(oldParent.name, desired)
 
+            // The "sign in again" notification is posted under the account's name: whichever one is up (its reason moved
+            // with the keys above) moves to the new name. Left under the old one, a sign-in or a clean sync took down a
+            // notification that was not there and the old one stayed.
+            val reason = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                .getString(SyncPreferences.reLoginReasonKey(desired), null)
+                ?.let { name -> AuthFailReason.entries.firstOrNull { it.name == name } }
+            if (reason != null && isReLoginNotificationShowing(this, oldParent.name)) {
+                cancelReLoginNotification(this, oldParent.name)
+                // Silent: the same notification moving to the new name, not a new one to alert about.
+                notifyReLoginRequired(this, desired, reason, silent = true)
+            }
+
             // Update the linked address-book account's parent-link user-data.
             am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK)
                 .filter { am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) == oldParent.name }
@@ -439,6 +484,8 @@ class ProtonSyncApp : Application() {
                 SyncNotificationHelper.cancelEventDeletionsRefused(this, name)
                 SyncNotificationHelper.cancelContactsRejected(this, name)
                 SyncNotificationHelper.cancelContactsTooLarge(this, name)
+                // And its "sign in again" notification, which names an account that no longer exists.
+                cancelReLoginNotification(this, name)
             }
             SyncLog.i(TAG, "Forgot settings and scheduled work for removed account(s): ${stale.joinToString()}")
         } catch (e: Exception) {
@@ -656,6 +703,28 @@ class ProtonSyncApp : Application() {
     }
 
     /**
+     * Logs the app's content providers Android holds without their authorities (B-096). Android starts an app's
+     * providers with its process only under their authorities, so such a provider does not start with the app:
+     * androidx.startup's initializers are skipped (WorkManager no longer depends on them, [workManagerConfiguration]).
+     * Sharing the debug log fails too: its FileProvider reads its paths from the entry Android still holds under the
+     * authority, an earlier install's, with that install's resource ids (DebugLog.NeedsPhoneRestart). A phone gets there
+     * when Android kept an earlier install's entries for the same authorities: it lets the new install go ahead, as the
+     * entries name the same app, and holds its providers without them. Restarting the phone clears this; reinstalling
+     * the app does not. On the background thread of [onCreate]: a PackageManager call.
+     */
+    private fun logUnregisteredProviders() {
+        val unregistered = unregisteredAppProviders(this)
+        when {
+            unregistered == null -> SyncLog.w(TAG, "Could not read the app's providers")
+            unregistered.isNotEmpty() -> SyncLog.w(
+                TAG,
+                "Android holds ${unregistered.joinToString()} of this app without an authority, so they do not start " +
+                    "with the app: restarting the phone clears this"
+            )
+        }
+    }
+
+    /**
      * Puts every setting a settings backup carries back into the type its readers ask for
      * ([me.proton.sync.backup.BackupSettings.repairStoredTypes]). Returns the line to log, naming keys only
      * and never a value, or null when nothing was wrong. Never throws: a failed check leaves start-up as it
@@ -718,12 +787,14 @@ class ProtonSyncApp : Application() {
      *  - [KEYS_LOCKED]: SRP login still works but the key passphrase is wrong (mailbox
      *    password rotated, account converted to two-password mode). The user may need
      *    to enter their *mailbox* password, not just their login password.
+     *  - [VERIFICATION_REQUIRED]: Proton asks for a human verification (Code 9001) on every request of the
+     *    account; the sign-in screen answers it, the sync cannot (since 2.2.4).
      *
      * Declared at outer-class level (not inside the companion) so external callers can
      * reference it as `ProtonSyncApp.AuthFailReason.X` — Kotlin does not surface nested
      * types declared inside a companion object via the outer class name.
      */
-    enum class AuthFailReason { SESSION_EXPIRED, KEYS_LOCKED }
+    enum class AuthFailReason { SESSION_EXPIRED, KEYS_LOCKED, VERIFICATION_REQUIRED }
 
     companion object {
         const val TAG = "ProtonSync"
@@ -753,10 +824,35 @@ class ProtonSyncApp : Application() {
             "password_mode"
         )
 
+        /**
+         * Takes [notifyReLoginRequired]'s notification for [accountName] down: after a re-authentication, after a clean
+         * sync once Proton no longer asks for a human verification (SyncUtils.savePostSyncResult), and in the debug
+         * verification-probe fixture.
+         */
+        /** True while [notifyReLoginRequired]'s notification for [accountName] is up (whatever its reason). */
+        fun isReLoginNotificationShowing(context: Context, accountName: String): Boolean = try {
+            val id = NOTIFICATION_ID_AUTH + accountName.hashCode()
+            context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+        } catch (_: Exception) {
+            false
+        }
+
+        fun cancelReLoginNotification(context: Context, accountName: String) {
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
+                .remove(SyncPreferences.reLoginReasonKey(accountName))
+                .remove(SyncPreferences.verificationPostedAtKey(accountName))
+                .apply()
+            try {
+                context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_AUTH + accountName.hashCode())
+            } catch (_: Exception) {
+            }
+        }
+
         fun notifyReLoginRequired(
             context: Context,
             accountName: String,
-            reason: AuthFailReason = AuthFailReason.SESSION_EXPIRED
+            reason: AuthFailReason = AuthFailReason.SESSION_EXPIRED,
+            silent: Boolean = false,
         ) {
             val intent = Intent(context, LoginActivity::class.java).apply {
                 putExtra(LoginActivity.EXTRA_ACCOUNT_NAME, accountName)
@@ -776,7 +872,20 @@ class ProtonSyncApp : Application() {
                     R.string.notification_auth_title to R.string.notification_auth_message
                 AuthFailReason.KEYS_LOCKED ->
                     R.string.notification_decrypt_failed_title to R.string.notification_decrypt_failed_message
+                // Proton asks for a human verification (Code 9001) on every request of the account; the sign-in screen
+                // this notification opens answers it.
+                AuthFailReason.VERIFICATION_REQUIRED ->
+                    R.string.notification_verification_title to R.string.notification_verification_message
             }
+
+            // Remembered while it is up, so a rename posts the same one under the new name; and when a verification one
+            // was posted, so it is not posted again too soon once it has gone (SyncUtils.shouldPostVerificationNotice).
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit().apply {
+                putString(SyncPreferences.reLoginReasonKey(accountName), reason.name)
+                if (reason == AuthFailReason.VERIFICATION_REQUIRED) {
+                    putLong(SyncPreferences.verificationPostedAtKey(accountName), System.currentTimeMillis())
+                }
+            }.apply()
 
             // The expanded notification shows the whole message: without a style Android cuts it after two lines, and
             // with an address in it that cut the instruction off in every language, English included.
@@ -789,6 +898,10 @@ class ProtonSyncApp : Application() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
+                // A repeat (each failed sync until the user signs in) updates the notification still up without
+                // another sound or heads-up; one the user swiped away alerts again.
+                .setOnlyAlertOnce(true)
+                .setSilent(silent)
                 .build()
 
             try {
@@ -799,4 +912,24 @@ class ProtonSyncApp : Application() {
             }
         }
     }
+}
+
+/**
+ * The short class names of the app's providers ([providers]: class name to authority) that Android holds without an
+ * authority and so does not start with the app (B-096, ProtonSyncApp.logUnregisteredProviders).
+ */
+internal fun unregisteredProviders(providers: List<Pair<String, String?>>): List<String> =
+    providers.filter { it.second.isNullOrEmpty() }.map { it.first.substringAfterLast('.') }
+
+/**
+ * [unregisteredProviders] for this app as Android holds it now (B-096); null when PackageManager could not be read. One
+ * PackageManager call: off the main thread.
+ */
+internal fun unregisteredAppProviders(context: Context): List<String>? = try {
+    unregisteredProviders(
+        context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_PROVIDERS)
+            .providers.orEmpty().map { it.name to it.authority }
+    )
+} catch (_: Exception) {
+    null
 }

@@ -30,6 +30,8 @@
     <string name="error_fido2_not_supported">Uw account gebruikt een hardware-beveiligingssleutel (FIDO2). Sync for Proton ondersteunt momenteel alleen codes uit authenticatie-apps (TOTP). Voeg als reserve een TOTP-code toe in de web-instellingen van Proton en meld u daarna hier aan.</string>
     <string name="error_login_verification_refused">Proton heeft de verificatie niet geaccepteerd. Meld u opnieuw aan en voltooi de controle nogmaals.</string>
     <string name="error_login_account_disabled">Volgens Proton is dit account uitgeschakeld. Meld u aan op proton.me of neem contact op met de support van Proton om te weten te komen waarom.</string>
+    <string name="error_login_session_limit">Dit Proton-account is al op zoveel apparaten en in zoveel sessies aangemeld als Proton toestaat (een limiet van Proton, niet van Sync for Proton). Meld u in een browser aan op account.proton.me, open “Veiligheid en privacy” → “Sessiebeheer” en trek de sessies in die u niet meer gebruikt. U kunt ook uw Proton-abonnement wijzigen of contact opnemen met de beheerder van uw organisatie. Meld u daarna hier opnieuw aan.</string>
+    <string name="error_login_username_refused">Proton accepteert deze naam niet voor het aanmelden. Voer in plaats daarvan uw Proton-gebruikersnaam of uw primaire Proton-adres in.</string>
     <string name="error_login_sso_unsupported">Dit account meldt zich aan via single sign-on (SSO) van een organisatie. Sync for Proton ondersteunt alleen aanmelden met een wachtwoord.</string>
     <string name="error_login_untrusted_server">Het aanmelden is gestopt omdat niet kon worden bevestigd dat deze verbinding van Proton is. Controleer uw netwerk (een inlogpagina van openbare wifi of een filterende proxy kan dit veroorzaken) en probeer het opnieuw.</string>
     <string name="error_login_proton_refused">Proton kon het aanmelden niet voltooien. Probeer het zo meteen opnieuw.</string>
@@ -194,6 +196,17 @@
     <string name="notification_channel_conflict_description">Conflictoplossing voor contacten</string>
     <string name="notification_auth_title">Sync for Proton: Aanmelden vereist</string>
     <string name="notification_auth_message">Sessie verlopen voor %s. Tik om opnieuw aan te melden.</string>
+    <string name="notification_verification_title">Sync for Proton: Verificatie vereist</string>
+    <string name="notification_verification_message">Proton wil %s verifiëren, bijvoorbeeld met een CAPTCHA. Tik om opnieuw aan te melden en de verificatie te voltooien.</string>
+    <string name="error_verification_required">Proton wil dit account verifiëren, bijvoorbeeld met een CAPTCHA. Tik bij dit account op “Opnieuw verifiëren” om opnieuw aan te melden en de verificatie te voltooien.</string>
+    <string name="info_2fa_after_captcha">Verificatie voltooid. Voer de huidige 6-cijferige code in vanuit uw authenticatie-app.</string>
+    <string name="error_verification_session_approval">Proton wil dat deze aanmelding wordt goedgekeurd op een ander apparaat waarop u bij Proton bent aangemeld. Sync for Proton kan die goedkeuring niet ontvangen, dus het aanmelden is afgebroken. Negeer dat verzoek op het andere apparaat en probeer het later opnieuw.</string>
+    <string name="error_verification_unsupported">Proton vraagt om een soort verificatie die Sync for Proton niet kan tonen. Meld u in een browser aan op proton.me om te zien wat Proton nodig heeft, en probeer het daarna opnieuw.</string>
+    <string name="error_verification_result_unusable">Sync for Proton kan deze verificatie niet aan Proton doorgeven. Kies een andere manier om te verifiëren.</string>
+    <string name="error_verification_page_failed">De verificatiepagina van Proton kon niet doorgaan.</string>
+    <string name="info_verification_again">Proton vraagt om nog een verificatie voor deze aanmelding.</string>
+    <string name="error_signin_interrupted">Het aanmelden is onderbroken tijdens de verificatie. Meld u opnieuw aan.</string>
+    <string name="btn_retry">Opnieuw proberen</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Kan gegevens niet ontgrendelen</string>
     <string name="notification_decrypt_failed_message">Kan %s niet ontsleutelen. Tik om opnieuw aan te melden: mogelijk moet u uw mailbox-wachtwoord invoeren.</string>
 
@@ -202,10 +215,11 @@
     <string name="btn_continue">Doorgaan</string>
     <string name="toast_signed_in_as">Aangemeld als %s</string>
     <string name="toast_reauth_success">Opnieuw geverifieerd</string>
-    <string name="error_captcha_cancelled">CAPTCHA-verificatie geannuleerd</string>
+    <string name="error_captcha_cancelled">Verificatie geannuleerd</string>
 
     <string name="toast_logs_copied">Logboek gekopieerd naar klembord</string>
     <string name="toast_export_failed">Exporteren mislukt: %s</string>
+    <string name="error_log_share_restart">Android bewaart nog een oude registratie van deze app, dus het debuglogboek kan niet worden gedeeld. Start de telefoon opnieuw op en probeer het daarna nog eens.</string>
     <string name="toast_log_saved">Logboek opgeslagen</string>
     <string name="toast_save_failed">Opslaan mislukt: %s</string>
     <string name="label_export_logs_chooser">Logboek exporteren</string>

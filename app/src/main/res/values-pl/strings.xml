@@ -30,6 +30,8 @@
     <string name="error_fido2_not_supported">Twoje konto używa sprzętowego klucza bezpieczeństwa (FIDO2). Sync for Proton obsługuje obecnie wyłącznie kody z aplikacji uwierzytelniającej (TOTP). Dodaj kod TOTP w ustawieniach internetowych Proton jako kopię zapasową, a następnie zaloguj się tutaj.</string>
     <string name="error_login_verification_refused">Proton nie przyjął weryfikacji. Zaloguj się ponownie i jeszcze raz przejdź weryfikację.</string>
     <string name="error_login_account_disabled">Proton zgłasza, że to konto jest wyłączone. Zaloguj się na proton.me lub skontaktuj się z pomocą techniczną Protona, aby poznać przyczynę.</string>
+    <string name="error_login_session_limit">To konto Proton ma już tyle zalogowanych urządzeń i sesji, na ile pozwala Proton (ten limit ustala Proton, a nie Sync for Proton). W przeglądarce zaloguj się na account.proton.me, otwórz „Bezpieczeństwo i prywatność” → „Zarządzanie sesją” i unieważnij sesje, których już nie używasz. Możesz też zmienić plan Proton lub zwrócić się do administratora swojej organizacji. Następnie zaloguj się tutaj ponownie.</string>
+    <string name="error_login_username_refused">Proton nie akceptuje tej nazwy do logowania. Zamiast niej wprowadź swoją nazwę użytkownika Proton lub główny adres Proton.</string>
     <string name="error_login_sso_unsupported">To konto korzysta z logowania jednokrotnego (SSO) organizacji. Sync for Proton obsługuje tylko logowanie hasłem.</string>
     <string name="error_login_untrusted_server">Logowanie zostało przerwane, ponieważ nie udało się potwierdzić, że to połączenie prowadzi do Protona. Sprawdź swoją sieć (przyczyną może być strona logowania publicznej sieci Wi-Fi lub filtrujący serwer proxy) i spróbuj ponownie.</string>
     <string name="error_login_proton_refused">Proton nie mógł dokończyć logowania. Spróbuj ponownie za chwilę.</string>
@@ -189,7 +191,18 @@
     <string name="notification_channel_conflict">Konflikty synchronizacji</string>
     <string name="notification_channel_conflict_description">Rozwi\u0105zywanie konflikt\u00f3w kontakt\u00f3w</string>
     <string name="notification_auth_title">Sync for Proton: Wymagane logowanie</string>
-    <string name="notification_auth_message">Sesja wygas\u0142a dla %s. Dotnij, aby zalogowa\u0107 si\u0119 ponownie.</string>
+    <string name="notification_auth_message">Sesja wygas\u0142a dla %s. Dotknij, aby zalogowa\u0107 si\u0119 ponownie.</string>
+    <string name="notification_verification_title">Sync for Proton: Wymagana weryfikacja</string>
+    <string name="notification_verification_message">Proton chce zweryfikować konto %s, na przykład za pomocą CAPTCHA. Dotknij, aby zalogować się ponownie i dokończyć weryfikację.</string>
+    <string name="error_verification_required">Proton chce zweryfikować to konto, na przykład za pomocą CAPTCHA. Dotknij „Uwierzytelnij ponownie” przy tym koncie, aby zalogować się ponownie i dokończyć weryfikację.</string>
+    <string name="info_2fa_after_captcha">Weryfikacja zakończona. Wprowadź aktualny 6-cyfrowy kod z aplikacji uwierzytelniającej.</string>
+    <string name="error_verification_session_approval">Proton chce, aby to logowanie zostało zatwierdzone na innym urządzeniu zalogowanym do Proton. Sync for Proton nie może odebrać tego zatwierdzenia, więc logowanie zostało przerwane. Zignoruj tę prośbę na drugim urządzeniu i spróbuj ponownie później.</string>
+    <string name="error_verification_unsupported">Proton prosi o rodzaj weryfikacji, którego Sync for Proton nie może wyświetlić. Zaloguj się na proton.me w przeglądarce, aby sprawdzić, czego potrzebuje Proton, a następnie spróbuj ponownie.</string>
+    <string name="error_verification_result_unusable">Sync for Proton nie może przekazać tej weryfikacji do Proton. Wybierz inny sposób weryfikacji.</string>
+    <string name="error_verification_page_failed">Strona weryfikacji Proton nie mogła kontynuować.</string>
+    <string name="info_verification_again">Proton prosi o jeszcze jedną weryfikację przy tym logowaniu.</string>
+    <string name="error_signin_interrupted">Logowanie zostało przerwane podczas weryfikacji. Zaloguj się ponownie.</string>
+    <string name="btn_retry">Spróbuj ponownie</string>
     <string name="notification_decrypt_failed_title">Sync for Proton: Nie mo\u017cna odblokowa\u0107 danych</string>
     <string name="notification_decrypt_failed_message">Nie mo\u017cna odszyfrowa\u0107 %s. Dotknij, aby zalogowa\u0107 si\u0119 ponownie: mo\u017ce by\u0107 wymagane wprowadzenie has\u0142a do skrzynki pocztowej.</string>
 
@@ -198,10 +211,11 @@
     <string name="btn_continue">Kontynuuj</string>
     <string name="toast_signed_in_as">Zalogowano jako %s</string>
     <string name="toast_reauth_success">Ponowne uwierzytelnienie powiod\u0142o si\u0119</string>
-    <string name="error_captcha_cancelled">Weryfikacja CAPTCHA anulowana</string>
+    <string name="error_captcha_cancelled">Weryfikacja anulowana</string>
 
     <string name="toast_logs_copied">Dziennik skopiowany do schowka</string>
     <string name="toast_export_failed">Eksport nie powi\u00f3d\u0142 si\u0119: %s</string>
+    <string name="error_log_share_restart">Android nadal przechowuje stary wpis dotyczący tej aplikacji, więc nie można udostępnić dziennika debugowania. Uruchom ponownie telefon, a następnie spróbuj jeszcze raz.</string>
     <string name="toast_log_saved">Dziennik zapisany</string>
     <string name="toast_save_failed">Zapisywanie nie powiodło się: %s</string>
     <string name="label_export_logs_chooser">Eksportuj dziennik</string>
