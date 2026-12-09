@@ -56,6 +56,42 @@ class CalendarInviteSenderIcsTest {
         sequence = 1, rruleLine = rruleLine, exdateLines = exdateLines, organizerName = organizerName
     )
 
+    // ---- parity with Proton's invitations (B-048, B-102) ----
+
+    @Test
+    fun `an optional guest is invited as optional, a cancellation names everyone as required`() {
+        val optional = CalendarInviteSender.AttendeeInfo(guest, "Test Guest", "tok", role = "OPT-PARTICIPANT")
+        val request = CalendarInviteSender.buildIcs(event(attendees = listOf(optional)), "REQUEST")
+        assertTrue(line(request, "ATTENDEE"), line(request, "ATTENDEE").contains(";ROLE=OPT-PARTICIPANT;"))
+        val cancel = CalendarInviteSender.buildIcs(event(attendees = listOf(optional)), "CANCEL")
+        assertTrue(line(cancel, "ATTENDEE"), line(cancel, "ATTENDEE").contains(";ROLE=REQ-PARTICIPANT;"))
+        val plain = CalendarInviteSender.buildIcs(event(), "REQUEST")
+        assertTrue(line(plain, "ATTENDEE"), line(plain, "ATTENDEE").contains(";ROLE=REQ-PARTICIPANT;"))
+    }
+
+    @Test
+    fun `the organiser always has a CN, the account's name or the address`() {
+        assertEquals("ORGANIZER;CN=organizer:mailto:$organizer", line(CalendarInviteSender.buildIcs(event(), "REQUEST"), "ORGANIZER"))
+        assertEquals(
+            "ORGANIZER;CN=$organizer:mailto:$organizer",
+            line(CalendarInviteSender.buildIcs(event(organizerName = "someone@example.org"), "REQUEST"), "ORGANIZER")
+        )
+        assertEquals("ORGANIZER;CN=$organizer:mailto:$organizer", line(CalendarInviteSender.buildIcs(event(organizerName = null), "CANCEL"), "ORGANIZER"))
+    }
+
+    @Test
+    fun `a DTEND that says nothing is left out, as Proton web leaves it out`() {
+        val zero = event().copy(dtEnd = 1_790_236_800_000L)
+        assertFalse(lines(CalendarInviteSender.buildIcs(zero, "REQUEST")).any { it.startsWith("DTEND") })
+        val oneDay = event().copy(allDay = true, dtStart = 1_790_208_000_000L, dtEnd = 1_790_294_400_000L)
+        val oneDayIcs = CalendarInviteSender.buildIcs(oneDay, "REQUEST")
+        assertTrue(lines(oneDayIcs).contains("DTSTART;VALUE=DATE:20260924"))
+        assertFalse(lines(oneDayIcs).any { it.startsWith("DTEND") })
+        val twoDays = oneDay.copy(dtEnd = 1_790_380_800_000L)
+        assertTrue(lines(CalendarInviteSender.buildIcs(twoDays, "REQUEST")).contains("DTEND;VALUE=DATE:20260926"))
+        assertTrue(lines(CalendarInviteSender.buildIcs(event(), "REQUEST")).any { it.startsWith("DTEND") })
+    }
+
     private fun unfold(ics: String) = ics.replace("\r\n ", "")
     private fun lines(ics: String) = unfold(ics).split("\r\n")
     private fun line(ics: String, name: String) = lines(ics).first { it.startsWith(name) }

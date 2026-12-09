@@ -82,7 +82,7 @@ class BackupDataExporter(
         val accounts = AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
         if (accounts.isEmpty()) return Result.Failure("no_accounts")
 
-        val calBuilder = CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys)
+        val calBuilder = CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails)
         val conBuilder = ContactsBackupBuilder(apiClient, contactDecryptor)
 
         // Relative path within the run ("<account>/<file>") → bytes.

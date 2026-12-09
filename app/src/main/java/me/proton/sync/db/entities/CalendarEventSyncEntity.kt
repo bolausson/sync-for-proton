@@ -65,5 +65,23 @@ data class CalendarEventSyncEntity(
      * may not be the ones they were computed with. Null on rows synced before it existed: the upload then falls
      * back to comparing the instants.
      */
-    @ColumnInfo(name = "cached_times") val cachedTimes: String? = null
+    @ColumnInfo(name = "cached_times") val cachedTimes: String? = null,
+    /**
+     * Proton's ORGANIZER line as its stored signed part last had it (the download's copy, or the line the last
+     * upload wrote): empty when Proton's event has no ORGANIZER, null on rows synced before this existed ("not
+     * known"). The upload keeps Proton's line when the organiser is unchanged, and writes an ORGANIZER for an
+     * event without guests only when Proton's copy has one (CalendarSyncAdapter.resolveOrganizer).
+     */
+    @ColumnInfo(name = "cached_organizer_line") val cachedOrganizerLine: String? = null,
+    /**
+     * Proton's SharedEventID for the event (the X-PM-SHARED-EVENT-ID its invitations carry), so the cancellation
+     * sent after a deletion on the phone can name it as Proton's own clients do. Null when not known.
+     */
+    @ColumnInfo(name = "cached_shared_event_id") val cachedSharedEventId: String? = null,
+    /**
+     * Proton's ModifyTime for the event as the mapping last saw it (download, upload answer, or an unchanged event
+     * passing the gate). Only the windowed fetch's MetaDataOnly listing reads it, as that listing carries ModifyTime
+     * alone; [lastModified] stays the LastEditTime stamp everything else compares. Null when not seen yet.
+     */
+    @ColumnInfo(name = "cached_modify_time") val cachedModifyTime: Long? = null
 )

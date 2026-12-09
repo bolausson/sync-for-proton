@@ -7,6 +7,7 @@ import me.proton.sync.SyncLog
 import me.proton.sync.SyncUtils
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.exportContacts
 import me.proton.sync.api.models.ContactCard
 import me.proton.sync.api.models.UpdateContactRequest
 import me.proton.sync.api.protonErrorSuffix

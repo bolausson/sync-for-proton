@@ -2,6 +2,8 @@ package me.proton.sync.calendar
 
 import kotlinx.coroutines.withTimeoutOrNull
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.models.CalendarUserSettingsResponse
+import me.proton.sync.api.models.UpdateCalendarUserSettingsRequest
 import me.proton.sync.api.protonErrorSuffix
 
 /**
@@ -26,6 +28,25 @@ internal object CalendarUserSettingsFetch {
     const val VERIFY_TIMEOUT_MS = 15_000L
 
     /**
+     * `GET settings/calendar`, which Proton's Android calendar uses, or `calendar/v1/user-settings` (same answer),
+     * which Proton's web client moved to on 2026-12-07, when the older route is gone (404) (B-099). Not the other
+     * way round: on 2026-12-07 the API answered the new route with HTTP 400, Code 2061 "Invalid ID" (it read
+     * "user-settings" as a calendar id), so it was not live yet.
+     */
+    suspend fun read(apiClient: ProtonApiClient, accountName: String): retrofit2.Response<CalendarUserSettingsResponse> =
+        apiClient.getCalendarUserSettings(accountName)
+            .let { if (it.code() == 404) apiClient.getCalendarUserSettingsV1(accountName) else it }
+
+    /** The change at the same route as [read], with the same fallback: a 404 changed nothing, so it is sent once more. */
+    suspend fun write(
+        apiClient: ProtonApiClient,
+        accountName: String,
+        body: UpdateCalendarUserSettingsRequest
+    ): retrofit2.Response<CalendarUserSettingsResponse> =
+        apiClient.updateCalendarUserSettings(accountName, body)
+            .let { if (it.code() == 404) apiClient.updateCalendarUserSettingsV1(accountName, body) else it }
+
+    /**
      * Loaded with DefaultCalendarID (which may be null), or Failed with the reason: HTTP status and Code, Code other
      * than 1000, no settings object, a parse or network error, or no answer within [timeoutMs]. Every Failed built from
      * an HTTP answer carries its status, so a caller can tell a 401 from the rest.
@@ -36,7 +57,7 @@ internal object CalendarUserSettingsFetch {
         timeoutMs: Long = TIMEOUT_MS
     ): PrimaryCalendarChooser.Settings = try {
         withTimeoutOrNull(timeoutMs) {
-            val response = apiClient.getCalendarUserSettings(accountName)
+            val response = read(apiClient, accountName)
             val http = response.code()
             val body = response.body()
             val settings = body?.settings

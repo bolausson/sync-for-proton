@@ -17,7 +17,7 @@ import me.proton.sync.db.entities.ContactSyncEntity
         CalendarSyncEntity::class,
         CalendarEventSyncEntity::class
     ],
-    version = 11,
+    version = 13,
     exportSchema = false
 )
 abstract class SyncDatabase : RoomDatabase() {
@@ -157,6 +157,31 @@ abstract class SyncDatabase : RoomDatabase() {
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_times TEXT")
+            }
+        }
+
+        /**
+         * Proton's ORGANIZER line and SharedEventID per event (calendar_event_sync.cached_organizer_line and
+         * cached_shared_event_id): the upload keeps Proton's organiser as stored and writes none on an event
+         * without guests that has none (Proton's web client refuses to save over a changed organiser), and a
+         * deletion's cancellation names the shared event. Null on existing rows until their next sync write,
+         * which every reader treats as "not known".
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_organizer_line TEXT")
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_shared_event_id TEXT")
+            }
+        }
+
+        /**
+         * Proton's ModifyTime per event (calendar_event_sync.cached_modify_time), for the windowed fetch's MetaDataOnly
+         * listing, which carries ModifyTime and no LastEditTime (B-099). Null on existing rows: such an event counts as
+         * changed once in that listing, is fetched, and the unchanged gate records its ModifyTime.
+         */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_modify_time INTEGER")
             }
         }
     }

@@ -46,10 +46,9 @@ class ProtonSharedPartTest {
         title: String,
         description: String = "",
         location: String = "",
-        created: String? = null,
-        recurrenceIdLine: String = ""
+        created: String? = null
     ) = ICalUtils.sharedEncryptedPart(
-        prodIdLine = prod, uid = uid, dtStamp = stamp, created = created, recurrenceIdLine = recurrenceIdLine,
+        prodIdLine = prod, uid = uid, dtStamp = stamp, created = created,
         title = title, description = description, location = location
     )
 
@@ -99,14 +98,8 @@ class ProtonSharedPartTest {
                 "END:VCALENDAR",
             part(title = "Lunch", description = "Bring snacks", location = "Room 4", created = stamp)
         )
-        // The recurrence id line is passed through as given, between CREATED and SUMMARY.
-        val occurrence = part(
-            title = "Lunch", created = stamp, recurrenceIdLine = "RECURRENCE-ID:20260924T080000Z\r\n"
-        )
-        assertTrue(
-            occurrence,
-            occurrence.contains("\r\nCREATED:20260919T100000Z\r\nRECURRENCE-ID:20260924T080000Z\r\nSUMMARY:Lunch\r\nEND:VEVENT\r\n")
-        )
+        // An occurrence's RECURRENCE-ID is not in this part (only in the signed one), as in Proton's clients.
+        assertFalse(part(title = "Lunch", created = stamp).contains("RECURRENCE-ID"))
     }
 
     @Test
@@ -118,11 +111,10 @@ class ProtonSharedPartTest {
                 "BEGIN:VEVENT\r\n" +
                 "UID:uid-1\r\n" +
                 "DTSTAMP:20260919T100000Z\r\n" +
-                "RECURRENCE-ID;TZID=Europe/Berlin:20260924T100000\r\n" +
                 "SUMMARY:\r\n" +
                 "END:VEVENT\r\n" +
                 "END:VCALENDAR",
-            part(title = "", recurrenceIdLine = "RECURRENCE-ID;TZID=Europe/Berlin:20260924T100000\r\n")
+            part(title = "")
         )
         val locationOnly = part(title = "T", location = "Here")
         assertTrue(locationOnly, locationOnly.contains("\r\nSUMMARY:T\r\nLOCATION:Here\r\nEND:VEVENT\r\n"))

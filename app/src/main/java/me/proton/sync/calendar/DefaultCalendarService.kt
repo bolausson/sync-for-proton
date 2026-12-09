@@ -314,7 +314,7 @@ internal class DefaultCalendarService(
     /** The PUT, at most [CalendarUserSettingsFetch.TIMEOUT_MS], and what its answer means ([DefaultCalendarChoices.send]). */
     private suspend fun put(accountName: String, chosenId: String): SaveOutcome =
         DefaultCalendarChoices.send(CalendarUserSettingsFetch.TIMEOUT_MS, chosenId) {
-            apiClient.updateCalendarUserSettings(accountName, UpdateCalendarUserSettingsRequest(chosenId))
+            CalendarUserSettingsFetch.write(apiClient, accountName, UpdateCalendarUserSettingsRequest(chosenId))
         }
 
     /** `GET calendar/v1`: a 401 needs a new sign-in; no answer, an exception, any other error or no list is Unreachable. */

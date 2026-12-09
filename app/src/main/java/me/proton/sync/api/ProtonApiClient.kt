@@ -123,8 +123,20 @@ interface ProtonApiClient {
         @Body body: DeleteContactsRequest
     ): Response<Map<String, Any>>
 
+    /**
+     * The bulk export at the route Proton's web client calls (WebClients api/contacts.ts queryContactExport). Called
+     * through [exportContacts], which falls back to [exportContactsShortRoute] on a 404.
+     */
+    @GET("contacts/v4/contacts/export")
+    suspend fun exportContactsRoute(
+        @Tag accountName: String,
+        @Query("Page") page: Int = 0,
+        @Query("PageSize") pageSize: Int = 50
+    ): Response<ContactExportResponse>
+
+    /** The same export at the short route this app called until 2.2.7, which no Proton client calls (B-099). */
     @GET("contacts/v4/export")
-    suspend fun exportContacts(
+    suspend fun exportContactsShortRoute(
         @Tag accountName: String,
         @Query("Page") page: Int = 0,
         @Query("PageSize") pageSize: Int = 50
@@ -178,12 +190,29 @@ interface ProtonApiClient {
     /**
      * The account's calendar settings, read for DefaultCalendarID only: the calendar Proton treats as the
      * default becomes the phone's primary calendar (PrimaryCalendarChooser). The calendar sync and the account
-     * card's Default calendar row read it through CalendarUserSettingsFetch; the row changes it with
-     * [updateCalendarUserSettings].
+     * card's Default calendar row read it through CalendarUserSettingsFetch.read; the row changes it with
+     * [updateCalendarUserSettings] (CalendarUserSettingsFetch.write). The route Proton's Android calendar uses;
+     * [getCalendarUserSettingsV1] is the fallback for when it is gone.
      */
     @GET("settings/calendar")
     suspend fun getCalendarUserSettings(
         @Tag accountName: String
+    ): Response<CalendarUserSettingsResponse>
+
+    /**
+     * [getCalendarUserSettings] at the route Proton's web client moved to on 2026-12-07 (same answer). Only the
+     * fallback when the older route answers 404: on 2026-12-07 the API answered this one with 400, Code 2061.
+     */
+    @GET("calendar/v1/user-settings")
+    suspend fun getCalendarUserSettingsV1(
+        @Tag accountName: String
+    ): Response<CalendarUserSettingsResponse>
+
+    /** [updateCalendarUserSettings] at the route Proton's web client moved to; the fallback on a 404 (see above). */
+    @PUT("calendar/v1/user-settings")
+    suspend fun updateCalendarUserSettingsV1(
+        @Tag accountName: String,
+        @Body body: UpdateCalendarUserSettingsRequest
     ): Response<CalendarUserSettingsResponse>
 
     /**

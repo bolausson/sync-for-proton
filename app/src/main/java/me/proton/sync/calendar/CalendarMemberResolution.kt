@@ -93,6 +93,23 @@ internal fun memberForUser(members: List<CalendarMember>?, userAddresses: Set<St
     return ownMember(members, userAddresses) ?: members.first()
 }
 
+/**
+ * A calendar's name and colour from the Members of `GET calendar/v1/{id}/bootstrap`: the user's own entry's, or
+ * where none is ours the first name and colour any entry has. Proton keeps both per member (web's getVisualCalendar
+ * reads them off the first own member, Proton's Android calendar off the user's own); the bootstrap's
+ * CalendarSettings has neither, though older code read them there, so a shared calendar got another member's
+ * name and colour.
+ *
+ * [userAddresses] must be lowercase, as `KeyManager.getAddressEmails` returns them.
+ */
+internal fun bootstrapNameAndColor(body: Map<String, Any>?, userAddresses: Set<String>): Pair<String?, String?> {
+    val members = (body?.get("Members") as? List<*>)?.mapNotNull { it as? Map<*, *> }.orEmpty()
+    fun Map<*, *>.text(key: String) = (this[key] as? String)?.takeIf { it.isNotBlank() }
+    val own = members.firstOrNull { (it["Email"] as? String)?.trim()?.lowercase() in userAddresses }
+    if (own != null) return own.text("Name") to own.text("Color")
+    return members.firstNotNullOfOrNull { it.text("Name") } to members.firstNotNullOfOrNull { it.text("Color") }
+}
+
 /** Proton's SUPER_OWNER (1) and OWNER (2) calendar permission bits (WebClients calendar/constants.ts). */
 private const val OWNER_PERMISSION_BITS = 1 or 2
 

@@ -884,6 +884,22 @@ object SyncUtils {
             if (!HumanVerification.isRequired(parentAccountName, sinceMs = syncStartedMs)) {
                 dropVerificationFailure(context, parentAccountName, syncType, tag)
             }
+            // An expired-session notice this clean run with the account's own session disproves (a refresh refused once,
+            // say): it goes, with the sync pause it set and the account card's sign-in warning (B-104). Only one posted
+            // before this run began (the other sync type may post one meanwhile), never a locked-keys one (only a sign-in
+            // brings back the mailbox password it took), and not while a verification failure is recorded. Under the
+            // lock the verification take-down holds too.
+            synchronized(VERIFICATION_LOCK) {
+                val staleReason = prefs.getString(SyncPreferences.reLoginReasonKey(parentAccountName), null)
+                val postedAt = prefs.getLong(SyncPreferences.reLoginPostedAtKey(parentAccountName), Long.MAX_VALUE)
+                if (staleReason == ProtonSyncApp.AuthFailReason.SESSION_EXPIRED.name && postedAt < syncStartedMs &&
+                    !hasVerificationFailure(context, parentAccountName)
+                ) {
+                    SyncLog.i(tag, "$syncTypeLabel synced cleanly for $parentAccountName: its session-expired notice is out of date")
+                    ProtonSyncApp.cancelReLoginNotification(context, parentAccountName)
+                    clearSyncPause(context, parentAccountName)
+                }
+            }
         }
 
         // Says which it was. This line read "sync completed" whatever happened, so a run that

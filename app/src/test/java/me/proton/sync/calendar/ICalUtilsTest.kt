@@ -348,4 +348,32 @@ class ICalUtilsTest {
         val week = ICalUtils.recurrenceIdLine(1_790_841_600_000L, allDay = false, timezone = "Europe/Berlin")
         assertEquals(false, first == week)
     }
+
+    // ---- clampRrule (B-101: Proton web's bound, 2037-12-31T00:00:00) ----
+
+    @Test
+    fun `an UNTIL after Proton web's bound is clamped to it, in its own form`() {
+        assertEquals("FREQ=DAILY;UNTIL=20371231", ICalUtils.clampRrule("FREQ=DAILY;UNTIL=45000831"))
+        assertEquals("FREQ=DAILY;UNTIL=20371231T000000Z", ICalUtils.clampRrule("FREQ=DAILY;UNTIL=20380115T090000Z"))
+        assertEquals("FREQ=DAILY;UNTIL=20371231T000000", ICalUtils.clampRrule("FREQ=DAILY;UNTIL=20380115T090000"))
+        // The last day of 2037 is after it too, except at midnight.
+        assertEquals("FREQ=WEEKLY;UNTIL=20371231T000000Z", ICalUtils.clampRrule("FREQ=WEEKLY;UNTIL=20371231T235959Z"))
+        assertEquals("FREQ=WEEKLY;UNTIL=20371231T000000Z", ICalUtils.clampRrule("FREQ=WEEKLY;UNTIL=20371231T000000Z"))
+        assertEquals("FREQ=WEEKLY;UNTIL=20371231", ICalUtils.clampRrule("FREQ=WEEKLY;UNTIL=20371231"))
+    }
+
+    @Test
+    fun `a series starting on the last day of 2037 keeps an UNTIL after its start`() {
+        val start = 2_145_870_000_000L // 2037-12-31T11:00Z
+        assertEquals("FREQ=DAILY;UNTIL=20371231T235959Z", ICalUtils.clampRrule("FREQ=DAILY;UNTIL=20380131T110000Z", start))
+        assertEquals("FREQ=DAILY;UNTIL=20371231T000000Z", ICalUtils.clampRrule("FREQ=DAILY;UNTIL=20380131T110000Z", start - 86_400_000L))
+    }
+
+    @Test
+    fun `rules inside the bounds are left alone, a long COUNT is cut`() {
+        assertEquals("FREQ=MONTHLY;UNTIL=20371230T235959Z", ICalUtils.clampRrule("FREQ=MONTHLY;UNTIL=20371230T235959Z"))
+        assertEquals("FREQ=DAILY;COUNT=499", ICalUtils.clampRrule("FREQ=DAILY;COUNT=5000"))
+        assertEquals("FREQ=DAILY", ICalUtils.clampRrule("FREQ=DAILY"))
+        assertEquals(null, ICalUtils.clampRrule(null))
+    }
 }

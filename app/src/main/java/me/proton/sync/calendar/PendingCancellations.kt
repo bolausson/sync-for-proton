@@ -218,7 +218,9 @@ internal object PendingCancellations {
  * DTSTART + DURATION; an end still before the start (neither column set) becomes the start, or the next
  * day for an all-day event. [recurrenceIdLine] makes a deleted edited occurrence cancel only itself:
  * without it, the email cancelled the whole series. SEQUENCE is one above the stored one (RFC 5546
- * 3.2.5, as Proton does for a delete).
+ * 3.2.5, as Proton does for a delete). [sharedEventId] is Proton's SharedEventID for the event (cached at
+ * download and upload), sent as X-PM-SHARED-EVENT-ID as both Proton clients send it: without it Proton Mail
+ * takes the cancellation of a Proton event for an outside invitation. Null when not known yet.
  */
 internal fun deletedEventCancellation(
     uid: String,
@@ -234,7 +236,8 @@ internal fun deletedEventCancellation(
     organizerName: String?,
     storedSequence: Int,
     userAddresses: Set<String>,
-    recipients: Collection<String>
+    recipients: Collection<String>,
+    sharedEventId: String? = null
 ): CalendarInviteSender.EventInfo = CalendarInviteSender.EventInfo(
     uid = uid, summary = summary, description = null, location = location?.ifEmpty { null },
     dtStart = dtStart,
@@ -245,7 +248,7 @@ internal fun deletedEventCancellation(
     },
     timezone = timezone, allDay = allDay, organizer = organizer,
     attendees = recipients.map { CalendarInviteSender.AttendeeInfo(normalizeGuestEmail(it), null, attendeeToken(uid, it)) },
-    sharedEventId = null, sessionKey = null, sequence = storedSequence + 1, userAddresses = userAddresses,
+    sharedEventId = sharedEventId, sessionKey = null, sequence = storedSequence + 1, userAddresses = userAddresses,
     rruleLine = if (recurrenceIdLine.isNullOrEmpty()) rruleLine?.ifEmpty { null } else null,
     recurrenceIdLine = recurrenceIdLine?.ifEmpty { null }, organizerName = organizerName,
     cancelWholeEvent = true

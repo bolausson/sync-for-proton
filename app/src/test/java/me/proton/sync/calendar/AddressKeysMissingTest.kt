@@ -199,7 +199,7 @@ class AddressKeysMissingTest {
         assertEquals(builder, 1, count(builder, "calendarDecryptor.decryptEvent("))
         // The exporter hands it KeyManager's answer, and a skipped calendar makes the run incomplete.
         val exporter = squash(code(source("main/java/me/proton/sync/backup/BackupDataExporter.kt")))
-        assertTrue(exporter, exporter.contains("CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys)"))
+        assertTrue(exporter, exporter.contains("CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails)"))
         assertTrue(exporter, exporter.contains("calResult.skippedCalendars > 0"))
     }
 

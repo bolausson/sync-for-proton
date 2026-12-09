@@ -399,6 +399,85 @@ class GuestStatusesTest {
         assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY;BYDAY=TH", "FREQ=WEEKLY;INTERVAL=2;BYDAY=TH"))
     }
 
+    // ---- B-103: respellings and shortenings keep the answers; DTSTART Thursday 2026-12-10, Berlin ----
+
+    private val thu = "DTSTART;TZID=Europe/Berlin:20261210T100000"
+
+    @Test
+    fun `a phone app's own spelling of an ended web series is no change`() {
+        assertTrue(isSameOrShortenedRecurrence("FREQ=WEEKLY", "FREQ=WEEKLY;UNTIL=20270131T225959Z;WKST=SU;BYDAY=TH", thu))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=MONTHLY", "FREQ=MONTHLY;UNTIL=20270131T225959Z;WKST=SU;BYMONTHDAY=10", thu))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=YEARLY", "FREQ=YEARLY;UNTIL=20300131T225959Z;WKST=SU;BYMONTHDAY=10;BYMONTH=12", thu))
+        assertFalse(isBreakingChange(thu, null, "FREQ=WEEKLY", thu, null, "FREQ=WEEKLY;UNTIL=20270131T225959Z;WKST=SU;BYDAY=TH"))
+    }
+
+    @Test
+    fun `the same dates spelled differently are no change`() {
+        assertTrue(isSameOrShortenedRecurrence("FREQ=MONTHLY;BYDAY=TH;BYSETPOS=2", "FREQ=MONTHLY;BYDAY=2TH", thu))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=MONTHLY", "FREQ=MONTHLY;BYMONTHDAY=10", thu))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20270131T225959Z", "FREQ=DAILY;UNTIL=20270131T235959Z", thu))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=WEEKLY;INTERVAL=2", "FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TH;UNTIL=20270331T215959Z", thu))
+    }
+
+    @Test
+    fun `a count replaced by an earlier until is shorter, a later one longer`() {
+        // Ten Thursdays from 10 December, ended after six (14 January).
+        assertTrue(isSameOrShortenedRecurrence("FREQ=WEEKLY;BYDAY=TH;COUNT=10", "FREQ=WEEKLY;BYDAY=TH;UNTIL=20270114T225959Z", thu))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY;BYDAY=TH;COUNT=3", "FREQ=WEEKLY;BYDAY=TH;UNTIL=20270114T225959Z", thu))
+    }
+
+    /** Stricter than Proton web on purpose, as Proton for Android is: fewer meetings in between or more at the end. */
+    @Test
+    fun `gaps, other days and extensions still ask again`() {
+        assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY;BYDAY=TH", "FREQ=WEEKLY;INTERVAL=2;BYDAY=TH", thu))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY;BYDAY=MO,WE,TH", "FREQ=WEEKLY;BYDAY=MO,TH", thu))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;COUNT=12", "FREQ=DAILY;COUNT=20", thu))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20270131T225959Z", "FREQ=DAILY;UNTIL=20270201T225959Z", thu))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY;BYDAY=TH", "FREQ=WEEKLY;BYDAY=FR", thu))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;COUNT=1", "FREQ=DAILY", thu))
+    }
+
+    @Test
+    fun `an UNTIL in UTC is read on the event's own clock`() {
+        // 23:30 in Berlin is 22:30 UTC: an UNTIL of 22:59:59 UTC keeps that day, one of 22:00 UTC does not.
+        val late = "DTSTART;TZID=Europe/Berlin:20261210T233000"
+        assertTrue(isSameOrShortenedRecurrence("FREQ=DAILY;COUNT=3", "FREQ=DAILY;UNTIL=20261212T225959Z", late))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;COUNT=2", "FREQ=DAILY;UNTIL=20261212T225959Z", late))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=DAILY;COUNT=2", "FREQ=DAILY;UNTIL=20261212T220000Z", late))
+    }
+
+    @Test
+    fun `all-day series are compared by their days`() {
+        val day = "DTSTART;VALUE=DATE:20261210"
+        assertTrue(isSameOrShortenedRecurrence("FREQ=WEEKLY", "FREQ=WEEKLY;UNTIL=20270114;BYDAY=TH", day))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY", "FREQ=WEEKLY;BYDAY=FR", day))
+    }
+
+    @Test
+    fun `without a start, or past the expansion limit, the text comparison stands`() {
+        assertFalse(isSameOrShortenedRecurrence("FREQ=WEEKLY", "FREQ=WEEKLY;UNTIL=20270131T225959Z;WKST=SU;BYDAY=TH"))
+        // A daily series from 2000 has more occurrences than are expanded: an extension must not pass as the same.
+        val early = "DTSTART:20000101T090000Z"
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20250101T000000Z", "FREQ=DAILY", early))
+        assertTrue(isSameOrShortenedRecurrence("FREQ=DAILY", "FREQ=DAILY;COUNT=30", early))
+    }
+
+    /** 2.2.7 leaves the user's own rows out of the guests; Proton may still list one an older version sent. */
+    @Test
+    fun `an own token Proton still lists does not hide a new Proton guest`() {
+        val uid = "uid-own-test"
+        val guests = buildLocalGuests(listOf("new@example.net"), listOf(0), setOf("me@example.org"), listOf(uid))
+        val ownToken = attendeeToken(uid, "me@example.org")
+        assertEquals(emptySet<String>(), guestsNewToProton(guests, setOf(ownToken), complete = true))
+        assertEquals(
+            setOf("new@example.net"),
+            guestsNewToProton(guests, setOf(ownToken), complete = true, userTokens = setOf(ownToken))
+        )
+        val guestToken = attendeeToken(uid, "new@example.net")
+        val plan = planGuestStatuses(guests, mapOf(ownToken to 3, guestToken to 0), 2, InviteRecipients.NONE, false, userTokens = setOf(ownToken))
+        assertTrue("the own token does not count as a guest the phone lacks", plan.matchesServer)
+    }
+
     @Test
     fun unparseableAndDifferentCountsAsAChange() {
         assertTrue(isBreakingChange("DTSTART:garbage", null, null, "DTSTART:other", null, null))

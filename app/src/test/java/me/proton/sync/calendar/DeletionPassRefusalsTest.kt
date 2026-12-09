@@ -965,7 +965,8 @@ class DeletionPassRefusalsTest {
         val apply = squash(code(body("private suspend fun applyFetchedEvents(")))
         assertTrue(apply, apply.contains(
             "val existing = existingEventMappings[event.id] " +
-                "if (existing != null && existing.lastModified >= event.lastEditTime && !isRetimeDue(existing, ctx, provider)) {"
+                "if (existing != null && event.changeTime > 0 && existing.lastModified >= event.changeTime && " +
+                "!isRetimeDue(existing, ctx, provider) ) {"
         ))
         assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId(provider, androidCalId, event.id) else null"))
         assertTrue(apply, apply.contains("val effectiveExistingId = existing?.androidEventId ?: reclaimedId"))

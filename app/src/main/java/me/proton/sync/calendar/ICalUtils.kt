@@ -88,10 +88,11 @@ object ICalUtils {
      * - "Etc/UTC", "Etc/Universal", "Etc/Zulu", "UCT", "Universal", "Zulu" → "UTC"
      * - "Etc/GMT", "Etc/GMT±N" → "UTC"
      * - Any geographic name → mapped to a Proton-accepted zone via [ProtonTimezones]:
-     *   deprecated IANA aliases are canonicalized (e.g. "Europe/Belfast" → "Europe/London",
-     *   "Asia/Calcutta" → "Asia/Kolkata") and zones Proton's API rejects are redirected to
-     *   a supported one. This is what fixes events written by apps (e.g. Business Calendar
-     *   Pro) that use deprecated zone ids Proton would otherwise reject with `code=2001`.
+     *   old and per-country IANA ids follow their tz link as Proton's web client follows it
+     *   (e.g. "Europe/Belfast" → "Europe/London", "Asia/Calcutta" → "Asia/Kolkata", and the
+     *   device zone "Europe/Bratislava" → "Europe/Prague"), and zones Proton's API rejects are
+     *   redirected to a supported one. This is what fixes events written by apps (e.g. Business
+     *   Calendar Pro) that use deprecated zone ids Proton would otherwise reject with `code=2001`.
      */
     fun normalizeTimezone(tz: String): String {
         val trimmed = tz.trim()
@@ -109,8 +110,13 @@ object ICalUtils {
     }
 
     /**
-     * Clamp RRULE values to Proton's accepted limits: COUNT ≤ 499 and UNTIL ≤ 2037-12-31
-     * (the end of Proton's representable recurrence window).
+     * Clamp RRULE values to the limits every Proton client accepts: COUNT ≤ 499, and an UNTIL no later
+     * than 2037-12-31T00:00:00 (as a date: 2037-12-31). That is Proton web's bound (MAXIMUM_DATE_UTC and
+     * MAXIMUM_DATE in its recurrence/rrule.ts): it shows an invitation for a series ending later as
+     * unsupported and refuses to import its .ics. Proton for Android and the API take an UNTIL up to
+     * 2037-12-31T23:59:59, so the clamp costs at most the last day of 2037 (B-101). A series that itself starts after
+     * 2037-12-31T00:00Z ([dtStartMillis]) keeps the older clamp to 2037-12-31T23:59:59, as an UNTIL before DTSTART would
+     * end it before it began; web calls such a start out of range anyway.
      *
      * Official clients REJECT such rules outright at their edit/import gates
      * (android-calendar `IcsSurgeryUtils.kt`, web `rrule.ts`); a sync bridge has no
@@ -120,7 +126,10 @@ object ICalUtils {
      *
      * Returns the input unchanged (including null/empty) when no limit is exceeded.
      */
-    fun clampRrule(rrule: String?): String? {
+    /** 2037-12-31T00:00:00Z, the latest UNTIL Proton web accepts (MAXIMUM_DATE_UTC). */
+    private const val WEB_MAX_UNTIL_MILLIS = 2_145_830_400_000L
+
+    fun clampRrule(rrule: String?, dtStartMillis: Long? = null): String? {
         if (rrule.isNullOrEmpty()) return rrule
         var result: String = rrule
         val countMatch = Regex("COUNT=(\\d+)").find(result)
@@ -128,15 +137,22 @@ object ICalUtils {
         if (count != null && count > 499) {
             result = result.replace(countMatch.value, "COUNT=499")
         }
-        val untilMatch = Regex("UNTIL=([0-9]{8})(T[0-9]{6}Z?)?").find(result)
-        if (untilMatch != null && untilMatch.groupValues[1] > "20371231") {
+        val untilMatch = Regex("UNTIL=([0-9]{8})(T([0-9]{6})Z?)?").find(result)
+        if (untilMatch != null) {
+            val date = untilMatch.groupValues[1]
             val timePart = untilMatch.groupValues[2]
-            val clamped = when {
-                timePart.isEmpty() -> "20371231"
-                timePart.endsWith("Z") -> "20371231T235959Z"
-                else -> "20371231T235959"
+            val late = date > "20371231" || (date == "20371231" && timePart.isNotEmpty() && untilMatch.groupValues[3] != "000000")
+            if (late) {
+                val startsAfterBound = dtStartMillis != null && dtStartMillis > WEB_MAX_UNTIL_MILLIS
+                val clamped = when {
+                    timePart.isEmpty() -> "20371231"
+                    startsAfterBound && timePart.endsWith("Z") -> "20371231T235959Z"
+                    startsAfterBound -> "20371231T235959"
+                    timePart.endsWith("Z") -> "20371231T000000Z"
+                    else -> "20371231T000000"
+                }
+                result = result.replace(untilMatch.value, "UNTIL=$clamped")
             }
-            result = result.replace(untilMatch.value, "UNTIL=$clamped")
         }
         return result
     }
@@ -252,16 +268,16 @@ object ICalUtils {
      * parser: it glued the lines together, lost the title after a raw ';', or took a description line
      * such as "Summary: x" for the title, and saving the event on the web made that permanent. Our own
      * download lost text too (a line "NOTE: ..." became a property). The server cannot read this part,
-     * so nothing but the other clients depends on its form. [created] is set on a create only;
-     * [recurrenceIdLine] is passed through with its CRLF, or empty. Title, description and location are
-     * already cut to Proton's limits, which apply before escaping.
+     * so nothing but the other clients depends on its form. [created] is set on a create only. An
+     * occurrence's RECURRENCE-ID goes only into the signed part (sharedStructuralPart), as neither Proton
+     * client writes it here (B-101). Title, description and location are already cut to Proton's limits,
+     * which apply before escaping.
      */
     fun sharedEncryptedPart(
         prodIdLine: String,
         uid: String,
         dtStamp: String,
         created: String?,
-        recurrenceIdLine: String,
         title: String,
         description: String,
         location: String
@@ -271,7 +287,6 @@ object ICalUtils {
             "UID:$uid${cr}" +
             "DTSTAMP:$dtStamp${cr}" +
             (if (created != null) "CREATED:$created${cr}" else "") +
-            recurrenceIdLine +
             textProperty("SUMMARY", title) +
             (if (description.isNotEmpty()) textProperty("DESCRIPTION", description) else "") +
             (if (location.isNotEmpty()) textProperty("LOCATION", location) else "") +
@@ -305,7 +320,8 @@ object ICalUtils {
      *
      * That strip is what makes the comparison in decideUpdateSequence apples to apples, because the
      * local form above never sees a property name. Lose it and every update looks structurally changed:
-     * SEQUENCE climbs on a mere title edit and every guest is asked to answer the invitation again.
+     * SEQUENCE climbs on a mere title edit (whether guests are asked again is decided apart, by
+     * GuestStatuses.isBreakingChange).
      *
      * [type2Data] is the event's type-2 parts joined and unfolded, property lines only. RECURRENCE-ID,
      * which a single-occurrence override carries, is kept out by the property NAME and not by the colon;

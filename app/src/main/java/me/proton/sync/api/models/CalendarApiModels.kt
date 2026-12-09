@@ -73,6 +73,10 @@ data class CalendarEventDetail(
     @SerializedName("CalendarID") val calendarId: String,
     @SerializedName("CalendarKeyPacket") val calendarKeyPacket: String?,
     @SerializedName("CreateTime") val createTime: Long,
+    /**
+     * When the event's shared part last changed on Proton, read through [changeTime]. Only in full event payloads: a
+     * MetaDataOnly listing carries [modifyTime] alone (B-099).
+     */
     @SerializedName("LastEditTime") val lastEditTime: Long,
     @SerializedName("StartTime") val startTime: Long,
     @SerializedName("EndTime") val endTime: Long,
@@ -96,6 +100,14 @@ data class CalendarEventDetail(
     @SerializedName("Attendees") val attendees: List<EventAttendee>?,
     /** The current location of the cleartext attendee list. May be truncated, see [AttendeesInfo]. */
     @SerializedName("AttendeesInfo") val attendeesInfo: AttendeesInfo? = null,
+    /**
+     * The event's last change of any kind on Proton, as Proton's web client (since 2020) and its Android calendar read
+     * it. Measured 2026-12-07/08: a MetaDataOnly listing carries only this (no LastEditTime), and a full payload carries
+     * both, this one equal or later: a guest's answer or a member's own reminders move it, LastEditTime not. So it is
+     * not the stamp of the unchanged gate (a guest's answer would make every local edit a collision); the windowed
+     * listing compares it with its own stamp (CalendarEventSyncEntity.cachedModifyTime, listingSaysChanged).
+     */
+    @SerializedName("ModifyTime") val modifyTime: Long = 0,
     // Per-event colour, one of Proton's 20 accent hexes ("#RRGGBB") or null for "no
     // per-event colour" (the normal case — the event then inherits the calendar colour).
     // This is an API field: it is NOT carried inside the encrypted iCal, so it can only be
@@ -124,6 +136,14 @@ data class CalendarEventDetail(
      */
     val effectiveAttendees: List<EventAttendee>?
         get() = attendeesInfo?.attendees ?: attendees
+
+    /**
+     * The stamp of the unchanged gate and of the mapping (CalendarEventSyncEntity.lastModified): LastEditTime, else
+     * ModifyTime should Proton stop sending the older name in full payloads. 0 means neither came, which every reader
+     * takes as changed. The windowed fetch's MetaDataOnly listing has no LastEditTime and goes by listingSaysChanged.
+     */
+    val changeTime: Long
+        get() = if (lastEditTime > 0) lastEditTime else modifyTime
 }
 
 /**

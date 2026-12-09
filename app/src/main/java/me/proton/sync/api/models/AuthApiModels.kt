@@ -39,8 +39,11 @@ data class AuthResponse(
     /** Long-lived token used to obtain a new access token. Treat as secret. */
     @SerializedName("RefreshToken") val refreshToken: String,
     @SerializedName("TokenType") val tokenType: String,
-    /** Unique session identifier, sent as the `x-pm-uid` header. */
-    @SerializedName("Uid") val uid: String,
+    /**
+     * Unique session identifier, sent as the `x-pm-uid` header. Read as "UID", the key every Proton client reads;
+     * Proton also still sends the older "Uid", which is taken where "UID" is missing.
+     */
+    @SerializedName(value = "UID", alternate = ["Uid"]) val uid: String,
     @SerializedName("Scope") val scope: String,
     /** SRP server proof; the client should verify this to confirm mutual authentication. */
     @SerializedName("ServerProof") val serverProof: String,
@@ -125,7 +128,8 @@ data class RefreshTokenResponse(
     /** New refresh token (the old one is now invalid). Treat as secret. */
     @SerializedName("RefreshToken") val refreshToken: String,
     @SerializedName("TokenType") val tokenType: String,
-    @SerializedName("Uid") val uid: String,
+    /** "UID" as every Proton client reads it, else the older "Uid" (see [AuthResponse.uid]). */
+    @SerializedName(value = "UID", alternate = ["Uid"]) val uid: String,
     @SerializedName("Scope") val scope: String
 )
 

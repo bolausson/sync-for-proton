@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The account card's sign-in badge (B-104): a warning-coloured disc on the avatar's corner, its ring in the card's
+     surface colour so it reads as cut into the avatar in both themes. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/sfp_warn" />
+    <stroke android:width="2dp" android:color="@color/sfp_surface" />
+</shape>

@@ -90,19 +90,23 @@ class CalendarInviteSender(
             val sdf = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.US)
             sdf.timeZone = TimeZone.getTimeZone("UTC")
 
-            // Common: DTSTART/DTEND
+            // Common: DTSTART/DTEND. A DTEND that says nothing is left out, as Proton web leaves it out of the
+            // event and the invitation (withoutRedundantDtEnd): one day or less after an all-day start, which
+            // a lone date means anyway, or the start itself, which RFC 5545 3.8.2.2 does not allow for a DTEND.
+            val redundantEnd = if (event.allDay) event.dtEnd - event.dtStart <= me.proton.sync.SyncConstants.ONE_DAY_MS
+                else event.dtEnd <= event.dtStart
             if (event.allDay) {
                 sb.append("DTSTART;VALUE=DATE:${ICalUtils.formatDate(event.dtStart)}${CR}")
-                sb.append("DTEND;VALUE=DATE:${ICalUtils.formatDate(event.dtEnd)}${CR}")
+                if (!redundantEnd) sb.append("DTEND;VALUE=DATE:${ICalUtils.formatDate(event.dtEnd)}${CR}")
             } else if (event.timezone != "UTC") {
                 // The very text Proton got when the upload says so (EventInfo.dtStartText), else from the instant.
                 val start = event.dtStartText ?: UploadTimes.formatLocal(event.dtStart, event.timezone, event.zoneRules)
                 val end = event.dtEndText ?: UploadTimes.formatLocal(event.dtEnd, event.timezone, event.zoneRules)
                 sb.append("DTSTART;TZID=${event.timezone}:$start${CR}")
-                sb.append("DTEND;TZID=${event.timezone}:$end${CR}")
+                if (!redundantEnd && end != start) sb.append("DTEND;TZID=${event.timezone}:$end${CR}")
             } else {
                 sb.append("DTSTART:${ICalUtils.formatTimestamp(event.dtStart)}${CR}")
-                sb.append("DTEND:${ICalUtils.formatTimestamp(event.dtEnd)}${CR}")
+                if (!redundantEnd) sb.append("DTEND:${ICalUtils.formatTimestamp(event.dtEnd)}${CR}")
             }
 
             sb.append("DTSTAMP:${sdf.format(Date())}${CR}")
@@ -119,16 +123,13 @@ class CalendarInviteSender(
             if (!cancel) event.exdateLines?.takeIf { it.isNotEmpty() }?.let { sb.append(foldLines(it)) }
             event.recurrenceIdLine?.takeIf { it.isNotEmpty() }?.let { sb.append(foldLines(it)) }
 
-            // ORGANIZER: prefer a real display name in CN if we have one (matches Proton
-            // WebCalendar's `CN=J. Doe:mailto:…` style). Otherwise emit just `mailto:`
-            // without a CN — duplicating the email as `CN=jdoe@example.com:mailto:jdoe@…`
-            // looks like a parser bug to recipients.
-            val organizerCn = event.organizerName?.takeIf { it.isNotEmpty() && !it.contains('@') }
-            if (organizerCn != null) {
-                sb.append(foldLine("ORGANIZER;CN=${icsParamValue(organizerCn)}:mailto:${event.organizer}"))
-            } else {
-                sb.append(foldLine("ORGANIZER:mailto:${event.organizer}"))
-            }
+            // ORGANIZER always with a CN: the account's name when it is not an address (the name the user gave
+            // it), else the address, as Proton for Android writes it (Proton web uses the address's display
+            // name). Proton web rebuilds a missing CN as the address and then refuses to save an "All events"
+            // change of a series whose stored organiser differs (B-102), which a guest's copy saved from this
+            // invitation would otherwise inherit.
+            val organizerCn = event.organizerName?.takeIf { it.isNotEmpty() && !it.contains('@') } ?: event.organizer
+            sb.append(foldLine("ORGANIZER;CN=${icsParamValue(organizerCn)}:mailto:${event.organizer}"))
             sb.append(CR)
             sb.append(foldLine("UID:${event.uid}")).append(CR)
 
@@ -149,7 +150,9 @@ class CalendarInviteSender(
                         "$attendeeCnPart;X-PM-TOKEN=${att.token}:mailto:${att.email}"
                     sb.append(foldLine(line))
                 } else {
-                    val line = "ATTENDEE${attendeeCnPart};ROLE=REQ-PARTICIPANT;RSVP=TRUE;PARTSTAT=${att.partstat}" +
+                    // The guest's own role, as Proton web keeps it in the REQUEST: Proton Mail shows "(Attendance
+                    // optional)", and Gmail marks an optional guest, only from ROLE=OPT-PARTICIPANT.
+                    val line = "ATTENDEE${attendeeCnPart};ROLE=${att.role};RSVP=TRUE;PARTSTAT=${att.partstat}" +
                         ";X-PM-TOKEN=${att.token}:mailto:${att.email}"
                     sb.append(foldLine(line))
                 }
@@ -329,13 +332,15 @@ class CalendarInviteSender(
 
     /**
      * One guest line of the invitation. [partstat] is written as this guest's PARTSTAT; the default is
-     * what a fresh invitation says: nobody has answered yet.
+     * what a fresh invitation says: nobody has answered yet. [role] goes into a REQUEST's line: REQ-PARTICIPANT,
+     * or OPT-PARTICIPANT for an optional guest (Proton's clients know no other); a CANCEL always says required.
      */
     data class AttendeeInfo(
         val email: String,
         val name: String?,
         val token: String,
-        val partstat: String = "NEEDS-ACTION"
+        val partstat: String = "NEEDS-ACTION",
+        val role: String = "REQ-PARTICIPANT"
     )
 
     data class EventInfo(

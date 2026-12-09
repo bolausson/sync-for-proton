@@ -777,6 +777,8 @@ class SyncSettingsActivity : AppCompatActivity() {
             ) refreshTrimValue(handle.parentAccount)
             if (key == SyncPreferences.primaryCalendarLastKey(name)) refreshDefaultCalendarValue(handle.parentAccount)
             if (key == SyncPreferences.newEventHoldsKey(name)) refreshNewEventHolds(handle.parentAccount)
+            // Posted with the sign-in notification and removed with it (ProtonSyncApp.notifyReLoginRequired).
+            if (key == SyncPreferences.reLoginReasonKey(name)) refreshSignInNeeded(handle.parentAccount)
         }
     }
 
@@ -1172,14 +1174,15 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   srp_modulus (username) | signin_probe (username) |
      *                   license_fixture (status) | license_enter (text or text_file, offline) |
      *                   tz_updates (state = on | off) | tz_info |
-     *                   tz_probe (tzid, local) | tz_warning (mode, version) | schedule_info |
+     *                   tz_probe (tzid, local) | tz_resolve (ids = a comma list | all) |
+     *                   tz_warning (mode, version) | schedule_info |
      *                   auto_sync (state = on | off | show; Android's own switch, device-wide, and the one place the
      *                   app writes it, through debugAutoSync) |
      *                   interval (seconds = a picker value | manual) | watchdog |
      *                   range (mode = all | custom, past, future) | external (state = on | off) | sweep_reset |
      *                   card_switch (switch = contacts | calendar | poll_attendees | external | notify_progress |
      *                   notify_contacts | notify_calendar | invites | updates | cancellations | invite_title,
-     *                   state = on | off) | card_button (section) | card_expand (actions) | contact_filters |
+     *                   state = on | off) | card_button (section) | card_expand (actions) | card_reauth | contact_filters |
      *                   rule_editor (rule = new | edit | a name part, choices = the choices' names, comma-separated) |
      *                   trim (mode = check | on | off | interrupt, calendar = a name part | all) |
      *                   trim_dialog (offer, press = positive | negative) |
@@ -1603,6 +1606,13 @@ class SyncSettingsActivity : AppCompatActivity() {
                 lifecycleScope.launch(Dispatchers.IO) { TimeZoneDebugCommands.probe(applicationContext, tzid, local) }
                 return
             }
+            // Read-only: the zone each id goes up as, or every zone id of this phone that would go up as UTC.
+            "tz_resolve" -> {
+                val ids = intent.getStringExtra("ids") ?: "all"
+                intent.removeExtra("ids")
+                lifecycleScope.launch(Dispatchers.Default) { TimeZoneDebugCommands.resolveIds(ids) }
+                return
+            }
             // The outdated-data notice: show it now, forget its answer, or judge a pretended tz data version.
             "tz_warning" -> {
                 val mode = intent.getStringExtra("mode")
@@ -1772,6 +1782,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             "card_button" -> debugCardButton(account, section, tag)
             // The card header's tap, for a screenshot; actions also scrolls its last rows into view. Starts nothing.
             "card_expand" -> debugCardExpand(account, intent, tag)
+            // The card's Re-authenticate through its own listener: the sign-in screen for this account, its name filled
+            // in (B-104). Types nothing, sends nothing.
+            "card_reauth" -> debugCardReauth(account, tag)
             // Test fixture (human verification, 2.2.4): on = every request of the account except the sign-in (and the sign-in screen's own)
             // gets a synthetic Code 9001 answer ("human verification required") without the network, as a customer's
             // phone got from Proton, so its next sync pauses and posts the verification notification. off = Proton
@@ -2014,6 +2027,49 @@ class SyncSettingsActivity : AppCompatActivity() {
                     }
                 }
             }
+            // The collision prompt's buttons (keep-local = "Keep mine", keep-remote = "Use Proton's") for the event
+            // [android_event_id], through the prompt's own receiver, as a tap on the notification runs it.
+            "event_conflict" -> {
+                val choice = intent.getStringExtra("choice")
+                val rowId = intent.getStringExtra("android_event_id")?.toLongOrNull()
+                intent.removeExtra("choice")
+                intent.removeExtra("android_event_id")
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val mapping = rowId?.let { syncDatabase.calendarEventSyncDao().getByAndroidId(account.name, it) }
+                    val action = when (choice) {
+                        "keep-local" -> me.proton.sync.calendar.EventConflictReceiver.ACTION_KEEP_LOCAL
+                        "keep-remote" -> me.proton.sync.calendar.EventConflictReceiver.ACTION_KEEP_REMOTE
+                        else -> null
+                    }
+                    if (mapping == null || action == null) {
+                        SyncLog.w(tag, "event_conflict ignored: no mapping for row $rowId or no choice ($choice)")
+                        return@launch
+                    }
+                    SyncLog.i(tag, "event_conflict: $choice for row $rowId (event ${mapping.protonEventId})")
+                    me.proton.sync.calendar.EventConflictReceiver().onReceive(applicationContext, Intent(action).apply {
+                        putExtra(me.proton.sync.calendar.EventConflictReceiver.EXTRA_ACCOUNT_NAME, account.name)
+                        putExtra(me.proton.sync.calendar.EventConflictReceiver.EXTRA_PROTON_EVENT_ID, mapping.protonEventId)
+                        putExtra(me.proton.sync.calendar.EventConflictReceiver.EXTRA_ANDROID_EVENT_ID, rowId)
+                        putExtra(
+                            me.proton.sync.calendar.EventConflictReceiver.EXTRA_NOTIFICATION_ID,
+                            ("event_conflict_${account.name}_${mapping.protonEventId}").hashCode()
+                        )
+                    })
+                }
+            }
+            // Test fixture (B-102): send = the next uploads keep the user's own attendee rows, as 2.2.6 sent them; off =
+            // the release rule (left out). Sends nothing itself.
+            "own_rows_fixture" -> {
+                val mode = intent.getStringExtra("mode")
+                intent.removeExtra("mode")
+                val key = SyncPreferences.debugOwnRowsFixtureKey(account.name)
+                val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+                when (mode) {
+                    "send" -> prefs.edit().putString(key, mode).apply()
+                    "off" -> prefs.edit().remove(key).apply()
+                }
+                SyncLog.i(tag, "own_rows_fixture for '${account.name}': ${prefs.getString(key, null) ?: "off (the release rule)"}")
+            }
             // Test fixture: a read-only external calendar made to look re-imported under new ids (see ChurnFixture).
             "churn_fixture" -> {
                 val namePart = intent.getStringExtra("calendar").orEmpty()
@@ -2077,6 +2133,23 @@ class SyncSettingsActivity : AppCompatActivity() {
                     SyncLog.i(tag, "card_button: pressing $section for '${account.name}'")
                     button.performClick()
                 }
+            }
+        }
+    }
+
+    /**
+     * The card_reauth debug verb: [account]'s Re-authenticate button through its own listener, posted as card_button is
+     * (onResume rebuilds the cards after this command has run). Logs whether the card shows the sign-in warning (B-104).
+     */
+    private fun debugCardReauth(account: Account, tag: String) {
+        binding.root.post {
+            val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding
+            if (card == null) {
+                SyncLog.w(tag, "card_reauth ignored: no card for '${account.name}'")
+            } else {
+                SyncLog.i(tag, "card_reauth: pressing Re-authenticate for '${account.name}' (sign-in warning shown: " +
+                    "${card.accountSigninRow.visibility == View.VISIBLE})")
+                card.btnReauth.performClick()
             }
         }
     }
@@ -2846,12 +2919,7 @@ class SyncSettingsActivity : AppCompatActivity() {
 
             // --- Re-authenticate ---
             cardBinding.btnReauth.visibility = View.VISIBLE
-            val session = sessionManager.getSession(account)
-            if (session.mailboxPassword == null) {
-                // Highlight when auth is needed
-                cardBinding.accountStatus.text = getString(R.string.label_authentication_required)
-                cardBinding.accountStatus.setTextColor(0xFFFFA726.toInt())
-            }
+            bindSignInNeeded(cardBinding, account)
             cardBinding.btnReauth.setOnClickListener {
                 val intent = Intent(this, LoginActivity::class.java).apply {
                     putExtra(LoginActivity.EXTRA_ACCOUNT_NAME, account.name)
@@ -3661,6 +3729,26 @@ class SyncSettingsActivity : AppCompatActivity() {
         card.labelNewEventKept.text = if (kept > 0) Plurals.text(this, R.plurals.label_new_event_kept, kept, kept) else ""
         card.rowNewEventKept.visibility = if (kept > 0) View.VISIBLE else View.GONE
         card.hairlineNewEventKept.visibility = if (kept > 0) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * The card's sign-in warning (B-104): the badge on the avatar and the "Authentication required" row, shown while
+     * [account] needs signing in again, so the collapsed list says which account the overview's warning means. That is
+     * while its sign-in notification's reason is recorded (an expired session, a verification Proton asks for, locked
+     * keys: ProtonSyncApp.notifyReLoginRequired, removed when the account signs in again), or while no mailbox
+     * password is stored. Main thread.
+     */
+    private fun bindSignInNeeded(card: SettingsAccountCardBinding, account: Account) {
+        val needed = sessionManager.getSession(account).mailboxPassword == null ||
+            PreferenceManager.getDefaultSharedPreferences(this).getString(SyncPreferences.reLoginReasonKey(account.name), null) != null
+        card.avatarSigninBadge.visibility = if (needed) View.VISIBLE else View.GONE
+        card.accountSigninRow.visibility = if (needed) View.VISIBLE else View.GONE
+    }
+
+    /** [bindSignInNeeded] for [account]'s card as it is on screen now. */
+    private fun refreshSignInNeeded(account: Account) {
+        val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding ?: return
+        bindSignInNeeded(card, account)
     }
 
     /** Accounts whose calendar sync this screen saw running, so its end redraws their "Remove older events" row. */

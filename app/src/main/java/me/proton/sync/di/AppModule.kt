@@ -40,7 +40,9 @@ object AppModule {
             SyncDatabase.MIGRATION_7_8,
             SyncDatabase.MIGRATION_8_9,
             SyncDatabase.MIGRATION_9_10,
-            SyncDatabase.MIGRATION_10_11
+            SyncDatabase.MIGRATION_10_11,
+            SyncDatabase.MIGRATION_11_12,
+            SyncDatabase.MIGRATION_12_13
         )
         if (passphrase != null) {
             // SQLCipher clears the array it is handed, so the factory gets a copy and the value

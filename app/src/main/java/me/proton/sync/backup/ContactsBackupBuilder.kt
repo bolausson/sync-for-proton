@@ -5,6 +5,7 @@ import ezvcard.VCard
 import ezvcard.property.RawProperty
 import me.proton.sync.SyncLog
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.api.models.ContactCard
 import me.proton.sync.crypto.ContactDecryptor

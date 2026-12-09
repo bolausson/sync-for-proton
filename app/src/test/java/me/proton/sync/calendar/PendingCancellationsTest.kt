@@ -439,11 +439,13 @@ class PendingCancellationsTest {
         rrule: String? = null,
         rid: String? = null,
         storedSequence: Int = 2,
-        recipients: Collection<String> = listOf(guest)
+        recipients: Collection<String> = listOf(guest),
+        sharedEventId: String? = null
     ) = deletedEventCancellation(
         uid = "uid-1", summary = "Team sync", location = location, dtStart = dtStart, effectiveDtEnd = effectiveDtEnd,
         allDay = allDay, timezone = "Europe/Berlin", rruleLine = rrule, recurrenceIdLine = rid, organizer = me,
-        organizerName = "Me", storedSequence = storedSequence, userAddresses = setOf(me), recipients = recipients
+        organizerName = "Me", storedSequence = storedSequence, userAddresses = setOf(me), recipients = recipients,
+        sharedEventId = sharedEventId
     )
 
     @Test
@@ -519,6 +521,15 @@ class PendingCancellationsTest {
         assertEquals(me, e.organizer)
         assertEquals("Me", e.organizerName)
         assertEquals(setOf(me), e.userAddresses)
+    }
+
+    /** As both Proton clients send it, so Proton Mail handles it as the cancellation of a Proton event. */
+    @Test
+    fun `a deletion names Proton's shared event when it is known`() {
+        val e = deleted(sharedEventId = "shared-1")
+        assertEquals("shared-1", e.sharedEventId)
+        assertTrue(veventLines(CalendarInviteSender.buildIcs(e, "CANCEL")).contains("X-PM-SHARED-EVENT-ID:shared-1"))
+        assertFalse(veventLines(CalendarInviteSender.buildIcs(deleted(), "CANCEL")).any { it.startsWith("X-PM-SHARED-EVENT-ID") })
     }
 
     private fun veventLines(ics: String): List<String> {

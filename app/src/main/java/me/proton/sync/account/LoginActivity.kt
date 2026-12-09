@@ -145,6 +145,10 @@ class LoginActivity : AppCompatActivity() {
             return
         }
 
+        // Re-authenticating an account on this phone: its sign-in name already in the field (B-104). Only on a fresh
+        // start: a restored screen keeps what the user typed.
+        if (savedInstanceState == null) prefillReauthUsername(existingAccounts)
+
         // First-run restore: offer to import accounts + settings from a .sppbackup before
         // signing in. Shown whenever there are NO accounts yet (fresh install, or reached
         // via "Connect" from the empty-state after the last account was removed) — hidden
@@ -653,6 +657,28 @@ class LoginActivity : AppCompatActivity() {
             val username = am.getUserData(it, "proton_username")
             username != null && AccountIdentity.sameSignIn(username, session.accountName)
         }?.name
+    }
+
+    /**
+     * The sign-in name of the account this screen re-authenticates ([EXTRA_ACCOUNT_NAME], which the account card's
+     * Re-authenticate and the sign-in notification name), in the name field, with the cursor in the password field: the
+     * proton_username it was added with, else its name when that is an address (the name setup offers), else nothing,
+     * as a name the user chose says nothing about the sign-in. The field stays editable; resolveExistingAccount still
+     * decides which account a sign-in belongs to.
+     */
+    private fun prefillReauthUsername(accounts: Array<android.accounts.Account>) {
+        val named = intent.getStringExtra(EXTRA_ACCOUNT_NAME) ?: return
+        val account = accounts.firstOrNull { it.name == named } ?: return
+        val stored = AccountManager.get(this).getUserData(account, "proton_username")?.takeIf { it.isNotBlank() }
+        val username = stored ?: account.name.takeIf { it.contains('@') }
+        if (username == null) {
+            SyncLog.i("LoginActivity", "Re-authentication: no sign-in name known for this account; the field stays empty")
+            return
+        }
+        binding.inputUsername.setText(username)
+        binding.inputPassword.requestFocus()
+        SyncLog.i("LoginActivity", "Re-authentication: sign-in name filled in from " +
+            (if (stored != null) "the one it was added with" else "the account's name"))
     }
 
     /** Each account on this phone by name, with the proton_username it was added with (null if it predates that). */

@@ -48,6 +48,26 @@
                     android:textColor="@android:color/white"
                     android:textSize="18sp"
                     android:textStyle="bold" />
+
+                <!-- The account needs signing in again (B-104): seen at a glance on the collapsed list. Not the only
+                     signal: account_signin_row below says it in words, so the badge is hidden from accessibility. -->
+                <FrameLayout
+                    android:id="@+id/avatar_signin_badge"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="bottom|end"
+                    android:background="@drawable/badge_signin_needed"
+                    android:importantForAccessibility="noHideDescendants"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_sfp_alert"
+                        android:importantForAccessibility="no"
+                        app:tint="@color/sfp_surface" />
+                </FrameLayout>
             </FrameLayout>
 
             <LinearLayout
@@ -78,6 +98,35 @@
                     android:layout_height="wrap_content"
                     android:textColor="@color/sfp_text_secondary"
                     android:textSize="@dimen/sfp_text_row_sub" />
+
+                <!-- The account needs signing in again (B-104): an expired session, a verification Proton asks for or
+                     locked keys. Built like the held-events row below: the glyph carries the warning colour, the text
+                     the row title's, which meets WCAG AA in both themes. -->
+                <LinearLayout
+                    android:id="@+id/account_signin_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/ic_sfp_alert"
+                        android:importantForAccessibility="no"
+                        app:tint="@color/sfp_warn" />
+
+                    <TextView
+                        android:id="@+id/account_signin_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/label_authentication_required"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_row_sub" />
+                </LinearLayout>
 
                 <!-- New events waiting for the user's choice (NewEventHoldStore): seen on the collapsed card. The
                      warning colour is the glyph's; the text keeps the row title's colour, which meets WCAG AA in both

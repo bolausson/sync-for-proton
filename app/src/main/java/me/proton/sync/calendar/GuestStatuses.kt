@@ -9,6 +9,9 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import net.fortuna.ical4j.model.DateTime
+import net.fortuna.ical4j.model.Recur
+import net.fortuna.ical4j.model.parameter.Value
 
 /*
  * Pure rules for a guest's answer (PARTSTAT / Proton's Attendees[].Status) when the organiser's phone
@@ -313,7 +316,9 @@ internal fun planGuestStatuses(
     reaskPending: Set<String> = emptySet(),
     addedToProton: Set<String> = emptySet(),
     removedFromProton: Set<String> = emptySet(),
-    sharedEventId: String? = null
+    sharedEventId: String? = null,
+    // The tokens of the user's own addresses (see guestsNewToProton): one Proton lists is no guest the phone lacks.
+    userTokens: Set<String> = emptySet()
 ): GuestStatusPlan {
     val reset = breaking && recipients.updatees.isNotEmpty()
     val serverStatus = guests.map { g -> serverStatusByToken?.let { m -> g.tokens.firstNotNullOfOrNull { m[it.lowercase()] } } }
@@ -344,10 +349,12 @@ internal fun planGuestStatuses(
         }
     }
     // Own rows do not count: the provider fabricates one for the calendar's owner address on events
-    // downloaded with no answer of ours, and Proton never lists it. Every guest must be listed, and
-    // Proton must list nobody else.
+    // downloaded with no answer of ours, and the upload leaves them out of an event the user organises
+    // (resolveOrganizer), so Proton lists one only where an older version sent it, or on someone else's
+    // event. Every guest must be listed, and Proton must list nobody else.
     val nonOwn = guests.indices.filter { !guests[it].own }
-    val ownListed = guests.indices.count { guests[it].own && serverStatus[it] != null }
+    val ownTokens = (guests.filter { it.own }.flatMap { it.tokens } + userTokens).map { it.lowercase() }.toSet()
+    val ownListed = serverStatusByToken?.keys?.count { it.lowercase() in ownTokens } ?: 0
     val matchesServer = serverStatusByToken != null &&
         nonOwn.all { serverStatus[it] != null } &&
         serverTokenCount == nonOwn.size + ownListed
@@ -390,11 +397,14 @@ internal fun guestsNewToProton(
     guests: List<LocalGuest>,
     serverTokens: Set<String>?,
     complete: Boolean,
-    recordedMatched: Boolean = false
+    recordedMatched: Boolean = false,
+    // The tokens of the user's own addresses, also when their rows are not among [guests]: the upload leaves the user's
+    // own rows out of an event they organise (2.2.7), while Proton may still list one an older version sent.
+    userTokens: Set<String> = emptySet()
 ): Set<String> {
     if (serverTokens == null || !complete) return emptySet()
     val listed = guestsListedByProton(guests, serverTokens)
-    val ownTokens = guests.filter { it.own }.flatMap { it.tokens }.map { it.lowercase() }.toSet()
+    val ownTokens = (guests.filter { it.own }.flatMap { it.tokens } + userTokens).map { it.lowercase() }.toSet()
     if (listed.isEmpty() && !recordedMatched && (serverTokens - ownTokens).isNotEmpty()) return emptySet()
     return guests.filter { !it.own }.map { it.email }.toSet() - listed
 }
@@ -456,9 +466,12 @@ private fun decisiveness(androidStatus: Int): Int = when (androidStatus) {
  * This deliberately does not reuse the SEQUENCE rule, which compares the property lines as text: a
  * calendar app or ical4j reorders RRULE parts (UNTIL before BYDAY), a TZID can be respelled, and a
  * redundant DTEND is dropped, all of which bump SEQUENCE without moving a single occurrence. Proton
- * web asks again only on a changed instant, a flipped all-day flag or a recurrence that is not just
- * shortened (sequence.ts withVeventSequence, rruleSubset.ts). Anything this cannot parse counts as a
- * change, which is what happened before.
+ * web asks again exactly when its SEQUENCE rises (invite.ts getInviteVeventWithUpdatedParstats): on a
+ * changed start or end instant, a flipped all-day flag, or a rule that is neither equal after its
+ * normalisation nor a subset by its first ten occurrences (sequence.ts withVeventSequence, rruleEqual.ts,
+ * rruleSubset.ts). Here the recurrence must recur the same or end sooner ([isSameOrShortenedRecurrence]),
+ * which is stricter on purpose. Anything this cannot parse counts as a change, which is what happened
+ * before.
  */
 internal fun isBreakingChange(
     serverDtStart: String?,
@@ -476,7 +489,7 @@ internal fun isBreakingChange(
         if (oldStart != newStart) return true
         if (effectiveEnd(oldStart, serverDtEnd) != effectiveEnd(newStart, currentDtEnd)) return true
     }
-    return !isSameOrShortenedRecurrence(serverRrule, currentRrule)
+    return !isSameOrShortenedRecurrence(serverRrule, currentRrule, currentDtStart)
 }
 
 /** A parsed DTSTART/DTEND: whether it is a date, and its instant (dates as their UTC midnight). */
@@ -515,17 +528,35 @@ private fun effectiveEnd(start: IcalTime, endLine: String?): IcalTime? {
 }
 
 /**
- * True when [current] recurs exactly like [old], or is the same rule ending sooner (a smaller COUNT,
- * an earlier UNTIL, or an end where there was none): deleting "this and all following" occurrences
- * moves nobody's remaining meetings. Parts are compared as a set, so their order does not matter.
- * INTERVAL=1 is the default, and WKST changes nothing unless a weekly rule skips weeks and names its
- * days or a rule counts week numbers (as Proton web's rruleWkst.ts), so both are ignored otherwise.
+ * True when [current] recurs exactly like [old], or is the same series ending sooner: deleting "this
+ * and all following" occurrences moves nobody's remaining meetings (B-103).
+ *
+ * First the rules as text: parts compared as a set, so their order does not matter; INTERVAL=1 is the
+ * default, and WKST changes nothing unless a weekly rule skips weeks and names its days or a rule
+ * counts week numbers (as Proton web's rruleWkst.ts), so both are ignored otherwise; and the same rule
+ * with a smaller COUNT, an earlier UNTIL or an end where there was none is shorter. When that finds a
+ * difference, both rules are expanded from [dtStart] (the event's DTSTART line, the same on both sides
+ * here) to the end of 2037, Proton's last date, and the change is the same or shorter when the new
+ * occurrences are the old ones from the start on, none missing in between and none added: a phone app's
+ * FREQ=WEEKLY;UNTIL=...;WKST=SU;BYDAY=TH for Proton web's FREQ=WEEKLY, BYDAY=2TH for BYDAY=TH;BYSETPOS=2,
+ * a COUNT replaced by an earlier UNTIL, or an UNTIL respelled on the same day keep the guests' answers.
+ *
+ * Stricter than Proton web on purpose, as Proton for Android is: web also keeps the answers when the new
+ * rule's first ten occurrences are all old ones (weekly made every other week, a weekday dropped) and on
+ * extensions that check does not see; here those ask again. Without [dtStart], or when a rule cannot be
+ * expanded, the text comparison's answer stands.
  */
-internal fun isSameOrShortenedRecurrence(old: String?, current: String?): Boolean {
+internal fun isSameOrShortenedRecurrence(old: String?, current: String?, dtStart: String? = null): Boolean {
     val a = recurParts(old)
     val b = recurParts(current)
     if (a == b) return true
     if (a.isEmpty() || b.isEmpty()) return false
+    if (isShortenedByParts(a, b)) return true
+    return occurrencesSameOrShortened(old!!, current!!, dtStart) ?: false
+}
+
+/** The text comparison's verdict for two different, non-empty rules: the same rule with an earlier end. */
+private fun isShortenedByParts(a: Map<String, String>, b: Map<String, String>): Boolean {
     val aCore = a - "COUNT" - "UNTIL"
     val bCore = b - "COUNT" - "UNTIL"
     if (aCore != bCore) return false
@@ -560,6 +591,84 @@ private fun recurParts(rrule: String?): Map<String, String> {
 
 /** UNTIL as a sortable string: a date sorts as the end of that day, so a DATE and a DATE-TIME compare. */
 private fun untilKey(until: String): String = if (until.length == 8) "${until}T235959Z" else until
+
+/** Proton's last date: occurrences after it exist for no Proton client. */
+private const val RECUR_HORIZON_MILLIS = 2_145_916_800_000L   // 2038-01-01T00:00:00Z
+/** Enough for a daily series through Proton's whole range from the late 2020s; more is compared as far as this. */
+private const val RECUR_MAX_OCCURRENCES = 5_000
+
+/**
+ * The occurrence comparison of [isSameOrShortenedRecurrence]: true when [current]'s occurrences are [old]'s from
+ * the start on, without a gap and without one [old] lacks, false when not, null when [dtStart] or a rule cannot be
+ * read or expanded.
+ *
+ * Both rules are expanded on the event's wall clock: DTSTART's local time is taken as if it were UTC, and an UNTIL
+ * in UTC is first turned into that zone's local time, so the rules' days are the zone's days and daylight saving
+ * shifts nothing (both rules have the same DTSTART, so their wall-clock occurrences fall on the same instants).
+ */
+internal fun occurrencesSameOrShortened(old: String, current: String, dtStart: String?): Boolean? = try {
+    val start = parseWallClockStart(dtStart)
+    if (start == null) null else {
+        val previous = expandWallClock(old, start)
+        val next = expandWallClock(current, start)
+        when {
+            previous == null || next == null -> null
+            // Cut off at the limit: what follows is unknown, so only a complete shorter list can be judged.
+            next.size >= RECUR_MAX_OCCURRENCES -> null
+            else -> next.size <= previous.size && previous.subList(0, next.size) == next
+        }
+    }
+} catch (_: Exception) {
+    null
+}
+
+/** DTSTART on the wall clock: its local time as UTC millis, whether it is a date, and its zone (null: UTC or none). */
+private class WallClockStart(val millis: Long, val allDay: Boolean, val zone: ZoneId?)
+
+private fun parseWallClockStart(line: String?): WallClockStart? {
+    if (line.isNullOrBlank()) return null
+    val colon = line.lastIndexOf(':')
+    if (colon < 0) return null
+    val params = line.substring(0, colon).split(';').drop(1)
+    val value = line.substring(colon + 1).trim()
+    val tzid = params.firstOrNull { it.startsWith("TZID=", ignoreCase = true) }?.substringAfter('=')?.trim('"')
+    val isDate = params.any { it.equals("VALUE=DATE", ignoreCase = true) } || value.length == 8
+    return if (isDate) {
+        WallClockStart(LocalDate.parse(value, ICAL_DATE).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), true, null)
+    } else {
+        val local = LocalDateTime.parse(value.removeSuffix("Z"), ICAL_DATE_TIME)
+        val zone = if (value.endsWith("Z") || tzid == null) null else ZoneId.of(tzid)
+        WallClockStart(local.toInstant(ZoneOffset.UTC).toEpochMilli(), false, zone)
+    }
+}
+
+/** [rule]'s occurrences from [start] to Proton's last date, on the wall clock, sorted; null when ical4j cannot read it. */
+private fun expandWallClock(rule: String, start: WallClockStart): List<Long>? {
+    val text = rule.trim().removePrefix("RRULE:")
+    val untilMatch = Regex("UNTIL=([0-9]{8})(T[0-9]{6}Z?)?", RegexOption.IGNORE_CASE).find(text)
+    val wallRule = if (untilMatch == null) text else text.replace(untilMatch.value, "UNTIL=" + wallClockUntil(untilMatch, start))
+    val recur = Recur(wallRule)
+    val seed = DateTime(start.millis).apply { isUtc = true }
+    val end = DateTime(RECUR_HORIZON_MILLIS + 86_400_000L).apply { isUtc = true }
+    return recur.getDates(seed, seed, end, Value.DATE_TIME, RECUR_MAX_OCCURRENCES)
+        .map { it.time }.filter { it < RECUR_HORIZON_MILLIS + 86_400_000L }.sorted().take(RECUR_MAX_OCCURRENCES)
+}
+
+/** An UNTIL value on the same wall clock as the expansion, always as a UTC date-time, as the seed is one. */
+private fun wallClockUntil(match: MatchResult, start: WallClockStart): String {
+    val date = match.groupValues[1]
+    val time = match.groupValues[2]
+    val local: LocalDateTime = when {
+        // A date ends with its day; for an all-day series its occurrences start at midnight, inside it.
+        time.isEmpty() -> LocalDate.parse(date, ICAL_DATE).atTime(23, 59, 59)
+        time.endsWith("Z", ignoreCase = true) -> {
+            val utc = LocalDateTime.parse(date + time.dropLast(1), ICAL_DATE_TIME)
+            if (start.zone == null) utc else utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(start.zone).toLocalDateTime()
+        }
+        else -> LocalDateTime.parse(date + time, ICAL_DATE_TIME)
+    }
+    return local.format(ICAL_DATE_TIME) + "Z"
+}
 
 /**
  * Proton refused the upload because the account may not change the guest list: guests can only be

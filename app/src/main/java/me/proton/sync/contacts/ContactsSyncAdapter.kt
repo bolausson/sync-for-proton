@@ -28,6 +28,7 @@ import me.proton.sync.SyncNotificationHelper
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.api.AuthInterceptor
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.api.models.*
 import me.proton.sync.crypto.ContactDecryptor

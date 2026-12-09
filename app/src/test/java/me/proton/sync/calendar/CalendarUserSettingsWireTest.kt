@@ -69,7 +69,7 @@ class CalendarUserSettingsWireTest {
     private fun change(timeoutMs: Long = 10_000, answer: (Request) -> Response): SaveOutcome = runBlocking {
         val api = api(answer)
         DefaultCalendarChoices.send(timeoutMs, "cal-a") {
-            api.updateCalendarUserSettings(ACCOUNT, UpdateCalendarUserSettingsRequest("cal-a"))
+            CalendarUserSettingsFetch.write(api, ACCOUNT, UpdateCalendarUserSettingsRequest("cal-a"))
         }
     }
 
@@ -87,6 +87,31 @@ class CalendarUserSettingsWireTest {
         val request = sent.last()
         assertEquals("GET", request.method)
         assertTrue(request.url.toString(), request.url.encodedPath.endsWith("/settings/calendar"))
+    }
+
+    /** B-099: the older route first (Proton's Android calendar); Proton web's newer one only when the older is gone. */
+    @Test
+    fun `a 404 at the older route falls back to Proton web's, other answers do not`() {
+        sent.clear()
+        val ok = """{"Code":1000,"CalendarUserSettings":{"DefaultCalendarID":"cal-b"}}"""
+        val loaded = runBlocking {
+            CalendarUserSettingsFetch.fetch(api {
+                if (it.url.encodedPath.endsWith("/settings/calendar")) reply(it, 404, """{"Code":404}""") else reply(it, 200, ok)
+            }, ACCOUNT)
+        }
+        assertEquals(Settings.Loaded("cal-b"), loaded)
+        assertEquals(listOf("/settings/calendar", "/calendar/v1/user-settings"), sent.map { it.url.encodedPath })
+        sent.clear()
+        val saved = """{"Code":1000,"CalendarUserSettings":{"DefaultCalendarID":"cal-a"}}"""
+        val outcome = change {
+            if (it.url.encodedPath.endsWith("/settings/calendar")) reply(it, 404, """{"Code":404}""") else reply(it, 200, saved)
+        }
+        assertEquals(listOf("PUT", "PUT"), sent.map { it.method })
+        assertEquals("/calendar/v1/user-settings", sent.last().url.encodedPath)
+        assertEquals(SaveOutcome.Saved, outcome)
+        sent.clear()
+        assertEquals(Settings.Failed("HTTP 500 (Code 2028: Busy)", 500), fetch(500, """{"Code":2028,"Error":"Busy"}"""))
+        assertEquals(1, sent.size)
     }
 
     @Test

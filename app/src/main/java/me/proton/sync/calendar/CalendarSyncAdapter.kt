@@ -468,23 +468,10 @@ class CalendarSyncAdapter(
             try {
                 val bootstrapResp = apiClient.getCalendarBootstrap(account.name, calInfo.id)
                 if (bootstrapResp.isSuccessful) {
-                    val body = bootstrapResp.body()
-                    @Suppress("UNCHECKED_CAST")
-                    val calSettings = (body?.get("CalendarSettings") as? Map<String, Any>)
-                    calName = calSettings?.get("Name") as? String
-                    if (calColorStr == null) {
-                        calColorStr = calSettings?.get("Color") as? String
-                    }
-                    @Suppress("UNCHECKED_CAST")
-                    val members = (body?.get("Members") as? List<Map<String, Any>>)
-                    if (calName == null && members != null) {
-                        for (member in members) {
-                            val mName = member["Name"] as? String
-                            val mColor = member["Color"] as? String
-                            if (mName != null && calName == null) calName = mName
-                            if (mColor != null && calColorStr == null) calColorStr = mColor
-                        }
-                    }
+                    // The user's own member's name and colour (bootstrapNameAndColor).
+                    val (memberName, memberColor) = bootstrapNameAndColor(bootstrapResp.body(), userEmails)
+                    calName = memberName
+                    if (calColorStr == null) calColorStr = memberColor
                     SyncLog.d(TAG, "Resolved name='$calName'")
                 } else {
                     bootstrapFailed = true
@@ -2727,7 +2714,7 @@ class CalendarSyncAdapter(
      *
      * This is where the download side's data-loss protections live, and all of them are
      * load-bearing:
-     *  - the `existing.lastModified >= event.lastEditTime` skip gate, which is why unchanged
+     *  - the `existing.lastModified >= event.changeTime` skip gate, which is why unchanged
      *    events are cheap — several features had to work around it rather than remove it;
      *  - the [EventConflictGuard] hold / "keep mine" / fingerprint classification, which is what
      *    stops a newer server copy from silently destroying an unsent local edit;
@@ -2771,7 +2758,9 @@ class CalendarSyncAdapter(
             processedCount++
 
             val existing = existingEventMappings[event.id]
-            if (existing != null && existing.lastModified >= event.lastEditTime && !isRetimeDue(existing, ctx, provider)) {
+            if (existing != null && event.changeTime > 0 && existing.lastModified >= event.changeTime &&
+                !isRetimeDue(existing, ctx, provider)
+            ) {
                 backfilledReminders += finishUnchangedEvent(
                     existing = existing,
                     event = event,
@@ -3098,6 +3087,15 @@ class CalendarSyncAdapter(
         if (localId != null && localId !in locallyDirtyIds) {
             recordGuestBaseline(provider, account, calInfo, event, localId, onlyIfAbsent = true)
         }
+        // The ModifyTime this event has now, so the windowed listing does not fetch it again for a change the gate
+        // keeps out (a guest's answer, a member's own reminders: listingSaysChanged).
+        if (event.modifyTime > 0 && existing.cachedModifyTime != event.modifyTime) {
+            try {
+                runBlocking { calendarEventSyncDao.setModifyTime(account.name, existing.protonEventId, event.modifyTime) }
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not record the ModifyTime of event ${event.id}: ${e.message}")
+            }
+        }
         return backfilledReminders
     }
 
@@ -3128,7 +3126,7 @@ class CalendarSyncAdapter(
             protonCalendarId = calInfo.id,
             protonEventId = event.id,
             androidEventId = androidEventId,
-            lastModified = event.lastEditTime,
+            lastModified = event.changeTime,
             sequence = serverSequence,
             cachedSharedKeyPacket = cache.sharedKeyPacket,
             cachedDtStartLine = cache.dtStartLine,
@@ -3153,7 +3151,13 @@ class CalendarSyncAdapter(
             sharedFingerprint = baseline.first,
             // And the time columns just written, which cached_dtstart_line/cached_dtend_line are Proton's text
             // for: while they stay so, the upload sends that text back (UploadTimes).
-            cachedTimes = baseline.second
+            cachedTimes = baseline.second,
+            // Proton's ORGANIZER line, which the next upload keeps (resolveOrganizer), and the shared event id
+            // a deletion's cancellation names.
+            cachedOrganizerLine = cache.organizerLine,
+            cachedSharedEventId = event.sharedEventId,
+            // For the windowed fetch's listing, which has ModifyTime alone (listingSaysChanged).
+            cachedModifyTime = event.modifyTime.takeIf { it > 0 }
         )
     }
 
@@ -3670,12 +3674,19 @@ class CalendarSyncAdapter(
         if (!skipMetadata) {
             for (meta in filteredMetadata) {
                 val existing = existingEventMappings[meta.id]
-                if (existing == null || existing.lastModified < meta.lastEditTime ||
-                    existing.syncTag == EventRetimePlanner.RETIME_TAG
+                // The listing carries ModifyTime alone (listingSaysChanged, B-099).
+                if (existing == null || existing.syncTag == EventRetimePlanner.RETIME_TAG ||
+                    listingSaysChanged(meta.lastEditTime, meta.modifyTime, existing.lastModified, existing.cachedModifyTime)
                 ) {
                     changedEventIds.add(meta.id)
                 }
             }
+            // Whether a listing ever carries LastEditTime too, and differs (B-099).
+            val withLastEdit = filteredMetadata.count { it.lastEditTime > 0 }
+            val withoutModifyTime = filteredMetadata.count { it.modifyTime <= 0 }
+            val times = "'$calDisplayName': listing of ${filteredMetadata.size} events, $withLastEdit with LastEditTime, " +
+                "$withoutModifyTime without ModifyTime"
+            if (withLastEdit > 0 || withoutModifyTime > 0) SyncLog.i(TAG, times) else SyncLog.d(TAG, times)
         }
 
         // Server→local DELETION must be authoritative — never purge an event that still exists on the
@@ -5037,7 +5048,9 @@ class CalendarSyncAdapter(
         // RECURRENCE-ID of a single-occurrence override (null for masters/standalone).
         // Persisted as cached_recurrence_id so the master-selection DB fallback can
         // exclude RANGE=THISANDFUTURE overrides (which also carry an RRULE).
-        val recurrenceId: String?
+        val recurrenceId: String?,
+        // The ORGANIZER line of the signed part, unfolded: "" when it has none, null when there is no signed part.
+        val organizerLine: String?
     )
 
     /**
@@ -5055,6 +5068,8 @@ class CalendarSyncAdapter(
         // Matches the in-memory master pre-pass classifier in syncCalendarEvents.
         val recurrenceId = type2Data.lines().firstOrNull { it.startsWith("RECURRENCE-ID") }
             ?.replace("\r", "")?.trim()
+        val organizerLine = if (type2Data.isBlank()) null else
+            type2Data.lines().firstOrNull { it.startsWith("ORGANIZER", ignoreCase = true) }?.replace("\r", "")?.trim() ?: ""
         return EventCacheFields(
             sharedKeyPacket = event.sharedKeyPacket,
             dtStartLine = structural.dtStart,
@@ -5062,7 +5077,8 @@ class CalendarSyncAdapter(
             rrule = structural.rrule,
             uid = event.uid.takeIf { it.isNotBlank() },
             isOrganizer = event.isOrganizer,
-            recurrenceId = recurrenceId
+            recurrenceId = recurrenceId,
+            organizerLine = organizerLine
         )
     }
 
@@ -5101,7 +5117,9 @@ class CalendarSyncAdapter(
         val authoritativeUid: String?,
         val serverDtStart: String?,
         val serverDtEnd: String?,
-        val serverRrule: String?
+        val serverRrule: String?,
+        /** Proton's ORGANIZER line ("" for none), from the cache or the GET; null when neither had it. */
+        val serverOrganizerLine: String?
     )
 
     /**
@@ -6540,8 +6558,9 @@ class CalendarSyncAdapter(
             uid = uid, summary = tomb.title, location = tomb.location, dtStart = tomb.dtStartMillis,
             effectiveDtEnd = parts.effectiveDtEndMillis, allDay = tomb.allDay == 1, timezone = tomb.timezone,
             rruleLine = parts.rruleStr, recurrenceIdLine = parts.recurrenceIdStr, organizer = calendarMemberEmail,
-            organizerName = account.name, storedSequence = mapping.sequence, userAddresses = userAddrs,
-            recipients = recipients
+            organizerName = inviteOrganizerName(mapping.cachedOrganizerLine, account), storedSequence = mapping.sequence,
+            userAddresses = userAddrs,
+            recipients = recipients, sharedEventId = mapping.cachedSharedEventId
         )
         sendOrQueueCancellations(account, prefs, event, event.attendees, wholeEvent = true, "deleted event ${mapping.protonEventId}")
     }
@@ -6826,7 +6845,9 @@ class CalendarSyncAdapter(
         // Collect ALL cancelled exceptions for this parent to build complete EXDATE
         val (exdates, exdateTz) = collectCancelledExdates(provider, parentId)
         SyncLog.i(TAG, "Uploading parent $parentId EXDATE update (${exdates.size} exclusion(s))")
-        val startedAt = System.currentTimeMillis() / 1000
+        // The mapping as it is before the upload: whether the upload saved a new one is told by comparing, never by the
+        // two clocks (Proton's stamp against this phone's time), which a phone running ahead got wrong.
+        val mappingBefore = calendarEventSyncDao.getByAndroidId(account.name, parentId)
         val outcome = uploadModifiedEvent(
             account, provider, parentId, androidCalId, syncResult, uploadContext, suppressAttendeeEmails,
             extraExdates = exdates, extraExdateTz = exdateTz
@@ -6865,9 +6886,9 @@ class CalendarSyncAdapter(
             }
             // The upload re-baselined the shared fingerprint BEFORE this write-back, so it lacks the
             // new EXDATE, and the next reminder-only edit would look like a shared change (emailing
-            // every guest). The mapping is newer than this call when the upload itself saved it.
+            // every guest). Only when the upload itself saved the mapping (it differs from the one before).
             val parentMapping = calendarEventSyncDao.getByAndroidId(account.name, parentId)
-            if (parentMapping != null && parentMapping.lastModified >= startedAt) {
+            if (parentMapping != null && parentMapping != mappingBefore) {
                 val baseline = rowBaseline(provider, parentId)
                 calendarEventSyncDao.upsert(
                     parentMapping.copy(sharedFingerprint = baseline.first, cachedTimes = baseline.second)
@@ -7212,14 +7233,26 @@ class CalendarSyncAdapter(
         val inviteZoneRules: java.time.zone.ZoneRules? = null,
         /** EventIcalParts.startText and endText: the local times Proton got, so the invitation states the same. */
         val dtStartText: String? = null,
-        val dtEndText: String? = null
+        val dtEndText: String? = null,
+        /** The invitation's organiser name (inviteOrganizerName); null for the account's name. */
+        val organizerName: String? = null
     )
 
-    /** Outcome of the RFC 5546 organizer decision. */
+    /**
+     * Outcome of the organizer decision ([resolveOrganizer]): [organizerStr] is the ORGANIZER line with its CRLF,
+     * or "" for none; [effectiveOrganizer] the organiser's address, also when no line is written (invitations and
+     * the user's own rows need it). The rest is what [settleOrganizer] decides again with.
+     */
     private class OrganizerDecision(
         val organizerStr: String,
         val effectiveOrganizer: String,
-        val calendarMemberEmail: String?
+        val calendarMemberEmail: String?,
+        val phoneOrganizer: String,
+        val userOwned: Boolean,
+        val hasGuests: Boolean,
+        val userAddressEmails: Set<String>,
+        /** Whether the user organises the event (their own rows were then left out of the guests). */
+        val organizerIsUser: Boolean
     )
 
     /** ATTENDEE iCal lines plus the matching cleartext Attendees[] array. */
@@ -7286,11 +7319,11 @@ class CalendarSyncAdapter(
         // compatibility: Proton's web app treats an event whose UID matches neither that form nor the
         // `proton-calendar-` prefix as imported (getIsProtonUID), and then does not let the user edit its participants.
         var uid2445 = (cursor.getString(7) ?: "${java.util.UUID.randomUUID()}@proton.me").take(SyncConstants.MAX_UID_LENGTH)
-        // Clamp RRULE to Proton's limits (COUNT ≤ 499, UNTIL ≤ 2037-12-31). Stock
+        // Clamp RRULE to Proton's limits (COUNT ≤ 499, UNTIL no later than 2037-12-31T00:00). Stock
         // calendar apps can carry e.g. an Outlook-style "forever" UNTIL=45000831 into
         // CalendarContract; unclamped, that upload is rejected server-side on every sync.
         val rawRrule = cursor.getString(8)
-        val rrule = ICalUtils.clampRrule(rawRrule)
+        val rrule = ICalUtils.clampRrule(rawRrule, cursor.getLong(3))
         if (rrule != rawRrule) {
             SyncLog.w(TAG, "Event $androidEventId RRULE exceeds Proton limits - clamped '$rawRrule' → '$rrule'")
         }
@@ -7333,6 +7366,11 @@ class CalendarSyncAdapter(
         SyncLog.d(TAG, "Upload event $androidEventId: allDay=$allDay tz=$timezone$tzLogSuffix " +
             "rrule=${rrule ?: "(none)"} duration=${durationStr ?: "(none)"} " +
             "exdate=${exdate ?: "(none)"}")
+        if (timezone == "UTC" && rawTimezone.contains('/') && !rawTimezone.startsWith("Etc/", ignoreCase = true)) {
+            // A geographic zone that ends as UTC loses its summer time on Proton: worth seeing in a shared log.
+            SyncLog.w(TAG, "Upload event $androidEventId: zone '$rawTimezone' is not one Proton accepts and has no " +
+                "known equivalent, so it goes up as UTC")
+        }
 
         return LocalEventRow(
             title = title,
@@ -7390,7 +7428,16 @@ class CalendarSyncAdapter(
     private fun readAttendees(
         provider: ContentProviderClient,
         androidEventId: Long
-    ): MutableList<AttendeeInfo> {
+    ): MutableList<AttendeeInfo> = readAttendeesOrNull(provider, androidEventId) ?: mutableListOf()
+
+    /**
+     * The event's attendee rows, or null when they could not be read. The upload needs to tell the two apart: it
+     * sends the whole guest list, so an empty list from a failed read took every guest (and the organiser) off Proton.
+     */
+    private fun readAttendeesOrNull(
+        provider: ContentProviderClient,
+        androidEventId: Long
+    ): MutableList<AttendeeInfo>? {
         val attendees = mutableListOf<AttendeeInfo>()
         try {
             val attendeeCursor = provider.query(
@@ -7432,6 +7479,7 @@ class CalendarSyncAdapter(
             }
         } catch (e: Exception) {
             SyncLog.w(TAG, "Failed to read attendees for event $androidEventId: ${e.message}")
+            return null
         }
         return attendees
     }
@@ -7631,54 +7679,36 @@ class CalendarSyncAdapter(
     }
 
     /**
-     * Decide the ORGANIZER line. Per RFC 5546 (iTIP) the organizer of an event must
-     * not change once set, so we preserve a real third-party organizer when one is
-     * present — otherwise events imported from Google Calendar (or any other source)
-     * get their original organizer overwritten on every update and Proton's WebUI
-     * then rejects further edits with "Organizer modification detected".
+     * Decide who organises the event, which of its attendee rows go up as guests, and the ORGANIZER line
+     * ([OrganizerLines.decide] has the rules and the reasons: Proton's web client refuses an "All events" save of
+     * a series whose stored organiser has no CN or differs from the one it rebuilds, B-102).
      *
-     * CalendarContract.Events.ORGANIZER may hold one of:
-     *   1. A real third-party email — events imported from Google, invitations the
-     *      user accepted, etc. We must preserve these verbatim.
-     *   2. Our own account.name (typically "<username>@proton.me") — for events the
-     *      user just created in the Android Calendar app. AOSP's EditEventHelper
-     *      sets Events.ORGANIZER = Calendars.OWNER_ACCOUNT, and we set
-     *      OWNER_ACCOUNT = account.name. account.name *contains* an @ but isn't
-     *      necessarily the right Proton sender (e.g. multi-address users whose
-     *      calendar was created from an alias). Upgrade to the canonical Proton
-     *      calendar member email when we know it.
-     *   3. account.name without @ — pre-account-rename edge case. Synthesize a
-     *      proper organizer from the calendar member email.
-     *   4. Empty — same fallback as (3).
+     * The phone's organiser comes from CalendarContract.Events.ORGANIZER, which holds one of:
+     *   1. Someone else's address: an imported event, an invitation, the owner of a shared calendar. Kept as it is.
+     *   2. One of the user's own addresses: the download writes Proton's organiser there, or the calendar's
+     *      address when Proton's copy has none (CalendarMapper), and calendar apps write the calendar's
+     *      OWNER_ACCOUNT, which this app sets to the calendar member's address. Taken as the calendar member's
+     *      address when that is known.
+     *   3. A name without '@', or nothing: rows from older versions. The calendar member's address too.
+     * Proton's own line ([protonLine]: "" when its copy has none or the event is new, null when not known) wins
+     * over the phone's: an organiser is never changed here, not even from one of the user's addresses to another.
      *
-     * RFC 5545 §3.6.1: the ORGANIZER property is REQUIRED only for group-scheduled
-     * events (those with ATTENDEEs). Personal events should omit it. Adding an
-     * ORGANIZER to an event that originally had none is a structural change
-     * Proton's WebUI flags as "Organizer modification detected", even though the
-     * API accepts the upload (opCode=1000). So we emit it only when:
-     *   - hasAttendees → MUST emit (per RFC 5546 iTIP for group-scheduled events)
-     *   - storedHasEmail → emit and preserve/canonicalize. Either the event was
-     *     group-scheduled at some point (organizer set then), or it was imported
-     *     with an organizer; either way, removing it now would itself be a
-     *     structural change Proton would flag.
-     *   - neither → omit. Personal event whose stored organizer is just our
-     *     CalendarMapper fallback `accountName` (no @). Proton's stored event has
-     *     no ORGANIZER and we keep it that way so subsequent WebUI edits work.
-     *
-     * [OrganizerDecision.effectiveOrganizer] is returned even when the line is omitted, because the
-     * downstream invite and attendee paths still need to know who the organizer is.
+     * When the user organises the event, their own rows ([ownGuestEmails]: their addresses and the organiser) are
+     * removed from [attendees], in place: neither Proton client lists the organiser as a guest, calendar apps and
+     * the provider keep one (AOSP fabricates a row for OWNER_ACCOUNT), and the invitation leaves them out too. Also
+     * a row Proton already lists, which versions before 2.2.7 sent with their edits: device-tested on 2026-12-08, Proton
+     * takes the token off its list without RemovedAttendeeAddresses, keeps the guests' answers, and the guests' copies
+     * then count the organiser out too. Someone else's event keeps its rows as Proton has them.
      */
     private fun resolveOrganizer(
         account: Account,
         androidEventId: Long,
-        organizer: String,
+        row: LocalEventRow,
         calInfo: CalendarInfo?,
-        attendeeCount: Int
+        attendees: MutableList<AttendeeInfo>,
+        protonLine: String?
     ): OrganizerDecision {
-        val hasAttendees = attendeeCount > 0
-        val storedHasEmail = organizer.contains('@')
-        val needsOrganizer = hasAttendees || storedHasEmail
-
+        val organizer = row.organizer
         // Primary source: KeyManager's address-key map, populated by
         // unlockAddressKeys[WithMailboxPassword]. Contains every Proton address the user owns on
         // this account (primary, alias, custom-domain), all lowercased. Defensive fallback when the
@@ -7692,43 +7722,95 @@ class CalendarSyncAdapter(
             }
         val calendarMemberEmail = memberForUser(calInfo?.members, userAddressEmails)?.email
         val isUserOwned = organizer.lowercase() in userAddressEmails
-        val (effectiveOrganizer, organizerSource) = when {
-            organizer.isEmpty() ->
-                // Nothing stored → synthesize from calendar member email.
-                (calendarMemberEmail ?: account.name) to "synthesized-empty"
-            isUserOwned ->
-                // Stored organizer is one of this user's own Proton addresses → upgrade
-                // to the canonical calendar member email so Proton's WebUI accepts edits.
-                (calendarMemberEmail ?: organizer) to "canonical-user-owned"
-            organizer.contains('@') ->
-                // Real third-party organizer (Google import, external invitation, etc.)
-                // → preserve verbatim per RFC 5546 (iTIP).
-                organizer to "preserved-third-party"
-            else ->
-                // Stored organizer is a bare name (e.g. CalendarMapper fallback).
-                // Synthesize from canonical.
-                (calendarMemberEmail ?: organizer) to "synthesized-name-only"
+        val (phoneOrganizer, organizerSource) = when {
+            organizer.isEmpty() -> (calendarMemberEmail ?: account.name) to "synthesized-empty"
+            isUserOwned -> (calendarMemberEmail ?: organizer) to "canonical-user-owned"
+            organizer.contains('@') -> organizer to "preserved-third-party"
+            else -> (calendarMemberEmail ?: organizer) to "synthesized-name-only"
         }
-
-        val organizerStr = if (!needsOrganizer) {
-            SyncLog.i(TAG, "Event $androidEventId organizer: omitted (personal event - " +
-                "no attendees, no stored email; RFC 5545 §3.6.1) [stored=${LogRedaction.addressOrShape(organizer)}]")
-            ""
+        val userOwned = organizerSource != "preserved-third-party"
+        val isOwnAddress: (String) -> Boolean = { normalizeGuestEmail(it) in userAddressEmails }
+        val protonAddress = protonLine?.let { OrganizerLines.addressOf(it) }
+        val organizerIsUser = protonAddress?.let(isOwnAddress) ?: userOwned
+        // Debug builds only: the own-rows-fixture verb (SyncPreferences.debugOwnRowsFixtureKey).
+        val ownRowsFixture = if (me.proton.sync.BuildConfig.DEBUG) {
+            PreferenceManager.getDefaultSharedPreferences(context).getString(SyncPreferences.debugOwnRowsFixtureKey(account.name), null)
+        } else null
+        val ownRows = if (organizerIsUser && ownRowsFixture != "send") {
+            val own = ownGuestEmails(account, protonAddress ?: phoneOrganizer)
+            val before = attendees.size
+            attendees.removeAll { normalizeGuestEmail(it.email) in own }
+            before - attendees.size
         } else {
-            // Through addressOrShape: a stored organizer can be a bare name (synthesized-name-only above), which the
-            // log's address mask cannot see.
-            SyncLog.i(TAG, "Event $androidEventId organizer: stored=${LogRedaction.addressOrShape(organizer)} " +
-                "→ uploading=${LogRedaction.addressOrShape(effectiveOrganizer)} " +
-                "(source=$organizerSource, calendarOwner='$calendarMemberEmail', " +
-                "accountName='${account.name}', userOwned=$isUserOwned, " +
-                "knownAddrs=${userAddressEmails.size}, attendees=$attendeeCount)")
-            "ORGANIZER:mailto:$effectiveOrganizer\r\n"
+            if (organizerIsUser) SyncLog.w(TAG, "Event $androidEventId: own-rows fixture 'send': the user's own rows go up as before 2.2.7")
+            0
         }
+        val decision = OrganizerLines.decide(phoneOrganizer, userOwned, attendees.isNotEmpty(), protonLine, isOwnAddress)
+        // Through addressOrShape: a stored organizer can be a bare name (synthesized-name-only above), which the
+        // log's address mask cannot see.
+        SyncLog.i(TAG, "Event $androidEventId organizer: stored=${LogRedaction.addressOrShape(organizer)} " +
+            "(source=$organizerSource) -> ${if (decision.line.isEmpty()) "no ORGANIZER line" else
+                "ORGANIZER of ${LogRedaction.addressOrShape(decision.organizer)}"} " +
+            "(Proton's copy: ${when { protonLine == null -> "not known"; protonAddress == null -> "none"
+                else -> if (protonLine == decision.line) "kept as stored" else "rewritten" }}, " +
+            "guests=${attendees.size}${if (ownRows > 0) ", own rows left out=$ownRows" else ""}, " +
+            "knownAddrs=${userAddressEmails.size})")
 
         return OrganizerDecision(
+            organizerStr = if (decision.line.isEmpty()) "" else "${decision.line}\r\n",
+            effectiveOrganizer = decision.organizer,
+            calendarMemberEmail = calendarMemberEmail,
+            phoneOrganizer = phoneOrganizer,
+            userOwned = userOwned,
+            hasGuests = attendees.isNotEmpty(),
+            userAddressEmails = userAddressEmails,
+            organizerIsUser = organizerIsUser
+        )
+    }
+
+    /**
+     * Proton's ORGANIZER line for [resolveOrganizer]: the mapping's for an existing event (null when it is not known
+     * yet); for a new single edit of a series its parent's, which Proton's clients copy into a single edit as it is;
+     * "" for a new event, which Proton has nothing of. Non-suspend: the parent's mapping is read with runBlocking.
+     */
+    private fun protonOrganizerLine(account: Account, row: LocalEventRow, existingMapping: CalendarEventSyncEntity?): String? {
+        if (existingMapping != null) return existingMapping.cachedOrganizerLine
+        val parentId = row.originalId ?: return ""
+        return runBlocking { calendarEventSyncDao.getByAndroidId(account.name, parentId) }?.cachedOrganizerLine
+    }
+
+    /**
+     * The invitation's organiser name: the CN Proton stores for the organiser when it is a name (a display name
+     * Proton web wrote), so guests see the organiser as Proton shows them; else the account's own name, which
+     * CalendarInviteSender uses as the CN when it is not an address.
+     */
+    private fun inviteOrganizerName(organizerLine: String?, account: Account): String =
+        organizerLine?.trim()?.takeIf { it.isNotEmpty() }?.let { OrganizerLines.cnOf(it) }
+            ?.takeIf { it.isNotBlank() && !it.contains('@') } ?: account.name
+
+    /**
+     * The same decision with Proton's line as an update's GET found it: for a mapping that did not know it yet
+     * (rows synced before the line was cached), or whenever the update read the event anyway, since the cached line
+     * may be older. The guest rows stay as [resolveOrganizer] left them.
+     */
+    private fun settleOrganizer(decision: OrganizerDecision, protonLine: String?, androidEventId: Long): OrganizerDecision {
+        if (protonLine == null) return decision
+        val isOwnAddress: (String) -> Boolean = { normalizeGuestEmail(it) in decision.userAddressEmails }
+        val settled = OrganizerLines.decide(decision.phoneOrganizer, decision.userOwned, decision.hasGuests, protonLine, isOwnAddress)
+        val organizerStr = if (settled.line.isEmpty()) "" else "${settled.line}\r\n"
+        if (organizerStr == decision.organizerStr && settled.organizer == decision.effectiveOrganizer) return decision
+        SyncLog.i(TAG, "Event $androidEventId organizer, with Proton's copy read: " +
+            "${if (settled.line.isEmpty()) "no ORGANIZER line" else "ORGANIZER of ${LogRedaction.addressOrShape(settled.organizer)}"} " +
+            "(${if (protonLine == settled.line) "kept as stored" else "Proton's line rewritten"})")
+        return OrganizerDecision(
             organizerStr = organizerStr,
-            effectiveOrganizer = effectiveOrganizer,
-            calendarMemberEmail = calendarMemberEmail
+            effectiveOrganizer = settled.organizer,
+            calendarMemberEmail = decision.calendarMemberEmail,
+            phoneOrganizer = decision.phoneOrganizer,
+            userOwned = decision.userOwned,
+            hasGuests = decision.hasGuests,
+            userAddressEmails = decision.userAddressEmails,
+            organizerIsUser = decision.organizerIsUser
         )
     }
 
@@ -7751,19 +7833,29 @@ class CalendarSyncAdapter(
      * Build the AttendeesEventContent type-3 ICS lines and the matching clear-text Attendees array.
      * The layout Proton's own clients write: ATTENDEE goes in a separate encrypted AttendeesEventContent,
      * with an x-pm-token parameter; the clear-text Attendees array carries Token + Status for each.
+     *
+     * Every line has a CN: the row's name (unless it holds an '@'), else the address, as Proton web writes it. Web takes the CN as the
+     * guest's address when it checks the note a Proton guest answered with, and without one it never applies
+     * that guest's answer (B-102).
+     *
+     * On the user's own event the role is one Proton's clients know: OPT-PARTICIPANT for an optional guest, else
+     * REQ-PARTICIPANT, as the invitation says it too ([resolveOrganizer] has already left the organiser's and the
+     * user's rows out, so no CHAIR). On someone else's event ([keepRoles]: an imported invitation) the rows keep
+     * the roles they came down with: CHAIR for the organiser's row, NON-PARTICIPANT for TYPE_NONE.
      */
-    private fun buildAttendeeIcs(uid: String, attendees: List<AttendeeInfo>): AttendeeIcsParts {
+    private fun buildAttendeeIcs(uid: String, attendees: List<AttendeeInfo>, keepRoles: Boolean = false): AttendeeIcsParts {
         val cr = "\r\n"
         val attendeeIcsLines = StringBuilder()
         val apiAttendees = mutableListOf<SyncAttendee>()
         for (att in attendees) {
             val role = when {
-                att.relationship == CalendarContract.Attendees.RELATIONSHIP_ORGANIZER -> "CHAIR"
+                keepRoles && att.relationship == CalendarContract.Attendees.RELATIONSHIP_ORGANIZER -> "CHAIR"
                 att.type == CalendarContract.Attendees.TYPE_OPTIONAL -> "OPT-PARTICIPANT"
-                att.type == CalendarContract.Attendees.TYPE_NONE -> "NON-PARTICIPANT"
+                keepRoles && att.type == CalendarContract.Attendees.TYPE_NONE -> "NON-PARTICIPANT"
                 else -> "REQ-PARTICIPANT"
             }
-            val cnParam = if (!att.name.isNullOrEmpty()) ";CN=${CalendarInviteSender.icsParamValue(att.name)}" else ""
+            // A name with '@' is an address a contacts app mangled ("bob@example com", manifest 14e): the address.
+            val cnParam = ";CN=${CalendarInviteSender.icsParamValue(att.name?.takeIf { it.isNotBlank() && !it.contains('@') } ?: att.email)}"
             val tokenHash = protonAttendeeToken(uid, att.email)
             attendeeIcsLines.append("ATTENDEE;ROLE=$role;RSVP=TRUE${cnParam};X-PM-TOKEN=$tokenHash:mailto:${att.email}${cr}")
             // Map Android status to Proton status
@@ -7996,14 +8088,17 @@ class CalendarSyncAdapter(
         }
         val breaking = isBreakingChange(serverDtStart, serverDtEnd, serverRrule, currentDtStart, currentDtEnd, currentRrule)
         val reaskPending = prefs.getStringSet("invite_reask_$protonEventId", null).orEmpty().map { normalizeGuestEmail(it) }.toSet()
+        // The user's own tokens: their rows are left out of the guests (resolveOrganizer), while Proton may still list one.
+        val userTokens = own.flatMap { attendeeTokenCandidates(it, listOf(row.uid2445, updateUid)) }.toSet()
         val plan = planGuestStatuses(
             guests, server?.statusByToken, server?.count ?: 0, recipients, breaking, reaskPending,
             addedToProton = guestsNewToProton(
                 guests, server?.statusByToken?.keys, server?.truncated == false,
-                recordedMatched = !recordedOnServer.isNullOrEmpty()
+                recordedMatched = !recordedOnServer.isNullOrEmpty(), userTokens = userTokens
             ),
             removedFromProton = recordedOnServer.orEmpty() - own,
-            sharedEventId = server?.sharedEventId ?: existingEvent?.sharedEventId
+            sharedEventId = server?.sharedEventId ?: existingEvent?.sharedEventId,
+            userTokens = userTokens
         )
         if (hasGuests || plan.removedFromProton.isNotEmpty()) logGuestPlan("Update", androidEventId, plan, server, breaking)
         return plan
@@ -8040,7 +8135,10 @@ class CalendarSyncAdapter(
             row.dtStartMillis, parts.effectiveDtEndMillis, row.originalInstanceTime,
             parentId?.let { parentDurationMillis(provider, it) }
         )
-        val plan = planGuestStatuses(guests, server?.statusByToken, server?.count ?: 0, recipients, breaking = moved)
+        val plan = planGuestStatuses(
+            guests, server?.statusByToken, server?.count ?: 0, recipients, breaking = moved,
+            userTokens = own.flatMap { attendeeTokenCandidates(it, listOf(row.uid2445)) }.toSet()
+        )
         if (guests.any { !it.own }) logGuestPlan("Occurrence edit", androidEventId, plan, server, moved)
         return plan
     }
@@ -8218,7 +8316,8 @@ class CalendarSyncAdapter(
     ): List<CalendarInviteSender.AttendeeInfo> = attendees.map { att ->
         CalendarInviteSender.AttendeeInfo(
             att.email, att.name, protonAttendeeToken(uid, att.email),
-            plan?.invitePartstat(att.email) ?: "NEEDS-ACTION"
+            plan?.invitePartstat(att.email) ?: "NEEDS-ACTION",
+            role = if (att.type == CalendarContract.Attendees.TYPE_OPTIONAL) "OPT-PARTICIPANT" else "REQ-PARTICIPANT"
         )
     }
 
@@ -8235,7 +8334,6 @@ class CalendarSyncAdapter(
         parts: EventIcalParts,
         organizerInfo: OrganizerDecision,
         attendees: List<AttendeeInfo>,
-        existingMapping: CalendarEventSyncEntity,
         newSequence: Int,
         suppressAttendeeEmails: Boolean,
         plan: GuestStatusPlan,
@@ -8269,12 +8367,13 @@ class CalendarSyncAdapter(
                 attendees = inviteAttendeesFor(attendees, row.uid2445, plan),
                 sharedEventId = plan.sharedEventId, sessionKey = invitationSessionKey(account, sharedKeyPacket),
                 sequence = newSequence, userAddresses = keyManager.getAddressEmails(account.name),
-                created = existingMapping.lastModified * 1000,
+                // No CREATED: the mapping knows when Proton last changed the event, not when it was made.
+                created = 0,
                 lastModified = System.currentTimeMillis(), availability = row.availability,
                 rruleLine = parts.rruleStr.ifEmpty { null },
                 exdateLines = parts.exdateStr.ifEmpty { null },
                 recurrenceIdLine = parts.recurrenceIdStr.ifEmpty { null },
-                organizerName = account.name,
+                organizerName = inviteOrganizerName(organizerInfo.organizerStr, account),
                 zoneRules = parts.inviteZoneRules,
                 dtStartText = parts.startText,
                 dtEndText = parts.endText
@@ -8366,7 +8465,10 @@ class CalendarSyncAdapter(
     ): UploadOutcome {
         val row = readEventRow(provider, androidEventId) ?: return UploadOutcome.DONE
 
-        // Validate date range (Proton supports 1970-01-01 to 2037-12-31)
+        // Validate date range (Proton supports 1970-01-01 to 2037-12-31). A start on 2037-12-31 still goes up, as
+        // Proton for Android sends it and the API takes it, although Proton web counts dates after
+        // 2037-12-31T00:00Z as out of range (its invitation view then calls such an event unsupported); refusing
+        // it would leave the event on the phone alone. Repeats are clamped to web's bound (ICalUtils.clampRrule).
         val minEpoch = 0L // 1970-01-01
         val maxEpoch = 2145916800000L // 2038-01-01
         if (row.dtStartMillis < minEpoch || row.dtStartMillis > maxEpoch) {
@@ -8377,7 +8479,7 @@ class CalendarSyncAdapter(
         }
 
         val reminders = readReminders(provider, androidEventId)
-        val attendees = readAttendees(provider, androidEventId)
+        val attendees = readAttendeesOrNull(provider, androidEventId) ?: return UploadOutcome.RETRY
 
         // 2-4. Calendar metadata, member id, and keys come from the upload context
         // prepared once per calendar in uploadDirtyEvents — saves 3 round-trips per event.
@@ -8423,8 +8525,11 @@ class CalendarSyncAdapter(
             existingMapping?.cachedDtStartLine, existingMapping?.cachedDtEndLine,
             timeEditsOf(provider, androidEventId, existingMapping)
         )
-        val organizerInfo = resolveOrganizer(account, androidEventId, row.organizer, calInfo, attendees.size)
-        val attendeeIcs = buildAttendeeIcs(row.uid2445, attendees)
+        // Also removes the user's own rows from attendees when the user organises the event (resolveOrganizer).
+        val organizerInfo = resolveOrganizer(
+            account, androidEventId, row, calInfo, attendees, protonOrganizerLine(account, row, existingMapping)
+        )
+        val attendeeIcs = buildAttendeeIcs(row.uid2445, attendees, keepRoles = !organizerInfo.organizerIsUser)
 
         val protonEventId = existingMapping?.protonEventId
 
@@ -8460,7 +8565,7 @@ class CalendarSyncAdapter(
         suppressAttendeeEmails: Boolean,
         row: LocalEventRow,
         parts: EventIcalParts,
-        organizerInfo: OrganizerDecision,
+        organizerFromRow: OrganizerDecision,
         attendeeIcs: AttendeeIcsParts,
         attendees: List<AttendeeInfo>,
         existingMapping: CalendarEventSyncEntity,
@@ -8495,6 +8600,10 @@ class CalendarSyncAdapter(
         val serverDtStart = baseline.serverDtStart
         val serverDtEnd = baseline.serverDtEnd
         val serverRrule = baseline.serverRrule
+        // The GET's line whenever the update read the event (baseline.existingEvent), else the cached one stands.
+        val organizerInfo = settleOrganizer(
+            organizerFromRow, baseline.serverOrganizerLine.takeIf { baseline.existingEvent != null }, androidEventId
+        )
 
         // If no SharedKeyPacket, this is an event we were invited to (not organizer).
         // Only update our attendee participation status, not the event content.
@@ -8537,9 +8646,11 @@ class CalendarSyncAdapter(
                 return UploadOutcome.RETRY
             }
 
-        // Smart SEQUENCE: only increment when DTSTART, DTEND, or RRULE changed.
-        // Proton's web app does the same (withVeventSequence in WebClients): non-structural changes
-        // (title, description) keep the same sequence.
+        // Smart SEQUENCE: only increment when the DTSTART, DTEND or RRULE text changed; a title or description
+        // change keeps it. Broader than Proton web's rule (withVeventSequence: a moved instant, a flipped all-day
+        // flag, or a rule neither equal after normalisation nor a subset), since a respelled rule or a dropped
+        // one-day all-day DTEND counts here too, but never below it, so a receiver never takes an update for an
+        // old one. Whether guests are asked again is decided apart from this (isBreakingChange).
         // serverDtStart / serverDtEnd / serverRrule come from the cache or the GET above.
         val storedSequence = existingMapping?.sequence ?: 0
         // Compare structural properties — build current values for comparison
@@ -8640,7 +8751,10 @@ class CalendarSyncAdapter(
                     currentRrule = currentRrule,
                     recurrenceIdStr = recurrenceIdStr,
                     provider = provider,
-                    androidEventId = androidEventId
+                    androidEventId = androidEventId,
+                    organizerLine = organizerInfo.organizerStr.trim(),
+                    sharedEventId = guestPlan.sharedEventId,
+                    serverModifyTime = serverModifyTime(updateResponse.body())
                 )
             )
 
@@ -8686,7 +8800,9 @@ class CalendarSyncAdapter(
         // The RSVP-only branch below still requires the GET because it walks the server's
         // attendee list to find our token, which we don't cache.
         val cachedSharedKeyPacket = existingMapping.cachedSharedKeyPacket
-        val canUseCache = existingMapping.cachedIsOrganizer == 1 && cachedSharedKeyPacket != null
+        // Also only with Proton's ORGANIZER line known: rows synced before it was cached read it once here.
+        val canUseCache = existingMapping.cachedIsOrganizer == 1 && cachedSharedKeyPacket != null &&
+            existingMapping.cachedOrganizerLine != null
 
         val existingSharedKeyPacket: String?
         val existingEvent: CalendarEventDetail?
@@ -8695,6 +8811,7 @@ class CalendarSyncAdapter(
         val serverDtStart: String?
         val serverDtEnd: String?
         val serverRrule: String?
+        val serverOrganizerLine: String?
 
         if (canUseCache) {
             SyncLog.d(TAG, "Using cached event fields for $protonEventId, skipping GET")
@@ -8705,6 +8822,7 @@ class CalendarSyncAdapter(
             serverDtStart = existingMapping.cachedDtStartLine
             serverDtEnd = existingMapping.cachedDtEndLine
             serverRrule = existingMapping.cachedRrule
+            serverOrganizerLine = existingMapping.cachedOrganizerLine
         } else {
             val eventDetailResponse = apiClient.getCalendarEvent(account.name, protonCalendarId, protonEventId!!)
             if (!eventDetailResponse.isSuccessful) {
@@ -8723,6 +8841,7 @@ class CalendarSyncAdapter(
             serverDtStart = cache?.dtStartLine
             serverDtEnd = cache?.dtEndLine
             serverRrule = cache?.rrule
+            serverOrganizerLine = cache?.organizerLine
         }
 
         return UpdateBaseline(
@@ -8732,7 +8851,8 @@ class CalendarSyncAdapter(
             authoritativeUid = authoritativeUid,
             serverDtStart = serverDtStart,
             serverDtEnd = serverDtEnd,
-            serverRrule = serverRrule
+            serverRrule = serverRrule,
+            serverOrganizerLine = serverOrganizerLine
         )
     }
 
@@ -8797,7 +8917,7 @@ class CalendarSyncAdapter(
         SyncLog.d(TAG, "Update type-2 for event $androidEventId: seq=$newSequence hasRrule=${rruleStr.isNotEmpty()} hasExdate=${exdateStr.isNotEmpty()}")
 
         // SharedEventContent type-3: encrypted sensitive data for update
-        val updateType3ICal = ICalUtils.sharedEncryptedPart(prodId, updateUid, nowStamp, null, recurrenceIdStr, title, description, location)
+        val updateType3ICal = ICalUtils.sharedEncryptedPart(prodId, updateUid, nowStamp, null, title, description, location)
         SyncLog.d(TAG, "Update type-3 for event $androidEventId: hasDesc=${description.isNotEmpty()} hasLoc=${location.isNotEmpty()}")
 
         // CalendarEventContent type-2: calendar-level signed data (STATUS, TRANSP, EXDATE)
@@ -8881,7 +9001,10 @@ class CalendarSyncAdapter(
         )
     }
 
-    /** The SEQUENCE this update will carry: one more only on a structural change, and never below the parent's. */
+    /**
+     * The SEQUENCE this update will carry: one more when the DTSTART, DTEND or RRULE text changed, and never below
+     * the parent's. Not Proton web's rule (see the caller); it only has to rise whenever web's would.
+     */
     private suspend fun decideUpdateSequence(
         account: Account,
         androidEventId: Long,
@@ -8966,7 +9089,7 @@ class CalendarSyncAdapter(
         if (stamp == null) {
             SyncLog.d(TAG, "events/sync response carried no LastEditTime; stamping the mapping with this phone's clock")
         } else {
-            SyncLog.d(TAG, "Stamped the mapping with the server's LastEditTime ($stamp)")
+            SyncLog.d(TAG, "Stamped the mapping with the server's change time ($stamp)")
         }
         return stamp
     }
@@ -8983,7 +9106,10 @@ class CalendarSyncAdapter(
         currentRrule: String?,
         recurrenceIdStr: String,
         provider: ContentProviderClient,
-        androidEventId: Long
+        androidEventId: Long,
+        organizerLine: String,
+        sharedEventId: String?,
+        serverModifyTime: Long?
     ): CalendarEventSyncEntity {
         val baseline = rowBaseline(provider, androidEventId)
         return existingMapping.copy(
@@ -9006,7 +9132,11 @@ class CalendarSyncAdapter(
             // prompt for a change that collides with nothing.
             sharedFingerprint = baseline.first,
             // The times the cached lines above are the text for, as they stand now (UploadTimes).
-            cachedTimes = baseline.second
+            cachedTimes = baseline.second,
+            // The ORGANIZER line just signed ("" for none), which is now Proton's.
+            cachedOrganizerLine = organizerLine,
+            cachedSharedEventId = sharedEventId ?: existingMapping.cachedSharedEventId,
+            cachedModifyTime = serverModifyTime ?: existingMapping.cachedModifyTime
         )
     }
 
@@ -9187,7 +9317,7 @@ class CalendarSyncAdapter(
         // Invitations to new guests, updates to existing ones, cancellations to removed ones.
         val updateHasFailedInvites = sendUpdateInviteEmails(
             account, androidEventId, protonEventId, row, parts, organizerInfo, attendees,
-            existingMapping, newSequence, suppressAttendeeEmails, guestPlan, existingSharedKeyPacket
+            newSequence, suppressAttendeeEmails, guestPlan, existingSharedKeyPacket
         )
 
         // The upload succeeded, so the dirty flag goes, unless the user changed the event while the mail
@@ -9350,7 +9480,9 @@ class CalendarSyncAdapter(
                             timeBlock = timeBlock,
                             rrule = rrule,
                             uid2445 = uid2445,
-                            recurrenceIdStr = recurrenceIdStr
+                            recurrenceIdStr = recurrenceIdStr,
+                            organizerLine = organizerInfo.organizerStr.trim(),
+                            responses = responses
                         )
                     )
                     writeSyncIdBack(
@@ -9411,7 +9543,8 @@ class CalendarSyncAdapter(
                     originalId = originalId,
                     inviteZoneRules = parts.inviteZoneRules,
                     dtStartText = parts.startText,
-                    dtEndText = parts.endText
+                    dtEndText = parts.endText,
+                    organizerName = inviteOrganizerName(organizerInfo.organizerStr, account)
                 )
             )
 
@@ -9515,7 +9648,7 @@ class CalendarSyncAdapter(
         )
 
         // SharedEventContent type-3: encrypted sensitive data (SUMMARY, DESCRIPTION, LOCATION, CREATED)
-        val type3ICal = ICalUtils.sharedEncryptedPart(prodId, uid2445, nowStamp, nowStamp, recurrenceIdStr, title, description, location)
+        val type3ICal = ICalUtils.sharedEncryptedPart(prodId, uid2445, nowStamp, nowStamp, title, description, location)
 
         // 8. Encrypt type-3 with calendar key and split into KeyPacket + DataPacket.
         //
@@ -9837,7 +9970,7 @@ class CalendarSyncAdapter(
                         rruleLine = event.rruleStr.ifEmpty { null },
                         exdateLines = event.exdateStr.ifEmpty { null },
                         recurrenceIdLine = event.recurrenceIdStr.ifEmpty { null },
-                        organizerName = account.name,
+                        organizerName = event.organizerName ?: account.name,
                         zoneRules = event.inviteZoneRules,
                         dtStartText = event.dtStartText,
                         dtEndText = event.dtEndText
@@ -9895,7 +10028,9 @@ class CalendarSyncAdapter(
         timeBlock: String,
         rrule: String?,
         uid2445: String,
-        recurrenceIdStr: String
+        recurrenceIdStr: String,
+        organizerLine: String,
+        responses: List<Map<String, Any>>?
     ): CalendarEventSyncEntity {
         // Populate the cache up-front so the next upload of this event skips
         // GET /calendar/events/{id}. SharedKeyPacket is what we just sent;
@@ -9934,7 +10069,14 @@ class CalendarSyncAdapter(
             // like one, and emailed every guest for a reminder change.
             sharedFingerprint = baseline.first,
             // The times the lines above are the text for (UploadTimes).
-            cachedTimes = baseline.second
+            cachedTimes = baseline.second,
+            // The ORGANIZER line just signed ("" for none), and the shared event id Proton gave the event.
+            cachedOrganizerLine = organizerLine,
+            cachedSharedEventId = responses?.firstOrNull()?.let { resp ->
+                @Suppress("UNCHECKED_CAST")
+                ((resp["Response"] as? Map<String, Any>)?.get("Event") as? Map<String, Any>)?.get("SharedEventID") as? String
+            },
+            cachedModifyTime = serverModifyTime(mapOf("Responses" to (responses ?: emptyList<Map<String, Any>>())))
         )
     }
 

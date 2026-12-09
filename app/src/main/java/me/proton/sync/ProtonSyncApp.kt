@@ -841,6 +841,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
                 .remove(SyncPreferences.reLoginReasonKey(accountName))
                 .remove(SyncPreferences.verificationPostedAtKey(accountName))
+                .remove(SyncPreferences.reLoginPostedAtKey(accountName))
                 .apply()
             try {
                 context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID_AUTH + accountName.hashCode())
@@ -882,6 +883,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             // was posted, so it is not posted again too soon once it has gone (SyncUtils.shouldPostVerificationNotice).
             androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit().apply {
                 putString(SyncPreferences.reLoginReasonKey(accountName), reason.name)
+                putLong(SyncPreferences.reLoginPostedAtKey(accountName), System.currentTimeMillis())
                 if (reason == AuthFailReason.VERIFICATION_REQUIRED) {
                     putLong(SyncPreferences.verificationPostedAtKey(accountName), System.currentTimeMillis())
                 }

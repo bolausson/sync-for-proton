@@ -84,6 +84,10 @@ interface CalendarEventSyncDao {
     @Query("SELECT proton_event_id FROM calendar_event_sync WHERE account_name = :accountName AND android_event_id = :androidId")
     suspend fun protonIdsOfRow(accountName: String, androidId: Long): List<String>
 
+    /** The ModifyTime a mapping last saw for its event (calendar_event_sync.cached_modify_time), in one statement. */
+    @Query("UPDATE calendar_event_sync SET cached_modify_time = :modifyTime WHERE account_name = :accountName AND proton_event_id = :protonId")
+    suspend fun setModifyTime(accountName: String, protonId: String, modifyTime: Long): Int
+
     /** Give one mapping another Proton id in one statement (the debug churn-fixture verb). */
     @Query("UPDATE calendar_event_sync SET proton_event_id = :newId WHERE account_name = :accountName AND proton_event_id = :oldId")
     suspend fun renameEvent(accountName: String, oldId: String, newId: String): Int

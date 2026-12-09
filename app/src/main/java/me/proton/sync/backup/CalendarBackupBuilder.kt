@@ -14,6 +14,7 @@ import me.proton.sync.api.models.CalendarInfo
 import me.proton.sync.api.models.CalendarKey
 import me.proton.sync.api.models.CalendarPassphrase
 import me.proton.sync.calendar.AddressKeysMissing
+import me.proton.sync.calendar.bootstrapNameAndColor
 import me.proton.sync.crypto.CalendarDecryptor
 import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.component.VEvent
@@ -43,6 +44,8 @@ class CalendarBackupBuilder(
     private val calendarDecryptor: CalendarDecryptor,
     /** Whether any address key of the account named is loaded (KeyManager.hasAddressKeys). */
     private val addressKeysLoaded: (String) -> Boolean,
+    /** The account's own addresses, lowercase (KeyManager.getAddressEmails): whose member names the calendar. */
+    private val userAddresses: (String) -> Set<String> = { emptySet() },
 ) {
     /** One serialized calendar. [eventCount] feeds the emptiness guard upstream. */
     data class CalendarIcs(val displayName: String, val fileBaseName: String, val ics: String, val eventCount: Int)
@@ -119,7 +122,7 @@ class CalendarBackupBuilder(
 
     /**
      * Resolve the calendar's friendly display name (mirrors CalendarSyncAdapter): the API
-     * `Name`, else the bootstrap endpoint's `CalendarSettings.Name` / `Members[].Name`, else
+     * `Name`, else the name of the user's own member in the bootstrap (bootstrapNameAndColor), else
      * a generic fallback. Without this the backup file would be named after the raw calendar id.
      */
     private suspend fun resolveName(accountName: String, cal: CalendarInfo): String {
@@ -128,15 +131,7 @@ class CalendarBackupBuilder(
             try {
                 val resp = apiClient.getCalendarBootstrap(accountName, cal.id)
                 if (resp.isSuccessful) {
-                    val body = resp.body()
-                    @Suppress("UNCHECKED_CAST")
-                    val settings = body?.get("CalendarSettings") as? Map<String, Any>
-                    name = settings?.get("Name") as? String
-                    if (name.isNullOrBlank()) {
-                        @Suppress("UNCHECKED_CAST")
-                        val members = body?.get("Members") as? List<Map<String, Any>>
-                        name = members?.firstNotNullOfOrNull { it["Name"] as? String }
-                    }
+                    name = bootstrapNameAndColor(resp.body(), userAddresses(accountName)).first
                 }
             } catch (e: Exception) {
                 SyncLog.w(TAG, "Bootstrap name fetch failed for ${cal.id}: ${e.message}")

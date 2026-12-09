@@ -96,6 +96,29 @@ internal object TimeZoneDebugCommands {
         )
     }
 
+    /**
+     * tz_resolve (extra ids: a comma list, or "all"): the zone [ICalUtils.normalizeTimezone] sends Proton for each id,
+     * beside ICU's canonical id. "all" walks every zone id this phone's ICU knows and lists the geographic ones (with a
+     * slash, not Etc/ or SystemV/) that would go up as UTC. Reads and writes nothing, sends nothing.
+     */
+    fun resolveIds(idsArg: String) {
+        if (idsArg.equals("all", ignoreCase = true)) {
+            val all = android.icu.util.TimeZone.getAvailableIDs()
+            val geographic = all.filter { it.contains('/') && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
+            val utc = geographic.filter { ICalUtils.normalizeTimezone(it) == "UTC" }
+            SyncLog.i(
+                TAG,
+                "tz_resolve all: ${all.size} ids, ${geographic.size} geographic, ${utc.size} of them go up as UTC" +
+                    if (utc.isEmpty()) "" else ": " + utc.joinToString(",")
+            )
+            return
+        }
+        for (id in idsArg.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
+            val canonical = try { android.icu.util.TimeZone.getCanonicalID(id) } catch (_: Throwable) { null }
+            SyncLog.i(TAG, "tz_resolve $id: ICU canonical ${canonical ?: "unknown"}, sent as ${ICalUtils.normalizeTimezone(id)}")
+        }
+    }
+
     /** retime_check: the pass's decisions now, without writing anything. */
     suspend fun retimeCheck(context: Context, account: Account, dao: CalendarEventSyncDao) {
         val client = context.contentResolver.acquireContentProviderClient(CalendarContract.AUTHORITY)

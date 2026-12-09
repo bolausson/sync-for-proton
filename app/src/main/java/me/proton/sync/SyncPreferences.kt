@@ -232,6 +232,14 @@ object SyncPreferences {
     fun debugDefaultCalendarFixtureKey(accountName: String) =
         "debug_default_calendar_fixture_$accountName"
 
+    /**
+     * Debug builds only (the own-rows-fixture verb): "send" makes the account's next calendar uploads keep the user's
+     * own attendee rows on events the user organises, as 2.2.6 and older sent them, to put such a row on Proton for a
+     * test. Absent = the release rule: left out (CalendarSyncAdapter.resolveOrganizer). Release builds never read it.
+     */
+    fun debugOwnRowsFixtureKey(accountName: String) =
+        "debug_own_rows_fixture_$accountName"
+
     // ---- New events held in shared calendars ----
 
     /**
@@ -596,6 +604,10 @@ object SyncPreferences {
     /** When the "verification required" notification of [accountName] was last posted (SyncUtils.shouldPostVerificationNotice). */
     fun verificationPostedAtKey(accountName: String) =
         "verification_posted_at_$accountName"
+
+    /** When the account's sign-in notice ([reLoginReasonKey]) was last posted, any reason; removed with it. */
+    fun reLoginPostedAtKey(accountName: String) =
+        "relogin_posted_at_$accountName"
 
     /** How long after the verification notification went (tapped, swiped, a reboot) it may be posted again. */
     const val VERIFICATION_REPOST_MS = 30L * 60L * 1000L
