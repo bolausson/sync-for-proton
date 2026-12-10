@@ -575,6 +575,8 @@
     <string name="notification_events_rejected_guests_update">doar proprietarul acestui calendar partajat poate modifica evenimentele cu invitați, așa că această modificare nu a fost salvată în Proton.</string>
     <string name="notification_events_rejected_delete">acest cont nu îl poate șterge în Proton, așa că va reveni pe acest telefon la următoarea sincronizare.</string>
     <string name="notification_events_rejected_personal">mementourile sau culoarea dvs. nu au putut fi salvate în Proton, așa că deocamdată se aplică doar pe acest telefon. Modificați-le din nou pentru a reîncerca.</string>
+    <string name="notification_events_rejected_untitled">(fără titlu)</string>
+    <string name="notification_new_event_hold_untitled">(fără titlu)</string>
     <string name="notification_contacts_too_large_title">Unele contacte sunt prea mari pentru acest telefon</string>
     <string name="notification_contacts_too_large_summary">Aceste contacte din %1$s sunt prea mari pentru stocarea de contacte a Android. În Proton rămân complete:</string>
     <string name="notification_contacts_too_large_outdated">acest telefon păstrează o versiune mai veche</string>
@@ -634,6 +636,10 @@
         <item quantity="other">Regulile dvs. de contacte nu se mai potrivesc pentru %1$d de contacte de pe acest telefon (%2$s). Ele rămân în contul dvs. Proton și nu vor fi șterse acolo. Le eliminați de pe acest telefon sau le păstrați?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Păstrați pe telefon</string>
+    <string name="contact_filters_value_waiting">Se așteaptă alegerea dvs.</string>
+    <string name="contact_filter_kept_row">Păstrate pe acest telefon</string>
+    <string name="contact_filter_kept_body">Ați ales Păstrați pe telefon pentru aceste contacte, așa că rămân pe acest telefon și continuă să se sincronizeze, deși regulile dvs. de contacte nu se mai potrivesc pentru ele. Se află oricum în contul dvs. Proton. Alegeți Întrebați din nou, iar următoarea sincronizare va întreba încă o dată dacă să fie eliminate de pe acest telefon.</string>
+    <string name="contact_filter_kept_ask_again">Întrebați din nou</string>
     <string name="contact_filter_tpl_auto_created">Contacte create automat de Proton</string>
     <string name="contact_filter_tpl_auto_created_desc">Exclude contactele care au doar un nume afișat și o adresă de e-mail, fără prenume sau nume de familie. Exact așa arată un contact pe care Proton îl creează dintr-un e-mail.</string>
     <string name="contact_filter_tpl_only_email">Contacte doar cu adresă de e-mail</string>

@@ -57,6 +57,20 @@ object ContactsMapper {
     private fun isPortraitPhoto(photo: ezvcard.property.Photo): Boolean =
         photo.parameters.first(PORTRAIT_PARAM_NAME) == PORTRAIT_PARAM_VALUE
 
+    /**
+     * The number a TEL holds. vCard 4 allows it as a tel: URI (`TEL;VALUE=uri:tel:+1-555-0100`, as vCard files other
+     * apps export write it), and ez-vcard reads every value starting with "tel:" into [ezvcard.property.Telephone.getUri],
+     * with or without VALUE=uri, leaving the text null: through 2.2.7 such a number came down as a phone row without a
+     * number (B-100). Taken from the URI then, an extension after Android's pause (","), which a dialler sends as
+     * tones once the call connects; RFC 3966's ";ext=" form would dial its letters as digits.
+     */
+    internal fun phoneNumberOf(phone: ezvcard.property.Telephone): String? {
+        phone.text?.let { return it }
+        val uri = phone.uri ?: return null
+        val ext = uri.extension
+        return if (ext.isNullOrEmpty()) uri.number else "${uri.number},$ext"
+    }
+
     /** Pick the contact's main avatar photo (non-portrait), falling back to whatever's first. */
     private fun primaryPhoto(vCard: VCard): ezvcard.property.Photo? =
         vCard.photos.firstOrNull { !isPortraitPhoto(it) } ?: vCard.photos.firstOrNull()
@@ -420,6 +434,9 @@ object ContactsMapper {
         // v1.4.27: handle HOME+FAX and WORK+FAX combinations explicitly so the
         // round-trip preserves Android's separate TYPE_FAX_HOME / TYPE_FAX_WORK.
         for (phone in vCard.telephoneNumbers) {
+            // From the text, or from a tel: URI (phoneNumberOf). A TEL without a number writes no row: there is nothing
+            // to dial, and the upload leaves such a row out anyway.
+            val number = phoneNumberOf(phone)?.takeIf { it.isNotBlank() } ?: continue
             val hasHome = phone.types.contains(TelephoneType.HOME)
             val hasWork = phone.types.contains(TelephoneType.WORK)
             val hasFax = phone.types.contains(TelephoneType.FAX)
@@ -439,7 +456,7 @@ object ContactsMapper {
                 ContentProviderOperation.newInsert(dataUri)
                     .withRawContactReference(rawContactId, backReference)
                     .withValue(ContactsContract.Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE)
-                    .withValue(Phone.NUMBER, phone.text)
+                    .withValue(Phone.NUMBER, number)
                     .withValue(Phone.TYPE, type)
                     .build()
             )

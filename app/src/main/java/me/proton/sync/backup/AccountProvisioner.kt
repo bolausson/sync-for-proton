@@ -75,6 +75,11 @@ object AccountProvisioner {
          */
         restoreSyncContacts: Boolean? = null,
         restoreSyncCalendar: Boolean? = null,
+        /**
+         * The address book a new one replaces (a restore that found this account under another name), whose row in the
+         * Contacts provider's Settings it takes over instead of the defaults; null for anything else (B-108).
+         */
+        contactsSettingsFrom: Account? = null,
     ) {
         val displayName = finalSession.accountName
         val account = Account(displayName, ProtonSyncApp.ACCOUNT_TYPE)
@@ -116,42 +121,29 @@ object AccountProvisioner {
         val addressBookAccount = Account(abAccountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
         val abExists = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
             .any { it.name == abAccountName }
+        var abCreated = false
         if (!abExists) {
-            val abAdded = accountManager.addAccountExplicitly(addressBookAccount, null, Bundle().apply {
+            abCreated = accountManager.addAccountExplicitly(addressBookAccount, null, Bundle().apply {
                 putString(SyncConstants.EXTRA_PARENT_ACCOUNT_NAME, displayName)
                 putString(SyncConstants.EXTRA_PARENT_ACCOUNT_TYPE, ProtonSyncApp.ACCOUNT_TYPE)
             })
-            if (!abAdded) {
+            if (!abCreated) {
                 SyncLog.w(TAG, "addAccountExplicitly refused for address-book child '$abAccountName'")
             }
         }
 
-        // Contacts provider settings for the address-book account.
-        try {
-            val contactValues = ContentValues().apply {
-                put(ContactsContract.Settings.ACCOUNT_NAME, addressBookAccount.name)
-                put(ContactsContract.Settings.ACCOUNT_TYPE, addressBookAccount.type)
-                put(ContactsContract.Settings.SHOULD_SYNC, 1)
-                put(ContactsContract.Settings.UNGROUPED_VISIBLE, 1)
-            }
-            context.contentResolver.insert(
-                ContactsContract.Settings.CONTENT_URI
-                    .buildUpon()
-                    .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
-                    .appendQueryParameter(ContactsContract.Settings.ACCOUNT_NAME, addressBookAccount.name)
-                    .appendQueryParameter(ContactsContract.Settings.ACCOUNT_TYPE, addressBookAccount.type)
-                    .build(),
-                contactValues
-            )
-        } catch (e: Exception) {
-            SyncLog.w(TAG, "Failed to set contacts settings: ${e.message}")
-        }
+        // The address book's row in the Contacts provider's Settings ("All other contacts" in the Contacts app's custom
+        // view): for an address book created just now, or one the provider holds no row for. A row that exists is the
+        // user's choice and stays; written here every time through 2.2.7, a restore over this account ticked it on
+        // again (B-108).
+        ensureContactsSettings(context, addressBookAccount, created = abCreated, takeOverFrom = contactsSettingsFrom)
 
         // Enable contacts sync on the ADDRESS BOOK account.
         // Syncable either way: that is what makes the account appear in Android's own sync settings
         // and lets the user turn it on. Only the automatic part waits for their answer.
-        // Re-authentication reaches here too: a session that expired, or Android's own sign-in
-        // prompt for an account that already exists. Applying enableSync=false there switched both
+        // An account that already exists reaches here too: a restore over it, or an old account
+        // picked at the sign-in screen's alias prompt (the card's Re-authenticate goes to
+        // LoginActivity.onReauthComplete instead). Applying enableSync=false there switched both
         // sync types off for somebody who had them on and never asked for anything to change, and
         // said nothing about it. Only a new account takes the flag.
         // enableSync=true is a caller SAYING switch this on, and backup restore is exactly that:
@@ -206,6 +198,83 @@ object AccountProvisioner {
         ContentResolver.setSyncAutomatically(account, authority, true)
         SyncUtils.applyPeriodicSync(context, account, authority, parentAccountName)
         ContentResolver.requestSync(account, authority, SyncScheduling.userSyncExtras(context, parentAccountName))
+    }
+
+    /** An address book's row in the Contacts provider's Settings (ContactsContract.Settings); 1 is on. */
+    data class ContactsSettingsRow(val ungroupedVisible: Int, val shouldSync: Int) {
+        companion object {
+            /** What a new address book starts with: synced, its contacts without a group shown ("All other contacts"). */
+            val DEFAULT = ContactsSettingsRow(ungroupedVisible = 1, shouldSync = 1)
+        }
+    }
+
+    /**
+     * Writes [addressBook]'s Settings row where it is new or missing (B-108), never over one that exists: that holds the
+     * user's choice of "All other contacts" (Contacts, Contacts to display, Customize), or an earlier write of this.
+     * Written for an address book [created] just now (with the row of [takeOverFrom], the one it replaces, where that
+     * has one), and for one the provider holds no row for: nothing stored for it yet (its contacts permission was
+     * missing when it was added, or Contacts Storage was cleared). The provider would otherwise create the row with
+     * the first contact, with "All other contacts" off. Never throws.
+     */
+    fun ensureContactsSettings(context: Context, addressBook: Account, created: Boolean, takeOverFrom: Account? = null) {
+        try {
+            if (!shouldWriteContactsSettings(created) { readContactsSettings(context, addressBook) != null }) return
+            val row = takeOverFrom?.let { from ->
+                try { readContactsSettings(context, from) } catch (_: Exception) { null }
+            } ?: ContactsSettingsRow.DEFAULT
+            writeContactsSettings(context, addressBook, row)
+            SyncLog.i(
+                TAG,
+                "Contacts settings written for address book '${addressBook.name}' " +
+                    "(${if (created) "new" else "the provider had none"}): ungrouped_visible=${row.ungroupedVisible}"
+            )
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Failed to set contacts settings: ${e.message}")
+        }
+    }
+
+    /**
+     * Whether [ensureContactsSettings] writes: always for an address book [created] just now, else only when the provider
+     * has no row ([rowExists], read only then).
+     */
+    internal fun shouldWriteContactsSettings(created: Boolean, rowExists: () -> Boolean): Boolean = created || !rowExists()
+
+    /** [addressBook]'s Settings row as the provider holds it, null when it holds none. Throws when it cannot be read. */
+    fun readContactsSettings(context: Context, addressBook: Account): ContactsSettingsRow? {
+        val cursor = context.contentResolver.query(
+            ContactsContract.Settings.CONTENT_URI,
+            arrayOf(ContactsContract.Settings.UNGROUPED_VISIBLE, ContactsContract.Settings.SHOULD_SYNC),
+            "${ContactsContract.Settings.ACCOUNT_NAME} = ? AND ${ContactsContract.Settings.ACCOUNT_TYPE} = ?",
+            arrayOf(addressBook.name, addressBook.type),
+            null
+        ) ?: throw IllegalStateException("the contacts provider answered no cursor")
+        return cursor.use { c -> if (c.moveToFirst()) ContactsSettingsRow(c.getInt(0), c.getInt(1)) else null }
+    }
+
+    /** Writes [row] as [addressBook]'s Settings row (the provider turns the insert into an update of a row it has). */
+    fun writeContactsSettings(context: Context, addressBook: Account, row: ContactsSettingsRow) {
+        val values = ContentValues().apply {
+            put(ContactsContract.Settings.ACCOUNT_NAME, addressBook.name)
+            put(ContactsContract.Settings.ACCOUNT_TYPE, addressBook.type)
+            put(ContactsContract.Settings.SHOULD_SYNC, row.shouldSync)
+            put(ContactsContract.Settings.UNGROUPED_VISIBLE, row.ungroupedVisible)
+        }
+        context.contentResolver.insert(
+            ContactsContract.Settings.CONTENT_URI.buildUpon()
+                .appendQueryParameter(ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(ContactsContract.Settings.ACCOUNT_NAME, addressBook.name)
+                .appendQueryParameter(ContactsContract.Settings.ACCOUNT_TYPE, addressBook.type)
+                .build(),
+            values
+        )
+    }
+
+    /** [addressBook]'s Settings row for a log line (the contact-fixture show report). Never throws. */
+    fun describeContactsSettings(context: Context, addressBook: Account): String = try {
+        readContactsSettings(context, addressBook)
+            ?.let { "ungrouped_visible=${it.ungroupedVisible} should_sync=${it.shouldSync}" } ?: "no row"
+    } catch (e: Exception) {
+        "unreadable (${e.javaClass.simpleName})"
     }
 
     /**

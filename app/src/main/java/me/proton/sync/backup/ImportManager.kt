@@ -223,6 +223,14 @@ object ImportManager {
                         enableSync = match == null,
                         restoreSyncContacts = acct.syncContacts,
                         restoreSyncCalendar = acct.syncCalendar,
+                        // The same account under another name: its address book's "All other contacts" choice comes
+                        // along (B-108).
+                        contactsSettingsFrom = match?.let {
+                            Account(
+                                me.proton.sync.SyncUtils.addressBookAccountName(android.accounts.AccountManager.get(context), it),
+                                ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK
+                            )
+                        },
                     )
                     if (match != null) {
                         wipeLocalAccountData(context, syncDatabase, match.name)
@@ -510,6 +518,36 @@ object ImportManager {
         val editor = PreferenceManager.getDefaultSharedPreferences(context).edit()
         val result = BackupSettings.writeImported(editor, settings)
         editor.apply()
+        // "Verbose logging" applies at once, as its switch does (B-027): the level was read only at the app's start and
+        // when the settings screen was created, so after a restore the switch could say on while logging stayed off.
+        val verbose = PreferenceManager.getDefaultSharedPreferences(context)
+            .getBoolean(SyncPreferences.KEY_VERBOSE_LOGGING, SyncPreferences.DEFAULT_VERBOSE_LOGGING)
+        if (verbose != SyncLog.isVerboseEnabled()) {
+            SyncLog.setVerboseEnabled(verbose)
+            SyncLog.i(TAG, "Verbose logging ${if (verbose) "enabled" else "disabled"} by the restored settings")
+        }
+        // "Save logs to file" too, the same way: its switch shows the sink's state, which kept the old setting until the
+        // next start, where file logging then turned on or off by itself. On only with a folder this phone still may
+        // write to (a backup made elsewhere names one it cannot), otherwise the setting goes back to off.
+        if (settings.containsKey(SyncPreferences.KEY_FILE_LOGGING)) {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            val wanted = prefs.getBoolean(SyncPreferences.KEY_FILE_LOGGING, false)
+            when {
+                !wanted && me.proton.sync.FileLogController.isActive() -> {
+                    me.proton.sync.FileLogController.disable()
+                    SyncLog.i(TAG, "File logging disabled by the restored settings")
+                }
+                wanted && !me.proton.sync.FileLogController.isActive() -> {
+                    if (me.proton.sync.FileLogController.hasValidFolder(context)) {
+                        me.proton.sync.FileLogController.initFromPrefs(context)
+                        SyncLog.i(TAG, "File logging enabled by the restored settings")
+                    } else {
+                        prefs.edit().putBoolean(SyncPreferences.KEY_FILE_LOGGING, false).apply()
+                        SyncLog.i(TAG, "File logging stays off: the restored settings name no folder this phone may write to")
+                    }
+                }
+            }
+        }
         for (key in result.skipped) {
             SyncLog.w(TAG, "Skipped restored setting $key: a ${kindOf(settings[key])} is not a valid ${BackupSettings.describe(key)}")
         }

@@ -46,3 +46,29 @@ internal fun planFilterRemovals(
         else -> FilterRemovalPlan(prune, toAsk, emptySet(), clear = false)
     }
 }
+
+/** What one approved filter removal did to the contact's phone row (B-107, B-049). */
+internal enum class FilterRowOutcome {
+    /** Deleted, as approved. */
+    REMOVED,
+
+    /** Not there any more: off the phone, as approved. */
+    GONE,
+
+    /** Holds a phone edit Proton has not had yet, or is a phone deletion not sent yet: left for the upload. */
+    EDITED,
+
+    /** There, with no pending edit, and still the delete matched nothing: left, and logged (B-049's open question). */
+    UNMATCHED,
+}
+
+/**
+ * [deletedRows] is what the delete guarded by DIRTY = 0 removed; [dirtyAfter], read only when it removed nothing, is
+ * the row's DIRTY flag then (null: no such row).
+ */
+internal fun filterRowOutcome(deletedRows: Int, dirtyAfter: Int?): FilterRowOutcome = when {
+    deletedRows > 0 -> FilterRowOutcome.REMOVED
+    dirtyAfter == null -> FilterRowOutcome.GONE
+    dirtyAfter != 0 -> FilterRowOutcome.EDITED
+    else -> FilterRowOutcome.UNMATCHED
+}

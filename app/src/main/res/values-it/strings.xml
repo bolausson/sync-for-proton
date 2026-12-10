@@ -574,6 +574,8 @@
     <string name="notification_events_rejected_guests_update">solo il proprietario di questo calendario condiviso può modificare gli eventi con ospiti, quindi questa modifica non è stata salvata in Proton.</string>
     <string name="notification_events_rejected_delete">questo account non può eliminarlo su Proton, quindi tornerà su questo telefono con la prossima sincronizzazione.</string>
     <string name="notification_events_rejected_personal">i tuoi promemoria o il tuo colore non sono stati salvati su Proton, quindi per ora valgono solo su questo telefono. Modificali di nuovo per riprovare.</string>
+    <string name="notification_events_rejected_untitled">(senza titolo)</string>
+    <string name="notification_new_event_hold_untitled">(senza titolo)</string>
     <string name="notification_contacts_too_large_title">Alcuni contatti sono troppo grandi per questo telefono</string>
     <string name="notification_contacts_too_large_summary">Questi contatti su %1$s sono troppo grandi per l\'archivio contatti di Android. In Proton restano completi:</string>
     <string name="notification_contacts_too_large_outdated">questo telefono conserva una versione precedente</string>
@@ -633,6 +635,10 @@
         <item quantity="other">Le tue regole non corrispondono più a %1$d contatti su questo telefono (%2$s). Restano nel tuo account Proton e non verranno eliminati lì. Rimuoverli da questo telefono o mantenerli?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Mantieni sul telefono</string>
+    <string name="contact_filters_value_waiting">In attesa della tua scelta</string>
+    <string name="contact_filter_kept_row">Mantenuti su questo telefono</string>
+    <string name="contact_filter_kept_body">Per questi contatti hai scelto Mantieni sul telefono, quindi restano su questo telefono e continuano a sincronizzarsi, anche se le regole dei contatti non li includono più. Sono comunque nel tuo account Proton. Scegli Chiedi di nuovo e la prossima sincronizzazione chiederà ancora una volta se rimuoverli da questo telefono.</string>
+    <string name="contact_filter_kept_ask_again">Chiedi di nuovo</string>
     <string name="contact_filter_tpl_auto_created">Contatti creati automaticamente da Proton</string>
     <string name="contact_filter_tpl_auto_created_desc">Esclude i contatti che hanno solo un nome visualizzato e un indirizzo email, senza nome né cognome. È la forma che Proton dà a un contatto creato da un\'email scambiata.</string>
     <string name="contact_filter_tpl_only_email">Contatti con solo un indirizzo email</string>

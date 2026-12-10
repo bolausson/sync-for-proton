@@ -862,20 +862,20 @@ class DeletionPassRefusalsTest {
         assertFalse(after, after.contains("SyncLog"))
         // The texts: "(no title)", then "this account cannot delete it on Proton, so it comes back to this phone with the next
         // sync" for a refusal, or Proton's own error for the third rejection (the owner's decision of 18:30, tested below).
-        // No string is added for either.
+        // "(no title)" has the notice's own string since B-031; no string is added for the reasons.
         val all = squash(code(adapter))
         assertTrue(all.contains(
             "private fun deleteRefusalReason(): String = context.getString(me.proton.sync.R.string.notification_events_rejected_delete)"
         ))
         assertTrue(all.contains(
             "private fun rejectedEventTitle(eventTitle: String): String = " +
-                "eventTitle.ifBlank { context.getString(me.proton.sync.R.string.notification_conflict_untitled_event) }"
+                "eventTitle.ifBlank { context.getString(me.proton.sync.R.string.notification_events_rejected_untitled) }"
         ))
         val english = File("src/main/res/values/strings.xml").readText()
         assertTrue(english.contains(
             "<string name=\"notification_events_rejected_delete\">this account cannot delete it on Proton, so it comes back to this phone with the next sync.</string>"
         ))
-        assertTrue(english.contains("<string name=\"notification_conflict_untitled_event\">(no title)</string>"))
+        assertTrue(english.contains("<string name=\"notification_events_rejected_untitled\">(no title)</string>"))
         val rule = File("src/main/java/me/proton/sync/calendar/DeletionPassRefusals.kt").readText()
         assertFalse(rule.contains("R.string") || rule.contains("Context"))
         // The pass runs before the upload, which opens its own list empty and, at its end, takes the pass's lines out with its

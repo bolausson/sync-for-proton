@@ -573,6 +573,8 @@
     <string name="notification_events_rejected_guests_update">alleen de eigenaar van deze gedeelde agenda kan gebeurtenissen met gasten wijzigen, dus deze wijziging is niet in Proton opgeslagen.</string>
     <string name="notification_events_rejected_delete">dit account kan hem niet verwijderen in Proton, dus hij komt bij de volgende synchronisatie terug op deze telefoon.</string>
     <string name="notification_events_rejected_personal">uw herinneringen of kleur konden niet in Proton worden opgeslagen, dus ze gelden voorlopig alleen op deze telefoon. Wijzig ze opnieuw om het nog eens te proberen.</string>
+    <string name="notification_events_rejected_untitled">(geen titel)</string>
+    <string name="notification_new_event_hold_untitled">(geen titel)</string>
     <string name="notification_contacts_too_large_title">Sommige contacten zijn te groot voor deze telefoon</string>
     <string name="notification_contacts_too_large_summary">Deze contacten op %1$s zijn te groot voor de contactopslag van Android. In Proton blijven ze volledig:</string>
     <string name="notification_contacts_too_large_outdated">deze telefoon houdt een oudere versie</string>
@@ -630,6 +632,10 @@
         <item quantity="other">Uw contactregels passen niet meer bij %1$d contacten op deze telefoon (%2$s). Ze staan nog in uw Proton-account en worden daar niet verwijderd. Van deze telefoon verwijderen of behouden?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Op telefoon houden</string>
+    <string name="contact_filters_value_waiting">Wacht op uw keuze</string>
+    <string name="contact_filter_kept_row">Op deze telefoon gehouden</string>
+    <string name="contact_filter_kept_body">U hebt voor deze contacten Op telefoon houden gekozen, dus blijven ze op deze telefoon en worden ze verder gesynchroniseerd, hoewel uw contactregels er niet meer op van toepassing zijn. In uw Proton-account staan ze in elk geval. Kies Opnieuw vragen, dan vraagt de volgende synchronisatie nog een keer of ze van deze telefoon moeten worden verwijderd.</string>
+    <string name="contact_filter_kept_ask_again">Opnieuw vragen</string>
     <string name="contact_filter_tpl_auto_created">Contacten die Proton automatisch heeft aangemaakt</string>
     <string name="contact_filter_tpl_auto_created_desc">Sluit contacten uit die alleen een weergavenaam en een e-mailadres hebben, zonder voor- of achternaam. Dat is de vorm die Proton geeft aan een contact dat het uit een e-mail aanmaakt.</string>
     <string name="contact_filter_tpl_only_email">Contacten met alleen een e-mailadres</string>

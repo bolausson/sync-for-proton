@@ -575,6 +575,8 @@
     <string name="notification_events_rejected_guests_update">notikumus ar viesiem var mainīt tikai šī koplietotā kalendāra īpašnieks, tāpēc šīs izmaiņas netika saglabātas Proton.</string>
     <string name="notification_events_rejected_delete">šis konts nevar to izdzēst Proton, tāpēc nākamajā sinhronizācijā tas atgriezīsies šajā tālrunī.</string>
     <string name="notification_events_rejected_personal">jūsu atgādinājumus vai krāsu neizdevās saglabāt Proton, tāpēc pagaidām tie ir spēkā tikai šajā tālrunī. Mainiet tos vēlreiz, lai mēģinātu vēlreiz.</string>
+    <string name="notification_events_rejected_untitled">(bez nosaukuma)</string>
+    <string name="notification_new_event_hold_untitled">(bez nosaukuma)</string>
     <string name="notification_contacts_too_large_title">Daži kontakti ir pārāk lieli šim tālrunim</string>
     <string name="notification_contacts_too_large_summary">Šie kontakti kontā %1$s ir pārāk lieli Android kontaktu krātuvei. Proton tie paliek pilnīgi:</string>
     <string name="notification_contacts_too_large_outdated">šajā tālrunī paliek vecāka versija</string>
@@ -634,6 +636,10 @@
         <item quantity="other">Jūsu kontaktpersonu noteikumi vairs neatbilst %1$d kontaktpersonām šajā tālrunī (%2$s). Tās joprojām ir jūsu Proton kontā un tur netiks dzēstas. Noņemt tās no šī tālruņa vai paturēt?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Paturēt tālrunī</string>
+    <string name="contact_filters_value_waiting">Gaida jūsu izvēli</string>
+    <string name="contact_filter_kept_row">Paturēti šajā tālrunī</string>
+    <string name="contact_filter_kept_body">Šīm kontaktpersonām izvēlējāties Paturēt tālrunī, tāpēc tās paliek šajā tālrunī un joprojām tiek sinhronizētas, lai gan jūsu kontaktpersonu noteikumi tām vairs neatbilst. Jūsu Proton kontā tās ir jebkurā gadījumā. Izvēlieties Jautāt vēlreiz, un nākamā sinhronizācija vēlreiz jautās, vai tās noņemt no šī tālruņa.</string>
+    <string name="contact_filter_kept_ask_again">Jautāt vēlreiz</string>
     <string name="contact_filter_tpl_auto_created">Kontaktpersonas, ko Proton izveidoja automātiski</string>
     <string name="contact_filter_tpl_auto_created_desc">Izslēdz kontaktpersonas, kurām ir tikai attēlojamais vārds un e-pasta adrese, bez vārda vai uzvārda. Tieši tāda ir kontaktpersona, ko Proton izveido no e-pasta.</string>
     <string name="contact_filter_tpl_only_email">Kontaktpersonas tikai ar e-pasta adresi</string>

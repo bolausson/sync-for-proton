@@ -606,6 +606,8 @@
     <string name="notification_events_rejected_guests_update">tylko właściciel tego udostępnionego kalendarza może zmieniać wydarzenia z gośćmi, więc ta zmiana nie została zapisana w Proton.</string>
     <string name="notification_events_rejected_delete">to konto nie może go usunąć w Proton, więc przy następnej synchronizacji wróci na ten telefon.</string>
     <string name="notification_events_rejected_personal">nie udało się zapisać Twoich przypomnień ani koloru w Proton, więc na razie obowiązują tylko na tym telefonie. Zmień je ponownie, aby spróbować jeszcze raz.</string>
+    <string name="notification_events_rejected_untitled">(bez tytułu)</string>
+    <string name="notification_new_event_hold_untitled">(bez tytułu)</string>
     <string name="notification_contacts_too_large_title">Niektóre kontakty są za duże dla tego telefonu</string>
     <string name="notification_contacts_too_large_summary">Te kontakty na %1$s są za duże dla magazynu kontaktów Androida. W Protonie pozostają kompletne:</string>
     <string name="notification_contacts_too_large_outdated">ten telefon zachowuje starszą wersję</string>
@@ -667,6 +669,10 @@
         <item quantity="other">Twoje reguły kontaktów nie pasują już do %1$d kontaktu na tym telefonie (%2$s). Pozostają na koncie Proton i nie zostaną tam usunięte. Usunąć je z tego telefonu czy zachować?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Zachowaj na telefonie</string>
+    <string name="contact_filters_value_waiting">Czeka na Twój wybór</string>
+    <string name="contact_filter_kept_row">Zachowane w tym telefonie</string>
+    <string name="contact_filter_kept_body">Dla tych kontaktów wybrano Zachowaj w telefonie, więc pozostają w tym telefonie i nadal się synchronizują, choć reguły kontaktów już do nich nie pasują. W koncie Proton są tak czy inaczej. Wybierz Zapytaj ponownie, a następna synchronizacja jeszcze raz zapyta, czy usunąć je z tego telefonu.</string>
+    <string name="contact_filter_kept_ask_again">Zapytaj ponownie</string>
     <string name="contact_filter_tpl_auto_created">Kontakty utworzone automatycznie przez Protona</string>
     <string name="contact_filter_tpl_auto_created_desc">Wyklucza kontakty, które mają tylko nazwę wyświetlaną i adres e-mail, bez imienia i nazwiska. Taką postać nadaje Proton kontaktowi utworzonemu z wymienionej wiadomości.</string>
     <string name="contact_filter_tpl_only_email">Kontakty z samym adresem e-mail</string>

@@ -593,6 +593,8 @@
     <string name="notification_events_rejected_guests_update">dogodke z gosti lahko spreminja samo lastnik tega deljenega koledarja, zato ta sprememba ni bila shranjena v Proton.</string>
     <string name="notification_events_rejected_delete">ta račun ga v Protonu ne more izbrisati, zato se bo ob naslednji sinhronizaciji vrnil v ta telefon.</string>
     <string name="notification_events_rejected_personal">vaših opomnikov ali barve ni bilo mogoče shraniti v Proton, zato zaenkrat veljajo samo v tem telefonu. Znova jih spremenite, da poskusite še enkrat.</string>
+    <string name="notification_events_rejected_untitled">(brez naslova)</string>
+    <string name="notification_new_event_hold_untitled">(brez naslova)</string>
     <string name="notification_contacts_too_large_title">Nekateri stiki so preveliki za ta telefon</string>
     <string name="notification_contacts_too_large_summary">Ti stiki v %1$s so preveliki za shrambo stikov v Androidu. V Protonu ostanejo celotni:</string>
     <string name="notification_contacts_too_large_outdated">ta telefon obdrži starejšo različico</string>
@@ -654,6 +656,10 @@
         <item quantity="other">Vaša pravila za stike se ne ujemajo več z %1$d stiki na tem telefonu (%2$s). Ti ostajajo v vašem računu Proton in tam ne bodo izbrisani. Jih odstranim s tega telefona ali obdržim?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Obdrži na telefonu</string>
+    <string name="contact_filters_value_waiting">Čaka na vašo izbiro</string>
+    <string name="contact_filter_kept_row">Obdržani v tem telefonu</string>
+    <string name="contact_filter_kept_body">Za te stike ste izbrali Obdrži v telefonu, zato ostanejo v tem telefonu in se še naprej sinhronizirajo, čeprav jim pravila za stike ne ustrezajo več. V vašem računu Proton so v vsakem primeru. Izberite Vprašaj znova in naslednja sinhronizacija bo še enkrat vprašala, ali naj jih odstrani iz tega telefona.</string>
+    <string name="contact_filter_kept_ask_again">Vprašaj znova</string>
     <string name="contact_filter_tpl_auto_created">Stiki, ki jih je Proton ustvaril samodejno</string>
     <string name="contact_filter_tpl_auto_created_desc">Izpusti stike, ki imajo samo prikazno ime in e-poštni naslov, brez imena ali priimka. Prav tako izgleda stik, ki ga Proton ustvari iz izmenjane e-pošte.</string>
     <string name="contact_filter_tpl_only_email">Stiki samo z e-poštnim naslovom</string>

@@ -576,6 +576,8 @@
     <string name="notification_events_rejected_guests_update">bara ägaren till den här delade kalendern kan ändra händelser med gäster, så ändringen sparades inte i Proton.</string>
     <string name="notification_events_rejected_delete">det här kontot kan inte ta bort den i Proton, så den kommer tillbaka till den här telefonen vid nästa synkronisering.</string>
     <string name="notification_events_rejected_personal">dina påminnelser eller din färg kunde inte sparas i Proton, så tills vidare gäller de bara på den här telefonen. Ändra dem igen för att försöka på nytt.</string>
+    <string name="notification_events_rejected_untitled">(ingen titel)</string>
+    <string name="notification_new_event_hold_untitled">(ingen titel)</string>
     <string name="notification_contacts_too_large_title">Vissa kontakter är för stora för den här telefonen</string>
     <string name="notification_contacts_too_large_summary">De här kontakterna på %1$s är för stora för Androids kontaktlagring. I Proton finns de kvar i sin helhet:</string>
     <string name="notification_contacts_too_large_outdated">den här telefonen behåller en äldre version</string>
@@ -633,6 +635,10 @@
         <item quantity="other">Dina kontaktregler stämmer inte längre för %1$d kontakter i den här telefonen (%2$s). De finns kvar i ditt Proton-konto och raderas inte där. Ta bort dem från telefonen eller behålla dem?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Behåll i telefonen</string>
+    <string name="contact_filters_value_waiting">Väntar på ditt val</string>
+    <string name="contact_filter_kept_row">Behållna på den här telefonen</string>
+    <string name="contact_filter_kept_body">Du valde Behåll på telefon för de här kontakterna, så de ligger kvar på den här telefonen och fortsätter att synkroniseras, även om dina kontaktregler inte längre matchar dem. De finns i ditt Proton-konto i vilket fall som helst. Välj Fråga igen, så frågar nästa synkronisering en gång till om de ska tas bort från den här telefonen.</string>
+    <string name="contact_filter_kept_ask_again">Fråga igen</string>
     <string name="contact_filter_tpl_auto_created">Kontakter som Proton skapat automatiskt</string>
     <string name="contact_filter_tpl_auto_created_desc">Utesluter kontakter som bara har ett visningsnamn och en e-postadress, utan för- eller efternamn. Så ser en kontakt ut som Proton skapar från ett e-postutbyte.</string>
     <string name="contact_filter_tpl_only_email">Kontakter med bara en e-postadress</string>

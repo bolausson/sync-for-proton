@@ -576,6 +576,8 @@
     <string name="notification_events_rejected_guests_update">μόνο ο κάτοχος αυτού του κοινόχρηστου ημερολογίου μπορεί να αλλάξει συμβάντα με προσκεκλημένους, επομένως αυτή η αλλαγή δεν αποθηκεύτηκε στο Proton.</string>
     <string name="notification_events_rejected_delete">αυτός ο λογαριασμός δεν μπορεί να το διαγράψει στο Proton, οπότε θα επανέλθει σε αυτό το τηλέφωνο με τον επόμενο συγχρονισμό.</string>
     <string name="notification_events_rejected_personal">οι υπενθυμίσεις ή το χρώμα σας δεν αποθηκεύτηκαν στο Proton, οπότε προς το παρόν ισχύουν μόνο σε αυτό το τηλέφωνο. Αλλάξτε τα ξανά για να δοκιμάσετε πάλι.</string>
+    <string name="notification_events_rejected_untitled">(χωρίς τίτλο)</string>
+    <string name="notification_new_event_hold_untitled">(χωρίς τίτλο)</string>
     <string name="notification_contacts_too_large_title">Ορισμένες επαφές είναι πολύ μεγάλες για αυτό το τηλέφωνο</string>
     <string name="notification_contacts_too_large_summary">Αυτές οι επαφές στο %1$s είναι πολύ μεγάλες για τον χώρο αποθήκευσης επαφών του Android. Στο Proton παραμένουν πλήρεις:</string>
     <string name="notification_contacts_too_large_outdated">αυτό το τηλέφωνο κρατά μια παλαιότερη έκδοση</string>
@@ -633,6 +635,10 @@
         <item quantity="other">Οι κανόνες επαφών σας δεν ταιριάζουν πλέον σε %1$d επαφές αυτού του τηλεφώνου (%2$s). Παραμένουν στον λογαριασμό σας Proton και δεν θα διαγραφούν εκεί. Να αφαιρεθούν από αυτό το τηλέφωνο ή να διατηρηθούν;</item>
     </plurals>
     <string name="contact_filter_removal_keep">Διατήρηση στο τηλέφωνο</string>
+    <string name="contact_filters_value_waiting">Αναμένεται η επιλογή σας</string>
+    <string name="contact_filter_kept_row">Διατηρούνται σε αυτό το τηλέφωνο</string>
+    <string name="contact_filter_kept_body">Επιλέξατε Διατήρηση στο τηλέφωνο για αυτές τις επαφές, οπότε παραμένουν σε αυτό το τηλέφωνο και συνεχίζουν να συγχρονίζονται, παρόλο που οι κανόνες επαφών σας δεν τις αφορούν πλέον. Σε κάθε περίπτωση βρίσκονται στον λογαριασμό σας στο Proton. Επιλέξτε Ερώτηση ξανά και ο επόμενος συγχρονισμός θα ρωτήσει άλλη μία φορά αν θα αφαιρεθούν από αυτό το τηλέφωνο.</string>
+    <string name="contact_filter_kept_ask_again">Ερώτηση ξανά</string>
     <string name="contact_filter_tpl_auto_created">Επαφές που δημιούργησε αυτόματα το Proton</string>
     <string name="contact_filter_tpl_auto_created_desc">Εξαιρεί τις επαφές που έχουν μόνο εμφανιζόμενο όνομα και διεύθυνση email, χωρίς όνομα ή επώνυμο. Έτσι ακριβώς μοιάζει μια επαφή που φτιάχνει το Proton από ένα email.</string>
     <string name="contact_filter_tpl_only_email">Επαφές μόνο με διεύθυνση email</string>

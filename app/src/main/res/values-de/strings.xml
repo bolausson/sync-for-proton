@@ -558,6 +558,8 @@
     <string name="notification_events_rejected_guests_update">nur der Eigentümer dieses geteilten Kalenders kann Termine mit Gästen ändern, daher wurde diese Änderung nicht in Proton gespeichert.</string>
     <string name="notification_events_rejected_delete">dieses Konto kann ihn in Proton nicht löschen, daher kehrt er mit der nächsten Synchronisierung auf dieses Telefon zurück.</string>
     <string name="notification_events_rejected_personal">Ihre Erinnerungen oder Farbe konnten nicht in Proton gespeichert werden und gelten vorerst nur auf diesem Telefon. Ändern Sie sie erneut, um es noch einmal zu versuchen.</string>
+    <string name="notification_events_rejected_untitled">(ohne Titel)</string>
+    <string name="notification_new_event_hold_untitled">(ohne Titel)</string>
     <string name="notification_contacts_too_large_title">Einige Kontakte sind zu groß für dieses Telefon</string>
     <string name="notification_contacts_too_large_summary">Diese Kontakte in %1$s sind zu groß für den Kontaktspeicher von Android. In Proton bleiben sie vollständig erhalten:</string>
     <string name="notification_contacts_too_large_outdated">dieses Telefon behält eine ältere Version</string>
@@ -615,6 +617,10 @@
         <item quantity="other">Ihre Kontaktregeln treffen auf %1$d Kontakte auf diesem Telefon nicht mehr zu (%2$s). Sie sind weiterhin in Ihrem Proton-Konto und werden dort nicht gelöscht. Vom Telefon entfernen oder behalten?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Auf dem Telefon behalten</string>
+    <string name="contact_filters_value_waiting">Wartet auf Ihre Auswahl</string>
+    <string name="contact_filter_kept_row">Auf diesem Telefon behalten</string>
+    <string name="contact_filter_kept_body">Sie haben für diese Kontakte Auf Telefon behalten gewählt. Deshalb bleiben sie auf diesem Telefon und werden weiter synchronisiert, obwohl Ihre Kontaktregeln nicht mehr auf sie zutreffen. In Ihrem Proton-Konto sind sie in jedem Fall. Wählen Sie Erneut fragen, dann fragt die nächste Synchronisierung noch einmal, ob sie von diesem Telefon entfernt werden sollen.</string>
+    <string name="contact_filter_kept_ask_again">Erneut fragen</string>
     <string name="contact_filter_tpl_auto_created">Von Proton automatisch angelegte Kontakte</string>
     <string name="contact_filter_tpl_auto_created_desc">Schließt Kontakte aus, die nur einen Anzeigenamen und eine E-Mail-Adresse haben, ohne Vor- oder Nachnamen. Genau so sieht ein Kontakt aus, den Proton aus einer E-Mail anlegt.</string>
     <string name="contact_filter_tpl_only_email">Kontakte mit nur einer E-Mail-Adresse</string>

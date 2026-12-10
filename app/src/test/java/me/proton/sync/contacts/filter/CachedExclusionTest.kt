@@ -1,0 +1,71 @@
+package me.proton.sync.contacts.filter
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * B-107: a contact the rules keep off the phone is judged again once Proton's copy moves, not only when its size,
+ * labels or display name change; and a rules edit alone records a verdict the header settles without a refetch.
+ */
+class CachedExclusionTest {
+
+    @Test
+    fun `an exclusion recorded at Proton's modify time stands`() =
+        assertTrue(FilterTag.cachedExclusionStands(RuleAction.EXCLUDE, false, 1_700_000_000, 1_700_000_000))
+
+    @Test
+    fun `a modify time that moved has the contact judged again`() =
+        assertFalse(FilterTag.cachedExclusionStands(RuleAction.EXCLUDE, false, 1_700_000_000, 1_700_000_001))
+
+    @Test
+    fun `a later recorded time still stands`() =
+        assertTrue(FilterTag.cachedExclusionStands(RuleAction.EXCLUDE, false, 1_700_000_005, 1_700_000_000))
+
+    @Test
+    fun `a stale verdict never stands`() =
+        assertFalse(FilterTag.cachedExclusionStands(RuleAction.EXCLUDE, true, 1_700_000_000, 1_700_000_000))
+
+    @Test
+    fun `only an exclusion is cached`() {
+        assertFalse(FilterTag.cachedExclusionStands(RuleAction.SYNC, false, 1_700_000_000, 1_700_000_000))
+        assertFalse(FilterTag.cachedExclusionStands(null, false, 1_700_000_000, 1_700_000_000))
+    }
+
+    @Test
+    fun `no recorded time, or zero, means judged again`() {
+        assertFalse(FilterTag.cachedExclusionStands(RuleAction.EXCLUDE, false, null, 1_700_000_000))
+        assertFalse(FilterTag.cachedExclusionStands(RuleAction.EXCLUDE, false, 0, 1_700_000_000))
+    }
+
+    @Test
+    fun `a contact never judged is stale only by the rules`() = assertTrue(FilterTag.staleOnlyByRules(null, "h"))
+
+    @Test
+    fun `a rules edit alone`() = assertTrue(FilterTag.staleOnlyByRules(FilterTag.encode(RuleAction.EXCLUDE, 3, "h"), "h"))
+
+    @Test
+    fun `a label, name or size change refetches`() =
+        assertFalse(FilterTag.staleOnlyByRules(FilterTag.encode(RuleAction.SYNC, 3, "g"), "h"))
+
+    @Test
+    fun `a tag that is not a filter tag refetches`() = assertFalse(FilterTag.staleOnlyByRules("x|y", "h"))
+
+    private fun ruleOn(field: RuleField, enabled: Boolean = true) = FilterRuleSet(
+        rules = listOf(
+            FilterRule(
+                id = "r", name = "r", enabled = enabled, action = RuleAction.EXCLUDE, direction = RuleDirection.DOWNLOAD,
+                conditions = listOf(Condition(field = field, op = RuleOp.EXISTS, negate = true)),
+            )
+        )
+    )
+
+    @Test
+    fun `rules on phone numbers or on the fields with content read phone numbers`() {
+        assertTrue(FilterTag.readsPhoneNumbers(ruleOn(RuleField.PHONE)))
+        assertTrue(FilterTag.readsPhoneNumbers(ruleOn(RuleField.POPULATED_FIELDS)))
+        assertFalse(FilterTag.readsPhoneNumbers(ruleOn(RuleField.GROUPS)))
+        assertFalse(FilterTag.readsPhoneNumbers(ruleOn(RuleField.PHONE, enabled = false)))
+        assertFalse(FilterTag.readsPhoneNumbers(FilterRuleSet.EMPTY))
+    }
+}

@@ -88,7 +88,7 @@ internal object NewEventHolds {
     fun promptText(context: Context, prompt: Prompt): String {
         val bidi = BidiFormatter.getInstance()
         val title = bidi.unicodeWrap(
-            NewEventHoldRules.shownText(prompt.title) ?: context.getString(R.string.notification_conflict_untitled_event)
+            NewEventHoldRules.shownText(prompt.title) ?: context.getString(R.string.notification_new_event_hold_untitled)
         )
         val calendar = bidi.unicodeWrap(NewEventHoldRules.shownText(prompt.calendarName) ?: "#${prompt.entry.calendarId}")
         val writer = prompt.entry.writer

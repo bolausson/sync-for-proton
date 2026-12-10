@@ -592,6 +592,8 @@
     <string name="notification_events_rejected_guests_update">įvykius su svečiais gali keisti tik šio bendrinamo kalendoriaus savininkas, todėl šis pakeitimas nebuvo išsaugotas „Proton“.</string>
     <string name="notification_events_rejected_delete">ši paskyra negali jo ištrinti „Proton“, todėl per kitą sinchronizavimą jis grįš į šį telefoną.</string>
     <string name="notification_events_rejected_personal">jūsų priminimų ar spalvos nepavyko išsaugoti „Proton“, todėl kol kas jie galioja tik šiame telefone. Pakeiskite juos dar kartą, kad bandytumėte iš naujo.</string>
+    <string name="notification_events_rejected_untitled">(be pavadinimo)</string>
+    <string name="notification_new_event_hold_untitled">(be pavadinimo)</string>
     <string name="notification_contacts_too_large_title">Kai kurie kontaktai per dideli šiam telefonui</string>
     <string name="notification_contacts_too_large_summary">Šie kontaktai paskyroje %1$s per dideli „Android“ kontaktų saugyklai. „Proton“ jie lieka išsamūs:</string>
     <string name="notification_contacts_too_large_outdated">šiame telefone lieka senesnė versija</string>
@@ -653,6 +655,10 @@
         <item quantity="other">Jūsų adresatų taisyklės nebeatitinka %1$d adresatų šiame telefone (%2$s). Jie tebėra jūsų Proton paskyroje ir ten nebus ištrinti. Pašalinti juos iš šio telefono ar palikti?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Palikti telefone</string>
+    <string name="contact_filters_value_waiting">Laukiama jūsų pasirinkimo</string>
+    <string name="contact_filter_kept_row">Palikti šiame telefone</string>
+    <string name="contact_filter_kept_body">Šiems adresatams pasirinkote Palikti telefone, todėl jie lieka šiame telefone ir toliau sinchronizuojami, nors jūsų adresatų taisyklės jiems nebetinka. Bet kuriuo atveju jie yra jūsų Proton paskyroje. Pasirinkite Klausti dar kartą, ir kitas sinchronizavimas dar kartą paklaus, ar juos pašalinti iš šio telefono.</string>
+    <string name="contact_filter_kept_ask_again">Klausti dar kartą</string>
     <string name="contact_filter_tpl_auto_created">Adresatai, kuriuos Proton sukūrė automatiškai</string>
     <string name="contact_filter_tpl_auto_created_desc">Neįtraukia adresatų, turinčių tik rodomą vardą ir el. pašto adresą, be vardo ar pavardės. Būtent taip atrodo adresatas, kurį Proton sukuria iš laiško.</string>
     <string name="contact_filter_tpl_only_email">Adresatai tik su el. pašto adresu</string>

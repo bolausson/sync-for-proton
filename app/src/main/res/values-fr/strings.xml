@@ -574,6 +574,8 @@
     <string name="notification_events_rejected_guests_update">seul le propriétaire de ce calendrier partagé peut modifier les événements avec invités, cette modification n\'a donc pas été enregistrée dans Proton.</string>
     <string name="notification_events_rejected_delete">ce compte ne peut pas le supprimer dans Proton, il reviendra donc sur ce téléphone lors de la prochaine synchronisation.</string>
     <string name="notification_events_rejected_personal">vos rappels ou votre couleur n\'ont pas pu être enregistrés dans Proton, ils ne s\'appliquent donc pour l\'instant que sur ce téléphone. Modifiez-les à nouveau pour réessayer.</string>
+    <string name="notification_events_rejected_untitled">(sans titre)</string>
+    <string name="notification_new_event_hold_untitled">(sans titre)</string>
     <string name="notification_contacts_too_large_title">Certains contacts sont trop volumineux pour ce téléphone</string>
     <string name="notification_contacts_too_large_summary">Ces contacts sur %1$s sont trop volumineux pour le stockage des contacts d\'Android. Ils restent complets dans Proton :</string>
     <string name="notification_contacts_too_large_outdated">ce téléphone conserve une version plus ancienne</string>
@@ -633,6 +635,10 @@
         <item quantity="other">Vos règles de contacts ne correspondent plus à %1$d contacts sur ce téléphone (%2$s). Ils restent dans votre compte Proton et n\'y seront pas supprimés. Les retirer de ce téléphone ou les conserver ?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Conserver sur le téléphone</string>
+    <string name="contact_filters_value_waiting">En attente de votre choix</string>
+    <string name="contact_filter_kept_row">Conservés sur ce téléphone</string>
+    <string name="contact_filter_kept_body">Vous avez choisi Conserver sur le téléphone pour ces contacts, ils restent donc sur ce téléphone et continuent d\'être synchronisés, bien que vos règles de contacts ne les retiennent plus. Ils sont de toute façon dans votre compte Proton. Choisissez Demander à nouveau, et la prochaine synchronisation demandera encore une fois s\'il faut les retirer de ce téléphone.</string>
+    <string name="contact_filter_kept_ask_again">Demander à nouveau</string>
     <string name="contact_filter_tpl_auto_created">Contacts créés automatiquement par Proton</string>
     <string name="contact_filter_tpl_auto_created_desc">Exclut les contacts qui n\'ont qu\'un nom affiché et une adresse e-mail, sans prénom ni nom. C\'est la forme que Proton donne à un contact créé à partir d\'un e-mail échangé.</string>
     <string name="contact_filter_tpl_only_email">Contacts avec seulement une adresse e-mail</string>

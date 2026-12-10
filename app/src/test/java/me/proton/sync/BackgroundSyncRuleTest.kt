@@ -712,7 +712,7 @@ class BackgroundSyncRuleTest {
         val requests = listOf(
             Triple(ANSWER_RECEIVERS[3], "private fun requestCalendarSync(", "FullResyncHold.holdAnswerIfPreparing(account.name)"),
             Triple(ANSWER_RECEIVERS[2], "private fun requestCalendarSync(", "FullResyncHold.holdAnswerIfPreparing(account.name)"),
-            Triple(ANSWER_RECEIVERS[1], "private fun requestSync(", "FullResyncHold.holdAnswerIfPreparing(accountName)"),
+            Triple(ANSWER_RECEIVERS[1], "internal fun requestSync(", "FullResyncHold.holdAnswerIfPreparing(accountName)"),
             Triple(ANSWER_RECEIVERS[0], "private fun requestSync(", "FullResyncHold.holdAnswerIfPreparing(accountName, userSyncNow = true)"),
         )
         for ((path, signature, hold) in requests) {

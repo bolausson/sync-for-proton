@@ -141,8 +141,8 @@ class CalendarKeysFailureTest {
         val texts = mapOf(
             503 to (R.string.error_server_error to R.string.error_server_error_tap_sync),
             429 to (R.string.error_too_many_requests to R.string.error_too_many_requests_tap_sync),
-            // friendlyMessageRes's existing rule for a 4xx it has no text of its own for.
-            408 to (R.string.error_request_rejected to R.string.error_request_rejected),
+            // A request timeout reads as a server error that is retried (B-019, 2.2.8), not as "rejected".
+            408 to (R.string.error_server_error to R.string.error_server_error_tap_sync),
             // The session text, which promises no retry and has no variant.
             401 to (R.string.error_session_expired to R.string.error_session_expired),
         )

@@ -237,7 +237,7 @@ class AppLanguageKeptTest {
             "withContext(NonCancellable) {",
             "ImportManager.apply(",
             "ImportManager.restoreSubscription(subscriptionManager, payload)",
-            "withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) { buildAccountCards() refreshTimeZoneUpdatesUi() }",
+            "withContext(Dispatchers.Main) { if (!isFinishing && !isDestroyed) { buildAccountCards() refreshTimeZoneUpdatesUi() refreshVerboseLoggingUi() refreshFileLoggingUi() }",
         )
         assertTrue(
             debug,

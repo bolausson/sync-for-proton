@@ -93,9 +93,22 @@ data class ContactEmail(
 data class CreateContactRequest(
     @SerializedName("Contacts") val contacts: List<CreateContactBody>,
     @SerializedName("Overwrite") val overwrite: Int = 0,
-    @SerializedName("Labels") val labels: Int = 0,
+    /**
+     * What Proton does with the cards' CATEGORIES (WebClients contacts/constants.ts CATEGORIES): [LABELS_INCLUDE]
+     * puts the new contact into the groups they name, [LABELS_IGNORE] does not.
+     */
+    @SerializedName("Labels") val labels: Int = LABELS_IGNORE,
     @SerializedName("Import") val import_: Int = 0
-)
+) {
+    companion object {
+        const val LABELS_IGNORE = 0
+        const val LABELS_INCLUDE = 1
+
+        /** Whether a new contact's cards carry CATEGORIES, tested as Proton web tests it (helpers/import.ts splitEncryptedContacts). */
+        fun carriesCategories(cards: List<ContactCard>): Boolean =
+            cards.any { it.type == ContactCard.TYPE_CLEARTEXT && it.data.contains("CATEGORIES") }
+    }
+}
 
 /** Wrapper holding the vCard cards for a single new contact. */
 data class CreateContactBody(
@@ -137,12 +150,16 @@ data class ContactExportResponse(
 
 /**
  * Request to create a new contact group label via `POST core/v4/labels`. Also the body of
- * `PUT core/v4/labels/{id}`, which updates one.
+ * `PUT core/v4/labels/{id}`, which updates one: a PUT must send the label's current Color, or it recolours the group.
  */
 data class CreateLabelRequest(
     @SerializedName("Name") val name: String,
-    /** Hex color for the label; defaults to Proton purple. */
-    @SerializedName("Color") val color: String = "#7272a7",
+    /**
+     * Hex colour. A new group takes one of Proton's 20 accent colours at random, as web's group editor and import do
+     * (WebClients colors.ts getRandomAccentColor; the same list as calendar.ProtonColors.ACCENT_HEX). No default:
+     * through 2.2.7 every group the app made got #7272a7, a colour of Proton's pre-2022 palette (B-100).
+     */
+    @SerializedName("Color") val color: String,
     /** Label type: 2 = contact group. */
     @SerializedName("Type") val type: Int = 2
 )

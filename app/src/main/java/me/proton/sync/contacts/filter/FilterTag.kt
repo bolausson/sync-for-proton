@@ -37,6 +37,26 @@ object FilterTag {
     fun inputsHashOf(tag: String?): String? = parts(tag)?.getOrNull(3)
 
     /**
+     * True when a verdict is stale only because the rules changed, or none was ever recorded: the header inputs it
+     * rested on ([currentInputsHash]) are the same. Such a contact's phone row is as current as before, so a verdict the
+     * header settles can be recorded without fetching and rewriting it. A label, name or size change since a recorded
+     * verdict still refetches: that rewrite is what brings a group change that left ModifyTime alone to the phone. With
+     * no verdict recorded (no rules until now) there is nothing to compare, so such a change made while no rules
+     * applied stays as it is, as it would without rules (B-107 traded the first rule's full rewrite for this).
+     */
+    /**
+     * Whether [rules] decide anything by a contact's phone numbers: an enabled rule with a condition on PHONE, or on
+     * the fields with content (which counts PHONE). Their verdicts changed meaning in 2.2.8, when a number written as a
+     * tel: URI started to count (B-100, B-107).
+     */
+    fun readsPhoneNumbers(rules: FilterRuleSet): Boolean = rules.rules.any { rule ->
+        rule.enabled && rule.conditions.any { it.field == RuleField.PHONE || it.field == RuleField.POPULATED_FIELDS }
+    }
+
+    fun staleOnlyByRules(tag: String?, currentInputsHash: String): Boolean =
+        tag.isNullOrEmpty() || inputsHashOf(tag) == currentInputsHash
+
+    /**
      * True when a cached verdict can no longer be trusted.
      *
      * Either the rules changed, or the header inputs the verdict was based on did.
@@ -53,6 +73,22 @@ object FilterTag {
         val hash = parts.getOrNull(3) ?: return true
         return revision != currentRevision || hash != currentInputsHash
     }
+
+    /**
+     * Whether a contact with no phone row may skip the download on its recorded exclusion (B-107): the verdict says
+     * EXCLUDE, it is not [stale] (same rules, same labels, display name and size), and Proton's copy has not moved since
+     * ([recordedModifyTime], the mapping's last_modified, which every exclusion records as Proton's ModifyTime, against
+     * [serverModifyTime]). The last test lets an edit that leaves the header inputs alone (a number changed, an address
+     * added) reach a card rule; through 2.2.7 only a change of size, labels or display name did. Read from the mapping,
+     * not the tag, so no verdict recorded before changes meaning: a contact is judged again only once its ModifyTime
+     * has really moved.
+     */
+    fun cachedExclusionStands(
+        cached: RuleAction?,
+        stale: Boolean,
+        recordedModifyTime: Long?,
+        serverModifyTime: Long,
+    ): Boolean = cached == RuleAction.EXCLUDE && !stale && recordedModifyTime != null && recordedModifyTime >= serverModifyTime
 
     /**
      * Fingerprint of everything a header-phase verdict can depend on.

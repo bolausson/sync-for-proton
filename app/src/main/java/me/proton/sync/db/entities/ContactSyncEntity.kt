@@ -54,5 +54,14 @@ data class ContactSyncEntity(
      * treat null as "not known, change nothing".
      */
     @ColumnInfo(name = "server_given") val serverGiven: String? = null,
-    @ColumnInfo(name = "server_family") val serverFamily: String? = null
+    @ColumnInfo(name = "server_family") val serverFamily: String? = null,
+
+    /**
+     * The groups (label ids, sorted, comma-joined; "" for none) Proton listed for this contact when the phone last took
+     * Proton's copy (B-110, 2.2.8). Proton keeps a contact's ModifyTime when it joins or leaves a group, so a sync whose
+     * header lists other groups than this fetches the contact again. Compared with what Proton said, never with the
+     * phone's group rows: a group Proton cannot hold, or a change an upload rule keeps off Proton, is not undone.
+     * Null on rows from before the column and after an upload: the next sync takes the header's list without a fetch.
+     */
+    @ColumnInfo(name = "server_labels") val serverLabels: String? = null
 )

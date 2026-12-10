@@ -467,6 +467,8 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 // contacts-filter key, so the account name would be read as "filter_<name>" and the
                 // wrong entry deleted.
                 RemoteDeletionGuard.forgetAllHolds(this, name)
+                // And its Keep answers, which a re-added account must not inherit (B-107).
+                RemoteDeletionGuard.forgetAllKept(this, name)
                 // And the collision holds. Re-adding the same address inherited them otherwise: events
                 // held out of both directions by a question asked of the account's previous life, about
                 // local rows that a re-add does not bring back.
@@ -563,6 +565,16 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                     continue
                 }
 
+                // The old address book's Settings row, read before its contacts move: the user's choice of "All other
+                // contacts", carried to the new name below (B-108). Through 2.2.7 the new row ticked it on again after
+                // every rename of the account (the card's Display name).
+                val oldSettings = try {
+                    me.proton.sync.backup.AccountProvisioner.readContactsSettings(this, oldAb)
+                } catch (e: Exception) {
+                    SyncLog.w(TAG, "Address-book migration: could not read the contacts settings of ${oldAb.name}: ${e.javaClass.simpleName}")
+                    null
+                }
+
                 // Move RawContacts + Data rows from the old account_name to the new one.
                 val rawUri = android.provider.ContactsContract.RawContacts.CONTENT_URI.buildUpon()
                     .appendQueryParameter(android.provider.ContactsContract.CALLER_IS_SYNCADAPTER, "true")
@@ -580,20 +592,9 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 )
                 SyncLog.i(TAG, "Address-book migration: re-pointed $updated raw contact(s)")
 
-                // Move ContactsContract.Settings row.
-                val newSettings = android.content.ContentValues().apply {
-                    put(android.provider.ContactsContract.Settings.ACCOUNT_NAME, desired)
-                    put(android.provider.ContactsContract.Settings.ACCOUNT_TYPE, ACCOUNT_TYPE_ADDRESS_BOOK)
-                    put(android.provider.ContactsContract.Settings.SHOULD_SYNC, 1)
-                    put(android.provider.ContactsContract.Settings.UNGROUPED_VISIBLE, 1)
-                }
-                contentResolver.insert(
-                    android.provider.ContactsContract.Settings.CONTENT_URI.buildUpon()
-                        .appendQueryParameter(android.provider.ContactsContract.CALLER_IS_SYNCADAPTER, "true")
-                        .appendQueryParameter(android.provider.ContactsContract.Settings.ACCOUNT_NAME, desired)
-                        .appendQueryParameter(android.provider.ContactsContract.Settings.ACCOUNT_TYPE, ACCOUNT_TYPE_ADDRESS_BOOK)
-                        .build(),
-                    newSettings
+                // Move ContactsContract.Settings row, with the old row's values (the defaults where it had none).
+                me.proton.sync.backup.AccountProvisioner.writeContactsSettings(
+                    this, newAb, oldSettings ?: me.proton.sync.backup.AccountProvisioner.ContactsSettingsRow.DEFAULT
                 )
                 contentResolver.delete(
                     android.provider.ContactsContract.Settings.CONTENT_URI.buildUpon()

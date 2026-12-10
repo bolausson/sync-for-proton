@@ -52,7 +52,8 @@ class VCardContactView(
 
             RuleField.EMAIL -> cleaned(vCard.emails.map { it.value })
             RuleField.EMAIL_TYPE -> cleaned(vCard.emails.flatMap { e -> e.types.map { it.value } })
-            RuleField.PHONE -> cleaned(vCard.telephoneNumbers.map { it.text })
+            // A number written as a tel: URI has no text (B-100); ContactsMapper reads it the same way.
+            RuleField.PHONE -> cleaned(vCard.telephoneNumbers.map { me.proton.sync.contacts.ContactsMapper.phoneNumberOf(it) })
             RuleField.PHONE_TYPE -> cleaned(vCard.telephoneNumbers.flatMap { p -> p.types.map { it.value } })
 
             RuleField.ADDRESS_STREET -> cleaned(vCard.addresses.map { it.streetAddress })

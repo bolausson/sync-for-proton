@@ -558,6 +558,8 @@
     <string name="notification_events_rejected_guests_update">vendégeket tartalmazó eseményeket csak ennek a megosztott naptárnak a tulajdonosa módosíthat, ezért ez a módosítás nem lett mentve a Protonba.</string>
     <string name="notification_events_rejected_delete">ez a fiók nem törölheti a Protonban, ezért a következő szinkronizáláskor visszakerül erre a telefonra.</string>
     <string name="notification_events_rejected_personal">az emlékeztetőit vagy a színét nem sikerült menteni a Protonba, ezért egyelőre csak ezen a telefonon érvényesek. Módosítsa őket újra az újrapróbálkozáshoz.</string>
+    <string name="notification_events_rejected_untitled">(nincs cím)</string>
+    <string name="notification_new_event_hold_untitled">(nincs cím)</string>
     <string name="notification_contacts_too_large_title">Néhány névjegy túl nagy ehhez a telefonhoz</string>
     <string name="notification_contacts_too_large_summary">Ezek a névjegyek a(z) %1$s fiókon túl nagyok az Android névjegytárához. A Protonban hiánytalanok maradnak:</string>
     <string name="notification_contacts_too_large_outdated">ezen a telefonon egy régebbi változat marad</string>
@@ -615,6 +617,10 @@
         <item quantity="other">A névjegyszabályai már nem illeszkednek %1$d névjegyre ezen a telefonon (%2$s). Ezek továbbra is a Proton fiókjában maradnak, és ott nem törlődnek. Eltávolítja őket erről a telefonról, vagy megtartja?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Megtartás a telefonon</string>
+    <string name="contact_filters_value_waiting">A választására vár</string>
+    <string name="contact_filter_kept_row">Ezen a telefonon megtartva</string>
+    <string name="contact_filter_kept_body">Ezekhez a névjegyekhez a Megtartás a telefonon lehetőséget választotta, ezért a telefonon maradnak, és továbbra is szinkronizálódnak, bár a névjegyszabályai már nem illeszkednek rájuk. A Proton fiókjában mindenképpen megvannak. Válassza az Újbóli rákérdezés lehetőséget, és a következő szinkronizálás még egyszer megkérdezi, hogy eltávolítsa-e őket erről a telefonról.</string>
+    <string name="contact_filter_kept_ask_again">Újbóli rákérdezés</string>
     <string name="contact_filter_tpl_auto_created">A Proton által automatikusan létrehozott névjegyek</string>
     <string name="contact_filter_tpl_auto_created_desc">Kihagyja azokat a névjegyeket, amelyeknek csak megjelenítendő nevük és e-mail-címük van, kereszt- vagy vezetéknév nélkül. Pontosan így néz ki az a névjegy, amelyet a Proton egy e-mailből hoz létre.</string>
     <string name="contact_filter_tpl_only_email">Csak e-mail-címmel rendelkező névjegyek</string>

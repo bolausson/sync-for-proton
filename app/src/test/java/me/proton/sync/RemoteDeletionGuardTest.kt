@@ -3,6 +3,7 @@ package me.proton.sync
 import me.proton.sync.contacts.FakePrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -85,5 +86,44 @@ class RemoteDeletionGuardTest {
         RemoteDeletionGuard.forgetPending(p, RemoteDeletionGuard.TYPE_CALENDAR, "acct", setOf("a"))
         assertEquals(setOf("a"), p.values["remote_del_pending_calendar_other"])
         assertEquals(setOf("a"), p.values["remote_del_pending_contacts_acct"])
+    }
+
+    private val kept = "remote_del_kept_contacts_filter_acct"
+    private val filterPending = "remote_del_pending_contacts_filter_acct"
+
+    @Test
+    fun `ask again forgets only the kept ids it names`() {
+        val p = FakePrefs().apply {
+            values[kept] = setOf("a", "b", "c")
+            values[filterPending] = setOf("x")
+        }
+        assertEquals(2, RemoteDeletionGuard.forgetKept(p, RemoteDeletionGuard.TYPE_CONTACTS_FILTER, "acct", setOf("a", "b", "z")))
+        assertEquals(setOf("c"), p.values[kept])
+        assertEquals(setOf("x"), p.values[filterPending])
+    }
+
+    @Test
+    fun `ask again for every kept id removes the key`() {
+        val p = FakePrefs().apply { values[kept] = setOf("a") }
+        assertEquals(1, RemoteDeletionGuard.forgetKept(p, RemoteDeletionGuard.TYPE_CONTACTS_FILTER, "acct", setOf("a")))
+        assertFalse(p.values.containsKey(kept))
+    }
+
+    @Test
+    fun `ask again with nothing kept writes nothing`() {
+        val p = FakePrefs()
+        assertEquals(0, RemoteDeletionGuard.forgetKept(p, RemoteDeletionGuard.TYPE_CONTACTS_FILTER, "acct", setOf("a")))
+        assertTrue(p.values.isEmpty())
+    }
+
+    @Test
+    fun `the state keys are the four keys of that question only`() {
+        val t = RemoteDeletionGuard.TYPE_CONTACTS_FILTER
+        for (k in listOf(filterPending, "remote_del_count_contacts_filter_acct", "remote_del_approved_contacts_filter_acct", kept)) {
+            assertTrue(k, RemoteDeletionGuard.isStateKey(k, t, "acct"))
+        }
+        for (k in listOf("remote_del_pending_contacts_acct", "remote_del_pending_contacts_filter_acct2", "contact_filter_rules_acct")) {
+            assertFalse(k, RemoteDeletionGuard.isStateKey(k, t, "acct"))
+        }
     }
 }

@@ -608,6 +608,8 @@
     <string name="notification_events_rejected_guests_update">is-sid ta\' dan il-kalendarju kondiviż biss jista\' jibdel avvenimenti b\'mistednin, għalhekk din il-bidla ma ġietx issejvjata fi Proton.</string>
     <string name="notification_events_rejected_delete">dan il-kont ma jistax iħassru fi Proton, għalhekk jerġa\' lura fuq dan it-telefon mas-sinkronizzazzjoni li jmiss.</string>
     <string name="notification_events_rejected_personal">it-tfakkiriet jew il-kulur tiegħek ma setgħux jiġu ssejvjati fi Proton, għalhekk għalissa japplikaw biss fuq dan it-telefon. Erġa\' ibdilhom biex terġa\' tipprova.</string>
+    <string name="notification_events_rejected_untitled">(bla titlu)</string>
+    <string name="notification_new_event_hold_untitled">(bla titlu)</string>
     <string name="notification_contacts_too_large_title">Xi kuntatti huma kbar wisq għal dan it-telefon</string>
     <string name="notification_contacts_too_large_summary">Dawn il-kuntatti fuq %1$s huma kbar wisq għall-ħażna tal-kuntatti ta\' Android. Fi Proton jibqgħu sħaħ:</string>
     <string name="notification_contacts_too_large_outdated">dan it-telefon iżomm verżjoni eqdem</string>
@@ -671,6 +673,10 @@
         <item quantity="other">Ir-regoli tal-kuntatti tiegħek m\'għadhomx jaqblu ma\' %1$d kuntatt f\'dan it-telefon (%2$s). Dawn jibqgħu fil-kont Proton tiegħek u ma jitħassrux hemm. Tneħħihom minn dan it-telefon, jew iżżommhom?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Żomm fit-telefon</string>
+    <string name="contact_filters_value_waiting">Qed jistenna l-għażla tiegħek</string>
+    <string name="contact_filter_kept_row">Miżmuma fuq dan it-telefon</string>
+    <string name="contact_filter_kept_body">Għażilt Żomm fuq it-telefon għal dawn il-kuntatti, għalhekk jibqgħu fuq dan it-telefon u jibqgħu jiġu sinkronizzati, għalkemm ir-regoli tal-kuntatti tiegħek ma għadhomx jaqblu magħhom. Huma fil-kont Proton tiegħek xorta waħda. Agħżel Erġa\' staqsi, u s-sinkronizzazzjoni li jmiss terġa\' tistaqsi darba oħra jekk għandhomx jitneħħew minn dan it-telefon.</string>
+    <string name="contact_filter_kept_ask_again">Erġa\' staqsi</string>
     <string name="contact_filter_tpl_auto_created">Kuntatti li Proton ħoloq awtomatikament</string>
     <string name="contact_filter_tpl_auto_created_desc">Iħalli barra kuntatti li għandhom biss isem tal-wiri u indirizz tal-email, mingħajr isem jew kunjom. Hekk jidher eżatt kuntatt li Proton joħloq minn email.</string>
     <string name="contact_filter_tpl_only_email">Kuntatti bl-indirizz tal-email biss</string>

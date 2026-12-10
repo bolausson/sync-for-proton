@@ -40,7 +40,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.7</string>
+    <string name="version_label" translatable="false">v2.2.8</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -250,6 +250,11 @@
     <string name="notification_events_rejected_guests_update">only the owner of this shared calendar can change events that have guests, so this change was not saved to Proton.</string>
     <string name="notification_events_rejected_delete">this account cannot delete it on Proton, so it comes back to this phone with the next sync.</string>
     <string name="notification_events_rejected_personal">your reminders or colour could not be saved to Proton, so for now they apply on this phone only. Change them again to retry.</string>
+    <!-- B-031: "(no title)" for an untitled event, one string per place it shows: the rejected-events notice and the
+         refused-deletions notice (notification_events_rejected_untitled), the new-event prompt in a shared calendar
+         (notification_new_event_hold_untitled). -->
+    <string name="notification_events_rejected_untitled">(no title)</string>
+    <string name="notification_new_event_hold_untitled">(no title)</string>
     <string name="notification_contacts_too_large_title">Some contacts are too large for this phone</string>
     <string name="notification_contacts_too_large_summary">These contacts on %1$s are too large for Android\'s contact storage. They remain complete on Proton:</string>
     <string name="notification_contacts_too_large_outdated">this phone keeps an older version</string>
@@ -307,6 +312,18 @@
         <item quantity="other">Your contact rules no longer match %1$d contacts on this phone (%2$s). They are still in your Proton account and will not be deleted there. Remove them from this phone, or keep them?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Keep on phone</string>
+    <!-- B-107: the contact filter removal question on the account card and the Contact filters screen, for a phone whose
+         notifications are off. contact_filters_value_waiting: the card's Contact filters row value while a sync waits for
+         the answer (Delete from phone or Keep on phone); short, it sits right of the row title.
+         contact_filter_kept_row: the Contact filters screen's row for the contacts the user chose to keep on this phone
+         although the rules no longer match them; its value is a bare number; also its dialog's title.
+         contact_filter_kept_body: that dialog's text; "Keep on phone" is remote_deletion_keep, the button's own text, and
+         "Ask again" is contact_filter_kept_ask_again. contact_filter_kept_ask_again: the dialog's button; the next sync
+         then asks about these contacts again. -->
+    <string name="contact_filters_value_waiting">Waiting for your choice</string>
+    <string name="contact_filter_kept_row">Kept on this phone</string>
+    <string name="contact_filter_kept_body">You chose Keep on phone for these contacts, so they stay on this phone and keep syncing, although your contact rules no longer match them. They are in your Proton account either way. Choose Ask again, and the next sync asks once more whether to remove them from this phone.</string>
+    <string name="contact_filter_kept_ask_again">Ask again</string>
 
     <!-- Contact filter rules: entry row, list screen -->
     <string name="label_contact_filters">Which contacts sync</string>

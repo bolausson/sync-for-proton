@@ -24,6 +24,14 @@ class ReleaseStringsTest {
     }
 
     private val mainKeys = listOf(
+        // B-031: "(no title)" of its own for the rejection notices and the new-event prompt
+        "notification_events_rejected_untitled",
+        "notification_new_event_hold_untitled",
+        // B-107: the contact filter removal question without the notification
+        "contact_filters_value_waiting",
+        "contact_filter_kept_row",
+        "contact_filter_kept_body",
+        "contact_filter_kept_ask_again",
         "error_login_verification_refused",
         "error_login_account_disabled",
         "error_login_sso_unsupported",

@@ -292,7 +292,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             syncDatabase = syncDatabase,
             subscriptionManager = subscriptionManager,
             // An import can change the device-wide time-zone switch too (ImportManager applies it).
-            onImportComplete = { buildAccountCards(); refreshTimeZoneUpdatesUi() },
+            onImportComplete = { buildAccountCards(); refreshTimeZoneUpdatesUi(); refreshVerboseLoggingUi(); refreshFileLoggingUi() },
         )
 
         // Restore the in-flight export choice if the Activity was recreated while the SAF
@@ -606,6 +606,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         // Close the notice with the window it belongs to (no leaked window); not an answer.
         tzNoticeDialog?.dismiss()
         tzNoticeDialog = null
+        deletionDialog?.dismiss()
+        deletionDialog = null
         super.onDestroy()
     }
 
@@ -779,6 +781,16 @@ class SyncSettingsActivity : AppCompatActivity() {
             if (key == SyncPreferences.newEventHoldsKey(name)) refreshNewEventHolds(handle.parentAccount)
             // Posted with the sign-in notification and removed with it (ProtonSyncApp.notifyReLoginRequired).
             if (key == SyncPreferences.reLoginReasonKey(name)) refreshSignInNeeded(handle.parentAccount)
+            // The contact filter removal question (B-107): asked, answered or settled, the card says so.
+            if (me.proton.sync.RemoteDeletionGuard.isStateKey(key, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER, name)) {
+                bindContactFilterQuestion(handle.binding, name)
+            }
+            // A large deletion on Proton held for the user's answer (B-107, 2.2.8): the same, for both types.
+            if (me.proton.sync.RemoteDeletionGuard.isStateKey(key, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS, name) ||
+                me.proton.sync.RemoteDeletionGuard.isStateKey(key, me.proton.sync.RemoteDeletionGuard.TYPE_CALENDAR, name)
+            ) {
+                bindDeletionQuestion(handle.binding, name)
+            }
         }
     }
 
@@ -1140,6 +1152,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                         // The button's onImportComplete on this screen.
                         buildAccountCards()
                         refreshTimeZoneUpdatesUi()
+                        refreshVerboseLoggingUi()
+                        refreshFileLoggingUi()
                     }
                     // As the import button does once its result is seen, also with the screen gone: last, because the
                     // open screens then restart in the restored language.
@@ -2095,7 +2109,23 @@ class SyncSettingsActivity : AppCompatActivity() {
             // Save or Delete is pressed on the phone.
             "rule_editor" -> RuleEditorDebug.open(this, account.name, intent)
             // The card's Contact filters row, through its own listener: the account's rule list. Starts nothing.
-            "contact_filters" -> debugContactFilters(account, tag)
+            "contact_filters" -> debugContactFilters(account, tag, intent)
+            // The contact filter removal question (B-107): show is read-only; delete and keep answer it with the
+            // notification's own handler, ask-again with the Contact filters screen's (FilterRemovalDebug.answer).
+            "filter_removal" -> FilterRemovalDebug.answer(applicationContext, syncDatabase, account.name, abAccount, intent, lifecycleScope)
+            // Test fixture: the probe rule, a probe's row and mapping taken away, or its modify time set to 0.
+            "filter_fixture" -> FilterRemovalDebug.fixture(applicationContext, syncDatabase, account.name, abAccount, intent, lifecycleScope)
+            // Test fixture (B-100): throwaway contacts named "Sync fixture B-100 ..." on Proton and on the phone, and a
+            // read-only report of them (ContactCardFixture). Touches no other contact.
+            "contact_fixture" -> debugContactFixture(account, abAccount, intent, tag)
+            // The card's question about a large deletion on Proton (B-107, 2.2.8), through its own handler; press = delete
+            // or keep presses that button once it shows.
+            "deletion_question" -> {
+                val press = intent.getStringExtra("press")
+                intent.removeExtra("press")
+                SyncLog.i(tag, "deletion_question for '${account.name}': waiting ${waitingDeletionTypes(account.name)}${press?.let { ", pressing $it" }.orEmpty()}")
+                binding.root.post { askDeletionQuestion(account, press) }
+            }
             else -> SyncLog.w(tag, "Unknown command '$command'")
         }
     }
@@ -2200,15 +2230,50 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     /** The contact_filters debug verb: the Contact filters row of [account]'s card, through its own listener (posted). */
-    private fun debugContactFilters(account: Account, tag: String) {
+    /** The contact_fixture debug command (B-100), off the main thread; see ContactCardFixture. */
+    private fun debugContactFixture(account: Account, abAccount: Account, intent: Intent, tag: String) {
+        val mode = intent.getStringExtra("mode").orEmpty()
+        val shape = intent.getStringExtra("shape")
+        intent.removeExtra("mode")
+        intent.removeExtra("shape")
+        val deps = dagger.hilt.android.EntryPointAccessors.fromApplication(
+            applicationContext, me.proton.sync.backup.BackupDependenciesEntryPoint::class.java
+        )
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                me.proton.sync.contacts.ContactCardFixture.run(
+                    applicationContext, account, abAccount, mode, shape, deps, syncDatabase.contactSyncDao()
+                )
+            } catch (e: Exception) {
+                SyncLog.w(tag, "contact_fixture failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * The contact_filters debug verb: the Contact filters row of [account]'s card, through its own listener (posted); with
+     * the extra test the same screen opened to press its Test rules row once it is up (B-049).
+     */
+    private fun debugContactFilters(account: Account, tag: String, intent: Intent) {
+        val pressTest = intent.getBooleanExtra("test", false)
+        intent.removeExtra("test")
         binding.root.post {
             val row = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding?.rowContactFilters
             if (row == null) {
                 SyncLog.w(tag, "contact_filters ignored: no card for '${account.name}'")
                 return@post
             }
-            SyncLog.i(tag, "contact_filters: opening the contact filter rules of '${account.name}'")
-            row.performClick()
+            if (pressTest) {
+                SyncLog.i(tag, "contact_filters: opening the contact filter rules of '${account.name}' and pressing Test rules")
+                startActivity(
+                    Intent(this, ContactFilterRulesActivity::class.java)
+                        .putExtra(ContactFilterRulesActivity.EXTRA_ACCOUNT_NAME, account.name)
+                        .putExtra(ContactFilterRulesActivity.EXTRA_DEBUG_PRESS_TEST, true)
+                )
+            } else {
+                SyncLog.i(tag, "contact_filters: opening the contact filter rules of '${account.name}'")
+                row.performClick()
+            }
         }
     }
 
@@ -2945,17 +3010,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             cardBinding.rowContactFilters.setOnClickListener {
                 ContactFilterRulesActivity.start(this, account.name)
             }
-            val filterRuleSet = me.proton.sync.contacts.filter.ContactFilterStore
-                .load(this, account.name)
             // Deliberately not a count. Plural categories differ per language (Polish needs four
             // forms, Irish five) and a missing one is a lint error, which is a lot of grammar to
             // maintain for a value that sits one tap from the rules themselves.
-            // isInactive, not isEmpty: a rule list where everything is switched off filters
-            // nothing, and saying "Filtered" there described the screen rather than the effect.
-            cardBinding.valueContactFilters.text = getString(
-                if (filterRuleSet.isInactive) R.string.contact_filters_value_all
-                else R.string.contact_filters_value_filtered
-            )
+            // contactFiltersValue also says when the removal question waits (B-107).
+            bindContactFilterQuestion(cardBinding, account.name)
+            // A large deletion on Proton waiting for the user's answer: a tap asks it here (B-107, 2.2.8).
+            bindDeletionQuestion(cardBinding, account.name)
+            cardBinding.accountDeletionQuestionRow.setOnClickListener { askDeletionQuestion(account) }
 
             // Where a display name lands when Proton has no first or last name for the contact.
             bindInfo(
@@ -3744,6 +3806,87 @@ class SyncSettingsActivity : AppCompatActivity() {
         card.avatarSigninBadge.visibility = if (needed) View.VISIBLE else View.GONE
         card.accountSigninRow.visibility = if (needed) View.VISIBLE else View.GONE
     }
+
+    /**
+     * The Contact filters row's value and the collapsed card's question row (B-107): "Waiting for your choice" and
+     * "Contact rules would remove contacts" while a sync holds contacts the rules would take off this phone and no answer
+     * is given (the rules screen takes it, also with the app's notifications off), otherwise what the rules do.
+     * isInactive, not isEmpty: a rule list where everything is switched off filters nothing. Main thread.
+     */
+    private fun bindContactFilterQuestion(card: SettingsAccountCardBinding, accountName: String) {
+        val t = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
+        val waiting = me.proton.sync.RemoteDeletionGuard.pendingCount(this, t, accountName) > 0 &&
+            !me.proton.sync.RemoteDeletionGuard.isApproved(this, t, accountName)
+        card.valueContactFilters.text = getString(
+            when {
+                waiting -> R.string.contact_filters_value_waiting
+                me.proton.sync.contacts.filter.ContactFilterStore.load(this, accountName).isInactive -> R.string.contact_filters_value_all
+                else -> R.string.contact_filters_value_filtered
+            }
+        )
+        card.accountFilterQuestionRow.visibility = if (waiting) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * The types (contacts first, then calendar) whose large deletion on Proton waits for the user's answer
+     * (RemoteDeletionGuard: held, and no Delete given yet).
+     */
+    private fun waitingDeletionTypes(accountName: String): List<String> =
+        listOf(me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS, me.proton.sync.RemoteDeletionGuard.TYPE_CALENDAR).filter { t ->
+            me.proton.sync.RemoteDeletionGuard.pendingCount(this, t, accountName) > 0 &&
+                !me.proton.sync.RemoteDeletionGuard.isApproved(this, t, accountName)
+        }
+
+    /** The card header's row for a waiting deletion question (B-107, 2.2.8). Main thread. */
+    private fun bindDeletionQuestion(card: SettingsAccountCardBinding, accountName: String) {
+        card.accountDeletionQuestionRow.visibility = if (waitingDeletionTypes(accountName).isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * The question the notification asks about a large deletion on Proton, asked here (B-107, 2.2.8): until 2.2.7 it was
+     * only a notification, so with the app's notifications off nobody was asked and the deleted items stayed on the
+     * phone. Its buttons answer as the notification's do (RemoteDeletionReceiver.answerDelete / answerKeep); contacts
+     * first, then the calendar's question if one waits too. [press] (debug verb) presses delete or keep once it shows.
+     */
+    private fun askDeletionQuestion(account: Account, press: String? = null) {
+        deletionDialog?.dismiss()
+        deletionDialog = null
+        val type = waitingDeletionTypes(account.name).firstOrNull() ?: return
+        // The held ids as shown: an answer reaches only these (a sync may hold more meanwhile; then it asks again).
+        val seen = me.proton.sync.RemoteDeletionGuard.pendingIds(this, type, account.name)
+        val count = seen.size
+        val body = Plurals.text(
+            this,
+            if (type == me.proton.sync.RemoteDeletionGuard.TYPE_CALENDAR) R.plurals.remote_deletion_body_calendar
+            else R.plurals.remote_deletion_body_contacts,
+            count, count, account.name
+        )
+        val dialog = AppDialogBuilder(this)
+            .setTitle(R.string.remote_deletion_title)
+            .setMessage(body)
+            .setPositiveButton(R.string.remote_deletion_delete) { _, _ ->
+                SyncLog.i("UserAction", "Deletion question ($type) of '${account.name}' answered on the card: Delete from phone")
+                me.proton.sync.RemoteDeletionReceiver.answerDelete(applicationContext, account.name, type, expected = seen)
+                binding.root.post { if (!isFinishing && !isDestroyed) askDeletionQuestion(account) }
+            }
+            .setNegativeButton(R.string.remote_deletion_keep) { _, _ ->
+                SyncLog.i("UserAction", "Deletion question ($type) of '${account.name}' answered on the card: Keep on phone")
+                me.proton.sync.RemoteDeletionReceiver.answerKeep(applicationContext, account.name, type, expected = seen)
+                binding.root.post { if (!isFinishing && !isDestroyed) askDeletionQuestion(account) }
+            }
+            .setNeutralButton(R.string.btn_cancel, null)
+            .create()
+        dialog.setOnDismissListener { if (deletionDialog === dialog) deletionDialog = null }
+        deletionDialog = dialog
+        dialog.show()
+        when (press) {
+            "delete" -> dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.performClick()
+            "keep" -> dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)?.performClick()
+        }
+    }
+
+    /** The card's deletion question while it is up, so a second one replaces it and the screen's end closes it. */
+    private var deletionDialog: androidx.appcompat.app.AlertDialog? = null
 
     /** [bindSignInNeeded] for [account]'s card as it is on screen now. */
     private fun refreshSignInNeeded(account: Account) {

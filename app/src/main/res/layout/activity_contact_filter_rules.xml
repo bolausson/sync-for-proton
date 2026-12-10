@@ -17,137 +17,290 @@
         app:navigationContentDescription="@string/btn_navigate_back"
         app:titleTextAppearance="@style/TextAppearance.SyncForProton.ScreenTitle" />
 
-    <!-- Empty state. An empty list here is not a blank slate to apologise for, it is the correct
-         and safe default (everything syncs), so it says so plainly and offers the two ways in. -->
-    <LinearLayout
-        android:id="@+id/empty_state"
+    <!-- B-107: everything below the toolbar scrolls, so the removal question cannot push the rules and the buttons off a
+         short screen (landscape, a large font). fillViewport with the spacer keeps the bottom rows at the bottom while the
+         content is shorter than the screen. -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/rules_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:gravity="center"
-        android:paddingHorizontal="32dp"
-        android:visibility="gone">
+        android:fillViewport="true">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/contact_filters_empty_title"
-            android:textColor="@color/sfp_text"
-            android:textSize="@dimen/sfp_text_hero_title" />
-
-        <TextView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:orientation="vertical">
+
+        <!-- B-107: the contact filter removal question, answerable without the notification (the app's notifications may be
+             off). Shown while a sync holds contacts the rules would take off this phone and no answer is given; its buttons
+             answer as the notification's do (RemoteDeletionReceiver.answerDelete / answerKeep). The warning colour is the
+             glyph's; the text keeps the row title's colour, which meets WCAG AA where sfp_warn does not. -->
+        <LinearLayout
+            android:id="@+id/removal_question"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@color/sfp_surface"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+            android:paddingTop="14dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginEnd="8dp"
+                    android:src="@drawable/ic_sfp_warn"
+                    android:importantForAccessibility="no"
+                    app:tint="@color/sfp_warn" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:text="@string/contact_filter_removal_title"
+                    android:textColor="@color/sfp_text"
+                    android:textSize="@dimen/sfp_text_row_title" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/removal_question_body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/sfp_text_secondary"
+                android:textSize="@dimen/sfp_text_row_sub" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_removal_keep"
+                    style="@style/Widget.SyncForProton.Button.Ghost"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="@string/remote_deletion_keep" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_removal_delete"
+                    style="@style/Widget.SyncForProton.Button.Ghost"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/sfp_danger"
+                    android:text="@string/remote_deletion_delete" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:id="@+id/hairline_removal_question"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/sfp_hairline"
+            android:visibility="gone" />
+
+        <!-- Empty state. An empty list here is not a blank slate to apologise for, it is the correct
+             and safe default (everything syncs), so it says so plainly and offers the two ways in. -->
+        <LinearLayout
+            android:id="@+id/empty_state"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="160dp"
+            android:orientation="vertical"
             android:gravity="center"
-            android:id="@+id/empty_body"
-            android:text="@string/contact_filters_empty_body"
-            android:textColor="@color/sfp_text_secondary"
-            android:textSize="@dimen/sfp_text_row_sub" />
-    </LinearLayout>
+            android:paddingHorizontal="32dp"
+            android:visibility="gone">
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rules_recycler"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/contact_filters_empty_title"
+                android:textColor="@color/sfp_text"
+                android:textSize="@dimen/sfp_text_hero_title" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp"
-        android:background="@color/sfp_hairline" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:id="@+id/empty_body"
+                android:text="@string/contact_filters_empty_body"
+                android:textColor="@color/sfp_text_secondary"
+                android:textSize="@dimen/sfp_text_row_sub" />
+        </LinearLayout>
 
-    <!-- The fall-through. Permanently last and never draggable, because it is not a rule: it is
-         what happens when no rule matched. Without it on screen, a list of "sync if in group X"
-         rules looks like it should already work, and silently does nothing. -->
-    <LinearLayout
-        android:id="@+id/row_fallthrough"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@color/sfp_surface"
-        android:paddingHorizontal="@dimen/sfp_row_pad_h"
-        android:paddingVertical="14dp"
-        android:clickable="true"
-        android:focusable="true">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_weight="1"
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rules_recycler"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/contact_filters_fallthrough"
-            android:textColor="@color/sfp_text"
-            android:textSize="@dimen/sfp_text_row_title" />
+            android:nestedScrollingEnabled="false"
+            android:clipToPadding="false"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp" />
 
-        <TextView
-            android:id="@+id/value_fallthrough"
-            android:layout_width="wrap_content"
+        <!-- Keeps the rows below at the bottom while the rules are fewer than the screen; none once they scroll. -->
+        <View
+            android:id="@+id/rules_spacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="@color/sfp_hairline" />
+
+        <!-- The fall-through. Permanently last and never draggable, because it is not a rule: it is
+             what happens when no rule matched. Without it on screen, a list of "sync if in group X"
+             rules looks like it should already work, and silently does nothing. -->
+        <LinearLayout
+            android:id="@+id/row_fallthrough"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="@color/sfp_primary"
-            android:textSize="@dimen/sfp_text_row_value" />
-    </LinearLayout>
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@color/sfp_surface"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+            android:paddingVertical="14dp"
+            android:clickable="true"
+            android:focusable="true">
 
-    <View android:layout_width="match_parent" android:layout_height="1dp"
-        android:layout_marginStart="@dimen/sfp_row_pad_h"
-        android:background="@color/sfp_hairline" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="@string/contact_filters_fallthrough"
+                android:textColor="@color/sfp_text"
+                android:textSize="@dimen/sfp_text_row_title" />
 
-    <!-- The dry run. Sits with the fall-through rather than with the create buttons, because both
-         rows answer the same question: what does this whole chain do to my address book. -->
-    <LinearLayout
-        android:id="@+id/row_preview"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@color/sfp_surface"
-        android:paddingHorizontal="@dimen/sfp_row_pad_h"
-        android:paddingVertical="14dp"
-        android:clickable="true"
-        android:focusable="true">
+            <TextView
+                android:id="@+id/value_fallthrough"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/sfp_primary"
+                android:textSize="@dimen/sfp_text_row_value" />
+        </LinearLayout>
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_weight="1"
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:layout_marginStart="@dimen/sfp_row_pad_h"
+            android:background="@color/sfp_hairline" />
+
+        <!-- The dry run. Sits with the fall-through rather than with the create buttons, because both
+             rows answer the same question: what does this whole chain do to my address book. -->
+        <LinearLayout
+            android:id="@+id/row_preview"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/contact_filter_preview"
-            android:textColor="@color/sfp_text"
-            android:textSize="@dimen/sfp_text_row_title" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@color/sfp_surface"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+            android:paddingVertical="14dp"
+            android:clickable="true"
+            android:focusable="true">
 
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:src="@drawable/ic_sfp_chevron_right"
-            android:contentDescription="@null"
-            app:tint="@color/sfp_text_faint" />
-    </LinearLayout>
+            <TextView
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="@string/contact_filter_preview"
+                android:textColor="@color/sfp_text"
+                android:textSize="@dimen/sfp_text_row_title" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:background="@color/sfp_surface"
-        android:paddingHorizontal="10dp"
-        android:paddingBottom="10dp"
-        android:paddingTop="4dp">
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_sfp_chevron_right"
+                android:contentDescription="@null"
+                app:tint="@color/sfp_text_faint" />
+        </LinearLayout>
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_templates"
-            style="@style/Widget.SyncForProton.Button.Ghost"
-            android:layout_width="0dp"
-            android:layout_weight="1"
+        <View
+            android:id="@+id/hairline_kept"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginStart="@dimen/sfp_row_pad_h"
+            android:background="@color/sfp_hairline"
+            android:visibility="gone" />
+
+        <!-- B-107: contacts kept on this phone at the removal question although the rules exclude them; a tap explains and
+             offers Ask again. A bare number as the value, so no plural to keep in 25 languages. -->
+        <LinearLayout
+            android:id="@+id/row_kept"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:text="@string/contact_filters_templates" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@color/sfp_surface"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+            android:paddingVertical="14dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_add_rule"
-            android:layout_width="0dp"
-            android:layout_weight="1"
+            <TextView
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="@string/contact_filter_kept_row"
+                android:textColor="@color/sfp_text"
+                android:textSize="@dimen/sfp_text_row_title" />
+
+            <TextView
+                android:id="@+id/value_kept"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="4dp"
+                android:textColor="@color/sfp_text_secondary"
+                android:textSize="@dimen/sfp_text_row_value" />
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_sfp_chevron_right"
+                android:contentDescription="@null"
+                app:tint="@color/sfp_text_faint" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/contact_filters_add" />
-    </LinearLayout>
+            android:orientation="horizontal"
+            android:background="@color/sfp_surface"
+            android:paddingHorizontal="10dp"
+            android:paddingBottom="10dp"
+            android:paddingTop="4dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_templates"
+                style="@style/Widget.SyncForProton.Button.Ghost"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="@string/contact_filters_templates" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_add_rule"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="@string/contact_filters_add" />
+        </LinearLayout>
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>

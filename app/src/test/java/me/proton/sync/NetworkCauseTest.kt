@@ -358,8 +358,8 @@ class NetworkCauseTest {
             }
         }
         // The four calendar sites that quote one today: a calendar's sync, the upload context, an event upload, a
-        // deleted occurrence.
-        assertEquals(4, quoting)
+        // deleted occurrence; and the contact whose Proton copy could not be read (B-019).
+        assertEquals(5, quoting)
     }
 
     @Test

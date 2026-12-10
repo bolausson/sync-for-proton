@@ -91,6 +91,17 @@ object RemoteDeletionGuard {
     fun approve(c: Context, t: String, a: String) =
         prefs(c).edit().putBoolean(approvedKey(t, a), true).apply()
 
+    /**
+     * [approve] or [keep], only while the held ids are exactly [expected], the ones a question showed (B-107): a sync can
+     * hold more between the question and the answer, and the answer must not reach those. False, and nothing written,
+     * otherwise.
+     */
+    fun answerIfUnchanged(c: Context, t: String, a: String, expected: Set<String>, delete: Boolean): Boolean = synchronized(lock) {
+        if (pendingIds(c, t, a) != expected || isApproved(c, t, a)) return false
+        if (delete) approve(c, t, a) else keep(c, t, a)
+        true
+    }
+
     /** User tapped "Keep on phone": move pending ids into the kept set; stop deleting + prompting. */
     fun keep(c: Context, t: String, a: String) = synchronized(lock) {
         val p = prefs(c)
@@ -101,6 +112,32 @@ object RemoteDeletionGuard {
             .putStringSet(keptKey(t, a), kept)
             .remove(pendingKey(t, a)).remove(countKey(t, a)).remove(approvedKey(t, a))
             .apply()
+    }
+
+    /**
+     * Whether [key] is one of the preferences holding [t]'s question and answers for [a] (the waiting ids, their count,
+     * the Delete answer, the kept ids), for a screen that shows them (B-107). Exact keys only: "remote_del_pending_contacts_"
+     * is also a prefix of the filter type's key.
+     */
+    fun isStateKey(key: String, t: String, a: String): Boolean =
+        key == pendingKey(t, a) || key == countKey(t, a) || key == approvedKey(t, a) || key == keptKey(t, a)
+
+    /**
+     * "Ask again" (B-107): drop [ids] from the kept set, so the next evaluation of the rules asks about them once more.
+     * Only those ids: a Keep given meanwhile stays. Returns how many of them were kept.
+     */
+    fun forgetKept(c: Context, t: String, a: String, ids: Set<String>): Int = forgetKept(prefs(c), t, a, ids)
+
+    /** [forgetKept] on [p] itself, so the rule can be tested without a Context. */
+    internal fun forgetKept(p: SharedPreferences, t: String, a: String, ids: Set<String>): Int = synchronized(lock) {
+        val cur = p.getStringSet(keptKey(t, a), emptySet())?.toSet() ?: emptySet()
+        val gone = cur.intersect(ids)
+        if (gone.isEmpty()) return 0
+        val remaining = cur - gone
+        val e = p.edit()
+        if (remaining.isEmpty()) e.remove(keptKey(t, a)) else e.putStringSet(keptKey(t, a), remaining)
+        e.apply()
+        gone.size
     }
 
     /** After the held deletions are applied (or there's nothing to do): clear pending + approved. */
@@ -116,8 +153,9 @@ object RemoteDeletionGuard {
      * switched off, a forced Remote-to-Local resync, a backup import, and the account being removed.
      *
      * The KEPT set is deliberately left alone. It records a decision the user made ("keep this on the phone"),
-     * it holds no count, posts nothing, and a stale entry costs nothing, whereas dropping it silently throws
-     * the decision away and asks again the next time the rules are evaluated.
+     * it holds no count and posts nothing, and since 2.2.8 a kept contact whose phone row went (a Remote-to-Local
+     * resync, contacts switched off and on, a backup import) comes back (B-107): dropping it would throw the
+     * decision away. Only the account's removal drops it ([forgetAllKept]).
      */
     fun forgetHolds(c: Context, t: String, a: String) {
         clearPending(c, t, a)
@@ -166,6 +204,16 @@ object RemoteDeletionGuard {
     /** Every type, for a path that wipes an account wholesale. */
     fun forgetAllHolds(c: Context, a: String) {
         for (t in listOf(TYPE_CALENDAR, TYPE_CONTACTS, TYPE_CONTACTS_FILTER)) forgetHolds(c, t, a)
+    }
+
+    /**
+     * The removed account's Keep answers of every type (B-107): since 2.2.8 a kept contact with no phone row is
+     * downloaded whatever the rules say, so an account added again under the same name inherited them otherwise.
+     */
+    fun forgetAllKept(c: Context, a: String) = synchronized(lock) {
+        val e = prefs(c).edit()
+        for (t in listOf(TYPE_CALENDAR, TYPE_CONTACTS, TYPE_CONTACTS_FILTER)) e.remove(keptKey(t, a))
+        e.apply()
     }
 
     /** Drop *pending* ids that are present again on the server (the item came back — don't delete it). */

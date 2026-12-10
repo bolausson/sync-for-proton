@@ -33,6 +33,21 @@ interface ContactSyncDao {
 
     @Query("UPDATE contact_sync SET account_name = :newName WHERE account_name = :oldName")
     suspend fun renameAccount(oldName: String, newName: String): Int
+
+    /**
+     * Drop the recorded filter verdict of these contacts, so the next sync judges them again (B-107: an approved removal
+     * that left an edited row, and Ask again). At most a few hundred ids per call (SQLite's variable limit).
+     */
+    @Query("UPDATE contact_sync SET sync_tag = NULL WHERE account_name = :accountName AND proton_contact_id IN (:protonIds)")
+    suspend fun clearSyncTags(accountName: String, protonIds: List<String>): Int
+
+    /** The groups Proton listed for a contact when the phone last took Proton's copy (B-110; ContactSyncEntity.serverLabels). */
+    @Query("UPDATE contact_sync SET server_labels = :labels WHERE account_name = :accountName AND proton_contact_id = :protonId")
+    suspend fun setServerLabels(accountName: String, protonId: String, labels: String?): Int
+
+    /** Drop every recorded EXCLUDE verdict of the account (FilterTag "f|X|..."), so the next sync judges those again. */
+    @Query("UPDATE contact_sync SET sync_tag = NULL WHERE account_name = :accountName AND sync_tag LIKE 'f|X|%'")
+    suspend fun clearExcludeTags(accountName: String): Int
 }
 
 @Dao

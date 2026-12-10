@@ -155,6 +155,64 @@
                         android:textColor="@color/sfp_text"
                         android:textSize="@dimen/sfp_text_row_sub" />
                 </LinearLayout>
+
+                <!-- B-107: the contact filter removal question waits for an answer (the Contact filters screen takes
+                     it, also with the app's notifications off): seen on the collapsed card, as the rows above. -->
+                <LinearLayout
+                    android:id="@+id/account_filter_question_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/ic_sfp_warn"
+                        android:importantForAccessibility="no"
+                        app:tint="@color/sfp_warn" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/contact_filter_removal_title"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_row_sub" />
+                </LinearLayout>
+
+                <!-- B-107 (2.2.8): a large deletion on Proton waits for the user's answer (RemoteDeletionGuard): seen on
+                     the collapsed card, and a tap asks the notification's question, also with the app's notifications
+                     off. -->
+                <LinearLayout
+                    android:id="@+id/account_deletion_question_row"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minHeight="48dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/ic_sfp_warn"
+                        android:importantForAccessibility="no"
+                        app:tint="@color/sfp_warn" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/remote_deletion_title"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_row_sub" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- Sync state indicator (28dp reserved; spinner / queued glyph) -->

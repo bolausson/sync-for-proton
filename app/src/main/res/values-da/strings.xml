@@ -576,6 +576,8 @@
     <string name="notification_events_rejected_guests_update">kun ejeren af denne delte kalender kan ændre begivenheder med gæster, så ændringen blev ikke gemt i Proton.</string>
     <string name="notification_events_rejected_delete">denne konto kan ikke slette den i Proton, så den kommer tilbage på denne telefon ved næste synkronisering.</string>
     <string name="notification_events_rejected_personal">dine påmindelser eller din farve kunne ikke gemmes i Proton, så indtil videre gælder de kun på denne telefon. Skift dem igen for at prøve igen.</string>
+    <string name="notification_events_rejected_untitled">(uden titel)</string>
+    <string name="notification_new_event_hold_untitled">(uden titel)</string>
     <string name="notification_contacts_too_large_title">Nogle kontakter er for store til denne telefon</string>
     <string name="notification_contacts_too_large_summary">Disse kontakter på %1$s er for store til Androids kontaktlager. På Proton er de fortsat komplette:</string>
     <string name="notification_contacts_too_large_outdated">denne telefon beholder en ældre version</string>
@@ -633,6 +635,10 @@
         <item quantity="other">Dine kontaktregler passer ikke længere til %1$d kontakter på denne telefon (%2$s). De er stadig i din Proton-konto og bliver ikke slettet der. Fjern dem fra denne telefon, eller behold dem?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Behold på telefonen</string>
+    <string name="contact_filters_value_waiting">Venter på dit valg</string>
+    <string name="contact_filter_kept_row">Beholdt på denne telefon</string>
+    <string name="contact_filter_kept_body">Du valgte Behold på telefon for disse kontakter, så de bliver på denne telefon og synkroniseres fortsat, selvom dine kontaktregler ikke længere matcher dem. De er under alle omstændigheder på din Proton-konto. Vælg Spørg igen, så spørger næste synkronisering endnu en gang, om de skal fjernes fra denne telefon.</string>
+    <string name="contact_filter_kept_ask_again">Spørg igen</string>
     <string name="contact_filter_tpl_auto_created">Kontakter som Proton har oprettet automatisk</string>
     <string name="contact_filter_tpl_auto_created_desc">Udelader kontakter, der kun har et vist navn og en e-mailadresse, uden for- eller efternavn. Sådan ser en kontakt ud, som Proton opretter ud fra en e-mail.</string>
     <string name="contact_filter_tpl_only_email">Kontakter med kun en e-mailadresse</string>

@@ -7057,7 +7057,7 @@ class CalendarSyncAdapter(
 
     /** The title a rejection notification shows, with the translated "(no title)" for an untitled event. */
     private fun rejectedEventTitle(eventTitle: String): String =
-        eventTitle.ifBlank { context.getString(me.proton.sync.R.string.notification_conflict_untitled_event) }
+        eventTitle.ifBlank { context.getString(me.proton.sync.R.string.notification_events_rejected_untitled) }
 
     /** Why an attendee-list refusal happened, in the user's language, for the rejection notification. */
     private fun attendeeRefusalReason(phase: String): String = context.getString(

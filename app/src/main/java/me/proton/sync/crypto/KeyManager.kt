@@ -411,9 +411,9 @@ class KeyManager @javax.inject.Inject constructor(
 
         // One ring holds the user, address and calendar keys, so the keyID search the
         // BouncyCastle version did by hand across three separate caches is now just "does any key
-        // in the ring verify this". Proton signs calendar events and contact cards with the
-        // ADDRESS key, and some with the calendar key, not the login key — which is why all three
-        // kinds have to be present, and why they are.
+        // in the ring verify this". Proton signs calendar events with the ADDRESS key, some with the
+        // calendar key, and contact cards with the primary USER key (WebClients useSaveVCardContact.tsx),
+        // which is why all three kinds have to be present, and why they are.
         return ring.verifyDetachedArmored(data, armoredSignature)
     }
 
@@ -584,30 +584,11 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
-     * Encrypt with the address key (for contacts — Proton uses address key ring).
-     */
-    fun encryptWithAddressKey(accountName: String, plaintext: String): String {
-        val ring = goAddressRings[accountName]
-            ?: throw IllegalStateException("Address key not unlocked for $accountName")
-        return encryptPgpMessage(plaintext, ring)
-    }
-
-    /**
      * Encrypt and sign a string with the user's key pair.
      */
     fun encryptAndSign(accountName: String, plaintext: String): String {
         val ring = goUserRings[accountName]
             ?: throw IllegalStateException("User key not unlocked for $accountName")
-        return encryptPgpMessage(plaintext, ring, ring)
-    }
-
-    /**
-     * Encrypt and sign with the address key pair (for contacts).
-     * Proton WebUI verifies contact signatures using address keys.
-     */
-    fun encryptAndSignWithAddressKey(accountName: String, plaintext: String): String {
-        val ring = goAddressRings[accountName]
-            ?: throw IllegalStateException("Address key not unlocked for $accountName")
         return encryptPgpMessage(plaintext, ring, ring)
     }
 
@@ -759,15 +740,13 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
-     * Sign with the primary user key (used for contacts).
+     * Sign [data] exactly as given with the primary user key, which Proton uses for contacts (WebClients
+     * useSaveVCardContact.tsx). ContactDecryptor.cardTexts decides what each card's signature covers.
      */
-    fun signWithUserKey(accountName: String, data: String, stripTrailingSpaces: Boolean = false): String {
+    fun signWithUserKey(accountName: String, data: String): String {
         val ring = goUserRings[accountName]
             ?: throw IllegalStateException("User key not unlocked for $accountName")
-        val signData = if (stripTrailingSpaces) {
-            data.lines().joinToString("\n") { it.trimEnd() }
-        } else data
-        return createDetachedSignature(signData, ring)
+        return createDetachedSignature(data, ring)
     }
 
     /**

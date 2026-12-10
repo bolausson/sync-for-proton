@@ -575,6 +575,8 @@
     <string name="notification_events_rejected_guests_update">samo vlasnik ovog dijeljenog kalendara može mijenjati događaje s gostima, pa ova promjena nije spremljena u Proton.</string>
     <string name="notification_events_rejected_delete">ovaj ga račun ne može izbrisati u Protonu, pa će se vratiti na ovaj telefon pri sljedećoj sinkronizaciji.</string>
     <string name="notification_events_rejected_personal">vaši podsjetnici ili boja nisu se mogli spremiti u Proton, pa zasad vrijede samo na ovom telefonu. Promijenite ih ponovno kako biste pokušali opet.</string>
+    <string name="notification_events_rejected_untitled">(bez naslova)</string>
+    <string name="notification_new_event_hold_untitled">(bez naslova)</string>
     <string name="notification_contacts_too_large_title">Neki su kontakti preveliki za ovaj telefon</string>
     <string name="notification_contacts_too_large_summary">Ovi kontakti na %1$s preveliki su za Androidovu pohranu kontakata. U Protonu ostaju potpuni:</string>
     <string name="notification_contacts_too_large_outdated">ovaj telefon zadržava stariju verziju</string>
@@ -634,6 +636,10 @@
         <item quantity="other">%1$d kontakata na ovom telefonu (%2$s) više ne odgovara vašim pravilima kontakata. Ostaju na vašem Proton računu i ondje neće biti izbrisani. Ukloniti ih s ovog telefona ili zadržati?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Zadrži na telefonu</string>
+    <string name="contact_filters_value_waiting">Čeka vaš odabir</string>
+    <string name="contact_filter_kept_row">Zadržano na ovom telefonu</string>
+    <string name="contact_filter_kept_body">Za ove kontakte odabrali ste Zadrži na telefonu, pa ostaju na ovom telefonu i dalje se sinkroniziraju iako im pravila kontakata više ne odgovaraju. U vašem Proton računu su u svakom slučaju. Odaberite Pitaj ponovno i sljedeća sinkronizacija još će jednom pitati treba li ih ukloniti s ovog telefona.</string>
+    <string name="contact_filter_kept_ask_again">Pitaj ponovno</string>
     <string name="contact_filter_tpl_auto_created">Kontakti koje je Proton stvorio automatski</string>
     <string name="contact_filter_tpl_auto_created_desc">Izostavlja kontakte koji imaju samo prikazano ime i adresu e-pošte, bez imena i prezimena. Upravo tako izgleda kontakt koji Proton stvori iz razmijenjene e-pošte.</string>
     <string name="contact_filter_tpl_only_email">Kontakti samo s adresom e-pošte</string>

@@ -557,6 +557,8 @@
     <string name="notification_events_rejected_guests_update">külalistega sündmusi saab muuta ainult selle jagatud kalendri omanik, seega seda muudatust Protonisse ei salvestatud.</string>
     <string name="notification_events_rejected_delete">see konto ei saa seda Protonis kustutada, seega tuleb see järgmise sünkroonimisega sellesse telefoni tagasi.</string>
     <string name="notification_events_rejected_personal">teie meeldetuletusi või värvi ei õnnestunud Protonisse salvestada, seega kehtivad need praegu ainult selles telefonis. Muutke neid uuesti, et uuesti proovida.</string>
+    <string name="notification_events_rejected_untitled">(pealkirjata)</string>
+    <string name="notification_new_event_hold_untitled">(pealkirjata)</string>
     <string name="notification_contacts_too_large_title">Mõned kontaktid on selle telefoni jaoks liiga suured</string>
     <string name="notification_contacts_too_large_summary">Need kontaktid kontol %1$s on Androidi kontaktide salvestusruumi jaoks liiga suured. Protonis jäävad need terviklikuks:</string>
     <string name="notification_contacts_too_large_outdated">selles telefonis on vanem versioon</string>
@@ -614,6 +616,10 @@
         <item quantity="other">Teie kontaktireeglid ei sobi enam %1$d kontaktiga selles telefonis (%2$s). Need on endiselt teie Protoni kontol ja sealt neid ei kustutata. Kas eemaldada need sellest telefonist või säilitada?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Säilita telefonis</string>
+    <string name="contact_filters_value_waiting">Ootab Teie valikut</string>
+    <string name="contact_filter_kept_row">Selles telefonis säilitatud</string>
+    <string name="contact_filter_kept_body">Valisite nende kontaktide jaoks Säilita telefonis, seega jäävad need sellesse telefoni ja sünkroonitakse edasi, kuigi Teie kontaktireeglid neile enam ei vasta. Teie Protoni kontol on need igal juhul. Valige Küsi uuesti ja järgmine sünkroonimine küsib veel kord, kas need sellest telefonist eemaldada.</string>
+    <string name="contact_filter_kept_ask_again">Küsi uuesti</string>
     <string name="contact_filter_tpl_auto_created">Protoni automaatselt loodud kontaktid</string>
     <string name="contact_filter_tpl_auto_created_desc">Jätab välja kontaktid, millel on ainult kuvatav nimi ja e-posti aadress, ilma ees- või perekonnanimeta. Just selline on kontakt, mille Proton loob vahetatud e-kirjast.</string>
     <string name="contact_filter_tpl_only_email">Kontaktid ainult e-posti aadressiga</string>

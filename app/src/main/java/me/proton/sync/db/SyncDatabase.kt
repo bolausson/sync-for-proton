@@ -17,7 +17,7 @@ import me.proton.sync.db.entities.ContactSyncEntity
         CalendarSyncEntity::class,
         CalendarEventSyncEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class SyncDatabase : RoomDatabase() {
@@ -182,6 +182,13 @@ abstract class SyncDatabase : RoomDatabase() {
         val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_modify_time INTEGER")
+            }
+        }
+
+        /** 2.2.8 (B-110): the groups Proton listed for a contact at its last download (ContactSyncEntity.serverLabels). */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE contact_sync ADD COLUMN server_labels TEXT")
             }
         }
     }

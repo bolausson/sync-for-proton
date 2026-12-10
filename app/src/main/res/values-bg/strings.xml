@@ -558,6 +558,8 @@
     <string name="notification_events_rejected_guests_update">само собственикът на този споделен календар може да променя събития с гости, затова тази промяна не е запазена в Proton.</string>
     <string name="notification_events_rejected_delete">този акаунт не може да го изтрие в Proton, затова то ще се върне на този телефон при следващата синхронизация.</string>
     <string name="notification_events_rejected_personal">вашите напомняния или цвят не можаха да бъдат запазени в Proton, затова засега важат само на този телефон. Променете ги отново, за да опитате пак.</string>
+    <string name="notification_events_rejected_untitled">(без заглавие)</string>
+    <string name="notification_new_event_hold_untitled">(без заглавие)</string>
     <string name="notification_contacts_too_large_title">Някои контакти са твърде големи за този телефон</string>
     <string name="notification_contacts_too_large_summary">Тези контакти в %1$s са твърде големи за хранилището за контакти на Android. В Proton те остават пълни:</string>
     <string name="notification_contacts_too_large_outdated">този телефон пази по-стара версия</string>
@@ -615,6 +617,10 @@
         <item quantity="other">Правилата ви за контакти вече не съответстват на %1$d контакта в този телефон (%2$s). Те остават в акаунта ви в Proton и няма да бъдат изтрити там. Да бъдат ли премахнати от този телефон, или запазени?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Запазване в телефона</string>
+    <string name="contact_filters_value_waiting">Чака вашия избор</string>
+    <string name="contact_filter_kept_row">Запазени на този телефон</string>
+    <string name="contact_filter_kept_body">Избрахте Запазване на телефона за тези контакти, затова те остават на този телефон и продължават да се синхронизират, въпреки че правилата за контакти вече не съвпадат с тях. И в двата случая те са в акаунта ви в Proton. Изберете Попитай отново и следващата синхронизация ще попита още веднъж дали да бъдат премахнати от този телефон.</string>
+    <string name="contact_filter_kept_ask_again">Попитай отново</string>
     <string name="contact_filter_tpl_auto_created">Контакти, създадени автоматично от Proton</string>
     <string name="contact_filter_tpl_auto_created_desc">Изключва контактите, които имат само показвано име и имейл адрес, без собствено или фамилно име. Точно така изглежда контакт, който Proton създава от разменен имейл.</string>
     <string name="contact_filter_tpl_only_email">Контакти само с имейл адрес</string>

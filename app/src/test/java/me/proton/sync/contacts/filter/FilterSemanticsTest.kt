@@ -175,4 +175,15 @@ class FilterSemanticsTest {
                 as FilterEvaluator.Verdict.Decided).action
         )
     }
+
+    /** B-100: ez-vcard reads a tel: URI into the URI and leaves the text null; it is a number all the same. */
+    @Test
+    fun `a number written as a tel URI is a number`() {
+        val card = ezvcard.Ezvcard.parse(
+            listOf("BEGIN:VCARD", "VERSION:4.0", "FN:Fixture", "TEL;VALUE=uri;TYPE=cell:tel:+1-555-0100", "END:VCARD").joinToString("\r\n")
+        ).first()
+        assertEquals(listOf("+1-555-0100"), view(card).values(RuleField.PHONE))
+        assertEquals(RuleAction.EXCLUDE, evaluate(ruleOn(RuleField.PHONE, RuleOp.EXISTS), card))
+        assertTrue(RuleField.PHONE in view(card).populated())
+    }
 }

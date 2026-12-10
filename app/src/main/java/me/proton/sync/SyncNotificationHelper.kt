@@ -937,6 +937,16 @@ object SyncNotificationHelper {
             .build()
 
         val nm = context.getSystemService(NotificationManager::class.java)
+        // B-107: the question still waits when Android shows nothing; the log says where it can be answered.
+        val shown = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            nm?.getNotificationChannel(CHANNEL_ID_ALERTS)?.importance != NotificationManager.IMPORTANCE_NONE
+        if (!shown) {
+            SyncLog.w(
+                TAG,
+                "Notifications are off: the $type removal question of $accountName was not shown; it waits on " +
+                    if (isFilter) "the Contact filters screen" else "the account card"
+            )
+        }
         try { nm?.notify(nId, notification) } catch (e: SecurityException) { /* no notif permission */ }
     }
 
@@ -1325,7 +1335,8 @@ object SyncNotificationHelper {
                 R.string.error_session_expired
             lower.contains("http 429") ->
                 if (retries) R.string.error_too_many_requests else R.string.error_too_many_requests_tap_sync
-            lower.contains("http 5") ->
+            // A request timeout: retried like a server error (B-019), not "rejected".
+            lower.contains("http 5") || lower.contains("http 408") ->
                 if (retries) R.string.error_server_error else R.string.error_server_error_tap_sync
             lower.contains("http 4") ->
                 R.string.error_request_rejected

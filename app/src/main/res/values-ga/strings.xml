@@ -609,6 +609,8 @@
     <string name="notification_events_rejected_guests_update">ní féidir ach le húinéir an fhéilire chomhroinnte seo imeachtaí le haíonna a athrú, mar sin níor sábháladh an t-athrú seo in Proton.</string>
     <string name="notification_events_rejected_delete">ní féidir leis an gcuntas seo é a scriosadh in Proton, mar sin tiocfaidh sé ar ais ar an bhfón seo leis an gcéad sioncrónú eile.</string>
     <string name="notification_events_rejected_personal">níorbh fhéidir do mheabhrúcháin ná do dhath a shábháil in Proton, mar sin níl feidhm leo ach ar an bhfón seo faoi láthair. Athraigh arís iad chun triail eile a bhaint as.</string>
+    <string name="notification_events_rejected_untitled">(gan teideal)</string>
+    <string name="notification_new_event_hold_untitled">(gan teideal)</string>
     <string name="notification_contacts_too_large_title">Tá roinnt teagmhálaithe rómhór don fhón seo</string>
     <string name="notification_contacts_too_large_summary">Tá na teagmhálaithe seo ar %1$s rómhór do stóráil teagmhálaithe Android. Fanann siad iomlán in Proton:</string>
     <string name="notification_contacts_too_large_outdated">coimeádann an fón seo leagan níos sine</string>
@@ -672,6 +674,10 @@
         <item quantity="other">Ní oireann do chuid rialacha teagmhálaithe a thuilleadh do %1$d teagmhálaí ar an bhfón seo (%2$s). Fanann siad i do chuntas Proton agus ní scriosfar ansin iad. An mbainfear den fhón seo iad, nó an gcoimeádfar iad?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Coimeád ar an bhfón</string>
+    <string name="contact_filters_value_waiting">Ag fanacht le do rogha</string>
+    <string name="contact_filter_kept_row">Coinnithe ar an bhfón seo</string>
+    <string name="contact_filter_kept_body">Roghnaigh tú Coinnigh ar an bhfón do na teagmhálaithe seo, mar sin fanann siad ar an bhfón seo agus leanann siad ar aghaidh ag sioncronú, cé nach dtagann do rialacha teagmhálaithe leo a thuilleadh. Tá siad i do chuntas Proton ar aon nós. Roghnaigh Fiafraigh arís, agus fiafróidh an chéad sioncronú eile arís ar cheart iad a bhaint den fhón seo.</string>
+    <string name="contact_filter_kept_ask_again">Fiafraigh arís</string>
     <string name="contact_filter_tpl_auto_created">Teagmhálaithe a chruthaigh Proton go huathoibríoch</string>
     <string name="contact_filter_tpl_auto_created_desc">Fágann sé ar lár teagmhálaithe nach bhfuil acu ach ainm taispeána agus seoladh ríomhphoist, gan céadainm ná sloinne. Sin díreach an chuma atá ar theagmhálaí a chruthaíonn Proton ó ríomhphost.</string>
     <string name="contact_filter_tpl_only_email">Teagmhálaithe nach bhfuil acu ach seoladh ríomhphoist</string>

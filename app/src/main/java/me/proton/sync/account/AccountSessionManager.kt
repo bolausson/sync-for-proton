@@ -172,6 +172,8 @@ class AccountSessionManager @Inject constructor(
         val rawUid = accountManager.getUserData(account, KEY_UID)
         val rawKeySalt = accountManager.getUserData(account, KEY_SALT)
         val rawEncPrivateKey = accountManager.getUserData(account, KEY_ENC_PRIVATE_KEY)
+        // The key passphrase: wrapped before the other secrets were, so its older forms need SecureStorage.decrypt.
+        val rawMailboxPassword = accountManager.getUserData(account, KEY_MAILBOX_PASSWORD)
 
         val session = AccountSession(
             accountName = account.name,
@@ -180,9 +182,7 @@ class AccountSessionManager @Inject constructor(
             uid = rawUid?.let { SecureStorage.decryptStrict(it) } ?: "",
             keySalt = rawKeySalt?.let { SecureStorage.decryptStrict(it) },
             encPrivateKey = rawEncPrivateKey?.let { SecureStorage.decryptStrict(it) },
-            mailboxPassword = accountManager.getUserData(account, KEY_MAILBOX_PASSWORD)?.let {
-                SecureStorage.decrypt(it)
-            },
+            mailboxPassword = rawMailboxPassword?.let { SecureStorage.decrypt(it) },
             passwordMode = accountManager.getUserData(account, KEY_PASSWORD_MODE)?.toIntOrNull() ?: 1
         )
 
@@ -191,52 +191,51 @@ class AccountSessionManager @Inject constructor(
         // Keystore recovers). Done as at-rest-only compare-and-set — NOT via
         // storeSession — so it never overwrites the in-memory session, and never
         // clobbers a token a concurrent updateTokens() rotated in the meantime.
-        val needsMigration = listOfNotNull(rawAccessToken, rawRefreshToken, rawUid, rawKeySalt, rawEncPrivateKey)
+        val needsMigration = listOfNotNull(rawAccessToken, rawRefreshToken, rawUid, rawKeySalt, rawEncPrivateKey, rawMailboxPassword)
             .any { it.isNotEmpty() && !SecureStorage.isHardwareEncrypted(it) }
         if (needsMigration) {
             SyncLog.i(TAG, "Encrypting stored credentials at rest for ${account.name}")
-            migrateSecretsAtRest(account, rawAccessToken, rawRefreshToken, rawUid, rawKeySalt, rawEncPrivateKey)
+            migrateSecretsAtRest(account, rawAccessToken, rawRefreshToken, rawUid, rawKeySalt, rawEncPrivateKey, rawMailboxPassword)
         }
 
         return session
     }
 
     /**
-     * Re-persist any not-yet-Keystore-encrypted secret (legacy plaintext, or a B64:
-     * fallback from a prior Keystore outage) as real ciphertext, WITHOUT touching the
-     * in-memory session. Each field is a compare-and-set against its currently stored
-     * value: we only overwrite when it is STILL exactly what [loadFromAccountManager]
-     * read, so a token that a concurrent [updateTokens] rotated + wrapped between the
-     * read and here is left untouched instead of being clobbered with a stale value.
+     * Re-persist any not-yet-Keystore-encrypted secret (legacy plaintext, or a B64: fallback from a Keystore outage) as
+     * real ciphertext, WITHOUT touching the in-memory session. What is encrypted is the secret ([reencryptedValue]),
+     * never the stored text: encrypting a B64: value itself (through 2.2.7) wrapped it twice, and the next load read the
+     * inner B64: text as the secret, so the account had to sign in again (B-025). The key passphrase is migrated too.
+     * Each field is a compare-and-set against what [loadFromAccountManager] read, under [writeLock] like every other
+     * write, so a token [updateTokens] rotated or a key passphrase [clearKeyMaterial] removed meanwhile is never put back.
      */
     private fun migrateSecretsAtRest(
         account: Account,
         rawAccessToken: String?, rawRefreshToken: String?,
-        rawUid: String?, rawKeySalt: String?, rawEncPrivateKey: String?,
+        rawUid: String?, rawKeySalt: String?, rawEncPrivateKey: String?, rawMailboxPassword: String?,
     ) {
-        try {
-            rawAccessToken?.let { v ->
-                if (v.isNotEmpty() && !SecureStorage.isHardwareEncrypted(v) &&
-                    accountManager.peekAuthToken(account, AUTH_TOKEN_TYPE) == v
-                ) {
-                    accountManager.setAuthToken(account, AUTH_TOKEN_TYPE, SecureStorage.encrypt(v))
+        synchronized(writeLock) {
+            try {
+                reencryptedValue(rawAccessToken, SecureStorage::decryptStrict, SecureStorage::encrypt)?.let { wrapped ->
+                    if (accountManager.peekAuthToken(account, AUTH_TOKEN_TYPE) == rawAccessToken) {
+                        accountManager.setAuthToken(account, AUTH_TOKEN_TYPE, wrapped)
+                    }
                 }
+                migrateUserData(account, KEY_REFRESH_TOKEN, rawRefreshToken, SecureStorage::decryptStrict)
+                migrateUserData(account, KEY_UID, rawUid, SecureStorage::decryptStrict)
+                migrateUserData(account, KEY_SALT, rawKeySalt, SecureStorage::decryptStrict)
+                migrateUserData(account, KEY_ENC_PRIVATE_KEY, rawEncPrivateKey, SecureStorage::decryptStrict)
+                // The key passphrase too (B-025), read as loadFromAccountManager reads it.
+                migrateUserData(account, KEY_MAILBOX_PASSWORD, rawMailboxPassword, SecureStorage::decrypt)
+            } catch (_: Exception) {
+                // Best-effort; the next load retries. Never fatal to the session.
             }
-            migrateUserData(account, KEY_REFRESH_TOKEN, rawRefreshToken)
-            migrateUserData(account, KEY_UID, rawUid)
-            migrateUserData(account, KEY_SALT, rawKeySalt)
-            migrateUserData(account, KEY_ENC_PRIVATE_KEY, rawEncPrivateKey)
-        } catch (_: Exception) {
-            // Best-effort; the next load retries. Never fatal to the session.
         }
     }
 
-    private fun migrateUserData(account: Account, key: String, rawObserved: String?) {
-        val v = rawObserved ?: return
-        if (v.isEmpty() || SecureStorage.isHardwareEncrypted(v)) return
-        if (accountManager.getUserData(account, key) == v) {
-            accountManager.setUserData(account, key, SecureStorage.encrypt(v))
-        }
+    private fun migrateUserData(account: Account, key: String, rawObserved: String?, read: (String) -> String) {
+        val wrapped = reencryptedValue(rawObserved, read, SecureStorage::encrypt) ?: return
+        if (accountManager.getUserData(account, key) == rawObserved) accountManager.setUserData(account, key, wrapped)
     }
 
     companion object {
@@ -248,5 +247,17 @@ class AccountSessionManager @Inject constructor(
         private const val KEY_ENC_PRIVATE_KEY = "enc_private_key"
         private const val KEY_MAILBOX_PASSWORD = "mailbox_password"
         private const val KEY_PASSWORD_MODE = "password_mode"
+
+        /**
+         * What the start-up migration stores for a secret stored as [raw], or null to leave it (B-025): the secret as
+         * [read] gives it (plaintext from before 1.6.18 as it is, a B64: value as what it hides), [encrypt]ed. Null for
+         * nothing stored, real Keystore ciphertext (KS:), a value that reads as empty, or the same text again (the
+         * Keystore still failing gives the same B64: text: nothing to write).
+         */
+        internal fun reencryptedValue(raw: String?, read: (String) -> String, encrypt: (String) -> String): String? {
+            if (raw.isNullOrEmpty() || SecureStorage.isHardwareEncrypted(raw)) return null
+            val plain = read(raw).takeIf { it.isNotEmpty() } ?: return null
+            return encrypt(plain).takeIf { it != raw }
+        }
     }
 }

@@ -605,6 +605,8 @@
     <string name="notification_events_rejected_guests_update">události s hosty může měnit jen vlastník tohoto sdíleného kalendáře, proto tato změna nebyla uložena do Protonu.</string>
     <string name="notification_events_rejected_delete">tento účet ji v Protonu nemůže smazat, proto se při příští synchronizaci do tohoto telefonu vrátí.</string>
     <string name="notification_events_rejected_personal">vaše připomenutí nebo barvu se nepodařilo uložit do Protonu, proto zatím platí jen v tomto telefonu. Změňte je znovu a zkuste to tak ještě jednou.</string>
+    <string name="notification_events_rejected_untitled">(bez názvu)</string>
+    <string name="notification_new_event_hold_untitled">(bez názvu)</string>
     <string name="notification_contacts_too_large_title">Některé kontakty jsou pro tento telefon příliš velké</string>
     <string name="notification_contacts_too_large_summary">Tyto kontakty v %1$s jsou příliš velké pro úložiště kontaktů Androidu. V Protonu zůstávají úplné:</string>
     <string name="notification_contacts_too_large_outdated">tento telefon má starší verzi</string>
@@ -666,6 +668,10 @@
         <item quantity="other">Vaše pravidla kontaktů už neodpovídají %1$d kontaktům v tomto telefonu (%2$s). Zůstávají ve vašem účtu Proton a tam smazány nebudou. Odebrat je z tohoto telefonu, nebo ponechat?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Ponechat v telefonu</string>
+    <string name="contact_filters_value_waiting">Čeká na vaši volbu</string>
+    <string name="contact_filter_kept_row">Ponecháno v tomto telefonu</string>
+    <string name="contact_filter_kept_body">U těchto kontaktů jste zvolili Ponechat v telefonu, takže zůstávají v tomto telefonu a dál se synchronizují, přestože jim pravidla kontaktů už neodpovídají. V účtu Proton jsou tak či tak. Zvolte Zeptat se znovu a příští synchronizace se ještě jednou zeptá, zda je z tohoto telefonu odebrat.</string>
+    <string name="contact_filter_kept_ask_again">Zeptat se znovu</string>
     <string name="contact_filter_tpl_auto_created">Kontakty, které Proton vytvořil automaticky</string>
     <string name="contact_filter_tpl_auto_created_desc">Vyloučí kontakty, které mají jen zobrazované jméno a e-mailovou adresu, bez křestního jména a příjmení. Přesně tak vypadá kontakt, který Proton vytvoří z vyměněného e-mailu.</string>
     <string name="contact_filter_tpl_only_email">Kontakty pouze s e-mailovou adresou</string>
