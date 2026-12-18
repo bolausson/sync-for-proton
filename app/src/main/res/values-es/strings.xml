@@ -187,6 +187,7 @@
     <string name="error_connection_interrupted">La conexión se interrumpió. La sincronización se reintentará.</string>
     <string name="error_connection_interrupted_tap_sync">La conexión se interrumpió. Toque Sincronizar para intentarlo de nuevo.</string>
     <string name="error_unexpected">La sincronización encontró un error inesperado.</string>
+    <string name="error_items_undecryptable">Algunos contactos o eventos no se pudieron descifrar, por lo que no se modificaron en este teléfono. Si esto continúa, inicie sesión de nuevo en esta cuenta.</string>
     <string name="notification_channel_auth">Autenticación</string>
     <string name="notification_channel_auth_description">Notificaciones de inicio de sesión requerido</string>
     <string name="notification_channel_conflict">Conflictos de sincronización</string>

@@ -271,6 +271,8 @@ class CalendarSyncAdapter(
         // lists the rows it leaves alone). Before the calendar list, so the cursor clears it makes are what
         // existingCalMappings reads below, and before the download and the upload.
         runRetimePass(account, provider)
+        // Events a missing key left without their title before 2.2.9: downloaded again once, by the same cursor clears.
+        runBlankEventRepair(account, provider)
 
         val calendars = fetchCalendarList(
             account = account,
@@ -1920,18 +1922,18 @@ class CalendarSyncAdapter(
         // Events that already have reminder rows, so the backfill below can skip them without a
         // query per event. Read once per calendar. Null when the read failed: nothing is backfilled then.
         val eventIdsWithReminders: Set<Long>? = readEventIdsWithReminders(provider)
+        val applyCtx = EventApplyContext(
+            userAddressEmails = userAddressEmails,
+            calendarMemberEmail = calendarMemberEmail,
+            masterIdByUid = masterIdByUid,
+            calendarSettings = calendarSettings,
+            locallyDirtyIds = locallyDirtyIds,
+            eventIdsWithReminders = eventIdsWithReminders,
+            dirtyReadOk = dirtyRead != null
+        )
         val backfilledReminders = applyFetchedEvents(
             account, provider, calInfo, androidCalId, calKeys, calPassphrases, syncResult,
-            isExternalCalendar, calDisplayName, filteredEvents, existingEventMappings,
-            EventApplyContext(
-                userAddressEmails = userAddressEmails,
-                calendarMemberEmail = calendarMemberEmail,
-                masterIdByUid = masterIdByUid,
-                calendarSettings = calendarSettings,
-                locallyDirtyIds = locallyDirtyIds,
-                eventIdsWithReminders = eventIdsWithReminders,
-                dirtyReadOk = dirtyRead != null
-            )
+            isExternalCalendar, calDisplayName, filteredEvents, existingEventMappings, applyCtx
         )
 
         applyServerDeletions(
@@ -1950,9 +1952,10 @@ class CalendarSyncAdapter(
             )?.let { trimSeeds[androidCalId] = it }
         }
 
+        // An event left unchanged for want of a key keeps the cursor unsaved too (2.2.9), so it is tried again.
         persistModelEventId(
             prefs, account, calInfo, calDisplayName,
-            calMapping, currentModelEventId, fetchHadFailures, backfilledReminders
+            calMapping, currentModelEventId, fetchHadFailures || applyCtx.retryUndecryptable.get(), backfilledReminders
         )
 
         // Save the current sync range so we can detect changes next time
@@ -2706,7 +2709,12 @@ class CalendarSyncAdapter(
         /** Null when the Reminders table could not be read: nothing is backfilled then ([needsReminderBackfill]). */
         val eventIdsWithReminders: Set<Long>?,
         /** False when [locallyDirtyIds] stands in for a read that failed: nothing is re-timed then ([isRetimeDue]). */
-        val dirtyReadOk: Boolean = true
+        val dirtyReadOk: Boolean = true,
+        /**
+         * Set when an event was left unchanged because a key is missing (noteUndecryptableEvent, 2.2.9): the calendar's
+         * cursor is then not saved, so the next sync downloads it again instead of taking its unchanged-skip.
+         */
+        val retryUndecryptable: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false)
     )
 
     /**
@@ -2875,6 +2883,8 @@ class CalendarSyncAdapter(
                 }
             } catch (e: NotImplementedError) {
                 SyncLog.w(TAG, "Crypto not implemented, skipping event ${event.id}")
+            } catch (e: me.proton.sync.crypto.EventDecryptionIncomplete) {
+                noteUndecryptableEvent(account, calInfo, e, syncResult, ctx)
             } catch (e: Exception) {
                 SyncLog.e(TAG, "Failed to sync event id=${event.id} uid=${event.uid} ('$calDisplayName')", e)
                 synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
@@ -2882,6 +2892,34 @@ class CalendarSyncAdapter(
         }
 
         return backfilledReminders
+    }
+
+    /**
+     * An event left as it is on the phone because an encrypted part of it did not decrypt (EventDecryptionIncomplete,
+     * 2.2.9). Until 2.2.9 it was written without its title and description, recorded as synced and never downloaded again,
+     * while the run reported success. When a key is missing (DecryptionFailures.reported) it is a failure of the run,
+     * which says so and keeps the calendar's cursor unsaved ([EventApplyContext.retryUndecryptable]), and the account's
+     * keys are read again by the next sync; with every key loaded it is skipped with a log line, as one encrypted to a key
+     * the account no longer has. Logged without the stack: a missing key fails every event of the calendar. Non-suspend,
+     * for the ART limits.
+     */
+    private fun noteUndecryptableEvent(
+        account: Account,
+        calInfo: CalendarInfo,
+        e: me.proton.sync.crypto.EventDecryptionIncomplete,
+        syncResult: SyncResult,
+        ctx: EventApplyContext
+    ) {
+        if (!me.proton.sync.DecryptionFailures.reported(SyncUtils.keysIncomplete(account.name))) {
+            SyncLog.w(TAG, "Left unchanged on the phone, though every key of the account loaded: ${e.message}")
+            synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
+            return
+        }
+        SyncLog.w(TAG, "Left unchanged on the phone: ${e.message}")
+        synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ }
+        ctx.retryUndecryptable.set(true)
+        SyncUtils.invalidateKeyCache(account.name)
+        SyncUtils.recordSwallowedFailure("calendar", account.name, me.proton.sync.DecryptionFailures.calendarReason(calInfo.id))
     }
 
     /**
@@ -2973,7 +3011,9 @@ class CalendarSyncAdapter(
                 account.name, event, calKeys, calPassphrases
             )
         } catch (e: Exception) {
-            if (!isExternalCalendar) throw e
+            // An event whose encrypted parts did not all decrypt is skipped in a subscribed calendar too (2.2.9): its
+            // cleartext rebuild would be the same copy without a title, recorded as synced and never downloaded again.
+            if (!isExternalCalendar || e is me.proton.sync.crypto.EventDecryptionIncomplete) throw e
             iCalString = buildExternalEventICal(event)
         }
 
@@ -6290,6 +6330,40 @@ class CalendarSyncAdapter(
         // A series and its edited occurrences are separate rows with one title: name it once.
         gaveUpByAccount[account.name]?.let { list -> synchronized(list) { if (entry !in list) list.add(entry) } }
         synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
+    }
+
+    /**
+     * The one-time repair of events a missing key left blank (BlankEventRepair, 2.2.9): their stored modify times are
+     * cleared and their calendars' cursors too, so this run downloads and re-applies them, before its upload. Done once per account
+     * (SyncPreferences.blankEventRepairKey); a provider that could not be read leaves it for the next sync. Never fails
+     * the sync.
+     */
+    private suspend fun runBlankEventRepair(account: Account, provider: ContentProviderClient) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val key = SyncPreferences.blankEventRepairKey(account.name)
+        if (prefs.getBoolean(key, false)) return
+        // After a complete key load only: the downloads then decrypt, and whether the account holds a post-quantum key
+        // (everything is downloaded again then, BlankEventRepair.takes) is known.
+        if (SyncUtils.keysIncomplete(account.name)) {
+            SyncLog.i(TAG, "Blank-event repair for ${account.name} waits for a sync with every key loaded")
+            return
+        }
+        try {
+            val postQuantum = SyncUtils.hasPostQuantumUserKey(account.name)
+            val mappings = calendarEventSyncDao.getAllMappedByAccount(account.name)
+            val rows = BlankEventRepair.readRows(provider, mappings.mapNotNull { it.androidEventId }) ?: return
+            val blank = mappings.filter { m -> m.androidEventId?.let { rows[it] }?.let { BlankEventRepair.takes(it, postQuantum) } == true }
+            for (m in blank) calendarEventSyncDao.upsert(m.copy(lastModified = 0L, cachedModifyTime = null))
+            for (protonCalendarId in blank.map { it.protonCalendarId }.toSet()) resetCalendarCursor(account, protonCalendarId)
+            prefs.edit().putBoolean(key, true).apply()
+            SyncLog.i(
+                TAG,
+                "Blank-event repair for ${account.name}: ${blank.size} of ${mappings.size} synced event(s) are downloaded again" +
+                    if (postQuantum) " (post-quantum account: all of them)" else " (those without a title)"
+            )
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Blank-event repair for ${account.name} not done this run: ${e.message}")
+        }
     }
 
     /** Make the next sync download [protonCalendarId] again instead of taking its unchanged-skip. */

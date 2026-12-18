@@ -17,6 +17,14 @@ import javax.inject.Singleton
  * Typically Type 3 contains sensitive fields (phone, address, notes)
  * while Type 0/2 contains email+name for server-side search.
  */
+
+/**
+ * A contact card that did not decrypt (ContactDecryptor, 2.2.9): the contact is left as it is on the phone, and the run
+ * counts it as a failure and says so (me.proton.sync.DecryptionFailures) instead of reporting success. The usual cause is
+ * a user key of the account that is not loaded.
+ */
+class ContactDecryptionFailed(message: String, cause: Throwable) : Exception(message, cause)
+
 @Singleton
 class ContactDecryptor @Inject constructor(
     private val keyManager: KeyManager
@@ -47,7 +55,7 @@ class ContactDecryptor @Inject constructor(
                 ContactCard.TYPE_ENCRYPTED -> {
                     // Decrypt PGP message (check if actually encrypted first)
                     if (card.data.trimStart().startsWith("-----BEGIN PGP")) {
-                        keyManager.decrypt(accountName, card.data)
+                        decryptCard(accountName, card.data)
                     } else {
                         // Data is plaintext despite type=1 flag
                         card.data
@@ -56,7 +64,7 @@ class ContactDecryptor @Inject constructor(
                 ContactCard.TYPE_ENCRYPTED_AND_SIGNED -> {
                     // Decrypt, then verify signature
                     if (card.data.trimStart().startsWith("-----BEGIN PGP")) {
-                        val decrypted = keyManager.decrypt(accountName, card.data)
+                        val decrypted = decryptCard(accountName, card.data)
                         if (card.signature != null) {
                             keyManager.verifySignature(accountName, decrypted, card.signature)
                         }
@@ -71,6 +79,13 @@ class ContactDecryptor @Inject constructor(
         }
 
         return mergeVCards(withoutStrayUids(vCardParts))
+    }
+
+    /** One encrypted card's text, or [ContactDecryptionFailed] when no key in the account's ring opens it. */
+    private fun decryptCard(accountName: String, armored: String): String = try {
+        keyManager.decrypt(accountName, armored)
+    } catch (e: Exception) {
+        throw ContactDecryptionFailed("A contact card could not be decrypted: ${e.message}", e)
     }
 
     /** Thrown rather than silently downgrading a contact to cleartext; see the catch below. */

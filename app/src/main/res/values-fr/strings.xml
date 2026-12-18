@@ -187,6 +187,7 @@
     <string name="error_connection_interrupted">La connexion a été interrompue. La synchronisation sera relancée.</string>
     <string name="error_connection_interrupted_tap_sync">La connexion a été interrompue. Appuyez sur « Synchroniser » pour réessayer.</string>
     <string name="error_unexpected">La synchronisation a rencontré une erreur inattendue.</string>
+    <string name="error_items_undecryptable">Certains contacts ou événements n\'ont pas pu être déchiffrés et sont restés inchangés sur ce téléphone. Si cela continue, veuillez vous reconnecter à ce compte.</string>
     <string name="notification_channel_auth">Authentification</string>
     <string name="notification_channel_auth_description">Notifications de connexion requise</string>
     <string name="notification_channel_conflict">Conflits de synchronisation</string>

@@ -177,6 +177,7 @@
     <string name="error_connection_interrupted">Anslutningen avbröts. Synkroniseringen försöker igen.</string>
     <string name="error_connection_interrupted_tap_sync">Anslutningen avbröts. Tryck på Synka för att försöka igen.</string>
     <string name="error_unexpected">Synkroniseringen stötte på ett oväntat fel.</string>
+    <string name="error_items_undecryptable">Vissa kontakter eller händelser kunde inte dekrypteras, så de lämnades oförändrade på den här telefonen. Om det fortsätter, logga in på det här kontot igen.</string>
 
     <string name="notification_channel_auth">Autentisering</string>
     <string name="notification_channel_auth_description">Aviseringar om inloggningskrav</string>

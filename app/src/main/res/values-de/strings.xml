@@ -183,6 +183,7 @@
     <string name="error_connection_interrupted">Verbindung wurde unterbrochen. Die Synchronisierung wird wiederholt.</string>
     <string name="error_connection_interrupted_tap_sync">Verbindung wurde unterbrochen. Tippen Sie zum Wiederholen auf „Synchronisieren“.</string>
     <string name="error_unexpected">Bei der Synchronisierung ist ein unerwarteter Fehler aufgetreten.</string>
+    <string name="error_items_undecryptable">Einige Kontakte oder Termine konnten nicht entschlüsselt werden und blieben auf diesem Telefon unverändert. Wenn das anhält, melden Sie sich bitte erneut bei diesem Konto an.</string>
     <string name="notification_channel_auth">Authentifizierung</string>
     <string name="notification_channel_auth_description">Benachrichtigungen zur erneuten Anmeldung</string>
     <string name="notification_channel_conflict">Synchronisierungskonflikte</string>

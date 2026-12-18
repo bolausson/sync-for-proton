@@ -185,6 +185,7 @@
     <string name="error_connection_interrupted">P\u0159ipojen\u00ed bylo p\u0159eru\u0161eno. Synchronizace bude opakov\u00e1na.</string>
     <string name="error_connection_interrupted_tap_sync">P\u0159ipojen\u00ed bylo p\u0159eru\u0161eno. Zkuste to znovu klepnut\u00edm na \u201eSynchronizovat\u201c.</string>
     <string name="error_unexpected">Synchronizace narazila na neo\u010dek\u00e1vanou chybu.</string>
+    <string name="error_items_undecryptable">Některé kontakty nebo události se nepodařilo dešifrovat, proto zůstaly v tomto telefonu beze změny. Pokud to bude pokračovat, přihlaste se k tomuto účtu znovu.</string>
 
     <string name="notification_channel_auth">Ov\u011b\u0159en\u00ed</string>
     <string name="notification_channel_auth_description">Upozorn\u011bn\u00ed na nutnost p\u0159ihl\u00e1\u0161en\u00ed</string>

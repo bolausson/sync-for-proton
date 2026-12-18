@@ -177,6 +177,7 @@
     <string name="error_connection_interrupted">Yhteys katkesi. Synkronointi yritetään uudelleen.</string>
     <string name="error_connection_interrupted_tap_sync">Yhteys katkesi. Napauta Synkronoi yrittääksesi uudelleen.</string>
     <string name="error_unexpected">Synkronoinnissa tapahtui odottamaton virhe.</string>
+    <string name="error_items_undecryptable">Joitakin yhteystietoja tai tapahtumia ei voitu purkaa, joten niitä ei muutettu tässä puhelimessa. Jos tämä jatkuu, kirjaudu tälle tilille uudelleen.</string>
 
     <string name="notification_channel_auth">Todennus</string>
     <string name="notification_channel_auth_description">Kirjautumisvaatimusilmoitukset</string>

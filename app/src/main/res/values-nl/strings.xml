@@ -189,6 +189,7 @@
     <string name="error_connection_interrupted">Verbinding is onderbroken. Synchronisatie wordt opnieuw geprobeerd.</string>
     <string name="error_connection_interrupted_tap_sync">Verbinding is onderbroken. Tik op “Synchroniseren” om opnieuw te proberen.</string>
     <string name="error_unexpected">Synchronisatie heeft een onverwachte fout aangetroffen.</string>
+    <string name="error_items_undecryptable">Sommige contacten of gebeurtenissen konden niet worden ontsleuteld en zijn daarom op deze telefoon ongewijzigd gebleven. Als dit blijft gebeuren, meld u dan opnieuw aan bij dit account.</string>
 
     <string name="notification_channel_auth">Verificatie</string>
     <string name="notification_channel_auth_description">Meldingen dat aanmelden vereist is</string>

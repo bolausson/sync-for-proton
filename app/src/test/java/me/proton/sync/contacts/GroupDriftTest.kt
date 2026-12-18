@@ -45,7 +45,8 @@ class GroupDriftTest {
         val fn = src.substringAfter("private suspend fun contactsWithGroupDrift(").substringBefore("\n    }\n")
         assertTrue(fn, fn.contains("if (!labelsRead) return emptySet()"))
         assertTrue(fn, !fn.contains("GroupMembership"))
-        assertTrue(src.contains("if (!stopped) recordServerLabels(parentAccountName, contactMeta)"))
+        // Except a card that did not decrypt for want of a key (2.2.9): the next sync, with the key back, fetches it again.
+        assertTrue(src.contains("if (!stopped && !retryForKey) recordServerLabels(parentAccountName, contactMeta)"))
         assertTrue(src.contains("|| groupsDrifted"))
     }
 }

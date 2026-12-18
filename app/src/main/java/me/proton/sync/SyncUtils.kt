@@ -287,6 +287,29 @@ object SyncUtils {
         return AddressKeysLocked.message(accountName, read?.activeKeys ?: 0)
     }
 
+    /**
+     * Per account: whether its last key load (doEnsureKeysUnlocked) left a key missing (2.2.9): a list of its user or address
+     * keys could not be read, or an active key this app can read did not open. Read through [keysIncomplete].
+     */
+    private val keysIncompleteByAccount = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * Whether [accountName]'s last key load left a key missing, so that an item that did not decrypt is reported and tried
+     * again (DecryptionFailures.reported). False when every active key this app can read opened: an item that still does
+     * not decrypt is then encrypted to a key the account no longer has (an inactive one after a password reset, say), and
+     * failing every run over it would raise a notice the user cannot clear.
+     */
+    fun keysIncomplete(accountName: String): Boolean = keysIncompleteByAccount[accountName] == true
+
+    /** Per account: whether its last read of the user keys found an active post-quantum (v6) one ([hasPostQuantumUserKey]). */
+    private val postQuantumByAccount = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * Whether [accountName]'s last read of its user keys found an active post-quantum (v6) one: such an account may hold
+     * events that 2.2.8 left without their encrypted fields or with stale ones (calendar.BlankEventRepair).
+     */
+    fun hasPostQuantumUserKey(accountName: String): Boolean = postQuantumByAccount[accountName] == true
+
     private fun keyCacheIsFresh(accountName: String, keyManager: KeyManager): Boolean {
         if (!keyManager.isKeyUnlocked(accountName) || !keyManager.hasAddressKeys(accountName)) return false
         val loadedAt = keysLoadedAt[accountName] ?: return false
@@ -349,7 +372,14 @@ object SyncUtils {
                 keyManager.unlockUserKeyWithMailboxPassword(account.name, mbPassword.toCharArray(), encPrivateKey)
                 SyncLog.i(tag, "Re-unlocked keys for ${account.name} from stored credentials")
                 var addressKeysRefreshed = false
+                var userKeysRefreshed = false
+                var userKeysComplete = false
+                var addressKeysComplete = false
                 runBlocking {
+                    // Every user key before the address keys: their tokens may be encrypted to any of them (2.2.9).
+                    val users = loadAllUserKeys(account, mbPassword, keyManager, apiClient, tag)
+                    userKeysRefreshed = users != null
+                    userKeysComplete = users == true
                     try {
                         val addressesResponse = apiClient.getAddresses(account.name)
                         if (addressesResponse.isSuccessful) {
@@ -357,9 +387,12 @@ object SyncUtils {
                             val allAddressKeys = addressesResponse.body()?.addresses?.flatMap { addr ->
                                 (addr.keys ?: emptyList()).onEach { it.addressEmail = addr.email }
                             } ?: emptyList()
+                            // Nothing to open counts as complete; otherwise every active key this app can read must open (2.2.9).
+                            addressKeysComplete = allAddressKeys.isEmpty()
                             if (allAddressKeys.isNotEmpty()) {
-                                keyManager.unlockAddressKeysWithMailboxPassword(account.name, mbPassword.toCharArray(), allAddressKeys)
+                                val opened = keyManager.unlockAddressKeysWithMailboxPassword(account.name, mbPassword.toCharArray(), allAddressKeys)
                                 addressKeysRefreshed = true
+                                addressKeysComplete = opened >= allAddressKeys.count { it.active == 1 && keyManager.canParseKey(it.privateKey) }
                             }
                             // What the read left the account with, for the sign-in-again rule (AddressKeysLocked).
                             recordAddressKeys(account.name, allAddressKeys, keyManager, tag)
@@ -379,8 +412,10 @@ object SyncUtils {
                 }
                 // Only start the freshness clock when the keys really were re-read from the API.
                 // The address fetch above swallows its own failures, and stamping after one would
-                // pin a ring that is already known to be stale for a full KEY_CACHE_TTL_MS.
-                if (addressKeysRefreshed) keysLoadedAt[account.name] = System.currentTimeMillis()
+                // pin a ring that is already known to be stale for a full KEY_CACHE_TTL_MS. The same
+                // for the user keys (2.2.9): a failed read of them is tried again by the next sync.
+                if (addressKeysRefreshed && userKeysRefreshed) keysLoadedAt[account.name] = System.currentTimeMillis()
+                keysIncompleteByAccount[account.name] = !(userKeysComplete && addressKeysComplete)
                 return // Success
             } catch (e: Exception) {
                 lastError = e.message
@@ -392,6 +427,63 @@ object SyncUtils {
             account.name,
             "Could not unlock keys for ${account.name} after 3 attempts: $lastError"
         )
+    }
+
+    /**
+     * Loads every active user key of [account] into its ring with the stored mailbox password [mbPassword], and makes the
+     * first active primary one the key its contact cards are written with (KeyManager.useUserKeyForWrites), as a sign-in
+     * does. True when Proton's list of the user keys was read and every active one this app can read opened, false when
+     * one did not open, null (logged) when the list could not be read: the freshness clock then stays stopped, so the next
+     * sync reads them again, while the stored key keeps working.
+     *
+     * The stored session holds only the user key the sign-in unlocked first, and until 2.2.9 a restarted app rebuilt the
+     * ring from that one key. Proton's post-quantum opt-in adds a second user key and splits the address keys' tokens
+     * between the two (tested 2026-12-18): the existing address keys' tokens move to the new key, the new address keys'
+     * tokens stay on the old one. A phone signed in before the opt-in then lost, at its next restart, the address key its
+     * calendars' passphrases are wrapped to: every new or changed event arrived without its title and description, and
+     * contacts made on the web after the opt-in never arrived. One signed in after it lost the old user key, which every
+     * contact written before the opt-in is encrypted to. Proton locks every user key with the one key password
+     * (KeyManager.addUserKeyWithMailboxPassword), so the stored mailbox password opens them all without a new sign-in.
+     */
+    private suspend fun loadAllUserKeys(
+        account: Account,
+        mbPassword: String,
+        keyManager: KeyManager,
+        apiClient: ProtonApiClient,
+        tag: String
+    ): Boolean? {
+        val response = try {
+            apiClient.getUser(account.name)
+        } catch (e: Exception) {
+            SyncLog.w(tag, "User keys of ${account.name} not refreshed: ${e.message}")
+            return null
+        }
+        if (!response.isSuccessful) {
+            SyncLog.w(tag, "User keys of ${account.name} not refreshed: HTTP ${response.code()}${response.protonErrorSuffix()}")
+            return null
+        }
+        val active = response.body()?.user?.keys?.filter { it.active == 1 }.orEmpty()
+        postQuantumByAccount[account.name] = active.any { keyManager.keyVersion(it.privateKey) == 6 }
+        var opened = 0
+        for (key in active) {
+            if (keyManager.addUserKeyWithMailboxPassword(account.name, mbPassword.toCharArray(), key.privateKey)) opened++
+        }
+        val candidates = active.map { key ->
+            me.proton.sync.crypto.UserKeyChoice.Candidate(
+                id = key.id,
+                active = true,
+                primary = key.primary == 1,
+                readable = keyManager.canParseKey(key.privateKey)
+            )
+        }
+        val writeKeyId = me.proton.sync.crypto.UserKeyChoice.forWrites(candidates)
+        active.firstOrNull { it.id == writeKeyId }?.let { keyManager.useUserKeyForWrites(account.name, mbPassword.toCharArray(), it.privateKey) }
+        SyncLog.i(
+            tag,
+            "User keys of ${account.name}: ${active.size} active, $opened in the ring" +
+                if (opened < active.size) ", ${active.size - opened} did not open with the stored mailbox password" else ""
+        )
+        return opened >= candidates.count { it.readable }
     }
 
     /**

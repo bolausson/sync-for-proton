@@ -177,6 +177,7 @@
     <string name="error_connection_interrupted">Η σύνδεση διακόπηκε. Ο συγχρονισμός θα επαναληφθεί.</string>
     <string name="error_connection_interrupted_tap_sync">Η σύνδεση διακόπηκε. Πατήστε «Συγχρονισμός» για να δοκιμάσετε ξανά.</string>
     <string name="error_unexpected">Ο συγχρονισμός αντιμετώπισε ένα απροσδόκητο σφάλμα.</string>
+    <string name="error_items_undecryptable">Ορισμένες επαφές ή ορισμένα συμβάντα δεν ήταν δυνατό να αποκρυπτογραφηθούν, γι\' αυτό έμειναν αμετάβλητα σε αυτό το τηλέφωνο. Αν αυτό συνεχιστεί, συνδεθείτε ξανά σε αυτόν τον λογαριασμό.</string>
 
     <string name="notification_channel_auth">Έλεγχος ταυτότητας</string>
     <string name="notification_channel_auth_description">Ειδοποιήσεις για απαιτούμενη σύνδεση</string>

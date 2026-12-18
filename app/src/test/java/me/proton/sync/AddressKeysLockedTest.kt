@@ -163,9 +163,12 @@ class AddressKeysLockedTest {
         val utils = source("main/java/me/proton/sync/SyncUtils.kt")
         val unlock = squash(code(body(utils, "private fun doEnsureKeysUnlocked(")))
         val success = unlock.substringAfter("if (addressesResponse.isSuccessful) {").substringBefore("} else {")
+        // Since 2.2.9 it also notes whether every active key this app can read opened (SyncUtils.keysIncomplete).
         assertTrue(success, success.contains(
-            "keyManager.unlockAddressKeysWithMailboxPassword(account.name, mbPassword.toCharArray(), allAddressKeys) " +
-                "addressKeysRefreshed = true } recordAddressKeys(account.name, allAddressKeys, keyManager, tag)"
+            "val opened = keyManager.unlockAddressKeysWithMailboxPassword(account.name, mbPassword.toCharArray(), allAddressKeys) " +
+                "addressKeysRefreshed = true " +
+                "addressKeysComplete = opened >= allAddressKeys.count { it.active == 1 && keyManager.canParseKey(it.privateKey) } } " +
+                "recordAddressKeys(account.name, allAddressKeys, keyManager, tag)"
         ))
         // Only the successful branch records it.
         assertEquals(unlock, 1, count(unlock, "recordAddressKeys("))
@@ -229,11 +232,12 @@ class AddressKeysLockedTest {
         ))
         assertTrue(add, add.contains("existing.addKey(armoredKey, passphrase) goRingKeysAdded.add(mark)"))
         // The per-address signing ring: claimed first, so two passes at once build it once, and dropped when not built.
+        // Since 2.2.9 each built ring is kept by key, so the preferred key can take its address's slot on a later pass.
         val unlock = squash(code(body(keys, "fun unlockAddressKeysWithMailboxPassword(")))
         assertTrue(unlock, unlock.contains(
-            "if (goAddressSigningRingsAdded.add(ringKey)) { val signingRing = try { " +
+            "if (goAddressSigningRingsAdded.add(ringKey)) { goAddressSigningRingsByKey[ringKey] = try { " +
                 "bridge.Bridge.newKeyRing(addressKey.privateKey, passphrase) } catch (e: Throwable) { " +
-                "goAddressSigningRingsAdded.remove(ringKey) throw e }"
+                "goAddressSigningRingsAdded.remove(ringKey) throw e } }"
         ))
         assertEquals(unlock, 1, count(unlock, "bridge.Bridge.newKeyRing("))
         // Nothing else marks a key in either set.

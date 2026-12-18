@@ -195,6 +195,7 @@
     <string name="error_connection_interrupted">Briseadh an nasc. Déanfar iarracht arís.</string>
     <string name="error_connection_interrupted_tap_sync">Briseadh an nasc. Tapáil Sioncronaigh chun triail eile a bhaint as.</string>
     <string name="error_unexpected">Tharla earráid gan choinne le linn sioncronaithe.</string>
+    <string name="error_items_undecryptable">Níorbh fhéidir roinnt teagmhálaithe nó imeachtaí a dhíchriptiú, mar sin fágadh gan athrú iad ar an bhfón seo. Má leanann sé seo ar aghaidh, sínigh isteach sa chuntas seo arís.</string>
     <string name="notification_channel_auth">Fíordheimhniú</string>
     <string name="notification_channel_auth_description">Fógraí faoi shíniú isteach a bheith ag teastáil</string>
     <string name="notification_channel_conflict">Coinbhleachtaí sioncronaithe</string>

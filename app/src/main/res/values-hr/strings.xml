@@ -187,6 +187,7 @@
     <string name="error_connection_interrupted">Veza je prekinuta. Sinkronizacija će se ponoviti.</string>
     <string name="error_connection_interrupted_tap_sync">Veza je prekinuta. Dodirnite Sinkroniziraj za ponovni pokušaj.</string>
     <string name="error_unexpected">Sinkronizacija je naišla na neočekivanu pogrešku.</string>
+    <string name="error_items_undecryptable">Neki kontakti ili događaji nisu se mogli dešifrirati pa su ostali nepromijenjeni na ovom telefonu. Ako se to nastavi, ponovo se prijavite na ovaj račun.</string>
     <string name="notification_channel_auth">Autentifikacija</string>
     <string name="notification_channel_auth_description">Obavijesti o potrebi za prijavom</string>
     <string name="notification_channel_conflict">Konflikti sinkronizacije</string>

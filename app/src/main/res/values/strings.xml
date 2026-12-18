@@ -40,7 +40,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.8</string>
+    <string name="version_label" translatable="false">v2.2.9</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -394,6 +394,7 @@
          "Sync" is the app's sync buttons. Short, plain register. -->
     <string name="error_connection_interrupted_tap_sync">Connection was interrupted. Tap Sync to try again.</string>
     <string name="error_unexpected">Sync encountered an unexpected error.</string>
+    <string name="error_items_undecryptable">Some contacts or events could not be decrypted, so they were left unchanged on this phone. If this continues, sign in to this account again.</string>
 
     <!-- ProtonSyncApp.kt -->
     <string name="notification_channel_auth">Authentication</string>

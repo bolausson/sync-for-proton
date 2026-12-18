@@ -183,6 +183,7 @@
     <string name="error_connection_interrupted">\u00dchendus katkes. S\u00fcnkroonimine proovitakse uuesti.</string>
     <string name="error_connection_interrupted_tap_sync">\u00dchendus katkes. Puudutage nuppu S\u00fcnkrooni, et uuesti proovida.</string>
     <string name="error_unexpected">S\u00fcnkroonimisel ilmnes ootamatu viga.</string>
+    <string name="error_items_undecryptable">Mõnda kontakti või sündmust ei õnnestunud dekrüptida, seega jäid need selles telefonis muutmata. Kui see jätkub, logige sellesse kontosse uuesti sisse.</string>
     <string name="notification_channel_auth">Autentimine</string>
     <string name="notification_channel_auth_description">Sisselogimise n\u00f5ude teavitused</string>
     <string name="notification_channel_conflict">S\u00fcnkroonimise konfliktid</string>

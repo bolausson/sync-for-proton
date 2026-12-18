@@ -616,6 +616,13 @@ object SyncPreferences {
     fun filterTelUriRejudgedKey(accountName: String) =
         "filter_tel_uri_rejudged_$accountName"
 
+    /**
+     * Set once the account's synced events without a title were downloaded again (2.2.9, calendar.BlankEventRepair):
+     * events a key missing after Proton's post-quantum opt-in left without their title and description.
+     */
+    fun blankEventRepairKey(accountName: String) =
+        "blank_event_repair_$accountName"
+
     /** How long after the verification notification went (tapped, swiped, a reboot) it may be posted again. */
     const val VERIFICATION_REPOST_MS = 30L * 60L * 1000L
 
@@ -783,7 +790,7 @@ object SyncPreferences {
         "notify_sync_in_progress_", "poll_attendee_status_",
         "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_",
         "sync_paused_until_", "verification_failed_contacts_", "verification_failed_calendar_", "relogin_reason_", "verification_posted_at_",
-        "relogin_posted_at_", "filter_tel_uri_rejudged_",
+        "relogin_posted_at_", "filter_tel_uri_rejudged_", "blank_event_repair_",
         "contact_name_mode_", "contact_name_mode_reapply_",
         "last_contacts_sync_", "last_contacts_sync_failed_", "last_calendar_sync_", "last_calendar_sync_failed_",
     )

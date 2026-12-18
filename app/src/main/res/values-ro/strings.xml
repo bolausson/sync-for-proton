@@ -175,6 +175,7 @@
     <string name="error_connection_interrupted">Conexiunea a fost \u00eentrerupt\u0103. Sincronizarea va re\u00eencerca.</string>
     <string name="error_connection_interrupted_tap_sync">Conexiunea a fost \u00eentrerupt\u0103. Atinge\u021bi Sincronizare pentru a re\u00eencerca.</string>
     <string name="error_unexpected">A ap\u0103rut o eroare nea\u0219teptat\u0103 la sincronizare.</string>
+    <string name="error_items_undecryptable">Unele contacte sau evenimente nu au putut fi decriptate, așa că au rămas neschimbate pe acest telefon. Dacă problema continuă, conectați-vă din nou la acest cont.</string>
     <string name="notification_channel_auth">Autentificare</string>
     <string name="notification_channel_auth_description">Notific\u0103ri de reconectare</string>
     <string name="notification_channel_conflict">Conflicte de sincronizare</string>

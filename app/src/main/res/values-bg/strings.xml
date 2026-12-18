@@ -171,6 +171,7 @@
     <string name="error_connection_interrupted">Връзката беше прекъсната. Синхронизацията ще се опита отново.</string>
     <string name="error_connection_interrupted_tap_sync">Връзката беше прекъсната. Докоснете „Синхронизирай“, за да опитате отново.</string>
     <string name="error_unexpected">Синхронизацията срещна неочаквана грешка.</string>
+    <string name="error_items_undecryptable">Някои контакти или събития не можаха да бъдат дешифрирани, затова останаха непроменени на този телефон. Ако това продължи, влезте отново в този акаунт.</string>
     <string name="notification_channel_auth">Удостоверяване</string>
     <string name="notification_channel_auth_description">Уведомления за необходимост от вход</string>
     <string name="notification_channel_conflict">Конфликти при синхронизация</string>

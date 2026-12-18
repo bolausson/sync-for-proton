@@ -191,6 +191,7 @@
     <string name="error_connection_interrupted">Ryšys buvo nutrauktas. Sinchronizavimas bus pakartotas.</string>
     <string name="error_connection_interrupted_tap_sync">Ryšys buvo nutrauktas. Bakstelėkite „Sinchronizuoti“, kad bandytumėte dar kartą.</string>
     <string name="error_unexpected">Sinchronizavimo metu įvyko netikėta klaida.</string>
+    <string name="error_items_undecryptable">Kai kurių kontaktų ar įvykių nepavyko iššifruoti, todėl šiame telefone jie liko nepakeisti. Jei tai kartosis, vėl prisijunkite prie šios paskyros.</string>
     <string name="notification_channel_auth">Autentifikavimas</string>
     <string name="notification_channel_auth_description">Pranešimai apie reikalingą prisijungimą</string>
     <string name="notification_channel_conflict">Sinchronizavimo konfliktai</string>

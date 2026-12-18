@@ -414,19 +414,21 @@ class SrpAuthHandler @Inject constructor(
                     // key has its OWN salt, so the passphrase has to be derived per key.
                     // Best-effort: a key that will not unlock must not fail a sign-in that has
                     // already succeeded.
+                    // Proton locks every user key with the one key password (its web client opens them all with the
+                    // first key's), so a key without a salt entry of its own, or one its own does not open, is tried
+                    // with the primary's mailbox password (2.2.9) instead of being left out of the ring.
                     for (extra in activeKeys) {
                         if (extra.id == primaryKeyId) continue
                         val extraSalt = allSalts?.firstOrNull { it.id == extra.id }?.keySalt
-                        if (extraSalt == null) {
-                            SyncLog.w(TAG, "No salt for additional user key ${extra.id}, skipping")
-                            continue
-                        }
-                        keyManager.addUserKey(
+                        val opened = extraSalt != null && keyManager.addUserKey(
                             accountName = session.accountName,
                             password = password,
                             keySalt = extraSalt,
                             armoredPrivateKey = extra.privateKey
                         )
+                        if (!opened && !keyManager.addUserKeyWithMailboxPassword(session.accountName, mbPassword.toCharArray(), extra.privateKey)) {
+                            SyncLog.w(TAG, "Additional user key ${extra.id} did not open" + if (extraSalt == null) " (no salt of its own)" else "")
+                        }
                     }
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Failed to unlock user key ring for ${session.accountName}: ${describeCauseChain(e)}", e)

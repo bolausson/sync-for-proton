@@ -16,6 +16,13 @@ import javax.inject.Singleton
  *   User Key Ring -> decrypt MemberPassphrase -> unlock CalendarKey
  *     -> decrypt event data (SharedEvents, CalendarEvents, PersonalEvents)
  */
+/**
+ * An event some of whose encrypted parts did not decrypt (CalendarDecryptor.decryptEvent, 2.2.9): it is not written, so a
+ * copy without its title, description, location or guests never replaces the phone's. [calendarKeysLocked]: the calendar
+ * has keys and none of them unlocked. What the run does with it: me.proton.sync.DecryptionFailures.
+ */
+class EventDecryptionIncomplete(message: String, val calendarKeysLocked: Boolean) : Exception(message)
+
 @Singleton
 class CalendarDecryptor @Inject constructor(
     private val keyManager: KeyManager
@@ -33,32 +40,53 @@ class CalendarDecryptor @Inject constructor(
         val allCalendarKeys = tryUnlockAllCalendarKeys(accountName, calendarKeys, calendarPassphrases)
 
         val iCalParts = mutableListOf<String>()
+        // Encrypted parts (types 1 and 3) seen and not decrypted: an event missing one is never handed back (2.2.9).
+        var encryptedParts = 0
+        var undecrypted = 0
+        fun take(part: EventPart, data: String?) {
+            if ((part.type and 1) == 1) {
+                encryptedParts++
+                if (data == null) undecrypted++
+            }
+            if (data != null) iCalParts.add(data)
+        }
 
         // SharedEvents use AddressKeyPacket (if present) or SharedKeyPacket for the session key.
         // Proton source: readSessionKey(calendarEvent.AddressKeyPacket || calendarEvent.SharedKeyPacket, privateKeys)
         val sharedKeyPacket = event.addressKeyPacket ?: event.sharedKeyPacket
         for (part in event.sharedEvents) {
-            val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys)
-            if (data != null) iCalParts.add(data)
+            take(part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys))
         }
 
         // CalendarEvents use CalendarKeyPacket for the asymmetric key wrapper
         val calendarKeyPacket = event.calendarKeyPacket
         for (part in event.calendarEvents) {
-            val data = decryptEventPartWithMultipleKeys(accountName, part, calendarKeyPacket, allCalendarKeys)
-            if (data != null) iCalParts.add(data)
+            take(part, decryptEventPartWithMultipleKeys(accountName, part, calendarKeyPacket, allCalendarKeys))
         }
 
         // PersonalEvents also use SharedKeyPacket
         event.personalEvents?.forEach { part ->
-            val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys)
-            if (data != null) iCalParts.add(data)
+            take(part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys))
         }
 
         // AttendeesEvents contain encrypted ATTENDEE properties
         event.attendeesEvents?.forEach { part ->
-            val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys)
-            if (data != null) iCalParts.add(data)
+            take(part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys))
+        }
+
+        // An event is all or nothing (2.2.9). Its encrypted parts hold the title, description, location and guests, and
+        // an event handed back without one of them was written over the phone's copy, recorded as synced and never
+        // downloaded again: what Proton's post-quantum opt-in did to every new or changed event while a key was missing.
+        // Thrown, it is left as it is on the phone; the run reports it and tries it again when a key is missing
+        // (me.proton.sync.DecryptionFailures).
+        // Only for a calendar with keys: one without any (a subscribed calendar whose keys Proton did not give,
+        // CalendarKeysFailure) has never decrypted anything and keeps syncing from its unencrypted parts, as before.
+        if (undecrypted > 0 && calendarKeys.isNotEmpty()) {
+            throw EventDecryptionIncomplete(
+                "$undecrypted of $encryptedParts encrypted part(s) of event ${event.id} could not be decrypted " +
+                    "(calendar keys unlocked: $allCalendarKeys of ${calendarKeys.size})",
+                calendarKeysLocked = calendarKeys.isNotEmpty() && allCalendarKeys == 0
+            )
         }
 
         if (iCalParts.isEmpty()) {

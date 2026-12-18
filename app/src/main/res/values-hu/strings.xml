@@ -171,6 +171,7 @@
     <string name="error_connection_interrupted">A kapcsolat megszakadt. A szinkroniz\u00e1l\u00e1s \u00fajrapr\u00f3b\u00e1lkozik.</string>
     <string name="error_connection_interrupted_tap_sync">A kapcsolat megszakadt. Az \u00fajrapr\u00f3b\u00e1lkoz\u00e1shoz koppintson egy szinkroniz\u00e1l\u00e1s gombra.</string>
     <string name="error_unexpected">V\u00e1ratlan hiba t\u00f6rt\u00e9nt a szinkroniz\u00e1l\u00e1s sor\u00e1n.</string>
+    <string name="error_items_undecryptable">Néhány névjegyet vagy eseményt nem sikerült visszafejteni, ezért ezek változatlanok maradtak ezen a telefonon. Ha ez továbbra is előfordul, jelentkezzen be újra ebbe a fiókba.</string>
     <string name="notification_channel_auth">Hiteles\u00edt\u00e9s</string>
     <string name="notification_channel_auth_description">\u00dajrabejelentkez\u00e9si \u00e9rtes\u00edt\u00e9sek</string>
     <string name="notification_channel_conflict">Szinkroniz\u00e1l\u00e1si \u00fctk\u00f6z\u00e9sek</string>

@@ -179,6 +179,7 @@
     <string name="error_connection_interrupted">Povezava je bila prekinjena. Sinhronizacija se bo ponovila.</string>
     <string name="error_connection_interrupted_tap_sync">Povezava je bila prekinjena. Tapnite „Sinhroniziraj“, da poskusite znova.</string>
     <string name="error_unexpected">Med sinhronizacijo je prišlo do nepričakovane napake.</string>
+    <string name="error_items_undecryptable">Nekaterih stikov ali dogodkov ni bilo mogoče dešifrirati, zato so v tem telefonu ostali nespremenjeni. Če se to nadaljuje, se znova prijavite v ta račun.</string>
     <string name="notification_channel_auth">Overitev</string>
     <string name="notification_channel_auth_description">Obvestila o potrebi po prijavi</string>
     <string name="notification_channel_conflict">Konflikti sinhronizacije</string>

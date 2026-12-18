@@ -179,6 +179,7 @@
     <string name="error_connection_interrupted">Pripojenie bolo prerušené. Synchronizácia sa zopakuje.</string>
     <string name="error_connection_interrupted_tap_sync">Pripojenie bolo prerušené. Skúste to znova ťuknutím na „Synchronizovať“.</string>
     <string name="error_unexpected">Pri synchronizácii sa vyskytla neočakávaná chyba.</string>
+    <string name="error_items_undecryptable">Niektoré kontakty alebo udalosti sa nepodarilo dešifrovať, preto zostali v tomto telefóne nezmenené. Ak to bude pokračovať, prihláste sa do tohto účtu znova.</string>
     <string name="notification_channel_auth">Overenie</string>
     <string name="notification_channel_auth_description">Upozornenia na potrebu prihlásenia</string>
     <string name="notification_channel_conflict">Konflikty synchronizácie</string>

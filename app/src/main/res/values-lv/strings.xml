@@ -187,6 +187,7 @@
     <string name="error_connection_interrupted">Savienojums tika pārtraukts. Sinhronizācija tiks atkārtota.</string>
     <string name="error_connection_interrupted_tap_sync">Savienojums tika pārtraukts. Mēģiniet vēlreiz ar pogu Sinhronizēt.</string>
     <string name="error_unexpected">Sinhronizācijas laikā radās neparedzēta kļūda.</string>
+    <string name="error_items_undecryptable">Dažus kontaktus vai notikumus neizdevās atšifrēt, tāpēc tie šajā tālrunī netika mainīti. Ja tas atkārtojas, lūdzu, pierakstieties šajā kontā vēlreiz.</string>
     <string name="notification_channel_auth">Autentifikācija</string>
     <string name="notification_channel_auth_description">Paziņojumi par nepieciešamo pierakstīšanos</string>
     <string name="notification_channel_conflict">Sinhronizācijas konflikti</string>

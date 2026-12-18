@@ -1319,6 +1319,9 @@ object SyncNotificationHelper {
         // A sync that failed because Proton asks for a human verification (SyncUtils.savePostSyncResult): only signing
         // in again answers it, which neither the retry nor a tap on Sync does.
         if (rawError.contains(me.proton.sync.api.HumanVerification.SYNC_FAILURE_REASON)) return R.string.error_verification_required
+        // Items left unchanged because they did not decrypt (2.2.9): before the keyword checks, so no word of it is read as
+        // another cause.
+        if (DecryptionFailures.matches(rawError)) return R.string.error_items_undecryptable
         val lower = rawError.lowercase()
         return when {
             lower.contains("unable to resolve host") || lower.contains("unknownhostexception") ->

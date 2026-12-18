@@ -185,6 +185,7 @@
     <string name="error_connection_interrupted">Po\u0142\u0105czenie zosta\u0142o przerwane. Synchronizacja zostanie powt\u00f3rzona.</string>
     <string name="error_connection_interrupted_tap_sync">Po\u0142\u0105czenie zosta\u0142o przerwane. Dotknij \u201eSynchronizuj\u201d, aby spr\u00f3bowa\u0107 ponownie.</string>
     <string name="error_unexpected">Synchronizacja napotkala nieoczekiwany b\u0142\u0105d.</string>
+    <string name="error_items_undecryptable">Nie udało się odszyfrować niektórych kontaktów lub wydarzeń, więc pozostały one bez zmian na tym telefonie. Jeśli problem się powtarza, zaloguj się ponownie na to konto.</string>
 
     <string name="notification_channel_auth">Uwierzytelnianie</string>
     <string name="notification_channel_auth_description">Powiadomienia o konieczno\u015bci logowania</string>

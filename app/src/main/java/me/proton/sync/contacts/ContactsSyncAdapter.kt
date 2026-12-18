@@ -1430,7 +1430,10 @@ class ContactsSyncAdapter(
             val existing = existingMappings[contactMeta.id]
             // Every contact this pass handles, written or not, has Proton's groups recorded (B-110): a group change is
             // looked at once, not fetched again at every sync because a write was declined or the card did not read.
+            // Except a card that did not decrypt for want of a key (2.2.9, noteUndecryptableContact): the next sync,
+            // with the key back, fetches it again for that group change.
             var stopped = false
+            var retryForKey = false
             try {
                 val vCard = decodeFetchedCard(parentAccountName, contactDetail) ?: continue
 
@@ -1463,13 +1466,38 @@ class ContactsSyncAdapter(
                     stopped = true
                     break
                 }
-                SyncLog.e(TAG, "Failed to sync contact ${contactMeta.id}", e)
-                syncResult.stats.numSkippedEntries++
+                if (e is me.proton.sync.crypto.ContactDecryptionFailed) {
+                    retryForKey = noteUndecryptableContact(parentAccountName, contactMeta.id, e, syncResult)
+                } else {
+                    SyncLog.e(TAG, "Failed to sync contact ${contactMeta.id}", e)
+                    syncResult.stats.numSkippedEntries++
+                }
             } finally {
-                if (!stopped) recordServerLabels(parentAccountName, contactMeta)
+                if (!stopped && !retryForKey) recordServerLabels(parentAccountName, contactMeta)
             }
         }
         return synced
+    }
+
+    /**
+     * A contact left as it is on the phone because a card of it did not decrypt (ContactDecryptionFailed, 2.2.9). Until
+     * 2.2.9 it was only skipped, and the run reported success, also while a user key was missing. When a key is missing
+     * (DecryptionFailures.reported) it is now a failure of the run, which says so, and the account's keys are read again
+     * by the next sync; with every key loaded it is skipped with a log line, as one encrypted to a key the account no
+     * longer has. A reported one keeps Proton's groups unrecorded, so a group change brings it back; a new contact has
+     * no mapping and is fetched again anyway. Logged without the stack: a missing key fails every contact encrypted to it.
+     */
+    private fun noteUndecryptableContact(parentAccountName: String, contactId: String, e: Exception, syncResult: SyncResult): Boolean {
+        if (!me.proton.sync.DecryptionFailures.reported(SyncUtils.keysIncomplete(parentAccountName))) {
+            SyncLog.w(TAG, "Contact $contactId left unchanged on the phone, though every key of the account loaded: ${e.message}")
+            syncResult.stats.numSkippedEntries++
+            return false
+        }
+        SyncLog.w(TAG, "Contact $contactId left unchanged on the phone: ${e.message}")
+        syncResult.stats.numIoExceptions++
+        SyncUtils.invalidateKeyCache(parentAccountName)
+        SyncUtils.recordSwallowedFailure("contacts", parentAccountName, me.proton.sync.DecryptionFailures.contactsReason())
+        return true
     }
 
     /**
