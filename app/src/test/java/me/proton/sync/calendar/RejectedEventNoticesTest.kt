@@ -90,9 +90,11 @@ class RejectedEventNoticesTest {
         assertEquals(
             upload,
             "account: Account, provider: ContentProviderClient, syncResult: SyncResult, " +
-                "calendars: List<CalendarInfo> ) { try { convertSeriesLengths(account, provider, null, \"before the upload\") " +
-                "runCancelledEditRepair(account, provider) uploadDirtyRows(account, provider, syncResult, calendars) } " +
-                "finally { postRejectedEvents(account.name) }",
+                "calendars: List<CalendarInfo> ) { val prefs = PreferenceManager.getDefaultSharedPreferences(context) var named = false " +
+                "try { convertSeriesLengths(account, provider, null, \"before the upload\") " +
+                "runCancelledEditRepair(account, provider) settleUnsureEmails(account, provider) named = nameEventsGivenUpBefore(account, provider) uploadDirtyRows(account, provider, syncResult, calendars) } " +
+                "finally { postRejectedEvents(account.name) if (named && SyncNotificationHelper.showsPrompts(context)) " +
+                "prefs.edit().putBoolean(SyncPreferences.datesGivenUpNamedKey(account.name), true).apply() }",
             upload.trim()
         )
         // The upload itself never opens or empties the lines: only the notice takes them.
@@ -118,8 +120,10 @@ class RejectedEventNoticesTest {
     fun `every give-up adds its line to the store`() {
         val all = squash(code(adapter))
         // Since 2.2.10 also a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), and an
-        // event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest).
-        assertEquals(all, 7, count(all, "RejectedEventNotices.addUpload("))
+        // event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest). Since 2.2.11 also the events an
+        // older version gave up for their date (nameEventsGivenUpBefore) and guest emails that failed three times, also ones it took a later sync
+        // to tell (settleUnsureEmail).
+        assertEquals(all, 10, count(all, "RejectedEventNotices.addUpload("))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(title) to reason, once = true)"))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addPass("))

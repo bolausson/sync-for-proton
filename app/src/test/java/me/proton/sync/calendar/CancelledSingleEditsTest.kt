@@ -236,8 +236,8 @@ class CancelledSingleEditsTest {
         // the row's own change (ownSharedChange, below).
         val plan = body("private fun planUpdateGuests(")
         assertTrue(plan, plan.contains(
-            "sharedChanged = CancelledSingleEdits.exdatesTold(parts.newExdates, exdatesToldApart[androidEventId]) || " +
-                "ownSharedChange(provider, androidEventId, row.asRead, baseline) || "
+            "sharedChanged = CancelledSingleEdits.exdatesTold( parts.newExdates, exdatesToldApart[androidEventId].orEmpty() + datesTold ) || " +
+                "ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) || "
         ))
         assertFalse(plan, plan.contains("parts.hasExtraExdates"))
         val parts = body("private fun buildIcalParts(")
@@ -250,7 +250,7 @@ class CancelledSingleEditsTest {
         val all = squash(code(adapter))
         assertEquals(all.split("exdatesToldApart[").size - 1, 3)
         assertEquals(all.split("exdatesToldApart.remove(").size - 1, 1)
-        assertTrue(body("private fun ownSharedChange(").contains("val toldApart = exdatesToldApart[id] ?: return"))
+        assertTrue(body("private fun ownSharedChange(").contains("val apart = exdatesToldApart[id]"))
         assertFalse(adapter.contains("suspend fun exdatesToldApartOf(") || adapter.contains("suspend fun deletionCancellationGoes("))
         assertFalse(adapter.contains("suspend fun ownSharedChange("))
     }
@@ -421,7 +421,8 @@ class CancelledSingleEditsTest {
         val bySeries = block("private suspend fun settleEditBySeries(")
         assertTrue(bySeries, bySeries.contains(
             "UploadOutcome.DONE -> { val ownQuiet = noEmails(edit.row) " +
-                "ownQuiet != null && deleteCancelledSingleEdit(account, provider, edit, ownQuiet || edit.quiet, syncResult) }"
+                "val own = ownQuiet == false && edit.seriesGone && isOrganizersOwnEdit(account, provider, edit.row, edit.mapping) " +
+                "ownQuiet != null && deleteCancelledSingleEdit(account, provider, edit, ownQuiet || own || edit.quiet, syncResult) }"
         ))
         assertTrue(bySeries, bySeries.contains(
             "UploadOutcome.GAVE_UP -> { restoreRefused( account, provider, edit.mapping, edit.row.androidEventId, deleteRefusalReason(), syncResult, " +
@@ -737,12 +738,12 @@ class CancelledSingleEditsTest {
         // mapping last written before 1.6.25); a dirty one is compared without the dates told apart (finding F2).
         val own = body("private fun ownSharedChange(")
         val plain = own.indexOf(
-            "val toldApart = exdatesToldApart[id] ?: return baseline == null || baseline != read.fingerprint"
+            "val apart = exdatesToldApart[id] if (apart == null && datesTold.isEmpty()) return guestsSeeAChange(read.shared, baseline)"
         )
-        val clean = own.indexOf("if (!isRowDirty(provider, id)) return false")
+        val clean = own.indexOf("if (apart != null && !isRowDirty(provider, id)) return false")
         val unknown = own.indexOf("if (baseline == null) return true")
         // The row as the update sends it, never as it is by now (round 11): an edit saved since goes up, and is mailed, next.
-        val told = own.indexOf("return CancelledSingleEdits.ownChange(read.shared, baseline, toldApart, zone)")
+        val told = own.indexOf("return CancelledSingleEdits.ownChange(read.shared, baseline, apart.orEmpty() + datesTold, zone)")
         assertTrue(own, plain >= 0 && clean > plain && unknown > clean && told > unknown)
         assertTrue(own, own.contains("val zone = ICalUtils.normalizeTimezone(read.shared.getOrNull(EventConflictGuard.COLUMN_EVENT_TIMEZONE) ?: \"UTC\")"))
         assertFalse(own, own.contains("readSharedValues(") || own.contains("fingerprintLocalRow("))
@@ -798,7 +799,7 @@ class CancelledSingleEditsTest {
         assertFalse(mail, mail.contains("cachedRecurrenceId"))
         val settle = body("private suspend fun settleDeleteResponse(")
         assertTrue(settle, settle.contains(
-            "if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, null) " +
+            "if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, SentUpdate.TOLD) " +
                 "sendDeletionCancellations(account, provider, androidEventId, mapping, calInfo, keepRow) }"
         ))
         assertEquals(

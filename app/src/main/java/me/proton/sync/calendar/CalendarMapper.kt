@@ -908,30 +908,6 @@ object CalendarMapper {
     }
 
     /**
-     * Convert a Proton notification trigger to Android's `Reminders.MINUTES`, which counts minutes
-     * BEFORE the event. Proton uses ISO-8601 durations: a NEGATIVE one is "before the start"
-     * ("-PT15M" = 15 minutes before) and becomes a positive MINUTES. A POSITIVE one is "after the
-     * start", used on all-day events ("PT12H" = 12:00 on the day, since the event starts at
-     * midnight), and becomes a negative MINUTES, which is the same convention Google Calendar uses
-     * for all-day reminders.
-     *
-     * Returns null for anything unparseable, so a malformed trigger drops that one reminder rather
-     * than the whole event. Internal since 2.2.10: PersonalBaseline compares Proton's reminders with the phone's rows in
-     * exactly the minutes this writes.
-     */
-    internal fun triggerToMinutesBefore(trigger: String): Int? {
-        return try {
-            val minutes = -java.time.Duration.parse(trigger.trim()).toMinutes()
-            val value = minutes.toInt()
-            // MINUTES_DEFAULT (-1) is a sentinel meaning "use the calendar's default reminder", so
-            // never emit it literally; a trigger of exactly PT1M becomes "at the start" instead.
-            if (value == CalendarContract.Reminders.MINUTES_DEFAULT) 0 else value
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    /**
      * Reminder inserts for an event that already exists locally and is NOT being rewritten.
      *
      * Used by the one-time backfill for events that inherit the calendar's default reminders: the
@@ -971,7 +947,7 @@ object CalendarMapper {
         // other tools, which can legitimately carry alarms in the iCal.
         if (!protonNotifications.isNullOrEmpty()) {
             for (notification in protonNotifications) {
-                val minutes = triggerToMinutesBefore(notification.trigger) ?: continue
+                val minutes = ReminderTriggers.minutesBefore(notification.trigger) ?: continue
                 // Proton Type: 0 = EMAIL, 1 = DEVICE.
                 val method = if (notification.type == 0) {
                     CalendarContract.Reminders.METHOD_EMAIL

@@ -734,7 +734,9 @@ class LoginActivity : AppCompatActivity() {
                 // This dialog is only reached when no account on the phone is this sign-in
                 // (resolveExistingAccount), so an account already called chosenName belongs to
                 // another one, and onLoginComplete would provision this session over it. Ask again.
-                if (AccountIdentity.takenByOtherSignIn(storedUsernames(), chosenName, session.accountName)) {
+                if (AccountIdentity.takenByOtherSignIn(storedUsernames(), chosenName, session.accountName) ||
+                    me.proton.sync.SyncUtils.isAddressBookOfAnother(android.accounts.AccountManager.get(this), chosenName, chosenName)
+                ) {
                     showAliasDialog(session, prefill = chosenName, refusal = getString(R.string.error_account_name_taken, chosenName))
                     return@setPositiveButton
                 }

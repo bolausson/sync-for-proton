@@ -520,7 +520,7 @@ class LegacyPhoneCopiesTest {
         assertTrue(code(adapter).contains("serverFn = phone.ownFn,"))
         assertTrue(upload, upload.contains("settleUpload(provider, account, rawContactId, tally.phone) editReachedProton("))
         // A create: the marks before it is sent, so that the cleared edit is the last write.
-        assertTrue(upload, upload.contains("pendingCreateUid(provider, account, rawContactId, vCard, tally.phone) ?: newContactUid()"))
+        assertTrue(upload, upload.contains("pendingCreateUid(provider, account, parentAccountName, rawContactId, vCard, tally.phone) ?: newContactUid()"))
         val uid = body(adapter, "private fun pendingCreateUid(")
         assertTrue(uid, uid.contains("put(ContactsContract.RawContacts.SYNC2, ContactsMapper.ROWS_VERSION) put(ContactsContract.RawContacts.SYNC3, shown.text())"))
         val store = source("contacts/PhoneCopy.kt")

@@ -34,11 +34,11 @@ package me.proton.sync.calendar
  * nothing else removes them, as no account is in their keys (ProtonSyncApp.forgetRemovedAccounts
  * knows only the account-scoped ones).
  *
- * The invitation counter limits no send: its third strike writes a log line and drops the key.
- * Besides recordInviteRetryStrike and the sweep, only RangeTrimPass reads it: an event that has the
+ * The invitation counter limits how often an event's failed emails are sent again (since 2.2.11,
+ * CalendarSyncAdapter.invitesWait): the event keeps its dirty flag until its third strike, which names it in a
+ * notice and drops the key. Besides that and the sweep, only RangeTrimPass reads it: an event that has the
  * key is not trimmed ("invitation work left"). A guest whose invitation failed is tried again when
- * the event is next uploaded (`invite_failed_`), whatever the counter says, and a failed send does
- * not keep the event dirty, so nothing is tried again at every sync.
+ * the event is next uploaded (`invite_failed_`), whatever the counter says.
  *
  * [liveIds] must be the ids that still exist, established positively. A caller that could not find
  * out passes null and nothing is swept, because deleting a counter for an event that DOES exist

@@ -92,11 +92,27 @@ class EventConflictReceiver : BroadcastReceiver() {
                 SyncLog.i(TAG, "Collision on $protonEventId: nothing is waiting for an answer any more, so this one changes nothing")
                 return false
             }
-            if (action == ACTION_KEEP_REMOTE) keepProtons(context, accountName, protonEventId, androidEventId)
-            else keepMine(context, accountName, protonEventId, androidEventId)
+            if (action == ACTION_KEEP_REMOTE) {
+                // Deleted on the phone since it was asked: the next sync brings it back, and the hold stays until then (2.2.11, B-126).
+                if (isDeleted(context, accountName, androidEventId)) {
+                    SyncLog.i(TAG, "Collision on $protonEventId: user chose to keep Proton's version of an event deleted on the phone since; the next sync brings it back")
+                    return EventConflictGuard.chooseRestore(context, accountName, protonEventId)
+                }
+                keepProtons(context, accountName, protonEventId, androidEventId)
+            } else keepMine(context, accountName, protonEventId, androidEventId)
             EventConflictGuard.release(context, accountName, protonEventId)
         }
         return true
+    }
+
+    private fun isDeleted(context: Context, accountName: String, androidEventId: Long): Boolean = try {
+        androidEventId > 0 && context.contentResolver.query(
+            ContentUris.withAppendedId(SyncUtils.asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, Account(accountName, ProtonSyncApp.ACCOUNT_TYPE)), androidEventId),
+            arrayOf(CalendarContract.Events.DELETED), null, null, null
+        )?.use { it.moveToFirst() && it.getInt(0) == 1 } == true
+    } catch (e: Exception) {
+        SyncLog.w(TAG, "Could not read whether event $androidEventId is deleted (${e.javaClass.simpleName})")
+        false
     }
 
     private fun keepProtons(context: Context, accountName: String, protonEventId: String, androidEventId: Long) {
@@ -192,6 +208,13 @@ class EventConflictReceiver : BroadcastReceiver() {
             }?.androidEventId == androidEventId
             val values = EventExpansion.contentValues(EventConflictGuard.droppedEdit(syncId, status, protonEventId, mapped))
             context.contentResolver.update(uri, values, null, null)
+            // Read again by whichever sync comes, should the one asked for now fail: the calendar's cursor is saved already.
+            if (mapped) runBlocking {
+                val db = (context.applicationContext as ProtonSyncApp).syncDatabase
+                db.calendarEventSyncDao().setSyncTag(accountName, listOf(protonEventId), EventRetimePlanner.RETIME_TAG)
+                db.calendarEventSyncDao().getByProtonId(accountName, protonEventId)?.also { EventConflictGuard.noteAnswered(accountName, it.protonCalendarId) }?.let { db.calendarSyncDao().getByProtonId(accountName, it.protonCalendarId) }
+                    ?.takeIf { it.lastModelEventId != null }?.let { db.calendarSyncDao().upsert(it.copy(lastModelEventId = null)) }
+            }
         } catch (e: Exception) {
             // Worst case the flag stays set and the local version wins instead. Not silent data
             // loss, and the next sync still reconciles, so this must not crash the receiver.

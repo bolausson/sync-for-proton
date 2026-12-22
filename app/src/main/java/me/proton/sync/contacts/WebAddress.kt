@@ -32,8 +32,14 @@ internal object WebAddress {
     private const val STREET = 2
     private const val POSTAL_CODE = 5
 
+    /** What VCardText.read puts after the name of an address with a group, which [scribe] cannot see otherwise and takes off again. */
+    const val GROUPED = ";X-SFP-ADR-GROUPED=1"
+
     /** Whether Proton keeps [address] as such a list. */
     fun isList(address: Address): Boolean = address.getParameter(TEXT) != null
+
+    /** Whether a version before 2.2.11 can have read [address] otherwise: only such a list with a ';' in one of its parts. */
+    fun readOtherwiseBefore(address: Address): Boolean = ';' in address.getParameter(TEXT).orEmpty()
 
     /** [address], changed on the phone, no longer goes up as Proton's text. */
     fun changed(address: Address) {
@@ -58,7 +64,8 @@ internal object WebAddress {
             val address = super._parseText(value, dataType, parameters, context)
             // One of that name on Proton is nothing this app put there.
             parameters.removeAll(TEXT)
-            val parts = partsOf(address) ?: return address
+            val grouped = parameters.removeAll(GROUPED.drop(1).substringBefore('=')).isNotEmpty()
+            val parts = partsOf(address, grouped) ?: return address
             put(address, parts)
             parameters.put(TEXT, value)
             return address
@@ -78,10 +85,11 @@ internal object WebAddress {
      * the extended address and the street) in one part. A ';' inside a value, which web does not escape either, ends a part
      * for ez-vcard, so the parts are put together again first. Null for any other address, and for an empty one.
      */
-    private fun partsOf(address: Address): List<String>? {
+    private fun partsOf(address: Address, grouped: Boolean): List<String>? {
         val read = with(address) { listOf(poBoxes, extendedAddresses, streetAddresses, localities, regions, postalCodes, countries) }
             .map { it.toList() }.dropLastWhile { it.isEmpty() }
-        if (read.isEmpty() || read.first().size <= STREET) return null
+        // With a group (2.2.11, B-125) a ';' in the box or the building too, where the list has fewer of them than vCard's own form.
+        if (read.isEmpty() || read.first().size <= STREET && !(grouped && read.size < PARTS - 1 && read.first().isNotEmpty())) return null
         val values = read.reduce { all, part -> all.dropLast(1) + "${all.last()};${part.firstOrNull().orEmpty()}" + part.drop(1) }
         if (values.size < PARTS || values.all { it.isBlank() }) return null
         return whole(values)?.takeIf { inPlace(values) } ?: whole(joined(values)) ?: asStreet(values)

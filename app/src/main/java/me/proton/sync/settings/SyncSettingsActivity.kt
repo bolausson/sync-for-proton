@@ -2182,6 +2182,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
                 SyncLog.i(tag, "own_rows_fixture for '${account.name}': ${prefs.getString(key, null) ?: "off (the release rule)"}")
             }
+            // Test fixture (B-126): emails to guests whose answer is lost (UnsureEmailDebug).
+            "email_fault" -> me.proton.sync.calendar.UnsureEmailDebug.start(this, account, intent)
             // What an upload sends (2.2.10, EventCacheDebug): event_cache is read-only (one event's mapping as the upload
             // reads it: the repair's reset, what its update carries over, by name; the guest baseline and the mark of
             // cleared reminders), event_cache_proton the same with Proton's own reminder state of the event read once (B-035);
@@ -3703,7 +3705,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
 
         val am = accountManager
-        if (am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).any { it.name == newName }) {
+        // Nor one another renamed account's address book still has, until the app's next start (SyncUtils.isAddressBookOfAnother).
+        if (am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).any { it.name == newName } || SyncUtils.isAddressBookOfAnother(am, newName, account.name)) {
             AppDialogBuilder.showMessage(this, getString(R.string.toast_display_name_taken, newName))
             return
         }
@@ -4348,6 +4351,14 @@ class SyncSettingsActivity : AppCompatActivity() {
     /** Set by [sectionsStillEnabled]: the sync types it declined to touch, already localised. */
     private var skippedSyncTypes: String = ""
 
+    /** Set by [sectionsStillEnabled]: of these the ones it left out only because the app may not read or write them. */
+    private var unpermittedSyncTypes: String = ""
+
+    /** Says which part of a full re-sync did not run for want of a permission, which reads as switched off otherwise (2.2.11, B-127). */
+    private fun showUnpermitted() {
+        if (unpermittedSyncTypes.isNotEmpty()) AppDialogBuilder.showMessage(this, unpermittedSyncTypes + "\n\n" + getString(R.string.recovery_no_permission))
+    }
+
     /**
      * Narrows a forced-resync request to the sync types this account still has switched on.
      *
@@ -4375,6 +4386,10 @@ class SyncSettingsActivity : AppCompatActivity() {
             if ((section == "contacts" || section == "all") && !(contactsOn && contactsAllowed)) add(getString(R.string.sync_contacts))
             if ((section == "calendar" || section == "all") && !(calendarOn && calendarAllowed)) add(getString(R.string.sync_calendar))
         }.joinToString(getString(R.string.label_joiner))
+        unpermittedSyncTypes = buildList {
+            if ((section == "contacts" || section == "all") && contactsOn && !contactsAllowed) add(getString(R.string.sync_contacts))
+            if ((section == "calendar" || section == "all") && calendarOn && !calendarAllowed) add(getString(R.string.sync_calendar))
+        }.joinToString(getString(R.string.label_joiner))
         if (narrowed != section) {
             SyncLog.i(
                 "UserAction",
@@ -4387,9 +4402,11 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     private fun performFullResyncRemoteToLocal(account: Account, abAccount: Account, requested: String = "all") {
         val section = sectionsStillEnabled(account, abAccount, requested) ?: run {
-            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
+            if (unpermittedSyncTypes.isNotEmpty()) showUnpermitted()
+            else AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
             return
         }
+        showUnpermitted()
         SyncLog.i("UserAction", "Force Remote→Local resync requested for '${account.name}' (section=$section)")
         markResyncStart(account.name, section)
         CoroutineScope(Dispatchers.IO).launch {
@@ -4633,9 +4650,11 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     private fun performFullResyncLocalToRemote(account: Account, abAccount: Account, requested: String = "all") {
         val section = sectionsStillEnabled(account, abAccount, requested) ?: run {
-            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
+            if (unpermittedSyncTypes.isNotEmpty()) showUnpermitted()
+            else AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
             return
         }
+        showUnpermitted()
         SyncLog.i("UserAction", "Force Local→Remote resync requested for '${account.name}' (section=$section)")
         markResyncStart(account.name, section)
         CoroutineScope(Dispatchers.IO).launch {

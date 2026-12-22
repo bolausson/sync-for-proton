@@ -272,6 +272,26 @@ internal object ContactGroupLinks {
             .distinct()
             .toList()
 
+    /** What [websChange] writes: the phone groups a contact is to join and to leave. */
+    data class WebsChange(val add: List<Long>, val remove: List<Long>)
+
+    /**
+     * The group change made on Proton since the phone last took a contact's groups ([recorded], ContactsSyncAdapter.labelKey;
+     * [labelIds] now), as phone groups ([links]) the row is not in, or still in ([memberOf]). Only what differs from the record:
+     * a group given or taken on the phone meanwhile is the edit's own and stays (2.2.11, B-125). Null while a label it joined has
+     * no phone group this sync, unless it never gets one ([groupless]).
+     */
+    fun websChange(labelIds: List<String>?, recorded: String?, links: Map<String, Long>, groupless: Set<String>, memberOf: Set<Long>): WebsChange? {
+        val now = labelIds.orEmpty().toSet()
+        val before = recorded.orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+        val joined = now - before - groupless
+        if (joined.any { it !in links }) return null
+        return WebsChange(
+            add = joined.mapNotNull { links[it] }.filter { it !in memberOf },
+            remove = (before - now).mapNotNull { links[it] }.filter { it in memberOf }
+        )
+    }
+
     /**
      * The raw contacts that belong in the phone group of label [labelId] and are not in it: those whose Proton groups
      * ([labelsOf], by raw contact) list it, less the members of its group ([inGroup]; empty while it has none). What a
@@ -281,6 +301,35 @@ internal object ContactGroupLinks {
      */
     fun strays(labelId: String, labelsOf: Map<Long, List<String>?>, inGroup: Set<Long>): Set<Long> =
         labelsOf.filterTo(LinkedHashMap()) { (raw, ids) -> raw !in inGroup && ids.orEmpty().contains(labelId) }.keys
+
+    /** What [missingGroups] gives a contact back ([add]) and takes off with it ([remove]: groups that are gone); [whole]: nothing is missing yet. */
+    class Restored(val add: Set<Long>, val remove: Set<Long>, val whole: Boolean)
+
+    /**
+     * What a contact lacks of its groups on the phone: those of its record ([recorded]), or without one (none was kept before 2.2.8)
+     * those Proton lists for it now ([listed]), that have a group on the phone ([links]) it is not in ([memberOf]). In two ways:
+     *  - Its account was renamed through 2.2.10 (ProtonSyncApp.moveGroups): the groups were made anew then, and its contacts named the
+     *    old ones, which are none of [groupRows], every group there is. One that names such a group has lost them for certain.
+     *  - It was put into a group in Proton web while the phone had 2.2.7 or older, which never heard of it; 2.2.8 and later wrote Proton's
+     *    list down as the one the phone has (ContactsSyncAdapter.groupDrift), and the contact's next edit took it out on Proton. Such a
+     *    group and one the user left on the phone in an edit that never got to Proton look the same: the owner chose to give it back
+     *    (2026-12-22). Not with an unsent edit ([edited]), or while a contact rule keeps edits off Proton ([mayDiffer]).
+     * Only ever added to. [unmade]: labels of Proton's whose group could not be made on the phone in this sync. Null where nothing is
+     * missing. Pure.
+     */
+    fun missingGroups(
+        recorded: String?, listed: String?, links: Map<String, Long>, unmade: Set<String>, memberOf: Set<Long>, groupRows: Set<Long>,
+        edited: Boolean, mayDiffer: Boolean
+    ): Restored? {
+        val gone = memberOf - groupRows
+        if (gone.isEmpty() && (edited || mayDiffer)) return null
+        // A mark (STALE_GROUPS, ContactNameRepair.STALE_NAME) names no label: no record either.
+        val record = recorded?.takeIf { it != STALE_GROUPS && it != ContactNameRepair.STALE_NAME }
+        val labels = (record ?: listed).orEmpty().split(',').filter { it.isNotEmpty() }
+        val add = labels.mapNotNullTo(LinkedHashSet()) { links[it] }.apply { removeAll(memberOf) }
+        val whole = labels.none { it in unmade }
+        return if (add.isEmpty() && whole) null else Restored(add, gone, whole)
+    }
 
     /**
      * What ContactSyncEntity.serverLabels records for a contact whose phone groups a removal of an older version's group
@@ -321,6 +370,15 @@ internal object ContactGroupLinks {
         !newRow -> null to recorded
         else -> m.groupRowIds to ContactsSyncAdapter.labelKey(m.resolvedLabelIds)
     }
+
+    /**
+     * The groups a download writes for a contact on the phone: [wanted], Proton's, and those of [phoneOnly], made on this phone and
+     * not on Proton, it is in ([memberOf]). On a plan without contact groups (Code 2027) such a group stays on the phone, and through
+     * 2.2.10 a contact changed in Proton web left it (2.2.11, B-125). Null, which leaves the memberships as they are, where [wanted]
+     * is or they cannot be read.
+     */
+    fun withPhoneOnly(wanted: List<Long>?, phoneOnly: Set<Long>, memberOf: () -> Set<Long>?): List<Long>? =
+        if (wanted == null || phoneOnly.isEmpty()) wanted else memberOf()?.let { wanted + (it.intersect(phoneOnly) - wanted.toSet()) }
 
     /**
      * The group name an upload puts into a contact's CATEGORIES: Proton maps those to labels by name. A linked group

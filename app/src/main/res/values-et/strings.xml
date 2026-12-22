@@ -577,6 +577,10 @@
     <string name="notification_events_rejected_guests_create">külalisi saab kutsuda ainult teile kuuluvates kalendrites. Sündmus jäi ainult sellesse telefoni; eemaldage külalised või teisaldage see mõnda oma kalendrisse, et see sünkroonida.</string>
     <string name="notification_events_rejected_guests_update">külalistega sündmusi saab muuta ainult selle jagatud kalendri omanik, seega seda muudatust Protonisse ei salvestatud.</string>
     <string name="notification_events_rejected_delete">see konto ei saa seda Protonis kustutada, seega tuleb see järgmise sünkroonimisega sellesse telefoni tagasi.</string>
+    <string name="notification_events_rejected_emails">sündmus on Protonisse salvestatud, kuid e-kirja selle külalistele ei õnnestunud saata. Muutke sündmust uuesti, et uuesti proovida, või andke neile ise teada.</string>
+    <string name="notification_unsure_email_title">Kas see e-kiri saadeti?</string>
+    <string name="notification_unsure_email_body">Ühendus katkes, kui e-kirja sündmuse „%1$s“ kohta saadeti aadressidele %2$s, ja Proton ei oska enam öelda, kas see läks teele. Vaadake Proton Maili saadetud kirjade kausta. Kui e-kiri on seal, pühkige see teade ära. Kui ei ole, puudutage Saada uuesti.</string>
+    <string name="notification_unsure_email_again">Saada uuesti</string>
     <string name="notification_events_rejected_personal">teie meeldetuletusi või värvi ei õnnestunud Protonisse salvestada, seega kehtivad need praegu ainult selles telefonis. Muutke neid uuesti, et uuesti proovida.</string>
     <string name="notification_events_rejected_untitled">(pealkirjata)</string>
     <string name="notification_new_event_hold_untitled">(pealkirjata)</string>

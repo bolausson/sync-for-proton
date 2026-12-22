@@ -138,7 +138,7 @@ class ContactFilterServerPreview(
                 // Not the same as a card that would not decrypt. These were never fetched, so the
                 // run has no opinion on them at all, and reporting them as "left alone" let the
                 // dialog go on to claim nothing would be removed.
-                throw Unavailable("only $missing of ${needCard.size} contacts could be fetched")
+                throw Unavailable("only ${needCard.size - missing} of ${needCard.size} contacts could be fetched")
             }
             for ((index, meta) in needCard.withIndex()) {
                 coroutineContext.ensureActive()

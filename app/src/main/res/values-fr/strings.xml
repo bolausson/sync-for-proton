@@ -595,6 +595,10 @@
     <string name="notification_events_rejected_guests_create">les invités ne peuvent être ajoutés que dans vos propres calendriers. L\'événement est resté uniquement sur ce téléphone ; retirez les invités ou déplacez-le dans l\'un de vos calendriers pour le synchroniser.</string>
     <string name="notification_events_rejected_guests_update">seul le propriétaire de ce calendrier partagé peut modifier les événements avec invités, cette modification n\'a donc pas été enregistrée dans Proton.</string>
     <string name="notification_events_rejected_delete">ce compte ne peut pas le supprimer dans Proton, il reviendra donc sur ce téléphone lors de la prochaine synchronisation.</string>
+    <string name="notification_events_rejected_emails">l\'événement est enregistré dans Proton, mais un e-mail à ses invités n\'a pas pu être envoyé. Modifiez-le à nouveau pour réessayer, ou prévenez-les vous-même.</string>
+    <string name="notification_unsure_email_title">Cet e-mail a-t-il été envoyé ?</string>
+    <string name="notification_unsure_email_body">La connexion a été coupée pendant l\'envoi d\'un e-mail au sujet de « %1$s » à %2$s, et Proton ne peut plus dire s\'il est parti. Regardez dans le dossier des messages envoyés de Proton Mail. Si l\'e-mail s\'y trouve, ignorez ce message en le balayant. Sinon, touchez Renvoyer.</string>
+    <string name="notification_unsure_email_again">Renvoyer</string>
     <string name="notification_events_rejected_personal">vos rappels ou votre couleur n\'ont pas pu être enregistrés dans Proton, ils ne s\'appliquent donc pour l\'instant que sur ce téléphone. Modifiez-les à nouveau pour réessayer.</string>
     <string name="notification_events_rejected_untitled">(sans titre)</string>
     <string name="notification_new_event_hold_untitled">(sans titre)</string>

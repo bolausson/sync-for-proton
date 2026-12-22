@@ -583,6 +583,10 @@
     <string name="notification_events_rejected_guests_create">Gäste können nur in eigenen Kalendern eingeladen werden. Der Termin bleibt nur auf diesem Telefon; entfernen Sie die Gäste oder verschieben Sie ihn in einen Ihrer eigenen Kalender, um ihn zu synchronisieren.</string>
     <string name="notification_events_rejected_guests_update">nur der Eigentümer dieses geteilten Kalenders kann Termine mit Gästen ändern, daher wurde diese Änderung nicht in Proton gespeichert.</string>
     <string name="notification_events_rejected_delete">dieses Konto kann ihn in Proton nicht löschen, daher kehrt er mit der nächsten Synchronisierung auf dieses Telefon zurück.</string>
+    <string name="notification_events_rejected_emails">der Termin ist in Proton gespeichert, aber eine E-Mail an seine Gäste konnte nicht gesendet werden. Ändern Sie den Termin erneut, um es noch einmal zu versuchen, oder informieren Sie die Gäste selbst.</string>
+    <string name="notification_unsure_email_title">Wurde diese E-Mail gesendet?</string>
+    <string name="notification_unsure_email_body">Die Verbindung brach ab, während eine E-Mail zu „%1$s“ an %2$s gesendet wurde, und Proton kann nicht mehr sagen, ob sie hinausging. Sehen Sie in Proton Mail im Ordner „Gesendet“ nach. Ist die E-Mail dort, wischen Sie diese Meldung weg. Wenn nicht, tippen Sie auf „Erneut senden“.</string>
+    <string name="notification_unsure_email_again">Erneut senden</string>
     <string name="notification_events_rejected_personal">Ihre Erinnerungen oder Farbe konnten nicht in Proton gespeichert werden und gelten vorerst nur auf diesem Telefon. Ändern Sie sie erneut, um es noch einmal zu versuchen.</string>
     <string name="notification_events_rejected_untitled">(ohne Titel)</string>
     <string name="notification_new_event_hold_untitled">(ohne Titel)</string>

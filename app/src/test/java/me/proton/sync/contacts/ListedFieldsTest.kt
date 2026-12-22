@@ -234,7 +234,7 @@ class ListedFieldsTest {
         assertTrue(build, build.contains("PhoneFields.takeNameFromNickname(vCard, phone) if (vCard.formattedName == null"))
         // The record goes with the rows of a download, in its one batch.
         val ops = code("ContactsMapper.kt").substringAfter("fun mapToAndroidOps(").substringBefore(" private fun addDataOps(")
-        assertEquals(2, Regex("\\.withValue\\(RawContacts\\.SYNC3, shownBy\\(vCard, nameMode\\)\\.text\\(\\)\\)").findAll(ops).count())
+        assertEquals(2, Regex("\\.withValue\\(RawContacts\\.SYNC3, shownBy\\(vCard, nameMode, portrait = false\\)\\.text\\(\\)\\)").findAll(ops).count())
     }
 
     @Test

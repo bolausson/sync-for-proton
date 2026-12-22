@@ -67,5 +67,9 @@ class CachedExclusionTest {
         assertFalse(FilterTag.readsPhoneNumbers(ruleOn(RuleField.GROUPS)))
         assertFalse(FilterTag.readsPhoneNumbers(ruleOn(RuleField.PHONE, enabled = false)))
         assertFalse(FilterTag.readsPhoneNumbers(FilterRuleSet.EMPTY))
+        // And by its addresses, which an iCloud file's read as empty through 2.2.9 (B-125).
+        for (field in listOf(RuleField.ADDRESS_STREET, RuleField.ADDRESS_TYPE, RuleField.POPULATED_FIELDS)) assertTrue("$field", FilterTag.readsAddresses(ruleOn(field)))
+        assertFalse(FilterTag.readsAddresses(ruleOn(RuleField.PHONE)))
+        assertFalse(FilterTag.readsAddresses(ruleOn(RuleField.ADDRESS_STREET, enabled = false)))
     }
 }

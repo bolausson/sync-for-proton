@@ -597,6 +597,10 @@
     <string name="notification_events_rejected_guests_create">gjester kan bare inviteres i kalendere du eier. Hendelsen er bare lagret på denne telefonen; fjern gjestene eller flytt den til en av dine egne kalendere for å synkronisere den.</string>
     <string name="notification_events_rejected_guests_update">bare eieren av denne delte kalenderen kan endre hendelser med gjester, så endringen ble ikke lagret i Proton.</string>
     <string name="notification_events_rejected_delete">denne kontoen kan ikke slette den i Proton, så den kommer tilbake på denne telefonen ved neste synkronisering.</string>
+    <string name="notification_events_rejected_emails">hendelsen er lagret i Proton, men en e-post til gjestene kunne ikke sendes. Endre hendelsen igjen for å prøve på nytt, eller si fra til dem selv.</string>
+    <string name="notification_unsure_email_title">Ble denne e-posten sendt?</string>
+    <string name="notification_unsure_email_body">Forbindelsen ble brutt mens en e-post om «%1$s» ble sendt til %2$s, og Proton kan ikke lenger si om den gikk ut. Se i mappen med sendt e-post i Proton Mail. Er e-posten der, sveip bort denne meldingen. Hvis ikke, trykk på Send på nytt.</string>
+    <string name="notification_unsure_email_again">Send på nytt</string>
     <string name="notification_events_rejected_personal">påminnelsene eller fargen din kunne ikke lagres i Proton, så foreløpig gjelder de bare på denne telefonen. Endre dem igjen for å prøve på nytt.</string>
     <string name="notification_events_rejected_untitled">(uten tittel)</string>
     <string name="notification_new_event_hold_untitled">(uten tittel)</string>

@@ -51,7 +51,14 @@ internal object OutOfWindowRefresh {
     class Picked(val ids: List<String>, val inRange: Int, val marked: Int)
 
     /** Whether the download must apply [m]'s event again although Proton did not change it. */
-    fun needsDownload(m: CalendarEventSyncEntity): Boolean = m.syncTag == EventRetimePlanner.RETIME_TAG || m.lastModified == 0L
+    fun needsDownload(m: CalendarEventSyncEntity): Boolean = m.syncTag == EventRetimePlanner.RETIME_TAG || m.lastModified == 0L ||
+        // One the one-time look after the update has still to see (CalendarSyncAdapter.lookAtEveryEventOnce).
+        (m.cachedModifyTime ?: 0) < 0
+
+    private fun looksOnly(m: CalendarEventSyncEntity) = (m.cachedModifyTime ?: 0) < 0 && m.syncTag != EventRetimePlanner.RETIME_TAG && m.lastModified != 0L
+
+    /** Whether [row]'s last occurrence was over by [from]; a series without an end never is. */
+    fun endedBefore(row: Row, from: Long): Boolean = (row.lastDate ?: if (row.series) null else row.dtEnd ?: row.dtStart)?.let { it <= from } == true
 
     /**
      * Whether [row] reaches into [from, to): its start before [to], and its end, LAST_DATE (for a one-off event its end,
@@ -89,6 +96,8 @@ internal object OutOfWindowRefresh {
             val row = m.androidEventId?.let { rows[it] } ?: continue
             if (row.deleted) continue
             when {
+                // For the look alone nothing that is over already: its reminders no longer matter, and it would be one request each.
+                looksOnly(m) && endedBefore(row, from) -> continue
                 needsDownload(m) -> marked++
                 from < to && reachesInto(row, from, to, occurring) -> inRange++
                 else -> continue

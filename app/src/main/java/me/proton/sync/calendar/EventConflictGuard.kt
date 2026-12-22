@@ -53,6 +53,13 @@ object EventConflictGuard {
     private fun prefs(c: Context) = PreferenceManager.getDefaultSharedPreferences(c)
     private fun heldKey(accountName: String) = "conflict_held_$accountName"
 
+    /**
+     * The [held] events still on the phone ([mapped]) whose question is not [showing]: to be asked again. None where Android shows
+     * none of the app's questions ([canShow] false), or their calendars would be read whole at every sync for nothing. Pure.
+     */
+    fun toAskAgain(held: Set<String>, mapped: Set<String>, canShow: Boolean, showing: (String) -> Boolean): Set<String> =
+        if (!canShow) emptySet() else held.filterTo(HashSet()) { it in mapped && !showing(it) }
+
     /** Proton event ids currently awaiting a user decision on this account. */
     fun heldIds(c: Context, accountName: String): Set<String> =
         prefs(c).getStringSet(heldKey(accountName), emptySet()) ?: emptySet()
@@ -69,6 +76,52 @@ object EventConflictGuard {
         val updated = heldIds(c, accountName).toMutableSet().apply { remove(protonEventId) }
         prefs(c).edit().putStringSet(heldKey(accountName), updated).apply()
     }
+
+    private fun restoreKey(accountName: String) = "calendar_restore_answers_$accountName"
+
+    /** The held events deleted on the phone that are to come back from Proton (CalendarSyncAdapter.restoreAnswered). */
+    fun restoreIds(c: Context, accountName: String): Set<String> = prefs(c).getStringSet(restoreKey(accountName), null).orEmpty()
+
+    /** "Use Proton's" about an event deleted on the phone: noted while it is still held, for the next sync; false once its deletion goes up. */
+    fun chooseRestore(c: Context, accountName: String, protonEventId: String): Boolean = synchronized(lock) {
+        if (!isHeld(c, accountName, protonEventId)) return@synchronized false
+        prefs(c).edit().putStringSet(restoreKey(accountName), restoreIds(c, accountName) + protonEventId).commit()
+    }
+
+    /** Ends the hold of an event whose deletion goes up now, unless the user chose Proton's version of it ([chooseRestore]): then false. */
+    fun releaseForDeletion(c: Context, accountName: String, protonEventId: String): Boolean = synchronized(lock) {
+        if (protonEventId in restoreIds(c, accountName)) return@synchronized false
+        release(c, accountName, protonEventId)
+        true
+    }
+
+    /** The event is coming back, or is no longer deleted: the answer and the hold end. */
+    fun restored(c: Context, accountName: String, protonEventId: String) = synchronized(lock) {
+        prefs(c).edit().putStringSet(restoreKey(accountName), (restoreIds(c, accountName) - protonEventId).ifEmpty { null }).apply()
+        release(c, accountName, protonEventId)
+    }
+
+    private fun comingBackKey(accountName: String) = "calendar_coming_back_$accountName"
+
+    /** The events of [restoreIds] taken off the phone and not downloaded again yet, each with its calendar's Proton id. */
+    fun comingBack(c: Context, accountName: String): Map<String, String> =
+        prefs(c).getStringSet(comingBackKey(accountName), null).orEmpty().associate { it.substringBefore(' ') to it.substringAfter(' ') }
+
+    fun comingBack(c: Context, accountName: String, protonEventId: String, calendarId: String): Boolean = synchronized(lock) {
+        prefs(c).edit().putStringSet(comingBackKey(accountName), prefs(c).getStringSet(comingBackKey(accountName), null).orEmpty() + "$protonEventId $calendarId").commit()
+    }
+
+    fun isBack(c: Context, accountName: String, protonEventId: String) = synchronized(lock) {
+        val left = prefs(c).getStringSet(comingBackKey(accountName), null).orEmpty().filterTo(HashSet()) { it.substringBefore(' ') != protonEventId }
+        prefs(c).edit().putStringSet(comingBackKey(accountName), left.ifEmpty { null }).apply()
+    }
+
+    /** The calendars whose questions were answered with Proton's version since a run looked last, by account; kept in this process alone. */
+    private val answered = HashMap<String, MutableSet<String>>()
+
+    fun noteAnswered(accountName: String, calendarId: String) { synchronized(lock) { answered.getOrPut(accountName) { HashSet() }.add(calendarId) } }
+
+    fun takeAnswered(accountName: String): Set<String> = synchronized(lock) { answered.remove(accountName).orEmpty() }
 
     private fun localWinsKey(accountName: String) = "conflict_local_wins_$accountName"
 
@@ -143,7 +196,7 @@ object EventConflictGuard {
      */
     fun forgetAll(c: Context, accountName: String): Set<String> = synchronized(lock) {
         val held = heldIds(c, accountName)
-        prefs(c).edit().remove(heldKey(accountName)).remove(localWinsKey(accountName)).apply()
+        prefs(c).edit().remove(heldKey(accountName)).remove(localWinsKey(accountName)).remove(restoreKey(accountName)).remove(comingBackKey(accountName)).apply()
         held
     }
 
@@ -163,6 +216,7 @@ object EventConflictGuard {
             // The same event's "Keep mine" marker goes with it: nothing of that event can be uploaded any more, so it
             // would suppress the download's check if the id were ever seen again.
             .putStringSet(localWinsKey(accountName), localWins - dropped)
+            .putStringSet(restoreKey(accountName), (restoreIds(c, accountName) - dropped).ifEmpty { null })
             .apply()
         dropped
     }

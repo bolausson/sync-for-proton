@@ -426,7 +426,7 @@ object ContactsMapper {
                     SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(RawContacts.CONTENT_URI, existingRawContactId), account)
                 )
                     .withValue(RawContacts.SYNC2, ROWS_VERSION)
-                    .withValue(RawContacts.SYNC3, shownBy(vCard, nameMode).text())
+                    .withValue(RawContacts.SYNC3, shownBy(vCard, nameMode, portrait = false).text())
                     .build()
             )
             addDataOps(ops, vCard, dataUri, rawContactId = existingRawContactId, androidGroupIds = androidGroupIds, nameMode = nameMode)
@@ -439,7 +439,7 @@ object ContactsMapper {
                     .withValue(RawContacts.ACCOUNT_NAME, account.name)
                     .withValue(RawContacts.ACCOUNT_TYPE, account.type)
                     .withValue(RawContacts.SYNC2, ROWS_VERSION)
-                    .withValue(RawContacts.SYNC3, shownBy(vCard, nameMode).text())
+                    .withValue(RawContacts.SYNC3, shownBy(vCard, nameMode, portrait = false).text())
                     .build()
             )
             addDataOps(ops, vCard, dataUri, backReference = 0, androidGroupIds = androidGroupIds, nameMode = nameMode)
@@ -451,7 +451,8 @@ object ContactsMapper {
     /**
      * What the phone shows of [vCard]'s job titles, roles, organisations, nicknames and photos once a download wrote it
      * (ShownFields, RawContacts.SYNC3). [avatar], [portrait]: whether the contact photo and Samsung's portrait got there,
-     * [photoRows] their rows then ([writePhotos]); every image the card holds is taken to until then.
+     * [photoRows] their rows then ([writePhotos]). Until then the batch's contact photo is taken to be there, and the portrait not,
+     * which no batch holds: an app ended in between had the next upload take it for deleted on the phone, and off Proton.
      */
     private fun shownBy(
         vCard: VCard,

@@ -395,6 +395,13 @@ class SentUpdateTest {
         }
         // The same within one call: broken off once Proton had it, and the repeat turned away.
         toldOnce(DeletedEvent().sync(Attempt.Kept(429, 2028, first = taken)).sync(Attempt.Taken))
+        // Told already, by a run the app's end broke off: the deletions after it only finish it, whatever their answers (2.2.11).
+        val told = SentUpdate.TOLD
+        assertFalse(SentUpdate.isDeletion(told))
+        for (repeated in listOf(true, false)) assertFalse(SentUpdate.deletedHere(DeleteOpVerdict.ALREADY_GONE, told, repeated))
+        assertEquals(told, SentUpdate.afterKept(told, 502, null, repeated = false))
+        assertEquals(told, SentUpdate.afterKept(told, 429, 2028, repeated = true))
+        assertTrue(body("private fun noteDeletionSent(").contains("if (kept == SentUpdate.DELETION && mapping.updateSent == SentUpdate.TOLD) return"))
         // What an update without an answer left there is no deletion, and stays too.
         val digest = SentUpdate.adding(null, SentUpdate.digestOf(parts())!!)
         assertEquals(digest, SentUpdate.afterKept(digest, 429, 2028, repeated = false))
@@ -524,7 +531,7 @@ class SentUpdateTest {
         assertTrue(settle, settle.contains("val repeated = UnansweredAttempt.before(response.raw())"))
         assertTrue(settle, settle.contains("if (SentUpdate.deletedHere(verdict, mapping.updateSent, repeated)) {"))
         assertTrue("the record goes before the mail", settle.contains(
-            "if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, null) " +
+            "if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, SentUpdate.TOLD) " +
                 "sendDeletionCancellations(account, provider, androidEventId, mapping, calInfo, keepRow) }"
         ))
     }
@@ -618,7 +625,13 @@ class SentUpdateTest {
         assertTrue(kept, kept.contains("if (recipients.updatees.isEmpty() && recipients.removed.isEmpty()) return forgetOwedEmails(protonEventId)"))
         val done = body("private fun finishUpdateSuccess(")
         val dropped = done.indexOf("forgetOwedEmails(protonEventId)")
-        assertTrue(done, dropped >= 0 && done.indexOf("sendUpdateInviteEmails(") > dropped)
+        // Each as its email is noted, the rest after the last one: the app may end while one is made (2.2.11, reviews of B-126).
+        assertTrue(done, done.indexOf("sendUpdateInviteEmails(") in 0 until dropped)
+        assertTrue(File("src/main/java/me/proton/sync/calendar/CalendarInviteSender.kt").readText().contains("UnsureEmailStore.owedNoLonger(prefs, note)"))
+        // And the dates of occurrences deleted on the phone are told once, though they get into the row after the emails.
+        assertTrue(done, done.indexOf("putStringSet(\"invite_exdates_told_\$protonEventId\", parts.newExdates.toSet().ifEmpty { null }).commit()") in 0 until done.indexOf("sendUpdateInviteEmails("))
+        val back = body("private suspend fun uploadCancelledOccurrenceParent(")
+        assertTrue("last, once the row and its record have them", back.indexOf("remove(\"invite_exdates_told_\$it\").commit()") > back.indexOf("sharedFingerprint = sent.fingerprint"))
         // Another version that came down since took their place, and an event that is gone takes them along.
         assertTrue(body("private fun forgetOwedOfOtherVersion(").contains(
             "if (SentUpdate.endsOwed(mapped = existing != null, existing?.updateSent, event)) forgetOwedEmails(event.id)"

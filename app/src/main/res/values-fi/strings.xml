@@ -599,6 +599,10 @@
     <string name="notification_events_rejected_guests_create">vieraita voi kutsua vain kalentereihin, jotka omistat. Tapahtuma jäi vain tähän puhelimeen; poista vieraat tai siirrä se johonkin omista kalentereistasi, jotta se synkronoidaan.</string>
     <string name="notification_events_rejected_guests_update">vain tämän jaetun kalenterin omistaja voi muuttaa tapahtumia, joissa on vieraita, joten muutosta ei tallennettu Protoniin.</string>
     <string name="notification_events_rejected_delete">tämä tili ei voi poistaa sitä Protonista, joten se palaa tähän puhelimeen seuraavassa synkronoinnissa.</string>
+    <string name="notification_events_rejected_emails">tapahtuma on tallennettu Protoniin, mutta sähköpostia sen vieraille ei voitu lähettää. Muuta tapahtumaa uudelleen yrittääksesi uudestaan tai kerro heille itse.</string>
+    <string name="notification_unsure_email_title">Lähetettiinkö tämä sähköposti?</string>
+    <string name="notification_unsure_email_body">Yhteys katkesi, kun sähköpostia tapahtumasta ”%1$s” lähetettiin osoitteisiin %2$s, eikä Proton enää pysty kertomaan, lähtikö se. Katso Proton Mailin lähetettyjen kansiosta. Jos sähköposti on siellä, pyyhkäise tämä ilmoitus pois. Jos ei, napauta Lähetä uudelleen.</string>
+    <string name="notification_unsure_email_again">Lähetä uudelleen</string>
     <string name="notification_events_rejected_personal">muistutuksiasi tai väriäsi ei voitu tallentaa Protoniin, joten toistaiseksi ne ovat voimassa vain tässä puhelimessa. Muuta niitä uudelleen yrittääksesi uudestaan.</string>
     <string name="notification_events_rejected_untitled">(ei otsikkoa)</string>
     <string name="notification_new_event_hold_untitled">(ei otsikkoa)</string>

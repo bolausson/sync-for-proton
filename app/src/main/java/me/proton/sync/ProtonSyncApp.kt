@@ -341,6 +341,8 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
      */
     private fun migrateParentAccountNames() {
         val am = AccountManager.get(this)
+        // One that cannot be taken back yet leaves both accounts: nothing here may take one of them for a leftover.
+        if (!finishBrokenRename(am)) return
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
         val parents = am.getAccountsByType(ACCOUNT_TYPE)
         for (oldParent in parents) {
@@ -362,6 +364,68 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             if (desired == oldParent.name) continue
             renameParentAccount(oldParent, desired)
         }
+    }
+
+    /** Point every calendar of the account [from] at the account [to]; how many. Their events stay with them. */
+    private fun moveCalendars(from: String, to: String): Int {
+        val calsUri = android.provider.CalendarContract.Calendars.CONTENT_URI.buildUpon()
+            .appendQueryParameter(android.provider.CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(android.provider.CalendarContract.Calendars.ACCOUNT_NAME, from)
+            .appendQueryParameter(android.provider.CalendarContract.Calendars.ACCOUNT_TYPE, ACCOUNT_TYPE)
+            .build()
+        return contentResolver.update(
+            calsUri, android.content.ContentValues().apply { put(android.provider.CalendarContract.Calendars.ACCOUNT_NAME, to) },
+            "${android.provider.CalendarContract.Calendars.ACCOUNT_NAME} = ? AND " +
+                "${android.provider.CalendarContract.Calendars.ACCOUNT_TYPE} = ?",
+            arrayOf(from, ACCOUNT_TYPE)
+        ).also { check(it >= 0) { "no answer" } }
+    }
+
+    /**
+     * Takes back a rename to the account [added] that failed on the way or broke off with the app, for the old name [oldName] to go
+     * on: the calendars, the records, the settings where they had moved, the address book's link, then the account it added. Where
+     * one of them does not come back that account stays, as Android removes the calendars with it and the accounts listener the
+     * records and settings under its name; the next start tries again ([finishBrokenRename]). Whether all is back; never throws.
+     */
+    private fun undoRename(am: AccountManager, added: Account, oldName: String): Boolean {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        fun step(what: String, block: () -> Unit): Boolean = try { block(); true } catch (e: Exception) {
+            SyncLog.w(TAG, "Parent rename: $what could not be taken back (${e.javaClass.simpleName})")
+            false
+        }
+        val back = (!prefs.getBoolean(SyncPreferences.KEY_RENAME_CALENDARS_MOVED, false) || step("the calendars") { moveCalendars(added.name, oldName) }) &&
+            step("the contacts' records") { kotlinx.coroutines.runBlocking { syncDatabase.contactSyncDao().renameAccount(added.name, oldName) } } &&
+            step("the calendars' records") { kotlinx.coroutines.runBlocking { syncDatabase.calendarSyncDao().renameAccount(added.name, oldName) } } &&
+            step("the events' records") { kotlinx.coroutines.runBlocking { syncDatabase.calendarEventSyncDao().renameAccount(added.name, oldName) } } &&
+            (!prefs.getBoolean(SyncPreferences.KEY_RENAME_SETTINGS_MOVED, false) || step("the settings") { renameAccountInPrefs(added.name, oldName, moved = false) }) &&
+            step("the address book's link") {
+                am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK).filter { am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) == added.name }
+                    .forEach { am.setUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME, oldName) }
+            } && step("the new account") { am.removeAccountExplicitly(added) }
+        if (back) renameIsOver()
+        SyncLog.w(TAG, "Parent rename: $oldName keeps its name" + if (back) "" else "; not all of it is back, the next start goes on")
+        return back
+    }
+
+    private fun renameIsOver() {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
+            .remove(SyncPreferences.KEY_RENAME_UNDER_WAY).remove(SyncPreferences.KEY_RENAME_CALENDARS_MOVED)
+            .remove(SyncPreferences.KEY_RENAME_SETTINGS_MOVED).commit()
+    }
+
+    /**
+     * A rename the app's end broke off is taken back at the next start (2.2.11, B-127), before anything looks at the accounts: with
+     * both there, the older versions took the old one for a leftover and removed it, or the user had two for good. With the old one
+     * gone already the rename was done. False while one is not taken back.
+     */
+    private fun finishBrokenRename(am: AccountManager): Boolean {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        val names = prefs.getString(SyncPreferences.KEY_RENAME_UNDER_WAY, null)?.split("\n")?.takeIf { it.size == 2 } ?: return true
+        val accounts = am.getAccountsByType(ACCOUNT_TYPE)
+        val added = accounts.firstOrNull { it.name == names[1] }
+        if (added != null && accounts.any { it.name == names[0] }) return undoRename(am, added, names[0])
+        renameIsOver()
+        return true
     }
 
     /**
@@ -388,6 +452,11 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         // here, and the start-up migration's names (a Proton sign-in name) never hold one.
         if (me.proton.sync.account.AccountIdentity.hasKeySeparator(desired)) {
             SyncLog.w(TAG, "Parent rename: a name with a colon is refused; the account keeps its name")
+            return false
+        }
+        // Nor one another renamed account's address book still has (the Display name dialog says so before it gets here).
+        if (SyncUtils.isAddressBookOfAnother(am, desired, oldParent.name)) {
+            SyncLog.w(TAG, "Parent rename: another account's address book still has that name; the account keeps its name")
             return false
         }
         if (am.getAccountsByType(ACCOUNT_TYPE).any { it.name == desired }) {
@@ -426,6 +495,8 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             SyncNotificationHelper.cancelNewEventHoldPrompt(this, oldParent.name, entry.eventId)
         }
         SyncNotificationHelper.cancelNewEventHoldSummary(this, oldParent.name)
+        // And the questions about emails to guests, whose list moves with its key: the next sync asks under the new name.
+        SyncNotificationHelper.retainUnsureEmailPrompts(this, oldParent.name, emptySet())
         // And the lasting notice of contact deletions Proton refused, whose id carries the name too, while its counts
         // move with the preferences. Forgetting what it named makes the next sync post it again under the new name; one
         // the user dismissed stays dismissed.
@@ -482,6 +553,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         // rename, one names an account that no longer exists, and its answer is not stored. The answers already given move
         // with the preferences, and the next contacts sync asks again under the new name about each collision still open.
         me.proton.sync.contacts.ContactConflictPrompts.cancelForAccount(this, oldParent.name)
+        var added: Account? = null
         return try {
             // The new name starts with no session and no keys in memory (2.2.10, B-120 review). No account has it, so
             // whatever is held under it belongs to none: the keys of a sign-in typed with that name, those of an account
@@ -489,10 +561,15 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             // moved account's own from the stored session.
             forgetSessionAndKeys(desired)
             val newParent = Account(desired, ACCOUNT_TYPE)
+            // On disk before the account is: should the app end before the old one is gone, the next start knows (finishBrokenRename).
+            renameIsOver()
+            prefsForHolds.edit().putString(SyncPreferences.KEY_RENAME_UNDER_WAY, "${oldParent.name}\n$desired").commit()
             if (!am.addAccountExplicitly(newParent, null, null)) {
+                renameIsOver()
                 SyncLog.w(TAG, "Parent rename: could not add $desired, leaving ${oldParent.name} in place")
                 return false
             }
+            added = newParent
 
             // Copy all known user-data fields. SecureStorage-encrypted values (mailbox_password)
             // round-trip cleanly because the keystore key is per-app, not per-account.
@@ -512,24 +589,16 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             }
 
             // CalendarContract.Calendars — events stay bound to their calendar via FK.
-            val calsUri = android.provider.CalendarContract.Calendars.CONTENT_URI.buildUpon()
-                .appendQueryParameter(android.provider.CalendarContract.CALLER_IS_SYNCADAPTER, "true")
-                .appendQueryParameter(android.provider.CalendarContract.Calendars.ACCOUNT_NAME, oldParent.name)
-                .appendQueryParameter(android.provider.CalendarContract.Calendars.ACCOUNT_TYPE, ACCOUNT_TYPE)
-                .build()
-            val calValues = android.content.ContentValues().apply {
-                put(android.provider.CalendarContract.Calendars.ACCOUNT_NAME, desired)
+            // Noted first, as the app can end right after the move; not for one the provider refused (no calendar permission).
+            prefsForHolds.edit().putBoolean(SyncPreferences.KEY_RENAME_CALENDARS_MOVED, true).commit()
+            val calsUpdated = try { moveCalendars(oldParent.name, desired) } catch (e: Exception) {
+                if (e !is IllegalStateException) prefsForHolds.edit().remove(SyncPreferences.KEY_RENAME_CALENDARS_MOVED).commit()
+                throw e
             }
-            val calsUpdated = contentResolver.update(
-                calsUri, calValues,
-                "${android.provider.CalendarContract.Calendars.ACCOUNT_NAME} = ? AND " +
-                    "${android.provider.CalendarContract.Calendars.ACCOUNT_TYPE} = ?",
-                arrayOf(oldParent.name, ACCOUNT_TYPE)
-            )
             SyncLog.i(TAG, "Parent rename: re-pointed $calsUpdated calendar(s)")
 
             // SharedPreferences: every key of the account, by its prefix, in one edit (renameAccountInPrefs).
-            renameAccountInPrefs(oldParent.name, desired)
+            renameAccountInPrefs(oldParent.name, desired, moved = true)
 
             // The "sign in again" notification is posted under the account's name: whichever one is up (its reason moved
             // with the keys above) moves to the new name. Left under the old one, a sign-in or a clean sync took down a
@@ -556,6 +625,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             SyncUtils.applyPeriodicSync(this, newParent, SyncConstants.AUTHORITY_CALENDAR, desired)
 
             am.removeAccountExplicitly(oldParent)
+            renameIsOver()
             // The in-memory session map is keyed by name; drop the old key so the next
             // getSession() rebuilds from AccountManager under the new name. Once the old account is
             // gone, so no sync reads its session back in, and then its unlocked keys (2.2.10, B-120
@@ -574,6 +644,9 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             true
         } catch (e: Exception) {
             SyncLog.e(TAG, "Parent rename failed for ${oldParent.name}", e)
+            // The account it added goes again while the old one is there (2.2.11, review of B-127): left beside it, the next start
+            // took the old one for a leftover of a rename that was done, and removed it with all its contacts and events.
+            if (added != null && am.getAccountsByType(ACCOUNT_TYPE).any { it.name == oldParent.name }) undoRename(am, added, oldParent.name)
             false
         }
     }
@@ -656,6 +729,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                     SyncNotificationHelper.cancelNewEventHoldPrompt(this, name, eventId)
                 }
                 SyncNotificationHelper.cancelNewEventHoldSummary(this, name)
+                SyncNotificationHelper.retainUnsureEmailPrompts(this, name, emptySet())
                 // And the lasting notice of its refused contact deletions: their counts went with its prefixes.
                 SyncNotificationHelper.cancelContactDeletionsRefused(this, name)
                 // And that of the contacts its phone could not remove (B-018), whose counts went the same way.
@@ -687,9 +761,9 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
      * finding R7-ACC-REV-1) only those: every key with an `_<oldName>` token moved until then, the
      * keys of an account called "work_personal" or "my_work" with those of "work", and they were
      * deleted for good at the next start as the keys of no account. This app's accounts on the
-     * phone are read here, so a key that one of them owns stays with it.
+     * phone are read here, so a key that one of them owns stays with it. [moved]: what the record of the rename says of them then.
      */
-    private fun renameAccountInPrefs(oldName: String, newName: String) {
+    private fun renameAccountInPrefs(oldName: String, newName: String, moved: Boolean) {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
         val names = AccountManager.get(this).getAccountsByType(ACCOUNT_TYPE).map { it.name }
         // Never a device-wide key, nor another account's (SyncPreferences.DEVICE_WIDE_KEYS, renamedAccountKey).
@@ -711,102 +785,224 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 is Set<*> -> @Suppress("UNCHECKED_CAST") edit.putStringSet(newKey, value as Set<String>)
             }
         }
-        edit.apply()
+        // In the same write, so a rename that breaks off knows whether to bring them back ([undoRename]).
+        edit.putBoolean(SyncPreferences.KEY_RENAME_SETTINGS_MOVED, moved).commit()
         if (moves.isNotEmpty()) SyncLog.i(TAG, "Parent migration: renamed ${moves.size} pref key(s)")
     }
 
     /**
      * Migration: rename address-book accounts whose name differs from the one
-     * [SyncUtils.addressBookAccountName] wants, which is the parent account's name. From v1.3.79
+     * they should have, which is the parent account's name. From v1.3.79
      * until v1.4.14 dropped it, they had an email-shaped name derived from `proton_username`, so
      * one Proton account showed up under two names in Android's account list.
      *
      * Safe to call on every startup — it's a no-op once accounts are already migrated.
      * Steps per stale ab-account:
      *  1. Add a new ab-account with the desired name (preserving parent-link user-data).
-     *  2. UPDATE every RawContact + Settings row from the old account_name to the new one
+     *  2. UPDATE every group (2.2.11), RawContact + Settings row from the old account_name to the new one
      *     (CALLER_IS_SYNCADAPTER so the provider doesn't dirty-flag every contact).
      *  3. Copy sync settings (setIsSyncable / setSyncAutomatically / SyncUtils.applyPeriodicSync).
      *  4. Remove the old ab-account.
      */
     private fun migrateAddressBookAccountNames() {
         val am = AccountManager.get(this)
-        val abAccounts = am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK)
-        for (oldAb in abAccounts) {
+        // Again while a name another account's address book had is free now; each pass but one that ends it moves one for good.
+        for (pass in 1..MAX_ADDRESS_BOOK_PASSES) if (!moveAddressBooks(am)) return
+    }
+
+    /** One pass of [migrateAddressBookAccountNames]; whether another may move more. */
+    private fun moveAddressBooks(am: AccountManager): Boolean {
+        var moved = false
+        var failed = false
+        var waiting: Pair<Account, String>? = null
+        for (oldAb in am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK)) {
             val parentName = am.getUserData(oldAb, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) ?: oldAb.name
-            val parent = am.getAccountsByType(ACCOUNT_TYPE).firstOrNull { it.name == parentName } ?: continue
-            val desired = SyncUtils.addressBookAccountName(am, parent)
+            // Its account's name, which it takes; none for one without an account.
+            val desired = am.getAccountsByType(ACCOUNT_TYPE).firstOrNull { it.name == parentName }?.name ?: continue
             if (desired == oldAb.name) continue  // already migrated
-            if (am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK).any { it.name == desired }) {
-                // Already exists (e.g. from an earlier interrupted migration). Just remove the old.
-                SyncLog.i(TAG, "Address-book migration: target $desired already exists, removing legacy ${oldAb.name}")
-                am.removeAccountExplicitly(oldAb)
+            if (SyncUtils.isAddressBookOfAnother(am, desired, parentName)) {
+                // Two accounts took each other's names, or one the other's old one: that address book moves first (2.2.11, B-127).
+                // Through 2.2.10 it was taken for this account's, and one of the two lost its contacts.
+                SyncLog.i(TAG, "Address-book migration: $desired is another account's address book still; ${oldAb.name} waits for it")
+                // Not one that has stepped aside already, in a pass that broke off: the other one moves then.
+                if (!oldAb.name.endsWith(MOVING)) waiting = oldAb to parentName
                 continue
             }
-            SyncLog.i(TAG, "Address-book migration: ${oldAb.name} → $desired")
-            try {
-                val newAb = Account(desired, ACCOUNT_TYPE_ADDRESS_BOOK)
+            if (moveAddressBook(am, oldAb, desired, parentName)) moved = true else failed = true
+        }
+        val (book, parentName) = waiting ?: return false
+        if (moved) return true
+        // Each waits for the other: one steps aside, and takes its name with the next pass.
+        // Under a name no account of the user's goes by; its own address book of that name, from a step that broke off, takes the rest.
+        val taken = am.getAccountsByType(ACCOUNT_TYPE).mapTo(HashSet()) { it.name }
+        am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK).filter { am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) != parentName }.mapTo(taken) { it.name }
+        return !failed && moveAddressBook(am, book, generateSequence(book.name + MOVING) { it + MOVING }.first { it !in taken }, parentName)
+    }
+
+    /** Moves the address book [oldAb] of the account [parentName] with all it holds to the name [desired]; whether it did. Never throws. */
+    private fun moveAddressBook(am: AccountManager, oldAb: Account, desired: String, parentName: String): Boolean {
+        val newAb = Account(desired, ACCOUNT_TYPE_ADDRESS_BOOK)
+        // There already from an earlier move that broke off: only an old one without contacts just goes (AddressBookMove).
+        val there = am.getAccountsByType(ACCOUNT_TYPE_ADDRESS_BOOK).any { it.name == desired }
+        when (me.proton.sync.account.AddressBookMove.next(there, rawContactsIn(oldAb))) {
+            me.proton.sync.account.AddressBookMove.Step.WAIT -> {
+                SyncLog.w(TAG, "Address-book migration: the contacts cannot be read; ${oldAb.name} keeps its name for now")
+                return false
+            }
+            me.proton.sync.account.AddressBookMove.Step.REMOVE_OLD -> {
+                SyncLog.i(TAG, "Address-book migration: target $desired already exists, removing legacy ${oldAb.name}")
+                me.proton.sync.backup.AccountProvisioner.ensureContactsSettings(this, newAb, created = false, takeOverFrom = oldAb)
+                val switched = try { if (ContentResolver.getSyncAutomatically(oldAb, SyncConstants.AUTHORITY_CONTACTS)) switchContactsOn(newAb, parentName); true } catch (e: Exception) { false }
+                if (!switched) return false
+                return try { am.removeAccountExplicitly(oldAb) } catch (e: Exception) { false }
+            }
+            me.proton.sync.account.AddressBookMove.Step.MOVE -> Unit
+        }
+        SyncLog.i(TAG, "Address-book migration: ${oldAb.name} → $desired")
+        // The address book added here, until the contacts are in it.
+        var fresh: Account? = null
+        var groupsMoved = false
+        try {
+            if (!there) {
                 val added = am.addAccountExplicitly(newAb, null, android.os.Bundle().apply {
                     putString(SyncConstants.EXTRA_PARENT_ACCOUNT_NAME, parentName)
                     putString(SyncConstants.EXTRA_PARENT_ACCOUNT_TYPE, ACCOUNT_TYPE)
                 })
                 if (!added) {
                     SyncLog.w(TAG, "Address-book migration: could not add $desired, leaving ${oldAb.name} in place")
-                    continue
+                    return false
                 }
-
-                // The old address book's Settings row, read before its contacts move: the user's choice of "All other
-                // contacts", carried to the new name below (B-108). Through 2.2.7 the new row ticked it on again after
-                // every rename of the account (the card's Display name).
-                val oldSettings = try {
-                    me.proton.sync.backup.AccountProvisioner.readContactsSettings(this, oldAb)
-                } catch (e: Exception) {
-                    SyncLog.w(TAG, "Address-book migration: could not read the contacts settings of ${oldAb.name}: ${e.javaClass.simpleName}")
-                    null
-                }
-
-                // Move RawContacts + Data rows from the old account_name to the new one.
-                val rawUri = android.provider.ContactsContract.RawContacts.CONTENT_URI.buildUpon()
-                    .appendQueryParameter(android.provider.ContactsContract.CALLER_IS_SYNCADAPTER, "true")
-                    .appendQueryParameter(android.provider.ContactsContract.RawContacts.ACCOUNT_NAME, oldAb.name)
-                    .appendQueryParameter(android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE, ACCOUNT_TYPE_ADDRESS_BOOK)
-                    .build()
-                val rawValues = android.content.ContentValues().apply {
-                    put(android.provider.ContactsContract.RawContacts.ACCOUNT_NAME, desired)
-                }
-                val updated = contentResolver.update(
-                    rawUri, rawValues,
-                    "${android.provider.ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
-                        "${android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
-                    arrayOf(oldAb.name, ACCOUNT_TYPE_ADDRESS_BOOK)
-                )
-                SyncLog.i(TAG, "Address-book migration: re-pointed $updated raw contact(s)")
-
-                // Move ContactsContract.Settings row, with the old row's values (the defaults where it had none).
-                me.proton.sync.backup.AccountProvisioner.writeContactsSettings(
-                    this, newAb, oldSettings ?: me.proton.sync.backup.AccountProvisioner.ContactsSettingsRow.DEFAULT
-                )
-                contentResolver.delete(
-                    android.provider.ContactsContract.Settings.CONTENT_URI.buildUpon()
-                        .appendQueryParameter(android.provider.ContactsContract.CALLER_IS_SYNCADAPTER, "true")
-                        .build(),
-                    "${android.provider.ContactsContract.Settings.ACCOUNT_NAME} = ? AND " +
-                        "${android.provider.ContactsContract.Settings.ACCOUNT_TYPE} = ?",
-                    arrayOf(oldAb.name, ACCOUNT_TYPE_ADDRESS_BOOK)
-                )
-
-                // Copy sync settings.
-                val syncOn = ContentResolver.getSyncAutomatically(oldAb, SyncConstants.AUTHORITY_CONTACTS)
-                ContentResolver.setIsSyncable(newAb, SyncConstants.AUTHORITY_CONTACTS, 1)
-                ContentResolver.setSyncAutomatically(newAb, SyncConstants.AUTHORITY_CONTACTS, syncOn)
-                SyncUtils.applyPeriodicSync(this, newAb, SyncConstants.AUTHORITY_CONTACTS, parentName)
-
-                am.removeAccountExplicitly(oldAb)
-                SyncLog.i(TAG, "Address-book migration: ${oldAb.name} → $desired complete")
-            } catch (e: Exception) {
-                SyncLog.e(TAG, "Address-book migration failed for ${oldAb.name}", e)
+                fresh = newAb
             }
+
+            // The old address book's Settings row, read before its contacts move: the user's choice of "All other
+            // contacts", carried to the new name below (B-108). Through 2.2.7 the new row ticked it on again after
+            // every rename of the account (the card's Display name).
+            val oldSettings = try {
+                me.proton.sync.backup.AccountProvisioner.readContactsSettings(this, oldAb)
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Address-book migration: could not read the contacts settings of ${oldAb.name}: ${e.javaClass.simpleName}")
+                null
+            }
+
+            // The groups first: without them the contacts would be in none.
+            // Noted before the call: one that gives no answer may have moved them.
+            groupsMoved = true
+            val groups = moveGroups(oldAb, desired)
+            // Move RawContacts + Data rows from the old account_name to the new one.
+            val rawUri = android.provider.ContactsContract.RawContacts.CONTENT_URI.buildUpon()
+                .appendQueryParameter(android.provider.ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(android.provider.ContactsContract.RawContacts.ACCOUNT_NAME, oldAb.name)
+                .appendQueryParameter(android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE, ACCOUNT_TYPE_ADDRESS_BOOK)
+                .build()
+            val rawValues = android.content.ContentValues().apply {
+                put(android.provider.ContactsContract.RawContacts.ACCOUNT_NAME, desired)
+            }
+            val updated = contentResolver.update(
+                rawUri, rawValues,
+                "${android.provider.ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
+                    "${android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
+                arrayOf(oldAb.name, ACCOUNT_TYPE_ADDRESS_BOOK)
+            )
+            // Everything that must not be lost is there: a failure from here on leaves both, and the next start finishes.
+            fresh = null
+            groupsMoved = false
+            if (there) joinTwinGroups(newAb)
+            SyncLog.i(TAG, "Address-book migration: re-pointed $updated raw contact(s) and $groups group(s)")
+
+            // Android removes with it whatever is still in it: an update answers -1, and throws nothing, where the provider ended in it.
+            if (rawContactsIn(oldAb) != 0) {
+                SyncLog.w(TAG, "Address-book migration: ${oldAb.name} is not empty, or could not be read; it stays, and the next start moves the rest")
+                return false
+            }
+
+            // Move ContactsContract.Settings row, with the old row's values (the defaults where it had none).
+            me.proton.sync.backup.AccountProvisioner.writeContactsSettings(
+                this, newAb, oldSettings ?: me.proton.sync.backup.AccountProvisioner.ContactsSettingsRow.DEFAULT
+            )
+            contentResolver.delete(
+                android.provider.ContactsContract.Settings.CONTENT_URI.buildUpon()
+                    .appendQueryParameter(android.provider.ContactsContract.CALLER_IS_SYNCADAPTER, "true")
+                    .build(),
+                "${android.provider.ContactsContract.Settings.ACCOUNT_NAME} = ? AND " +
+                    "${android.provider.ContactsContract.Settings.ACCOUNT_TYPE} = ?",
+                arrayOf(oldAb.name, ACCOUNT_TYPE_ADDRESS_BOOK)
+            )
+
+            // Copy sync settings.
+            val syncOn = ContentResolver.getSyncAutomatically(oldAb, SyncConstants.AUTHORITY_CONTACTS)
+            ContentResolver.setIsSyncable(newAb, SyncConstants.AUTHORITY_CONTACTS, 1)
+            ContentResolver.setSyncAutomatically(newAb, SyncConstants.AUTHORITY_CONTACTS, syncOn)
+            SyncUtils.applyPeriodicSync(this, newAb, SyncConstants.AUTHORITY_CONTACTS, parentName)
+
+            am.removeAccountExplicitly(oldAb)
+            SyncLog.i(TAG, "Address-book migration: ${oldAb.name} → $desired complete")
+            return true
+        } catch (e: Exception) {
+            SyncLog.e(TAG, "Address-book migration failed for ${oldAb.name}", e)
+            // Without the contacts still: it goes again, with the groups back in the old one. Where they do not go back both stay,
+            // and the next start moves the rest.
+            val back = !groupsMoved || try { moveGroups(newAb, oldAb.name); true } catch (_: Exception) { false }
+            if (back) fresh?.let { am.removeAccountExplicitly(it) }
+            return false
         }
+    }
+
+    /**
+     * Two address books of one account came together in [book]: of two groups for the same label of Proton's the later one goes, and
+     * its contacts are in the first. Both left, one of them would keep a contact taken out of the group on Proton. Never throws.
+     */
+    private fun joinTwinGroups(book: Account) = try {
+        val groups = android.provider.ContactsContract.Groups.CONTENT_URI
+        val first = HashMap<String, Long>()
+        val twins = ArrayList<Pair<Long, Long>>()
+        contentResolver.query(
+            groups, arrayOf(android.provider.ContactsContract.Groups._ID, android.provider.ContactsContract.Groups.SOURCE_ID),
+            "${android.provider.ContactsContract.Groups.ACCOUNT_NAME} = ? AND ${android.provider.ContactsContract.Groups.ACCOUNT_TYPE} = ? AND " +
+                "${android.provider.ContactsContract.Groups.DELETED} = 0",
+            arrayOf(book.name, book.type), "${android.provider.ContactsContract.Groups._ID} ASC"
+        )?.use { c -> while (c.moveToNext()) c.getString(1)?.takeIf { it.isNotEmpty() }?.let { label -> first.putIfAbsent(label, c.getLong(0))?.let { twins += c.getLong(0) to it } } }
+        for ((twin, kept) in twins) {
+            contentResolver.update(
+                SyncUtils.asCallerSyncAdapter(android.provider.ContactsContract.Data.CONTENT_URI, book),
+                android.content.ContentValues().apply { put(android.provider.ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID, kept) },
+                "${android.provider.ContactsContract.Data.MIMETYPE} = ? AND ${android.provider.ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID} = ?",
+                arrayOf(android.provider.ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE, twin.toString())
+            )
+            contentResolver.delete(SyncUtils.asCallerSyncAdapter(groups, book), "${android.provider.ContactsContract.Groups._ID} = ?", arrayOf(twin.toString()))
+        }
+    } catch (e: Exception) {
+        SyncLog.w(TAG, "Address-book migration: groups for the same label of ${book.name} could not be joined (${e.javaClass.simpleName})")
+    }
+
+    /** Contacts sync of the address book [account] on, at the interval of its account [parentName]. */
+    private fun switchContactsOn(account: Account, parentName: String) {
+        ContentResolver.setIsSyncable(account, SyncConstants.AUTHORITY_CONTACTS, 1)
+        ContentResolver.setSyncAutomatically(account, SyncConstants.AUTHORITY_CONTACTS, true)
+        SyncUtils.applyPeriodicSync(this, account, SyncConstants.AUTHORITY_CONTACTS, parentName)
+    }
+
+    /**
+     * The contact groups of the address book [from], under the name [to]. Left behind, as through 2.2.10, they went with the old
+     * account: the contacts were in no group on the phone after every rename, and the next edit of one took it out of its groups on
+     * Proton (2.2.11; ContactsSyncAdapter.giveBackGroups for the accounts renamed before).
+     */
+    private fun moveGroups(from: Account, to: String): Int = contentResolver.update(
+        SyncUtils.asCallerSyncAdapter(android.provider.ContactsContract.Groups.CONTENT_URI, from),
+        android.content.ContentValues().apply { put(android.provider.ContactsContract.Groups.ACCOUNT_NAME, to) },
+        "${android.provider.ContactsContract.Groups.ACCOUNT_NAME} = ? AND ${android.provider.ContactsContract.Groups.ACCOUNT_TYPE} = ?",
+        arrayOf(from.name, from.type)
+    ).also { check(it >= 0) { "no answer" } }
+
+    /** How many raw contacts the address book [account] holds, deleted ones waiting for their upload too; null when not readable. */
+    private fun rawContactsIn(account: Account): Int? = try {
+        contentResolver.query(
+            android.provider.ContactsContract.RawContacts.CONTENT_URI, arrayOf(android.provider.ContactsContract.RawContacts._ID),
+            "${android.provider.ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
+            arrayOf(account.name, account.type), null
+        )?.use { it.count }
+    } catch (e: Exception) {
+        null
     }
 
     /**
@@ -993,6 +1189,10 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         /** Directory the first v1.9.4 build wrote logs into unconditionally; deleted on start. */
         private const val LEGACY_LOG_DIR = "diaglog"
         const val ACCOUNT_TYPE = "me.proton.sync"
+        /** More than any phone has Proton accounts. */
+        private const val MAX_ADDRESS_BOOK_PASSES = 20
+        /** The end of the name of an address book that made room for another one ([moveAddressBooks]). */
+        private const val MOVING = " (moving)"
         const val ACCOUNT_TYPE_ADDRESS_BOOK = "me.proton.sync.address_book"
         const val BASE_URL = "https://mail-api.proton.me/"
         const val APP_VERSION = "Other"

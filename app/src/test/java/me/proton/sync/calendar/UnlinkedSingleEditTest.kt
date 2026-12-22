@@ -201,12 +201,10 @@ class UnlinkedSingleEditTest {
                 "ICalUtils.normalizeTimezone(c.getString(4) ?: \"UTC\") )"
         ))
         assertTrue(guests, guests.contains(
-            "wanted.isEmpty() || ICalUtils.sameOccurrence(rowLine, wanted) || ICalUtils.sameOccurrence(recordedRecurrenceId(account, id), wanted)"
+            "(wanted.isEmpty() && rowLine == null && mapping?.cachedRecurrenceId.isNullOrBlank() || ICalUtils.sameOccurrence(rowLine, wanted) || " +
+                "ICalUtils.sameOccurrence(ICalUtils.cachedRecurrenceIdLine(mapping?.cachedRecurrenceId), wanted))"
         ))
-        val recorded = body("private fun recordedRecurrenceId(")
-        assertTrue(recorded, recorded.contains(
-            "ICalUtils.cachedRecurrenceIdLine(runBlocking { calendarEventSyncDao.getByAndroidId(account.name, rowId) }?.cachedRecurrenceId)"
-        ))
+        assertTrue(guests, guests.contains("val mapping = runBlocking { calendarEventSyncDao.getByAndroidId(account.name, id) }"))
         // Rows or guests that cannot be read say nothing about who is back: the entry waits, no attempt counted.
         assertTrue(guests, guests.contains(") ?: throw IllegalStateException(\"no cursor for the event's rows\")"))
         assertTrue(guests, guests.contains("(readAttendeesOrNull(provider, id) ?: throw IllegalStateException("))

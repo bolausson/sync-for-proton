@@ -601,6 +601,10 @@
     <string name="notification_events_rejected_guests_create">gäster kan bara bjudas in i kalendrar som du äger. Händelsen finns bara kvar på den här telefonen; ta bort gästerna eller flytta den till en av dina egna kalendrar för att synkronisera den.</string>
     <string name="notification_events_rejected_guests_update">bara ägaren till den här delade kalendern kan ändra händelser med gäster, så ändringen sparades inte i Proton.</string>
     <string name="notification_events_rejected_delete">det här kontot kan inte ta bort den i Proton, så den kommer tillbaka till den här telefonen vid nästa synkronisering.</string>
+    <string name="notification_events_rejected_emails">händelsen är sparad i Proton, men ett mejl till dess gäster kunde inte skickas. Ändra händelsen igen för att försöka på nytt, eller meddela dem själv.</string>
+    <string name="notification_unsure_email_title">Skickades det här mejlet?</string>
+    <string name="notification_unsure_email_body">Anslutningen bröts medan ett mejl om ”%1$s” skickades till %2$s, och Proton kan inte längre säga om det gick iväg. Titta i mappen med skickade mejl i Proton Mail. Finns mejlet där, svep bort det här meddelandet. Om inte, tryck på Skicka igen.</string>
+    <string name="notification_unsure_email_again">Skicka igen</string>
     <string name="notification_events_rejected_personal">dina påminnelser eller din färg kunde inte sparas i Proton, så tills vidare gäller de bara på den här telefonen. Ändra dem igen för att försöka på nytt.</string>
     <string name="notification_events_rejected_untitled">(ingen titel)</string>
     <string name="notification_new_event_hold_untitled">(ingen titel)</string>

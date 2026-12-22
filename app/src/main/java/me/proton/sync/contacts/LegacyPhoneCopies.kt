@@ -314,7 +314,7 @@ internal object LegacyPhoneCopies {
      */
     private fun nameChanges(rows: List<DataRow>, server: VCard, trimmed: VCard): Map<DataRow, Map<String, Any?>> {
         val out = LinkedHashMap<DataRow, Map<String, Any?>>()
-        val structured = server.structuredName != null
+        val structured = ContactsSyncAdapter.hasStructuredName(server)
         rows.firstOrNull { it.mimeType == Nickname.CONTENT_ITEM_TYPE }?.let { row ->
             val name = wholeNickname(row[Nickname.NAME], server, trimmed)
             if (name != row[Nickname.NAME]) out[row] = mapOf(Nickname.NAME to name)
@@ -359,7 +359,7 @@ internal object LegacyPhoneCopies {
 
     /** [whole] for the text of a nickname row: only that of a contact Proton has neither a structured name nor a nickname for is one. */
     fun wholeNickname(name: String?, server: VCard, trimmed: VCard): String? =
-        if (server.structuredName == null && server.nicknames.isEmpty()) whole(name, server, trimmed) else name
+        if (!ContactsSyncAdapter.hasStructuredName(server) && server.nicknames.isEmpty()) whole(name, server, trimmed) else name
 
     /**
      * Whether [row] is a phone row without a number: what a download up to 2.2.7 wrote of one held as a tel: URI

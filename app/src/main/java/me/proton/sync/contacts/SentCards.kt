@@ -31,15 +31,21 @@ internal object SentCards {
      * otherwise (PhoneCopyStore.settle): without it, a nickname typed in the edit that got lost and deleted since would come
      * back from Proton as one the phone never showed. Null for an update that sent Proton's own content back.
      */
-    class Note(val digest: String, val shown: String?)
+    class Note(
+        val digest: String, val shown: String?,
+        /** The groups the update named, as the record keeps them (ContactSyncEntity.serverLabels); null in a note of an older version (2.2.11). */
+        val labels: String? = null
+    )
 
     /** The note of an update that sends [cards], as the record keeps it; null when these leave nothing to know them by. */
-    fun noteOf(cards: List<ContactCard>, shown: ShownFields?): String? =
-        digestOf(cards)?.let { digest -> listOfNotNull(digest, shown?.text()).joinToString(" ") }
+    fun noteOf(cards: List<ContactCard>, shown: ShownFields?, labels: Set<String>? = null): String? = digestOf(cards)?.let { digest ->
+        listOfNotNull(digest + labels?.let { ":" + ContactsSyncAdapter.labelKey(it.toList()) }.orEmpty(), shown?.text()).joinToString(" ")
+    }
 
     /** The note [text] keeps, null for none. */
     fun read(text: String?): Note? = text?.takeIf { it.isNotBlank() }?.let { note ->
-        Note(note.substringBefore(' '), note.substringAfter(' ', "").takeIf { it.isNotEmpty() })
+        val head = note.substringBefore(' ')
+        Note(head.substringBefore(':'), note.substringAfter(' ', "").takeIf { it.isNotEmpty() }, if (':' in head) head.substringAfter(':') else null)
     }
 
     /**

@@ -601,6 +601,10 @@
     <string name="notification_events_rejected_guests_create">viesus var uzaicināt tikai jums piederošos kalendāros. Notikums palika tikai šajā tālrunī; noņemiet viesus vai pārvietojiet to uz kādu no saviem kalendāriem, lai to sinhronizētu.</string>
     <string name="notification_events_rejected_guests_update">notikumus ar viesiem var mainīt tikai šī koplietotā kalendāra īpašnieks, tāpēc šīs izmaiņas netika saglabātas Proton.</string>
     <string name="notification_events_rejected_delete">šis konts nevar to izdzēst Proton, tāpēc nākamajā sinhronizācijā tas atgriezīsies šajā tālrunī.</string>
+    <string name="notification_events_rejected_emails">notikums ir saglabāts Proton, taču tā viesiem neizdevās nosūtīt e-pastu. Mainiet notikumu vēlreiz, lai mēģinātu vēlreiz, vai paziņojiet viņiem pats.</string>
+    <string name="notification_unsure_email_title">Vai šis e-pasts tika nosūtīts?</string>
+    <string name="notification_unsure_email_body">Savienojums pārtrūka, kamēr e-pasts par “%1$s” tika sūtīts uz %2$s, un Proton vairs nevar pateikt, vai tas aizgāja. Apskatiet nosūtīto vēstuļu mapi Proton Mail. Ja e-pasts tur ir, aizvelciet šo paziņojumu. Ja nav, pieskarieties Sūtīt vēlreiz.</string>
+    <string name="notification_unsure_email_again">Sūtīt vēlreiz</string>
     <string name="notification_events_rejected_personal">jūsu atgādinājumus vai krāsu neizdevās saglabāt Proton, tāpēc pagaidām tie ir spēkā tikai šajā tālrunī. Mainiet tos vēlreiz, lai mēģinātu vēlreiz.</string>
     <string name="notification_events_rejected_untitled">(bez nosaukuma)</string>
     <string name="notification_new_event_hold_untitled">(bez nosaukuma)</string>

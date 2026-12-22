@@ -259,6 +259,9 @@ object SyncPreferences {
     fun debugOwnRowsFixtureKey(accountName: String) =
         "debug_own_rows_fixture_$accountName"
 
+    /** Debug builds only (sync-debug.sh email-fault): the answer to an email to guests is lost, "lost" after it went, "unsent" before. */
+    fun debugEmailFaultKey(accountName: String) = "debug_email_fault_$accountName"
+
     /**
      * Debug builds only (the refusal-fixture verb, B-030, 2.2.10): the one event or contact whose uploads and deletions
      * the account's requests get a canned refusal for, without the network ("event:refuse:<Proton id>", see
@@ -815,6 +818,23 @@ object SyncPreferences {
         "filter_tel_uri_rejudged_$accountName"
 
     /**
+     * The old and the new name of an account whose rename is under way (ProtonSyncApp.renameParentAccount), that its calendars may
+     * have moved by then, and that its settings have.
+     */
+    const val KEY_RENAME_UNDER_WAY = "account_rename_under_way"
+    const val KEY_RENAME_CALENDARS_MOVED = "account_rename_calendars_moved"
+    const val KEY_RENAME_SETTINGS_MOVED = "account_rename_settings_moved"
+
+    /** Once per account: its contacts' groups were compared with the phone's (ContactsSyncAdapter.giveBackGroups, 2.2.11). */
+    fun contactGroupsGivenBackKey(accountName: String) = "contact_groups_given_back_$accountName"
+
+    /** The same for the rules that read addresses, since those of an iCloud file have their parts (2.2.10; asked once since 2.2.11). */
+    fun filterAddressRejudgedKey(accountName: String) = "filter_address_rejudged_$accountName"
+
+    /** Set once the new contacts an older version could not write were tried again (2.2.11). */
+    fun contactLocalRefusalsRetriedKey(accountName: String) = "contact_local_refusals_retried_$accountName"
+
+    /**
      * Set once the account's synced events without a title were downloaded again (2.2.9, calendar.BlankEventRepair):
      * events a key missing after Proton's post-quantum opt-in left without their title and description.
      */
@@ -859,6 +879,12 @@ object SyncPreferences {
      */
     fun cancelledEditRepairKey(accountName: String) =
         "cancelled_edit_repair_$accountName"
+
+    /** Set once every event of the account's own calendars was marked to be looked at again (2.2.11, CalendarSyncAdapter.lookAtEveryEventOnce). */
+    fun everyEventLookedAtKey(accountName: String) = "every_event_looked_at_$accountName"
+
+    /** Set once the account's events that a version up to 2.2.9 gave up for their date were named (2.2.11, CalendarSyncAdapter.nameEventsGivenUpBefore). */
+    fun datesGivenUpNamedKey(accountName: String) = "dates_given_up_named_$accountName"
 
     /**
      * The rows that repair handed to the upload (calendar.CancelledEditRepair), whose date the series' update tells nobody
@@ -1008,7 +1034,7 @@ object SyncPreferences {
         KEY_LICENSE_FIRST_FAILED, KEY_LICENSE_LAST_CHECK, KEY_SUBSCRIPTION_PAYMENT_FAILED, KEY_SUBSCRIPTION_PAUSED,
         KEY_SUBSCRIPTION_SUSPENDED,
         KEY_SUBSCRIPTION_SCHEDULED_CHANGE, KEY_SUBSCRIPTION_SCHEDULED_CHANGE_AT, KEY_LICENSE_CONFIRMED,
-        KEY_AGE_SIGNAL_ASKED, KEY_AGE_SIGNAL_LAST_CHECK,
+        KEY_AGE_SIGNAL_ASKED, KEY_AGE_SIGNAL_LAST_CHECK, KEY_RENAME_UNDER_WAY, KEY_RENAME_CALENDARS_MOVED, KEY_RENAME_SETTINGS_MOVED,
         KEY_APP_LANGUAGE_TAG, KEY_PENDING_APP_LANGUAGE, KEY_PENDING_APP_LANGUAGE_OVER, KEY_VERBOSE_LOGGING,
         KEY_FILE_LOGGING, KEY_LOG_FOLDER_URI,
         KEY_TIMEZONE_UPDATES, KEY_TZ_OUTDATED_NOTICE_ANSWER, KEY_TZ_OUTDATED_NOTICE_LAST_SHOWN_MS,
@@ -1092,9 +1118,9 @@ object SyncPreferences {
     val ACCOUNT_SCOPED_PREFIXES: List<String> = listOf(
         "event_loop_interval_",
         "calendar_sync_mode_", "calendar_past_days_", "calendar_future_days_",
-        "calendar_pending_cancels_", "calendar_trim_past_", "calendar_trim_inflight_",
+        "calendar_pending_cancels_", "calendar_unsure_emails_", "calendar_series_guests_", "calendar_restore_answers_", "calendar_coming_back_", "calendar_trim_past_", "calendar_trim_inflight_",
         "primary_calendar_last_", "debug_default_calendar_fixture_", "new_event_holds_",
-        "debug_calendar_settings_fixture_", "debug_own_rows_fixture_", "tz_retime_",
+        "debug_calendar_settings_fixture_", "debug_own_rows_fixture_", "debug_email_fault_", "tz_retime_",
         "contact_filter_rules_", "contact_filter_dirty_", "contact_filter_kept_local_",
         "contact_create_strikes_", "contact_create_refused_", "contact_create_reasons_",
         "contact_delete_strikes_", "contact_delete_noticed_", "contact_remove_strikes_", "contact_remove_noticed_",
@@ -1114,9 +1140,9 @@ object SyncPreferences {
         "notify_sync_in_progress_", "poll_attendee_status_",
         "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_",
         "sync_paused_until_", "verification_failed_contacts_", "verification_failed_calendar_", "relogin_reason_", "verification_posted_at_",
-        "relogin_posted_at_", "filter_tel_uri_rejudged_", "blank_event_repair_",
+        "relogin_posted_at_", "filter_tel_uri_rejudged_", "filter_address_rejudged_", "contact_local_refusals_retried_", "blank_event_repair_",
         "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_",
-        "cancelled_edit_repair_", "cancelled_edit_quiet_",
+        "cancelled_edit_repair_", "cancelled_edit_quiet_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_",
         "start_over_events_", "start_over_contacts_", "start_over_answered_",
         "contact_name_mode_", "contact_name_mode_reapply_",
         "last_contacts_sync_", "last_contacts_sync_failed_", "last_calendar_sync_", "last_calendar_sync_failed_",

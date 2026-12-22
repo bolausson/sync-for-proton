@@ -116,7 +116,7 @@ class ContactGroupWiringTest {
         // Only the linked tombstones' deletions are sent, and only by their id.
         val sync = body("private suspend fun syncContactLabels(")
         assertTrue(sync, sync.contains("sendGroupDeletions(accountName, account, provider, plan.protonDeletes, names, groupless)"))
-        assertTrue(sync, sync.contains("return ContactLabels(links, names, fetched = true, groupless, plan.gone, plan.legacyStale, plan.legacyTombstones)"))
+        assertTrue(sync, sync.contains("return ContactLabels(links, names, fetched = true, groupless, plan.gone, plan.legacyStale, plan.legacyTombstones, phoneGroups = groups)"))
     }
 
     @Test
@@ -127,10 +127,18 @@ class ContactGroupWiringTest {
         assertTrue(perform, perform.contains("removeGroupsGoneFromProton(account, parentAccountName, provider, contactLabels, allContacts)"))
         assertFalse(perform, perform.contains("staleGroupRows"))
         assertTrue(perform, perform.contains(
-            "uploadDirtyContacts(account, parentAccountName, provider, syncResult, activeConflictIds, uploadGroups, filterSession)"
+            "uploadDirtyContacts(account, parentAccountName, provider, syncResult, activeConflictIds + waiting, uploadGroups, filterSession)"
         ))
         val prepare = body("private suspend fun prepareUploadLabels(")
-        assertEquals(prepare, 2, Regex(Regex.escape("UploadGroups(existingLabelNames, labels.staleGroupRows)")).findAll(prepare).count())
+        assertEquals(prepare, 2, Regex(Regex.escape("UploadGroups(existingLabelNames, labels.staleGroupRows, ")).findAll(prepare).count())
+        // Unread at the sync's start, a linked group may have another name on Proton by now: sent under the old one the contact would
+        // leave it there, or go into a second one made for it. It waits (check of the full review's fixes).
+        assertTrue(prepare, prepare.contains("own.filter { (name, id) -> list.none { it.id == id && it.name == name } }.keys"))
+        assertTrue(prepare, prepare.contains("return UploadGroups(existingLabelNames, labels.staleGroupRows, if (labels.fetched) emptySet() else own.keys)"))
+        // Or renamed in web between the two reads.
+        assertTrue(prepare, prepare.contains("if (labels.fetched) labels.names.entries.associate { (id, name) -> name to id }"))
+        val make = body("private suspend fun createMissingLabels(")
+        assertTrue(make, make.indexOf("if (vCard.categories?.values.orEmpty().any { it in groups.unsure }) throw ServerCardUnavailable(") in 0 until make.indexOf("apiClient.createContactLabel("))
         assertTrue(body("private suspend fun uploadDirtyContacts(").contains(
             "filterSession, uploadGroups, pendingCreates, refusedCreates, tally, dirtyContacts.size )"
         ))
@@ -187,7 +195,9 @@ class ContactGroupWiringTest {
         assertFalse(rows, code(rows).contains("withAppendedId"))
         assertTrue(rows, rows.contains("private fun groups(account: Account) = SyncUtils.asCallerSyncAdapter(Groups.CONTENT_URI, account)"))
         for (write in listOf("provider.update(", "provider.insert(", "provider.delete(")) {
-            for (part in rows.split(write).drop(1)) assertTrue(write + part.take(80), part.trimStart().startsWith("groups(account)"))
+            for (part in rows.split(write).drop(1)) {
+                assertTrue(write + part.take(80), part.trimStart().startsWith("groups(account)"))
+            }
         }
         assertTrue(rows, squash(rows).contains("\"\${Groups._ID} = ? AND \${Groups.DELETED} = 0 AND \${Groups.SOURCE_ID} = ?\""))
         assertTrue(rows, squash(rows).contains(
@@ -195,10 +205,16 @@ class ContactGroupWiringTest {
         ))
         // Groups of Android or a contacts app are never read, so never touched.
         assertTrue(rows, rows.contains("\"IFNULL(\${Groups.SYSTEM_ID}, '') = '' AND IFNULL(\${Groups.GROUP_IS_READ_ONLY}, 0) = 0 AND \" +"))
-        // The one membership write: through the Data directory as the account's sync adapter (the raw contact keeps its
+        // One contact taken out of one group (2.2.11), nothing else of it.
+        assertTrue(rows, squash(rows).contains(
+            "ContentProviderOperation.newDelete(memberships(account)) .withSelection( " +
+                "\"\${Data.MIMETYPE} = ? AND \${Data.RAW_CONTACT_ID} = ? AND \${GroupMembership.GROUP_ROW_ID} = ?\", " +
+                "arrayOf(GroupMembership.CONTENT_ITEM_TYPE, rawContactId.toString(), groupRowId.toString()) )"
+        ))
+        // The other membership write: through the Data directory as the account's sync adapter (the raw contact keeps its
         // DIRTY flag), for rows read as the account's own.
         assertTrue(rows, rows.contains("private fun memberships(account: Account) = SyncUtils.asCallerSyncAdapter(Data.CONTENT_URI, account)"))
-        assertEquals(rows, 1, Regex(Regex.escape("ContentProviderOperation.new")).findAll(rows).count())
+        assertEquals(rows, 2, Regex(Regex.escape("ContentProviderOperation.new")).findAll(rows).count())
         assertTrue(rows, rows.contains("ContentProviderOperation.newInsert(memberships(account))"))
         assertTrue(rows, squash(rows).contains(
             "\"\${RawContacts.ACCOUNT_NAME} = ? AND \${RawContacts.ACCOUNT_TYPE} = ? AND \${RawContacts.DIRTY} = 1 AND \${RawContacts.DELETED} = 0\""

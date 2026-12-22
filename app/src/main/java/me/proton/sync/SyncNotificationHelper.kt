@@ -161,6 +161,10 @@ object SyncNotificationHelper {
         nm?.cancel(notificationId(accountName, syncType))
     }
 
+    /** The lines of a rejected-events notice: the [new] ones, then those of the notice still [shown] (its text, a summary first). Pure. */
+    internal fun rejectedLines(shown: String?, new: List<String>): String =
+        (new + shown.orEmpty().lines().drop(1).filter { it.isNotBlank() }).distinct().joinToString("\n")
+
     /**
      * Aggregated "couldn't sync" notification: lists every calendar event we permanently
      * gave up uploading this run (after the 3-strike cap), each with the server's raw reason.
@@ -187,9 +191,14 @@ object SyncNotificationHelper {
 
         val nId = ("events_rejected_$accountName").hashCode()
         val summary = context.getString(R.string.notification_events_rejected_summary, accountName)
-        val lines = events.joinToString("\n") {
-            context.getString(R.string.notification_events_rejected_line, it.first, it.second)
+        // Each event is named once, so the lines of a notice still on screen stay in the one that takes its place (2.2.11, B-126).
+        val shown = try {
+            context.getSystemService(NotificationManager::class.java)?.activeNotifications?.firstOrNull { it.id == nId }
+                ?.notification?.extras?.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT)?.toString()
+        } catch (e: Exception) {
+            null
         }
+        val lines = rejectedLines(shown, events.map { context.getString(R.string.notification_events_rejected_line, it.first, it.second) })
 
         val settingsIntent = Intent(context, SyncSettingsActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -853,6 +862,12 @@ object SyncNotificationHelper {
         }
     }
 
+    /** Whether Android shows this channel's questions at all: not with the app's notifications, or the channel, switched off. */
+    fun showsPrompts(context: Context): Boolean =
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled() &&
+            context.getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+
     /**
      * Ask which version of an event to keep after it was changed on the phone AND on the server
      * since the last sync.
@@ -1410,6 +1425,67 @@ object SyncNotificationHelper {
             true
         } catch (e: SecurityException) {
             false
+        }
+    }
+
+    private fun unsureEmailTag(accountName: String) = "unsure_email|$accountName"
+
+    /**
+     * "Was this email sent?" about an email to an event's guests Proton can no longer tell about (calendar.UnsureEmails, 2.2.11):
+     * Send again, or dismissed where the Sent folder has it (calendar.UnsureEmailReceiver). One still showing is left as it is.
+     */
+    internal fun showUnsureEmailPrompt(context: Context, accountName: String, email: me.proton.sync.calendar.UnsureEmail) {
+        ensureChannel(context)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val nId = email.draftId.hashCode()
+        val tag = unsureEmailTag(accountName)
+        try {
+            if (nm.activeNotifications.any { it.tag == tag && it.id == nId }) return
+            fun answer(action: String): PendingIntent = PendingIntent.getBroadcast(
+                context, nId,
+                Intent(context, me.proton.sync.calendar.UnsureEmailReceiver::class.java).setAction(action)
+                    .putExtra(me.proton.sync.calendar.UnsureEmailReceiver.EXTRA_ACCOUNT_NAME, accountName)
+                    .putExtra(me.proton.sync.calendar.UnsureEmailReceiver.EXTRA_DRAFT_ID, email.draftId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val guests = email.recipients.sorted().let { if (it.size <= 3) it.joinToString(", ") else it.take(3).joinToString(", ") + ", …" }
+            val body = context.getString(
+                R.string.notification_unsure_email_body, email.title.ifBlank { context.getString(R.string.notification_conflict_untitled_event) }, guests
+            )
+            nm.notify(
+                tag, nId,
+                NotificationCompat.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.stat_notify_sync)
+                    .setContentTitle(context.getString(R.string.notification_unsure_email_title))
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    // When it was sent, to find it in the Sent folder.
+                    .setWhen(email.sentAt)
+                    .setShowWhen(true)
+                    .setAutoCancel(false)
+                    .setDeleteIntent(answer(me.proton.sync.calendar.UnsureEmailReceiver.ACTION_WAS_SENT))
+                    .addAction(
+                        NotificationCompat.Action.Builder(
+                            android.R.drawable.ic_menu_send, context.getString(R.string.notification_unsure_email_again),
+                            answer(me.proton.sync.calendar.UnsureEmailReceiver.ACTION_SEND_AGAIN)
+                        ).setAuthenticationRequired(true).build()
+                    )
+                    .build()
+            )
+        } catch (e: SecurityException) {
+            // No permission to notify: its guests go on counting as reached, and the next sync asks again.
+        }
+    }
+
+    /** Takes down [accountName]'s questions about emails other than those of [draftIds]. */
+    fun retainUnsureEmailPrompts(context: Context, accountName: String, draftIds: Set<String>) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val keep = draftIds.map { it.hashCode() }
+        try {
+            nm.activeNotifications.filter { it.tag == unsureEmailTag(accountName) && it.id !in keep }.forEach { nm.cancel(it.tag, it.id) }
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Questions about emails to guests could not be taken down (${e.javaClass.simpleName})")
         }
     }
 

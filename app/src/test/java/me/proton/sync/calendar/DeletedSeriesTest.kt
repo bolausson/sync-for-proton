@@ -286,7 +286,7 @@ class DeletedSeriesTest {
         val settle = body("private suspend fun settleDeleteResponse(")
         val ours = settle.indexOf("if (SentUpdate.deletedHere(verdict, mapping.updateSent, repeated)) {")
         val marked = settle.indexOf("if (!keepRow) markEditsDeleted(account, provider, androidEventId, mapping, suppressAttendeeEmails)")
-        val told = settle.indexOf("if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, null)")
+        val told = settle.indexOf("if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, SentUpdate.TOLD)")
         val gone = settle.indexOf("calendarEventSyncDao.deleteByProtonId(account.name, mapping.protonEventId)")
         assertTrue(settle, ours >= 0 && marked > ours && told > marked && gone > told)
         assertTrue("not for one somebody else deleted", marked < settle.indexOf("was already gone from Proton"))
@@ -320,7 +320,7 @@ class DeletedSeriesTest {
         // Whether it tells anybody is asked where every try comes by, before anything of the deletion is recorded or sent.
         val quiet = send.indexOf("val quiet = suppressAttendeeEmails || isOrganizersOwnEdit(account, provider, row, mapping)")
         assertTrue(send, quiet >= 0 && quiet < send.indexOf("noteDeletionSent(account, mapping, quiet)"))
-        assertEquals("one question, in one place", 1, Regex(Regex.escape("isOrganizersOwnEdit(account, provider, ")).findAll(squash(code(adapter))).count())
+        assertEquals("for a deleted row, and for a cancelled one whose series is gone", 2, Regex(Regex.escape("isOrganizersOwnEdit(account, provider, ")).findAll(squash(code(adapter))).count())
         // Its own row and its series' alone, so an invitation's is not looked for in a series that is gone.
         val read = squash(code(File("src/main/java/me/proton/sync/calendar/DeletedSeries.kt").readText())).substringAfter("fun liveEdits(")
         assertTrue(read, read.contains("deleted = 1, syncId = c.getString(2), originalId = seriesRow )"))

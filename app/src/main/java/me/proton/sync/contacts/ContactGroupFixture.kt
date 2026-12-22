@@ -48,7 +48,7 @@ internal object ContactGroupFixture {
         val api = deps.apiClient()
         when (mode) {
             "proton-group" -> protonGroup(api, account)
-            "proton-group-members" -> protonMembers(api, account, off = shape == "off")
+            "proton-group-members" -> protonMembers(api, account, shape)
             "proton-group-rename" -> protonRename(api, account)
             "proton-group-delete" -> protonDelete(api, account)
             "phone-group-rename" -> phoneRename(context, ab)
@@ -74,13 +74,14 @@ internal object ContactGroupFixture {
     }
 
     /**
-     * Every fixture contact put into the fixture group on Proton only ([off]: taken out of it), by its addresses, as Proton
+     * Every fixture contact put into the fixture group on Proton only ([shape] off: taken out of it; first: its first address alone), by its addresses, as Proton
      * web does it: a group given there right after an upload (R10B-REV-1).
      */
-    private suspend fun protonMembers(api: ProtonApiClient, account: Account, off: Boolean) {
+    private suspend fun protonMembers(api: ProtonApiClient, account: Account, shape: String?) {
+        val off = shape == "off"
         val label = fixtureLabels(api, account).firstOrNull { it.name == PREFIX }
         val addresses = ContactCardFixture.protonFixtures(api, account.name).flatMap { contact ->
-            api.getContact(account.name, contact.id).body()?.contact?.contactEmails.orEmpty().map { it.id }
+            api.getContact(account.name, contact.id).body()?.contact?.contactEmails.orEmpty().map { it.id }.let { if (shape == "first") it.take(1) else it }
         }
         if (label == null || addresses.isEmpty()) {
             SyncLog.w(TAG, "contact_fixture proton-group-members: group on Proton ${label?.id ?: "none"}, ${addresses.size} address(es) of fixture contacts")

@@ -267,8 +267,9 @@ internal object RangeTrimPass {
             me.proton.sync.RemoteDeletionGuard.keptIds(context, t, accountName) +
             me.proton.sync.RemoteDeletionGuard.pendingIds(context, t, accountName) +
             me.proton.sync.RemoteDeletionGuard.confirmedIds(context, t, accountName)
-        val uids = PendingCancellationStore.read(prefs, accountName).mapTo(HashSet()) { it.uid }
-        val invites = protonIds.filterTo(HashSet()) { prefs.contains("invite_pending_$it") || prefs.contains("invite_retry_count_$it") }
+        val unsure = UnsureEmailStore.read(prefs, accountName)
+        val uids = PendingCancellationStore.read(prefs, accountName).mapTo(HashSet()) { it.uid }.apply { unsure.mapTo(this) { it.uid } }
+        val invites = protonIds.filterTo(HashSet()) { id -> unsure.any { it.eventId == id } || prefs.contains("invite_pending_$id") || prefs.contains("invite_retry_count_$id") }
         return Guards(held, uids, invites)
     }
 

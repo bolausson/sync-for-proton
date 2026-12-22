@@ -7,6 +7,7 @@ import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.api.models.ContactCard
+import me.proton.sync.contacts.ContactsMapper
 import me.proton.sync.contacts.VCardText
 import me.proton.sync.contacts.WebAddress
 import me.proton.sync.crypto.ContactDecryptor
@@ -98,7 +99,7 @@ class ContactsBackupBuilder(
             val cards = cardsById[id] ?: continue
             try {
                 val merged = contactDecryptor.decryptAndMergeCards(accountName, id, cards)
-                VCardText.read(merged)?.let { vcards.add(id to WebAddress.inVCardsForm(it)) }
+                VCardText.read(merged)?.let { vcards.add(id to withPhotosAsImages(WebAddress.inVCardsForm(it))) }
             } catch (e: Exception) {
                 SyncLog.d(TAG, "Skipping undecryptable contact $id in backup: ${e.javaClass.simpleName}")
             }
@@ -170,5 +171,27 @@ class ContactsBackupBuilder(
 
     companion object {
         private const val TAG = "ContactsBackup"
+    }
+}
+
+/**
+ * [card] with each photo Proton web kept from a vCard 3 file, its Base64 text alone (ContactsMapper.isPlainImage), as the image
+ * vCard 4 has (2.2.11, B-127): other programs take that text for a link, and show no photo.
+ */
+internal fun withPhotosAsImages(card: VCard): VCard = card.apply {
+    photos.forEachIndexed { i, photo ->
+        if (!ContactsMapper.isPlainImage(photo)) return@forEachIndexed
+        val image = ContactsMapper.imageOf(photo) ?: return@forEachIndexed
+        val type = when {
+            image[0] == 0x89.toByte() -> ezvcard.parameter.ImageType.PNG
+            image[0] == 'G'.code.toByte() -> ezvcard.parameter.ImageType.GIF
+            else -> ezvcard.parameter.ImageType.JPEG
+        }
+        photos[i] = ezvcard.property.Photo(image, type).apply {
+            group = photo.group
+            ezvcard.parameter.VCardParameters(photo.parameters).forEach { (name, values) ->
+                if (!name.equals("ENCODING", true) && !name.equals("TYPE", true) && !name.equals("VALUE", true)) parameters.putAll(name, values)
+            }
+        }
     }
 }

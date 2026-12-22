@@ -248,12 +248,12 @@ class CancelledEditRepairTest {
         val told = body("private fun exdatesToldApartOf(")
         assertTrue(told, told.contains("ready[i].repaired || deletionCancellationGoes("))
         val settle = adapter.substringAfter("private suspend fun settleEditBySeries(").substringBefore("\n    /**")
-        assertTrue(settle, squash(settle).contains("deleteCancelledSingleEdit(account, provider, edit, ownQuiet || edit.quiet, syncResult)"))
+        assertTrue(settle, squash(settle).contains("deleteCancelledSingleEdit(account, provider, edit, ownQuiet || own || edit.quiet, syncResult)"))
         // And only through the deletion's own rule (switch on, this account's own event on a calendar it owns).
         val settleDelete = body("private suspend fun settleDeleteResponse(")
         assertTrue(settleDelete, settleDelete.contains(
             // The record of a deletion without an answer goes first (SentUpdate, round 11).
-            "if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, null) " +
+            "if (!suppressAttendeeEmails) { calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, SentUpdate.TOLD) " +
                 "sendDeletionCancellations(account, provider, androidEventId, mapping, calInfo, keepRow) }"
         ))
         assertTrue(body("private fun sendDeletionCancellations(").contains("if (!deletionCancellationGoes(account, mapping, calInfo)) return"))

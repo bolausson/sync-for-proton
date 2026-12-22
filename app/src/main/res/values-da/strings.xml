@@ -596,6 +596,10 @@
     <string name="notification_events_rejected_guests_create">gæster kan kun inviteres i kalendere, du ejer. Begivenheden er kun gemt på denne telefon; fjern gæsterne eller flyt den til en af dine egne kalendere for at synkronisere den.</string>
     <string name="notification_events_rejected_guests_update">kun ejeren af denne delte kalender kan ændre begivenheder med gæster, så ændringen blev ikke gemt i Proton.</string>
     <string name="notification_events_rejected_delete">denne konto kan ikke slette den i Proton, så den kommer tilbage på denne telefon ved næste synkronisering.</string>
+    <string name="notification_events_rejected_emails">begivenheden er gemt i Proton, men en e-mail til dens gæster kunne ikke sendes. Skift begivenheden igen for at prøve igen, eller giv dem selv besked.</string>
+    <string name="notification_unsure_email_title">Blev denne e-mail sendt?</string>
+    <string name="notification_unsure_email_body">Forbindelsen blev afbrudt, mens en e-mail om “%1$s” blev sendt til %2$s, og Proton kan ikke længere sige, om den kom af sted. Se i mappen med sendte mails i Proton Mail. Er e-mailen der, skal du afvise denne besked. Hvis ikke, skal du trykke på Send igen.</string>
+    <string name="notification_unsure_email_again">Send igen</string>
     <string name="notification_events_rejected_personal">dine påmindelser eller din farve kunne ikke gemmes i Proton, så indtil videre gælder de kun på denne telefon. Skift dem igen for at prøve igen.</string>
     <string name="notification_events_rejected_untitled">(uden titel)</string>
     <string name="notification_new_event_hold_untitled">(uden titel)</string>

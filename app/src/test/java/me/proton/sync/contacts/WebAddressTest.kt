@@ -144,7 +144,7 @@ class WebAddressTest {
         // A backup is read by other programs too.
         assertEquals(listOf("ITEM1.ADR;TYPE=HOME;PREF=1:;;1 Sample Street\\nRear House;Sampleton;SR;12345;Exampleland"), ProtonCopy.after(WebAddress.inVCardsForm(card)).lines("ADR"))
         val backup = code("backup/ContactsBackupBuilder.kt")
-        assertTrue(backup, backup.contains("VCardText.read(merged)?.let { vcards.add(id to WebAddress.inVCardsForm(it)) }"))
+        assertTrue(backup, backup.contains("VCardText.read(merged)?.let { vcards.add(id to withPhotosAsImages(WebAddress.inVCardsForm(it))) }"))
         // The one reader: nobody parses Proton's copy past it.
         val parsers = File("src/main/java/me/proton/sync").walkTopDown().filter { it.isFile && it.name.endsWith(".kt") && "Ezvcard.parse(" in it.readText() }.map { it.name }.toSet()
         assertEquals(setOf("VCardText.kt", "ContactCardFixture.kt"), parsers)

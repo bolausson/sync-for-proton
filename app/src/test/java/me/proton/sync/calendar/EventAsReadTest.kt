@@ -311,7 +311,7 @@ class EventAsReadTest {
         assertTrue(body("private fun finishUpdateSuccess(").contains(
             "sendUpdateInviteEmails( account, androidEventId, protonEventId, row, parts, organizerInfo, attendees, "
         ))
-        assertTrue(body("private fun planUpdateGuests(").contains("ownSharedChange(provider, androidEventId, row.asRead, baseline)"))
+        assertTrue(body("private fun planUpdateGuests(").contains("ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold)"))
         assertTrue(body("private fun timeEditsOf(").contains("SyncedTimes.edits(row.asRead.shared, mapping.sharedFingerprint, mapping.cachedTimes)"))
     }
 

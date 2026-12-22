@@ -14,6 +14,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Base64
 
 /**
@@ -147,12 +148,15 @@ class ShownFieldsTest {
         val web = ProtonCopy.of(inline(7), inline(2))
         phone.addNote()
         assertEquals(listOf("8*", "2"), phone.upload(web).photos())
-        // Rows of an older version say nothing of it: the phone's copy goes up, as through 2.2.9, once.
+        // Rows of an older version say nothing of it, but the pictures do (2.2.11, B-125): until then the phone's copy went up once.
         val old = FakePhone().apply { downloadBy229(two); addNote() }
         copy = old.upload(two)
-        assertEquals(listOf("1*", "2"), copy.photos())
+        assertEquals(listOf("1", "2"), copy.photos())
         old.addNote()
-        assertEquals(listOf("1*", "2"), old.upload(copy).photos())
+        assertEquals(listOf("1", "2"), old.upload(copy).photos())
+        // Another photo set on the phone over such rows goes up.
+        val replaced = FakePhone().apply { downloadBy229(two); photo = image(9); addNote() }
+        assertEquals("9*", replaced.upload(two).photos().first())
         // A contact made on the phone: its photo as it went up.
         val made = FakePhone().apply { photo = image(3); addNote() }
         copy = made.create()
@@ -173,7 +177,7 @@ class ShownFieldsTest {
         assertEquals(record.text(), ShownFields.read(record.text())!!.text())
         fun upload(rows: List<DataRow>, vararg own: Int) = VCard().apply {
             own.forEach { n -> addPhoto(Photo(image(n) + 0, ImageType.JPEG).also { if (n == 2) it.parameters.put(ContactsMapper.PORTRAIT_PARAM_NAME, "1") }) }
-            ProtonFieldForms.keepPhotos(this, card, PhoneCopy(rows, current = true, record = ShownFields.read(record.text())))
+            ProtonFieldForms.keepPhotos(this, card, PhoneCopy(rows, current = true, record = ShownFields.read(record.text()))) { _, _ -> false }
         }.photos.map { it.data.size to it.data[2].toInt() }
         assertEquals(listOf(5 to 1, 5 to 2), upload(rows, 1, 2))
         // The phone's copy unreadable: Proton's photo all the same. Its row gone: deleted there.
@@ -186,6 +190,64 @@ class ShownFieldsTest {
         val lone = ShownFields.ofDownload(ProtonCopy.of(inline(2, portrait)).card, null, avatar = true, portrait = true, shown)
         assertEquals("1 t0 r0 o0 n0 a1 p1 P8,1,$two b", lone.text())
         for (none in listOf("1 A7,2", "1 Ax,2,$one", "1 A7,y,$one")) assertNull(none, ShownFields.read(none))
+    }
+
+    /** The photos an upload sends, each by its number and whether it is the phone's own copy, for a phone with [own] (2 is the portrait). */
+    private fun sentPhotos(card: VCard, record: ShownFields?, rows: List<DataRow>, vararg own: Int): List<Pair<Int, Boolean>> = VCard().apply {
+        own.forEach { n -> addPhoto(Photo(image(n) + 0, ImageType.JPEG).also { if (n == 2) it.parameters.put(ContactsMapper.PORTRAIT_PARAM_NAME, "1") }) }
+        ProtonFieldForms.keepPhotos(this, card, PhoneCopy(rows, current = true, record)) { mine, proton -> mine.data[2] == proton.data[2] }
+    }.photos.map { it.data[2].toInt() to (it.data.size == 6) }
+
+    @Test
+    fun `a photo the phone stored late, and one made of the portrait, do not go up (B-125)`() {
+        val portrait = ";${ContactsMapper.PORTRAIT_PARAM_NAME}=${ContactsMapper.PORTRAIT_PARAM_VALUE}"
+        fun row(version: Long) = DataRow(7, PhotoData.CONTENT_ITEM_TYPE, emptyMap(), version)
+        val card = ProtonCopy.of(inline(1)).card
+        val record = ShownFields.ofDownload(card, null, avatar = true, portrait = false, mapOf(Kind.AVATAR to row(2)))
+        assertEquals(listOf(1 to false), sentPhotos(card, record, listOf(row(3)), 1))
+        // Another one the user set, and one changed twice.
+        assertEquals(listOf(3 to true), sentPhotos(card, record, listOf(row(3)), 3))
+        assertEquals(listOf(1 to true), sentPhotos(card, record, listOf(row(4)), 1))
+        // Proton has the portrait alone: the contact photo the download made of it stays the phone's.
+        val lone = ProtonCopy.of(inline(2, portrait)).card
+        val same = VCard().apply { addPhoto(Photo(image(2) + 0, ImageType.JPEG)); addPhoto(Photo(image(2) + 0, ImageType.JPEG).also { it.parameters.put(ContactsMapper.PORTRAIT_PARAM_NAME, "1") }) }
+        ProtonFieldForms.keepPhotos(same, lone, PhoneCopy(emptyList(), current = true, null)) { mine, proton -> mine.data[2] == proton.data[2] }
+        assertEquals(1, same.photos.size)
+        assertTrue(ContactsMapper.isPortraitPhoto(same.photos.single()))
+        // A contact photo of the user's own goes up beside it, and so does the made one once the portrait is deleted on the phone.
+        assertEquals(setOf(1 to true, 2 to false), sentPhotos(lone, null, emptyList(), 1, 2).toSet())
+        val deleted = VCard().apply { addPhoto(Photo(image(2) + 0, ImageType.JPEG)) }
+        ProtonFieldForms.keepPhotos(deleted, lone, PhoneCopy(emptyList(), current = true, null)) { _, _ -> true }
+        assertTrue(deleted.photos.isNotEmpty())
+    }
+
+    @Test
+    fun `a portrait not stored yet when the app ended stays on Proton (review of B-125)`() {
+        val portrait = ";${ContactsMapper.PORTRAIT_PARAM_NAME}=${ContactsMapper.PORTRAIT_PARAM_VALUE}"
+        val card = ProtonCopy.of(inline(1), inline(2, portrait)).card
+        fun left(shown: Boolean): Int = VCard().apply {
+            addPhoto(Photo(image(1), ImageType.JPEG))
+            ProtonFieldForms.carryPhotos(this, card, ShownFields.ofDownload(card, null, avatar = true, portrait = shown)) { true }
+        }.photos.size
+        assertEquals(2, left(shown = false))
+        assertEquals("deleted on the phone", 1, left(shown = true))
+        val mapper = File("src/main/java/me/proton/sync/contacts/ContactsMapper.kt").readText()
+        assertEquals("both batches", 2, mapper.split("SYNC3, shownBy(vCard, nameMode, portrait = false).text())").size - 1)
+    }
+
+    @Test
+    fun `a contact is recorded before its photo is stored, and a portrait gone from Proton goes from the phone (B-125)`() {
+        val record = ShownFields.read("1 p1 P8,1,abc")!!
+        fun row(id: Long, version: Long) = DataRow(id, ContactsMapper.SAMSUNG_PROFILE_CARD_MIMETYPE, emptyMap(), version)
+        assertTrue(record.isRow(Kind.PORTRAIT, row(8, 1)))
+        for (other in listOf(row(8, 2), row(9, 1), null)) assertFalse("$other", record.isRow(Kind.PORTRAIT, other))
+        val write = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText()
+            .substringAfter("private suspend fun writeFetchedContact(").substringBefore("\n    }\n")
+        val steps = listOf(
+            "phoneCopies.protonsPortrait(target)", "ContactsMapper.writeContact(", "phoneCopies.written(rawContactId)", "phoneCopies.removePortrait(rawContactId, oldPortrait)",
+            "contactSyncDao.upsert(", "ContactsMapper.writePhotos(", "settleDownload(provider, account, rawContactId, writtenCopy, photoStored)",
+        ).map { write.indexOf(it) }
+        assertTrue("$steps", steps.none { it < 0 } && steps == steps.sorted())
     }
 
     @Test

@@ -25,6 +25,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
 
     override fun doWork(): Result {
         if (DataRecovery.stops(applicationContext, "The Fallback full sync")) return Result.success()
+        val emails = inputData.getString(KEY_EMAILS_OF)
+        if (emails != null) {
+            SyncScheduling.requestSyncForEmails(applicationContext, emails, manual = inputData.getBoolean(KEY_MANUAL, false))
+            return Result.success()
+        }
         runOnce(applicationContext, inputData.getString(KEY_ACCOUNT_NAME), inputData.getString(KEY_SYNC_TYPE) ?: "both")
         return Result.success()
     }
@@ -33,6 +38,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         private const val TAG = "SyncWorker"
         private const val KEY_ACCOUNT_NAME = "account_name"
         private const val KEY_SYNC_TYPE = "sync_type"
+        private const val KEY_EMAILS_OF = "emails_of"
+        private const val KEY_MANUAL = "manual"
         // WorkManager minimum periodic interval is 15 minutes
         private const val MIN_INTERVAL_MINUTES = 15L
 
@@ -71,6 +78,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
             if (syncType == "calendar" || syncType == "both") {
                 request(parent, SyncConstants.AUTHORITY_CALENDAR, "calendar")
             }
+        }
+
+        /**
+         * One calendar sync of [accountName] in [minutes] minutes, for an email to guests whose sending is not known
+         * (calendar.UnsureEmails, 2.2.11): Proton is asked then what became of it. [manual]: the sync that sent it was the user's.
+         */
+        fun syncForEmailsIn(context: Context, accountName: String, minutes: Long, manual: Boolean) {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "proton_sync_emails_${accountName.hashCode()}", ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SyncWorker>()
+                    .setInitialDelay(minutes, TimeUnit.MINUTES)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setInputData(Data.Builder().putString(KEY_EMAILS_OF, accountName).putBoolean(KEY_MANUAL, manual).build())
+                    .build()
+            )
         }
 
         /**

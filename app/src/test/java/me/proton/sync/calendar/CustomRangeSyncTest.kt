@@ -23,7 +23,7 @@ class CustomRangeSyncTest {
 
     @Test
     fun `every custom-range run with mappings takes Proton's all-time ids as the deletion authority`() {
-        assertTrue(src.contains("if (syncMode != SyncPreferences.SYNC_MODE_ALL && existingEventMappings.isNotEmpty()) {\n            val ids = fetchAllEventIds("))
+        assertTrue(src.contains("if (syncMode != SyncPreferences.SYNC_MODE_ALL && (existingEventMappings.isNotEmpty() || calInfo.id in EventConflictGuard.comingBack(context, account.name).values)) {\n            val ids = fetchAllEventIds("))
         // Not only the incremental runs: the range-change run (skipMetadata) needs it most.
         assertFalse(src.contains("syncMode != SyncPreferences.SYNC_MODE_ALL && !skipMetadata && existingEventMappings.isNotEmpty()"))
     }

@@ -206,14 +206,14 @@ class EventCarryOverTest {
         val finish = squash(code(body("private fun finishUpdateSuccess(")))
         assertTrue(finish, finish.contains("existingSharedKeyPacket, EventCarryOver.forInvitation(carryOver) )"))
         assertTrue(squash(code(body("private fun sendUpdateInviteEmails("))).contains(
-            "val eventInfo = updateInviteEvent( account, row, parts, organizerInfo, attendees, newSequence, plan, sharedKeyPacket, extraLines )"
+            "val eventInfo = updateInviteEvent( account, row, parts, organizerInfo, attendees, newSequence, plan, sharedKeyPacket, extraLines ).copy("
         ))
         val inviteEvent = squash(code(adapter.substringAfter("private fun updateInviteEvent(").substringBefore("\n    )\n")))
         assertTrue(inviteEvent, inviteEvent.contains("dtEndText = parts.endText, extraLines = extraLines"))
         assertTrue(squash(code(body("private suspend fun uploadCreateEvent("))).contains(
             "extraLines = EventCarryOver.forInvitation(occurrenceParent.carryOver)"
         ))
-        assertTrue(squash(code(body("private fun sendCreateInvites("))).contains("extraLines = event.extraLines )"))
+        assertTrue(squash(code(body("private fun sendCreateInvites("))).contains("extraLines = event.extraLines, eventId = createdProtonEventId,"))
     }
 
     @Test

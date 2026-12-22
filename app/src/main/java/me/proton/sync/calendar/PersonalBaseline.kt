@@ -69,8 +69,14 @@ internal object PersonalBaseline {
      */
     fun remindersText(notifications: List<EventNotification>): String =
         notifications.mapNotNull { n ->
-            CalendarMapper.triggerToMinutesBefore(n.trigger)?.let { "${if (n.type == 0) 0 else 1}:$it" }
+            ReminderTriggers.minutesBefore(n.trigger)?.let { "${if (n.type == 0) 0 else 1}:$it" }
         }.distinct().sorted().joinToString(",")
+
+    /** A [remindersText] back as reminders, for the phone's rows alone. */
+    private fun notificationsOf(text: String): List<EventNotification> = text.split(',').filter { it.isNotEmpty() }.map { one ->
+        val (type, minutes) = one.split(':')
+        EventNotification(type = type.toInt(), trigger = ReminderTriggers.of(minutes.toInt(), allDay = false))
+    }
 
     /** The colour of a row's EVENT_COLOR ([argb]) as the upload sends it: the nearest of Proton's colours, null for none. */
     fun colorOf(argb: Int?): String? = argb?.let { ProtonColors.nearestAccentHex(it) }
@@ -161,8 +167,8 @@ internal object PersonalBaseline {
         defaultsKnown: Boolean
     ): String? {
         if (invitation && !defaultsKnown) return null
-        val same = remindersText(protonReminders.orEmpty()) == phone.reminders
-        val asWritten = !inherits && !protonReminders.isNullOrEmpty() && remindersText(defaults.orEmpty()) == phone.reminders
+        val same = isAsWritten(phone, protonReminders)
+        val asWritten = !inherits && !protonReminders.isNullOrEmpty() && isAsWritten(phone, defaults)
         val apart = if (invitation && !same && !asWritten) protonsText(protonReminders, inherits) else null
         return encode(phone, inherits && protonReminders != null && same, apart)
     }
@@ -185,7 +191,13 @@ internal object PersonalBaseline {
         defaultsKnown: Boolean
     ): FirstLook {
         val record = firstRecord(phone, protonReminders, inherits, invitation, defaults, defaultsKnown)
-        val now = if (invitation) refresh(record, phone, protonReminders, protonColor = null, inherits)?.takeIf { it.reminders != null } else null
+        val now = if (invitation || missedWeeks(record, protonReminders)) {
+            refresh(record, phone, protonReminders, protonColor = null, inherits, moved = false)?.takeIf { it.reminders != null }
+        } else weeksBeside(null, phone, protonReminders)?.let { list ->
+            // An own event whose reminders differ: they wait for its next change on Proton, but for the weeks, which the phone's next
+            // edit would take off there.
+            firstRecord(phone.copy(reminders = remindersText(list)), protonReminders, inherits, invitation, defaults, defaultsKnown)?.let { Refresh(list, null, it) }
+        }
         return FirstLook(now?.baseline ?: record, now)
     }
 
@@ -226,6 +238,51 @@ internal object PersonalBaseline {
     }
 
     /**
+     * Whether the [baseline] was written by a version before 2.2.11, which could not read a reminder in weeks, and Proton's have
+     * one: the phone never got it, and an edit there would delete it on Proton (B-126). It has Proton's reminders of now but for
+     * those in weeks, as the agreed ones or as the ones they are apart from. Not a reminder the phone took away: that went up.
+     */
+    fun missedWeeks(baseline: String?, protonReminders: List<EventNotification>?): Boolean {
+        if (baseline == null || baseline == UNSAVED || protonReminders.orEmpty().none { ReminderTriggers.inWeeks(it.trigger) }) return false
+        val then = ReminderTriggers.withoutWeeks(protonReminders)
+        val record = decode(baseline)
+        if (record.apart != null) return record.apart == protonsText(then, inherits = false)
+        // Where weeks are all Proton has, those versions could read none of its reminders, and kept and recorded the row's old ones.
+        return record.reminders == remindersText(then.orEmpty()) ||
+            then.isNullOrEmpty() && record.reminders.split(',').none { it in remindersText(protonReminders.orEmpty()).split(',') }
+    }
+
+    /**
+     * The [phone]'s own reminders with the weeks Proton holds that it never saw, for an own event whose edit waits for its upload,
+     * which sends the phone's whole list; null where there are none. Without a [baseline] the row is from before 2.2.10, and no
+     * version since has shown it Proton's.
+     */
+    fun weeksBeside(baseline: String?, phone: State, protonReminders: List<EventNotification>?): List<EventNotification>? {
+        if (baseline != null && (!missedWeeks(baseline, protonReminders) || decode(baseline).apart != null)) return null
+        return weeksNotIn(phone.reminders, protonReminders).takeIf { it.isNotEmpty() }?.let { notificationsOf(phone.reminders) + it }
+    }
+
+    /**
+     * The record once [weeksBeside] are in the row: Proton's reminders as they are now, so they come once, and one the user takes off
+     * again before the upload stays off. Without a [baseline] the phone's part is the user's ([UNSAVED]).
+     */
+    fun withWeeks(baseline: String?, protonReminders: List<EventNotification>?, inherits: Boolean): String =
+        if (baseline == null) UNSAVED else encode(State(remindersText(protonReminders.orEmpty()), decode(baseline).color), inherits)
+
+    /** Whether the [phone]'s reminders are Proton's but for those in weeks, which no version before 2.2.11 could read. */
+    fun lacksOnlyWeeks(phone: State?, protonReminders: List<EventNotification>?): Boolean =
+        phone != null && weeksNotIn(phone.reminders, protonReminders).isNotEmpty() &&
+            phone.reminders == remindersText(ReminderTriggers.withoutWeeks(protonReminders).orEmpty())
+
+    /** The reminders in weeks of [protonReminders] that [reminders] (a [remindersText]) does not have. */
+    private fun weeksNotIn(reminders: String, protonReminders: List<EventNotification>?): List<EventNotification> =
+        protonReminders.orEmpty().filter { ReminderTriggers.inWeeks(it.trigger) && remindersText(listOf(it)) !in reminders.split(',') }
+
+    /** Whether the [phone]'s reminders are the rows a download made of [list], this version or one before 2.2.11 (without the weeks). */
+    private fun isAsWritten(phone: State, list: List<EventNotification>?): Boolean =
+        phone.reminders == remindersText(list.orEmpty()) || phone.reminders == remindersText(ReminderTriggers.withoutWeeks(list).orEmpty())
+
+    /**
      * What a download writes of this member's part ([refresh]): [reminders] and [color] (null: left as they are) and the
      * record afterwards ([baseline]).
      */
@@ -239,7 +296,8 @@ internal object PersonalBaseline {
      * defaults; null when that is not known or there are none, which leaves the rows alone) are written when they differ, and
      * Proton's colour ([protonColor]) when it has one that differs (none never clears the row's, as in CalendarMapper); a list
      * none of whose triggers converts is left alone, as the download leaves it. Reminders recorded as apart ([firstRecord])
-     * count as the phone's own while Proton's are still the ones of then. The record then has Proton's part for what
+     * count as the phone's own while Proton's are still the ones of then. [moved]: Proton's part changed since the record was
+     * made; else a reminder in weeks it lacks is one a version before 2.2.11 could not read. The record then has Proton's part for what
      * the phone did not change ([inherits]: Proton's reminders are the defaults) and the old record's for what it did.
      */
     fun refresh(
@@ -247,14 +305,20 @@ internal object PersonalBaseline {
         current: State?,
         protonReminders: List<EventNotification>?,
         protonColor: String?,
-        inherits: Boolean
+        inherits: Boolean,
+        moved: Boolean = true
     ): Refresh? {
+        // What an older version could not read: a week the phone never saw (missedWeeks). Not where Proton's change is new.
+        val missed = !moved && missedWeeks(baseline, protonReminders)
         if (baseline == null || baseline == UNSAVED || current == null) return null
         val before = decode(baseline)
-        val remindersOwn = before.reminders != current.reminders || before.apart != null && before.apart == protonsText(protonReminders, inherits)
+        val apart = before.apart != null && (missed || before.apart == protonsText(protonReminders, inherits))
+        val remindersOwn = before.reminders != current.reminders || apart
         val colorOwn = current.color != null && current.color != before.color
-        if (remindersOwn && colorOwn) return null
-        val reminders = if (remindersOwn) null else protonReminders?.takeIf { list ->
+        if (remindersOwn && colorOwn && !missed) return null
+        val unseen = if (missed) protonReminders.orEmpty().filter { ReminderTriggers.inWeeks(it.trigger) } else emptyList()
+        // Changed on the phone since: the user's stay, with the week they never saw beside them.
+        val reminders = if (remindersOwn) weeksNotIn(current.reminders, unseen).takeIf { it.isNotEmpty() && !apart }?.let { notificationsOf(current.reminders) + it } else protonReminders?.takeIf { list ->
             val text = remindersText(list)
             (list.isEmpty() || text.isNotEmpty()) && text != current.reminders
         }
@@ -263,6 +327,8 @@ internal object PersonalBaseline {
         val record = encode(
             State(
                 reminders = when {
+                    // Proton's own list, not the old one with the weeks: the user may have added the same week by hand.
+                    remindersOwn && !apart && missed -> remindersText(protonReminders.orEmpty())
                     remindersOwn -> before.reminders
                     reminders != null -> remindersText(reminders)
                     else -> current.reminders
@@ -273,8 +339,8 @@ internal object PersonalBaseline {
                     else -> current.color
                 }
             ),
-            inherits = if (remindersOwn) before.inherits else inherits,
-            apart = if (remindersOwn) before.apart else null
+            inherits = if (remindersOwn && (apart || !missed)) before.inherits else inherits,
+            apart = if (!remindersOwn) null else if (apart) protonsText(protonReminders, inherits) else before.apart
         )
         return Refresh(reminders, color, record)
     }

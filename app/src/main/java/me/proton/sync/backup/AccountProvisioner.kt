@@ -84,6 +84,8 @@ object AccountProvisioner {
         val displayName = finalSession.accountName
         val account = Account(displayName, ProtonSyncApp.ACCOUNT_TYPE)
         val accountManager = AccountManager.get(context)
+        // Two accounts' contacts in one address book would go to the wrong one of them on Proton (2.2.11, B-127). Before anything is made.
+        check(!SyncUtils.isAddressBookOfAnother(accountManager, displayName, displayName)) { "another account's address book has this name still" }
 
         // Back in good standing — drop any backoff so the sync below can run.
         SyncUtils.clearSyncPause(context, displayName)

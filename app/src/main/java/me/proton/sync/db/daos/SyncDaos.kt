@@ -31,7 +31,8 @@ interface ContactSyncDao {
     @Query("DELETE FROM contact_sync WHERE account_name NOT IN (:activeAccounts)")
     suspend fun deleteByAccountNotIn(activeAccounts: Set<String>)
 
-    @Query("UPDATE contact_sync SET account_name = :newName WHERE account_name = :oldName")
+    // OR REPLACE: a rename taken back finds a row a sync wrote under the old name meanwhile (ProtonSyncApp.undoRename).
+    @Query("UPDATE OR REPLACE contact_sync SET account_name = :newName WHERE account_name = :oldName")
     suspend fun renameAccount(oldName: String, newName: String): Int
 
     /**
@@ -93,7 +94,8 @@ interface CalendarSyncDao {
     @Query("DELETE FROM calendar_sync WHERE account_name NOT IN (:activeAccounts)")
     suspend fun deleteByAccountNotIn(activeAccounts: Set<String>)
 
-    @Query("UPDATE calendar_sync SET account_name = :newName WHERE account_name = :oldName")
+    // OR REPLACE: a rename taken back finds a row a sync wrote under the old name meanwhile (ProtonSyncApp.undoRename).
+    @Query("UPDATE OR REPLACE calendar_sync SET account_name = :newName WHERE account_name = :oldName")
     suspend fun renameAccount(oldName: String, newName: String): Int
 }
 
@@ -121,6 +123,17 @@ interface CalendarEventSyncDao {
     /** Every Proton id whose mapping names the local row [androidId] (normally one; never trust that it is). */
     @Query("SELECT proton_event_id FROM calendar_event_sync WHERE account_name = :accountName AND android_event_id = :androidId")
     suspend fun protonIdsOfRow(accountName: String, androidId: Long): List<String>
+
+    /** The shared fields' baseline of an event that has none yet (EventConflictGuard.fingerprintOf). */
+    @Query("UPDATE calendar_event_sync SET shared_fingerprint = :fingerprint WHERE account_name = :accountName AND proton_event_id = :protonId AND shared_fingerprint IS NULL")
+    suspend fun setSharedFingerprint(accountName: String, protonId: String, fingerprint: String): Int
+
+    /**
+     * Turn the ModifyTimes of a calendar's events below zero, so a windowed listing fetches each once more (lookAtEveryEventOnce),
+     * while the look still tells by them what Proton changed since the last sync. One without (last seen by 2.2.6 or older) gets -1.
+     */
+    @Query("UPDATE calendar_event_sync SET cached_modify_time = CASE WHEN cached_modify_time IS NULL THEN -1 ELSE -cached_modify_time END WHERE account_name = :accountName AND proton_calendar_id = :calendarId AND (cached_modify_time IS NULL OR cached_modify_time > 0)")
+    suspend fun forgetModifyTimes(accountName: String, calendarId: String): Int
 
     /** The ModifyTime a mapping last saw for its event (calendar_event_sync.cached_modify_time), in one statement. */
     @Query("UPDATE calendar_event_sync SET cached_modify_time = :modifyTime WHERE account_name = :accountName AND proton_event_id = :protonId")
@@ -249,7 +262,8 @@ interface CalendarEventSyncDao {
     @Query("DELETE FROM calendar_event_sync WHERE account_name NOT IN (:activeAccounts)")
     suspend fun deleteByAccountNotIn(activeAccounts: Set<String>)
 
-    @Query("UPDATE calendar_event_sync SET account_name = :newName WHERE account_name = :oldName")
+    // OR REPLACE: a rename taken back finds a row a sync wrote under the old name meanwhile (ProtonSyncApp.undoRename).
+    @Query("UPDATE OR REPLACE calendar_event_sync SET account_name = :newName WHERE account_name = :oldName")
     suspend fun renameAccount(oldName: String, newName: String): Int
 }
 

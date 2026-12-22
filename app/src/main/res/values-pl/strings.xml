@@ -633,6 +633,10 @@
     <string name="notification_events_rejected_guests_create">gości można zapraszać tylko w kalendarzach, których jesteś właścicielem. Wydarzenie zostało tylko na tym telefonie; usuń gości lub przenieś je do jednego ze swoich kalendarzy, aby je zsynchronizować.</string>
     <string name="notification_events_rejected_guests_update">tylko właściciel tego udostępnionego kalendarza może zmieniać wydarzenia z gośćmi, więc ta zmiana nie została zapisana w Proton.</string>
     <string name="notification_events_rejected_delete">to konto nie może go usunąć w Proton, więc przy następnej synchronizacji wróci na ten telefon.</string>
+    <string name="notification_events_rejected_emails">wydarzenie zapisano w Proton, ale nie udało się wysłać e-maila do jego gości. Zmień wydarzenie ponownie, aby spróbować jeszcze raz, lub powiadom ich samodzielnie.</string>
+    <string name="notification_unsure_email_title">Czy ten e-mail został wysłany?</string>
+    <string name="notification_unsure_email_body">Połączenie zostało przerwane podczas wysyłania e-maila o „%1$s“ do %2$s i Proton nie może już powiedzieć, czy został wysłany. Sprawdź folder wysłanych wiadomości w Proton Mail. Jeśli e-mail tam jest, odrzuć to powiadomienie. Jeśli nie, dotknij Wyślij ponownie.</string>
+    <string name="notification_unsure_email_again">Wyślij ponownie</string>
     <string name="notification_events_rejected_personal">nie udało się zapisać Twoich przypomnień ani koloru w Proton, więc na razie obowiązują tylko na tym telefonie. Zmień je ponownie, aby spróbować jeszcze raz.</string>
     <string name="notification_events_rejected_untitled">(bez tytułu)</string>
     <string name="notification_new_event_hold_untitled">(bez tytułu)</string>

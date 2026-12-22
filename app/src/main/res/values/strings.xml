@@ -40,7 +40,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.10</string>
+    <string name="version_label" translatable="false">v2.2.11</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -256,6 +256,10 @@
     <string name="notification_events_rejected_guests_create">guests can only be invited on calendars you own. The event was kept on this phone only; remove the guests or move it to one of your own calendars to sync it.</string>
     <string name="notification_events_rejected_guests_update">only the owner of this shared calendar can change events that have guests, so this change was not saved to Proton.</string>
     <string name="notification_events_rejected_delete">this account cannot delete it on Proton, so it comes back to this phone with the next sync.</string>
+    <string name="notification_events_rejected_emails">the event is saved to Proton, but an email to its guests could not be sent. Change the event again to retry, or tell them yourself.</string>
+    <string name="notification_unsure_email_title">Was this email sent?</string>
+    <string name="notification_unsure_email_body">The connection broke while an email about “%1$s” was being sent to %2$s, and Proton can no longer say whether it went out. Look in your Sent folder in Proton Mail. If the email is there, dismiss this message. If not, tap Send again.</string>
+    <string name="notification_unsure_email_again">Send again</string>
     <string name="notification_events_rejected_personal">your reminders or colour could not be saved to Proton, so for now they apply on this phone only. Change them again to retry.</string>
     <!-- B-031: "(no title)" for an untitled event, one string per place it shows: the rejected-events notice and the
          refused-deletions notice (notification_events_rejected_untitled), the new-event prompt in a shared calendar

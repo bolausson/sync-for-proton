@@ -875,7 +875,8 @@ class DeletionPassRefusalsTest {
         ))
         // And since 2.2.10 a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), also
         // on the upload's list. Not an event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest).
-        assertEquals(2, count(squash(code(adapter)), "once = true"))
+        // Nor the events an older version gave up for theirs, all in one line (nameEventsGivenUpBefore).
+        assertEquals(3, count(squash(code(adapter)), "once = true"))
         assertTrue(squash(code(body("private fun restoreCancelledEdit("))).contains("RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         // The row is gone with its title, and its id may name another event by now: nothing is read from the provider.
         assertFalse(after, after.contains("localEventTitle(") || after.contains("provider"))
@@ -906,9 +907,9 @@ class DeletionPassRefusalsTest {
         // DURATION (SeriesLengths), which never throws.
         val upload = squash(code(body("private suspend fun uploadDirtyEvents(")))
         assertTrue(upload, upload.contains(
-            "calendars: List<CalendarInfo> ) { try { convertSeriesLengths(account, provider, null, \"before the upload\") " +
-                "runCancelledEditRepair(account, provider) uploadDirtyRows(account, provider, syncResult, calendars) } " +
-                "finally { postRejectedEvents(account.name) }"
+            "calendars: List<CalendarInfo> ) { val prefs = PreferenceManager.getDefaultSharedPreferences(context) var named = false try { convertSeriesLengths(account, provider, null, \"before the upload\") " +
+                "runCancelledEditRepair(account, provider) settleUnsureEmails(account, provider) named = nameEventsGivenUpBefore(account, provider) " +
+                "uploadDirtyRows(account, provider, syncResult, calendars) } finally { postRejectedEvents(account.name) "
         ))
         assertFalse(squash(code(body("private suspend fun uploadDirtyRows("))).contains("RejectedEventNotices"))
         val take = squash(code(body("private fun postRejectedEvents(")))
@@ -995,7 +996,7 @@ class DeletionPassRefusalsTest {
                 "if (existing != null && event.changeTime > 0 && existing.lastModified >= event.changeTime && " +
                 "!isRetimeDue(existing, ctx, provider) ) {"
         ))
-        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId(provider, androidCalId, event.id) else null"))
+        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId( provider, androidCalId, event.id, single = !extractEventCacheFields(event).recurrenceId.isNullOrBlank() ) else null"))
         assertTrue(apply, apply.contains("val effectiveExistingId = existing?.androidEventId ?: reclaimedId"))
         assertTrue(apply, apply.indexOf("calendarEventSyncDao.upsert( buildFetchedMapping(") > apply.indexOf("val androidEventId = writeFetchedEventRows("))
         val collision = squash(code(body("private fun classifyLocalCollision(")))

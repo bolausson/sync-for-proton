@@ -172,6 +172,25 @@ internal object ContactGroupRows {
         null
     }
 
+    /** Each raw contact of [account] that is in a group, with its groups; null when the provider cannot be read. */
+    fun allMemberships(provider: ContentProviderClient, account: Account): Map<Long, Set<Long>>? = try {
+        provider.query(
+            Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID, GroupMembership.GROUP_ROW_ID),
+            "${Data.MIMETYPE} = ? AND ${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ?",
+            arrayOf(GroupMembership.CONTENT_ITEM_TYPE, account.name, account.type), null
+        )?.use { c -> HashMap<Long, HashSet<Long>>().also { all -> while (c.moveToNext()) all.getOrPut(c.getLong(0)) { HashSet() }.add(c.getLong(1)) } }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** The row ids of all groups on the phone, of whatever account; null when the provider cannot be read. */
+    fun allRowIds(provider: ContentProviderClient): Set<Long>? = try {
+        provider.query(Groups.CONTENT_URI, arrayOf(Groups._ID), null, null, null)
+            ?.use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
+    } catch (e: Exception) {
+        null
+    }
+
     private fun memberships(account: Account) = SyncUtils.asCallerSyncAdapter(Data.CONTENT_URI, account)
 
     /**
@@ -180,19 +199,37 @@ internal object ContactGroupRows {
      * up, now with those groups. Only for raw contacts read as the account's own (a row of [editedRows]). Returns whether
      * they were written.
      */
-    fun addMemberships(provider: ContentProviderClient, account: Account, rawContactId: Long, groupRowIds: List<Long>): Boolean = try {
+    fun addMemberships(provider: ContentProviderClient, account: Account, rawContactId: Long, groupRowIds: List<Long>): Boolean =
+        changeMemberships(provider, account, rawContactId, groupRowIds, remove = emptyList())
+
+    /**
+     * Puts raw contact [rawContactId] of [account] into the groups [add] and takes it out of [remove], as the sync adapter and in one
+     * batch, so its DIRTY flag stays as it is; with [onlyClean] only while no edit of it waits. Whether it was written.
+     */
+    fun changeMemberships(
+        provider: ContentProviderClient, account: Account, rawContactId: Long, add: List<Long>, remove: List<Long>, onlyClean: Boolean = false
+    ): Boolean = try {
         val ops = ArrayList<ContentProviderOperation>()
-        for (groupRowId in groupRowIds) {
-            ops += ContentProviderOperation.newInsert(memberships(account))
-                .withValue(Data.RAW_CONTACT_ID, rawContactId)
-                .withValue(Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
-                .withValue(GroupMembership.GROUP_ROW_ID, groupRowId)
-                .build()
+        if (onlyClean) ops += ContactsMapper.stillClean(rawContactId, account)
+        for (groupRowId in remove) {
+            ops += ContentProviderOperation.newDelete(memberships(account))
+                .withSelection(
+                    "${Data.MIMETYPE} = ? AND ${Data.RAW_CONTACT_ID} = ? AND ${GroupMembership.GROUP_ROW_ID} = ?",
+                    arrayOf(GroupMembership.CONTENT_ITEM_TYPE, rawContactId.toString(), groupRowId.toString())
+                ).build()
         }
+        for (groupRowId in add) ops += membership(account, rawContactId, groupRowId)
         ops.isEmpty() || provider.applyBatch(ops).size == ops.size
     } catch (e: Exception) {
         false
     }
+
+    private fun membership(account: Account, rawContactId: Long, groupRowId: Long): ContentProviderOperation =
+        ContentProviderOperation.newInsert(memberships(account))
+            .withValue(Data.RAW_CONTACT_ID, rawContactId)
+            .withValue(Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
+            .withValue(GroupMembership.GROUP_ROW_ID, groupRowId)
+            .build()
 
     /**
      * What an upload puts into CATEGORIES for the live group [rowId] (ContactGroupLinks.categoryName); null for a group

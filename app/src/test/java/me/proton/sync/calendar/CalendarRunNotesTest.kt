@@ -688,7 +688,8 @@ class CalendarRunNotesTest {
         assertTrue(body("private fun leaveRowsEditedDuringDownload(").contains("dirtyRows.removeAll { notes.editedMeanwhile(it.androidEventId) }"))
         val baseline = body("private suspend fun resolveUpdateBaseline(")
         assertTrue(baseline, baseline.contains(
-            "existingEvent = eventDetailResponse.body()?.event " +
+            "existingEvent = eventDetailResponse.body()?.event if (existingEvent == null) { " +
+                "updateReadFailed(account, syncResult, androidEventId, protonEventId, eventDetailResponse) return null } " +
                 "serverSeconds = eventDetailResponse.headers().getDate(\"Date\")?.let { it.time / 1000 } " +
                 "if (meetsNewerCopy(account, provider, existingMapping, existingEvent, androidEventId, row, parts, syncResult)) return null"
         ))
@@ -775,17 +776,21 @@ class CalendarRunNotesTest {
         val ask = body("private fun askForSyncOfEditDuringRun(")
         // First, and after any run: a change that waits for another sync's download (review finding R11FIX-REV-3).
         assertTrue(ask, ask.startsWith("account: Account, provider: ContentProviderClient, extras: Bundle, notes: CalendarRunNotes) { try { " +
+            // An email whose sending is not known is asked about a few minutes later, whatever else this run left (2.2.11).
+            "val unsure = UnsureEmailStore.read(PreferenceManager.getDefaultSharedPreferences(context), account.name) " +
+            "if (UnsureEmails.askSoon(unsure, System.currentTimeMillis())) { SyncWorker.syncForEmailsIn(context, account.name, UnsureEmails.ASK_AGAIN_MINUTES, " +
+            "manual = extras.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false)) } " +
             "if (notes.downloadAwaited) return SyncScheduling.requestFollowUpSync(context, account, extras) " +
             "if (!SyncScheduling.isAndroidsUploadSync(extras)) return " +
             "val leaves = notes.leavesEdit(CalendarRunNotes.pendingRows(provider, account)) { rowId, read -> " +
             "eventNow(provider, rowId, read)?.let { read.changedSince(it, EventAsRead.Sends.EVENT, guestOwnAddresses(account.name)) }.orEmpty().isNotEmpty() } " +
-            "if (!leaves) return SyncScheduling.requestSyncForEditDuringRun(context, account)"))
+            "if (!leaves) return SyncScheduling.requestSyncForEditDuringRun(context, account, SyncConstants.AUTHORITY_CALENDAR, account.name)"))
         assertTrue(body("private fun readAttendeesToSend(").contains("runNotes?.sending(androidEventId, row.asRead)"))
         // An ordinary request with the app's own rules, that differs from the running sync's; as Android's own, on Manual only too.
         val request = body("internal fun requestSyncForEditDuringRun(", source(SCHEDULING))
-        assertTrue(request, request.contains("val extras = putRunningSyncId(Bundle(), account, SyncConstants.AUTHORITY_CALENDAR)"))
+        assertTrue(request, request.contains("val extras = putRunningSyncId(Bundle(), account, authority)"))
         assertTrue(request, request.contains(
-            "requestBackgroundSync( context, account, SyncConstants.AUTHORITY_CALENDAR, account.name, extras, manualOnlyApplies = false )"
+            "requestBackgroundSync( context, account, authority, parentAccountName, extras, manualOnlyApplies = false )"
         ))
         // The app's own request is never taken for Android's, so one run asks at most once and no chain comes of it.
         assertTrue(source(SCHEDULING).contains("extras.putBoolean(SyncConstants.EXTRA_APP_REQUEST, true)"))
@@ -796,7 +801,7 @@ class CalendarRunNotesTest {
             "val how = followUpOf( manual = run.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false), " +
                 "followUp = run.getBoolean(SyncConstants.EXTRA_FOLLOW_UP, false), )"
         ))
-        assertTrue(more, more.contains("if (how == FollowUp.ORDINARY) return requestSyncForEditDuringRun(context, account, followUp = true)"))
+        assertTrue(more, more.contains("if (how == FollowUp.ORDINARY) return requestSyncForEditDuringRun( context, account, SyncConstants.AUTHORITY_CALENDAR, account.name, followUp = true )"))
         // As the user's own, with the running sync's id, and never into a full re-sync's preparation.
         assertTrue(more, more.contains("val preparing = FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)"))
         assertTrue(more, more.contains(

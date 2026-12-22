@@ -183,7 +183,7 @@ class AwaitedSeriesTest {
             "EventDownloadStrikes(prefs, account.name, calInfo.id, wholeListing = fetch.windowIds == null || fetch.allTimeIds != null)"
         ))
         val dense = body("private suspend fun fetchEventsDense(")
-        assertTrue(dense, dense.contains("if (syncMode != SyncPreferences.SYNC_MODE_ALL && existingEventMappings.isNotEmpty()) { val ids = fetchAllEventIds("))
+        assertTrue(dense, dense.contains("if (syncMode != SyncPreferences.SYNC_MODE_ALL && (existingEventMappings.isNotEmpty() || calInfo.id in EventConflictGuard.comingBack(context, account.name).values)) { val ids = fetchAllEventIds("))
         assertTrue(dense, dense.contains("windowIds = windowIds, allTimeIds = authoritativeServerIds,"))
         assertFalse(body("private suspend fun fetchEventsFlat(").contains("windowIds ="))
         // A calendar no longer synced loses its series with its counts.

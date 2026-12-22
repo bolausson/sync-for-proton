@@ -265,6 +265,7 @@ class EventExpansionTest {
     private val noneNeeded = mapOf(
         "ChurnFixture.kt#renameAll" to "ORIGINAL_SYNC_ID renamed in step with the series' _SYNC_ID: the links the expansion follows are unchanged",
         "RemoteRemovalDebug.kt#rename" to "ORIGINAL_SYNC_ID renamed in step with the series' _SYNC_ID: the links the expansion follows are unchanged",
+        "GuestStatuses.kt#guestsSeeNoDifference" to "no write: which columns a guest sees nothing of",
         "ClearedFields.kt#propertyNames" to "no write: the columns' iCal names",
     )
 

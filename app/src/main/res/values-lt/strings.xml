@@ -619,6 +619,10 @@
     <string name="notification_events_rejected_guests_create">svečius galima kviesti tik į jums priklausančius kalendorius. Įvykis liko tik šiame telefone; pašalinkite svečius arba perkelkite jį į vieną iš savo kalendorių, kad jis būtų sinchronizuotas.</string>
     <string name="notification_events_rejected_guests_update">įvykius su svečiais gali keisti tik šio bendrinamo kalendoriaus savininkas, todėl šis pakeitimas nebuvo išsaugotas „Proton“.</string>
     <string name="notification_events_rejected_delete">ši paskyra negali jo ištrinti „Proton“, todėl per kitą sinchronizavimą jis grįš į šį telefoną.</string>
+    <string name="notification_events_rejected_emails">įvykis išsaugotas „Proton“, tačiau jo svečiams nepavyko išsiųsti el. laiško. Pakeiskite įvykį dar kartą, kad bandytumėte iš naujo, arba praneškite jiems patys.</string>
+    <string name="notification_unsure_email_title">Ar šis el. laiškas buvo išsiųstas?</string>
+    <string name="notification_unsure_email_body">Ryšys nutrūko, kol el. laiškas apie „%1$s“ buvo siunčiamas adresu %2$s, ir „Proton“ nebegali pasakyti, ar jis išėjo. Pažiūrėkite „Proton Mail“ išsiųstų laiškų aplanke. Jei laiškas ten yra, nubraukite šį pranešimą. Jei ne, palieskite Siųsti dar kartą.</string>
+    <string name="notification_unsure_email_again">Siųsti dar kartą</string>
     <string name="notification_events_rejected_personal">jūsų priminimų ar spalvos nepavyko išsaugoti „Proton“, todėl kol kas jie galioja tik šiame telefone. Pakeiskite juos dar kartą, kad bandytumėte iš naujo.</string>
     <string name="notification_events_rejected_untitled">(be pavadinimo)</string>
     <string name="notification_new_event_hold_untitled">(be pavadinimo)</string>

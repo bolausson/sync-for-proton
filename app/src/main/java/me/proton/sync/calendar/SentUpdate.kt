@@ -41,6 +41,12 @@ internal object SentUpdate {
     /** Instead of digests: the event's deletion went to Proton, and its answer has not come back ([isDeletion]). */
     const val DELETION = "deletion"
 
+    /**
+     * The event's deletion was done here and its guests are being told: kept until the mapping goes, right after. Where the app ends
+     * in between, the next sync's deletion finds the event gone once more, and nobody is told again (2.2.11, reviews of B-126).
+     */
+    const val TOLD = "deletion told"
+
     /** How many of an event's latest updates without an answer are kept. */
     private const val KEPT = 4
 
@@ -93,7 +99,7 @@ internal object SentUpdate {
      */
     fun deletedHere(verdict: DeleteOpVerdict, sent: String?, repeated: Boolean): Boolean = when (verdict) {
         DeleteOpVerdict.DELETED -> true
-        DeleteOpVerdict.ALREADY_GONE -> isDeletion(sent) || repeated
+        DeleteOpVerdict.ALREADY_GONE -> sent != TOLD && (isDeletion(sent) || repeated)
         DeleteOpVerdict.REFUSED, DeleteOpVerdict.REJECTED -> false
     }
 
@@ -109,9 +115,9 @@ internal object SentUpdate {
      *    before, as that says nothing of an earlier deletion, whose answer may still be missing ([needsList]).
      */
     fun afterKept(before: String?, httpCode: Int, protonCode: Int?, repeated: Boolean): String? = when {
-        httpCode >= 500 -> DELETION
+        httpCode >= 500 -> if (before == TOLD) TOLD else DELETION
         EventDeletionFailures.isRefusal(httpCode, protonCode) && !EventDownloadFailures.isGone(httpCode, protonCode) -> null
-        repeated -> DELETION
+        repeated && before != TOLD -> DELETION
         else -> before
     }
 

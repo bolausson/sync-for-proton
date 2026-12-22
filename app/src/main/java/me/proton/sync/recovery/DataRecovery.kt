@@ -30,7 +30,7 @@ import me.proton.sync.settings.SyncSettingsActivity
  * up, schedules or asks Proton anything. ProtonSyncApp starts only what the screen needs (startInRecovery), and every entry
  * Android has into the app asks here first and returns at once: the sync adapters [endsSync], workers, receivers and the
  * account removal in Android's settings [stops], every other screen [showsInsteadOf]. RecoveryEntriesTest lists the entries
- * of the manifests and the workers, so a new one cannot be forgotten. docs/ARCHITECTURE.md has the whole picture.
+ * of the manifests and the workers, so a new one cannot be forgotten.
  */
 object DataRecovery {
 

@@ -131,6 +131,7 @@ class AccountKeyPrefixesTest {
         assertGoesWithItsAccount("ContactNameMode.key", ContactNameMode.key(account))
         assertGoesWithItsAccount("ContactNameMode.reapplyKey", ContactNameMode.reapplyKey(account))
         assertGoesWithItsAccount("PendingCancellationStore.key", PendingCancellationStore.key(account))
+        assertGoesWithItsAccount("UnsureEmailStore.key", me.proton.sync.calendar.UnsureEmailStore.key(account))
         for (prefix in BulkDeletionGuard.ACCOUNT_KEY_PREFIXES) assertGoesWithItsAccount(prefix, prefix + account)
         for (name in listOf("heldKey", "localWinsKey")) {
             val builder = EventConflictGuard::class.java.getDeclaredMethod(name, String::class.java).apply { isAccessible = true }
@@ -271,6 +272,7 @@ class AccountKeyPrefixesTest {
         put("ContactNameMode.key") { a: String -> ContactNameMode.key(a) }
         put("ContactNameMode.reapplyKey") { a: String -> ContactNameMode.reapplyKey(a) }
         put("PendingCancellationStore.key") { a: String -> PendingCancellationStore.key(a) }
+        put("UnsureEmailStore.key") { a: String -> me.proton.sync.calendar.UnsureEmailStore.key(a) }
         for (prefix in BulkDeletionGuard.ACCOUNT_KEY_PREFIXES) put(prefix) { a: String -> prefix + a }
         for (name in listOf("heldKey", "localWinsKey")) {
             val builder = EventConflictGuard::class.java.getDeclaredMethod(name, String::class.java).apply { isAccessible = true }
@@ -351,7 +353,7 @@ class AccountKeyPrefixesTest {
         // Every old key is removed before any moved one is written: in one edit the last change of a key wins.
         val removes = rename.indexOf("for ((key, _, _) in moves) edit.remove(key)")
         val puts = rename.indexOf("for ((_, newKey, value) in moves) {")
-        assertTrue(rename, removes >= 0 && puts > removes && rename.indexOf("edit.apply()") > puts)
+        assertTrue(rename, removes >= 0 && puts > removes && rename.indexOf("edit.putBoolean(SyncPreferences.KEY_RENAME_SETTINGS_MOVED, moved).commit()") > puts)
     }
 
     /** Every `fun <x>Key(<name>: String) = "<prefix>$<name>"` (or `key`) in the app's sources: file, builder and prefix. */

@@ -598,6 +598,10 @@
     <string name="notification_events_rejected_guests_create">gasten kunt u alleen uitnodigen in agenda\'s die van u zijn. De gebeurtenis staat alleen op deze telefoon; verwijder de gasten of verplaats hem naar een van uw eigen agenda\'s om hem te synchroniseren.</string>
     <string name="notification_events_rejected_guests_update">alleen de eigenaar van deze gedeelde agenda kan gebeurtenissen met gasten wijzigen, dus deze wijziging is niet in Proton opgeslagen.</string>
     <string name="notification_events_rejected_delete">dit account kan hem niet verwijderen in Proton, dus hij komt bij de volgende synchronisatie terug op deze telefoon.</string>
+    <string name="notification_events_rejected_emails">de gebeurtenis is in Proton opgeslagen, maar een e-mail aan de gasten kon niet worden verzonden. Wijzig de gebeurtenis opnieuw om het nog eens te proberen, of laat het hun zelf weten.</string>
+    <string name="notification_unsure_email_title">Is deze e-mail verzonden?</string>
+    <string name="notification_unsure_email_body">De verbinding viel weg terwijl een e-mail over “%1$s” naar %2$s werd verzonden, en Proton kan niet meer zeggen of die is vertrokken. Kijk in de map met verzonden berichten in Proton Mail. Staat de e-mail daar, veeg deze melding dan weg. Zo niet, tik op Opnieuw verzenden.</string>
+    <string name="notification_unsure_email_again">Opnieuw verzenden</string>
     <string name="notification_events_rejected_personal">uw herinneringen of kleur konden niet in Proton worden opgeslagen, dus ze gelden voorlopig alleen op deze telefoon. Wijzig ze opnieuw om het nog eens te proberen.</string>
     <string name="notification_events_rejected_untitled">(geen titel)</string>
     <string name="notification_new_event_hold_untitled">(geen titel)</string>

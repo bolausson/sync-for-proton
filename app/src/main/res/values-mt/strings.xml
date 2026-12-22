@@ -209,7 +209,7 @@
     <string name="error_connection_interrupted">Il-konnessjoni ġiet interrotta. Is-sinkronizzazzjoni terġa\' tipprova.</string>
     <string name="error_connection_interrupted_tap_sync">Il-konnessjoni ġiet interrotta. Agħfas Sinkronizza biex terġa\' tipprova.</string>
     <string name="error_unexpected">Is-sinkronizzazzjoni ltaqgħet ma\' żball mhux mistenni.</string>
-    <string name="error_items_undecryptable">Xi kuntatti jew avvenimenti ma setgħux jiġu deċifrati, għalhekk tħallew mingħajr bidla fuq dan it-telefown. Jekk dan ikompli, jekk jogħġbok erġa\' idħol f\'dan il-kont.</string>
+    <string name="error_items_undecryptable">Xi kuntatti jew avvenimenti ma setgħux jiġu deċifrati, għalhekk tħallew mingħajr bidla fuq dan it-telefon. Jekk dan ikompli, jekk jogħġbok erġa\' idħol f\'dan il-kont.</string>
     <string name="notification_channel_auth">Awtentikazzjoni</string>
     <string name="notification_channel_auth_description">Notifiki meta jkun meħtieġ li tidħol</string>
     <string name="notification_channel_conflict">Kunflitti tas-Sinkronizzazzjoni</string>
@@ -636,6 +636,10 @@
     <string name="notification_events_rejected_guests_create">il-mistednin jistgħu jiġu mistiedna biss fil-kalendarji tiegħek. L-avveniment baqa\' biss fuq dan it-telefon; neħħi l-mistednin jew ċaqlaqu għal wieħed mill-kalendarji tiegħek biex jiġi sinkronizzat.</string>
     <string name="notification_events_rejected_guests_update">is-sid ta\' dan il-kalendarju kondiviż biss jista\' jibdel avvenimenti b\'mistednin, għalhekk din il-bidla ma ġietx issejvjata fi Proton.</string>
     <string name="notification_events_rejected_delete">dan il-kont ma jistax iħassru fi Proton, għalhekk jerġa\' lura fuq dan it-telefon mas-sinkronizzazzjoni li jmiss.</string>
+    <string name="notification_events_rejected_emails">l-avveniment ġie ssejvjat fi Proton, iżda email lill-mistednin tiegħu ma setgħetx tintbagħat. Erġa\' ibdel l-avveniment biex terġa\' tipprova, jew għidilhom int.</string>
+    <string name="notification_unsure_email_title">Din l-email intbagħtet?</string>
+    <string name="notification_unsure_email_body">Il-konnessjoni nqatgħet waqt li email dwar “%1$s” kienet qed tintbagħat lil %2$s, u Proton ma jistax jgħid aktar jekk telqitx. Ħares fil-folder tal-messaġġi mibgħuta f\'Proton Mail. Jekk l-email qiegħda hemm, warrab dan l-avviż. Jekk le, agħfas Erġa\' ibgħat.</string>
+    <string name="notification_unsure_email_again">Erġa\' ibgħat</string>
     <string name="notification_events_rejected_personal">it-tfakkiriet jew il-kulur tiegħek ma setgħux jiġu ssejvjati fi Proton, għalhekk għalissa japplikaw biss fuq dan it-telefon. Erġa\' ibdilhom biex terġa\' tipprova.</string>
     <string name="notification_events_rejected_untitled">(bla titlu)</string>
     <string name="notification_new_event_hold_untitled">(bla titlu)</string>

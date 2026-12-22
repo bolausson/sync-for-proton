@@ -300,8 +300,8 @@ class FullResyncWiringTest {
         val asked = answer.indexOf("if (!EventConflictGuard.isHeld(context, accountName, protonEventId)) {")
         val none = answer.indexOf("return false }")
         val applied = answer.indexOf(
-            "if (action == ACTION_KEEP_REMOTE) keepProtons(context, accountName, protonEventId, androidEventId) " +
-                "else keepMine(context, accountName, protonEventId, androidEventId) " +
+            "keepProtons(context, accountName, protonEventId, androidEventId) " +
+                "} else keepMine(context, accountName, protonEventId, androidEventId) " +
                 "EventConflictGuard.release(context, accountName, protonEventId) } return true"
         )
         assertTrue(answer, locked >= 0 && asked > locked && none > asked && applied > none)
@@ -397,7 +397,7 @@ class FullResyncWiringTest {
         assertFalse(perform, perform.contains("ManualForce") || perform.contains("triggerType"))
         val settle = perform.indexOf("settleResyncContacts(account, parentAccountName, provider, written, dirtyRawContactIds)")
         val held = perform.indexOf("if (me.proton.sync.contacts.filter.ContactFilterSession .uploadsUnsafe(context, parentAccountName, contactLabels.fetched) ) {")
-        val upload = perform.indexOf("uploadDirtyContacts(account, parentAccountName, provider, syncResult, activeConflictIds, uploadGroups, filterSession)")
+        val upload = perform.indexOf("uploadDirtyContacts(account, parentAccountName, provider, syncResult, activeConflictIds + waiting, uploadGroups, filterSession)")
         val dates = perform.indexOf("rewriteBasicFormContactDates(account, parentAccountName, provider, allContacts, activeConflictIds)")
         assertTrue(perform, settle > perform.indexOf("sweepOrphanedLocalContacts(") && settle < held && held < dates && dates < upload)
         assertTrue(perform, perform.indexOf("val written = HashSet<String>()") < perform.indexOf("val synced = applyFetchedContacts("))

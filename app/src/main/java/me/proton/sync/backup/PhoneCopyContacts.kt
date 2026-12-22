@@ -34,10 +34,9 @@ import java.time.MonthDay
  * tested without a phone.
  *
  * vCard 3.0, not the 4.0 of Proton's exports and the app's backups: the phone's own contacts app has to take the file too,
- * and Android's is known to read 2.1 and 3.0 and to refuse a newer file whole (AOSP Contacts, ImportVCardActivity;
- * REG-T08b in docs/TEST_PLAN.md is the check on a phone). Proton web takes 3.0 as well as 4.0 (WebClients
- * contacts/helpers/import.ts; not 2.1). What 3.0 has no word for goes in under its 4.0 name, where every reader that knows
- * it finds it ([asVersion3]).
+ * and Android's is known to read 2.1 and 3.0 and to refuse a newer file whole (AOSP Contacts, ImportVCardActivity).
+ * Proton web takes 3.0 as well as 4.0 (WebClients contacts/helpers/import.ts; not 2.1). What 3.0 has no word for goes in
+ * under its 4.0 name, where every reader that knows it finds it ([asVersion3]).
  */
 internal object PhoneCopyContacts {
 

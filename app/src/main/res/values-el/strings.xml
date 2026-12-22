@@ -601,6 +601,10 @@
     <string name="notification_events_rejected_guests_create">προσκεκλημένοι μπορούν να προστεθούν μόνο σε ημερολόγια που σας ανήκουν. Το συμβάν έμεινε μόνο σε αυτό το τηλέφωνο. Αφαιρέστε τους προσκεκλημένους ή μετακινήστε το σε ένα δικό σας ημερολόγιο για να συγχρονιστεί.</string>
     <string name="notification_events_rejected_guests_update">μόνο ο κάτοχος αυτού του κοινόχρηστου ημερολογίου μπορεί να αλλάξει συμβάντα με προσκεκλημένους, επομένως αυτή η αλλαγή δεν αποθηκεύτηκε στο Proton.</string>
     <string name="notification_events_rejected_delete">αυτός ο λογαριασμός δεν μπορεί να το διαγράψει στο Proton, οπότε θα επανέλθει σε αυτό το τηλέφωνο με τον επόμενο συγχρονισμό.</string>
+    <string name="notification_events_rejected_emails">το συμβάν αποθηκεύτηκε στο Proton, αλλά ένα email προς τους προσκεκλημένους του δεν στάλθηκε. Αλλάξτε ξανά το συμβάν για να δοκιμάσετε πάλι ή ενημερώστε τους εσείς.</string>
+    <string name="notification_unsure_email_title">Στάλθηκε αυτό το email;</string>
+    <string name="notification_unsure_email_body">Η σύνδεση διακόπηκε ενώ στελνόταν ένα email για το «%1$s» προς %2$s και το Proton δεν μπορεί πια να πει αν έφυγε. Κοιτάξτε στον φάκελο με τα απεσταλμένα στο Proton Mail. Αν το email είναι εκεί, απορρίψτε αυτή την ειδοποίηση. Αν όχι, πατήστε Αποστολή ξανά.</string>
+    <string name="notification_unsure_email_again">Αποστολή ξανά</string>
     <string name="notification_events_rejected_personal">οι υπενθυμίσεις ή το χρώμα σας δεν αποθηκεύτηκαν στο Proton, οπότε προς το παρόν ισχύουν μόνο σε αυτό το τηλέφωνο. Αλλάξτε τα ξανά για να δοκιμάσετε πάλι.</string>
     <string name="notification_events_rejected_untitled">(χωρίς τίτλο)</string>
     <string name="notification_new_event_hold_untitled">(χωρίς τίτλο)</string>

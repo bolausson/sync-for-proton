@@ -63,7 +63,7 @@ internal object ProtonFieldForms {
      *  - no nickname where the nickname row holds the display name ([returnBorrowedNickname]; [nicknameMode]: the rows can
      *    be as the Nickname name mode writes them), unless the upload's card took it out already
      *    (PhoneFields.takeNameFromNickname);
-     *  - the photos the phone did not change ([keepPhotos]);
+     *  - the photos the phone did not change ([keepPhotos]; [samePicture]: whether the phone's photo shows Proton's, PhotoLikeness);
      *  - Proton's listed fields and photos the phone never showed ([carryListed], [carryPhotos]; [readable]: whether
      *    the phone can show a photo), what no download wrote ([carryNotDownloaded]), and the email addresses no upload
      *    sends ([carryOddEmails]). [phone], the copy the upload was built from, takes what the step after the upload
@@ -77,13 +77,16 @@ internal object ProtonFieldForms {
         recordedFn: String?,
         nicknameMode: Boolean,
         readable: (Photo) -> Boolean,
+        samePicture: (Photo, Photo) -> Boolean,
     ): Kept {
         phone.server = serverCard
         phone.trimmed = trimmed
         val texts = if (trimmed == null || phone.current) 0 else restoreTrimmed(vCard, serverCard, trimmed)
+        restoreOlderReadings(vCard, serverCard)
+        restoreShortenedName(vCard, serverCard, recordedFn)
         phone.ownFn = vCard.formattedName?.value
         val otherNames = ContactsSyncAdapter.applyDisplayNameOrder(vCard, serverCard.formattedNames, LegacyPhoneCopies.whole(recordedFn, serverCard, trimmed))
-        val forms = keep(vCard, serverCard, phone.current) + keepPhotos(vCard, serverCard, phone)
+        val forms = keep(vCard, serverCard, phone.current) + keepPhotos(vCard, serverCard, phone, samePicture)
         // As the nickname row holds it once the step after the upload made it whole (R8E-BORROWED-DIGEST): by the cut name the
         // record no longer knew it at the next edit, which sent it as a nickname nobody entered.
         val borrowed = (phone.borrowed ?: returnBorrowedNickname(vCard, serverCard, phone.record, nicknameMode, recordedFn))?.let {
@@ -115,9 +118,10 @@ internal object ProtonFieldForms {
         recordedFn: String?,
         nicknameMode: Boolean,
         readable: (Photo) -> Boolean,
+        samePicture: (Photo, Photo) -> Boolean,
     ): Boolean {
         undoAndroidsName(vCard, serverCard, recordedFn)
-        keepAll(vCard, serverCard, trimmed, phone, recordedFn, nicknameMode, readable)
+        keepAll(vCard, serverCard, trimmed, phone, recordedFn, nicknameMode, readable, samePicture)
         ContactsSyncAdapter.unreadNumbersToCarry(
             serverCard.telephoneNumbers, vCard.telephoneNumbers.mapNotNull { ContactsMapper.phoneNumberOf(it) }.toSet(), phone.emptyNumbers
         ).forEach { vCard.addTelephoneNumber(it) }
@@ -236,7 +240,7 @@ internal object ProtonFieldForms {
         }
         // The phone holds several middle names, prefixes and suffixes as one text each.
         val name = serverCard.structuredName
-        if (name != null && vCard.structuredName?.let { nameOf(it) == nameOf(name) && nameForm(it) != nameForm(name) } == true) {
+        if (name != null && vCard.structuredName?.let { sameName(it, name) && nameForm(it) != nameForm(name) } == true) {
             vCard.structuredName = copyOf(name)
             kept++
         }
@@ -488,15 +492,33 @@ internal object ProtonFieldForms {
      * [vCard]'s contact photo and Samsung's portrait made Proton's own again where the phone's row of it did not change
      * since it showed that photo (ShownFields.unchangedPhoto). The phone keeps a smaller, newly encoded copy of a photo
      * (at most 720 pixels on most, no transparency), and through 2.2.9 any phone edit replaced Proton's picture with
-     * it; with a thumbnail when the copy could not be read, or with none. The number of photos given back.
+     * it; with a thumbnail when the copy could not be read, or with none. Where no record names the row, as for a contact a version
+     * before 2.2.10 wrote, the pictures decide ([samePicture], 2.2.11, B-125): until then the first edit after the update still did
+     * that, once per contact. The number of photos given back.
      */
-    fun keepPhotos(vCard: VCard, serverCard: VCard, phone: PhoneCopy): Int {
+    fun keepPhotos(vCard: VCard, serverCard: VCard, phone: PhoneCopy, samePicture: (Photo, Photo) -> Boolean): Int {
         var kept = 0
         for (kind in listOf(ShownFields.Kind.AVATAR, ShownFields.Kind.PORTRAIT)) {
             val proton = ShownFields.photoOf(serverCard, kind) ?: continue
-            if (phone.record?.unchangedPhoto(kind, phone.photoRows[kind], proton) != true) continue
             val mine = ShownFields.photoOf(vCard, kind)
+            val row = phone.photoRows[kind]
+            val named = phone.record?.namesPhotoRow(kind) == true
+            // One the provider stored only after the upload had looked for such (PhoneCopyStore.settleLatePhoto) is Proton's too.
+            val late = kind == ShownFields.Kind.AVATAR && phone.record?.withStoredPhoto(row) != null
+            val unchanged = named && phone.record?.unchangedPhoto(kind, row, proton) == true ||
+                (!named || late) && mine != null && samePicture(mine, proton)
+            if (!unchanged) continue
             if (mine == null) vCard.addPhoto(copyOf(proton)) else vCard.photos[vCard.photos.indexOfFirst { it === mine }] = copyOf(proton)
+            kept++
+        }
+        // For want of a contact photo a download makes one of the portrait (ContactsMapper.primaryPhoto): none of the phone's, which
+        // sent the picture a second time (2.2.11, B-125).
+        val portrait = ShownFields.photoOf(serverCard, ShownFields.Kind.PORTRAIT)
+        val copy = ShownFields.photoOf(vCard, ShownFields.Kind.AVATAR)
+        if (portrait != null && copy != null && ShownFields.photoOf(serverCard, ShownFields.Kind.AVATAR) == null &&
+            ShownFields.photoOf(vCard, ShownFields.Kind.PORTRAIT) != null && samePicture(copy, portrait)
+        ) {
+            vCard.removeProperty(copy)
             kept++
         }
         return kept
@@ -560,7 +582,7 @@ internal object ProtonFieldForms {
      * ([recordedFn]). A nickname Proton has itself stays. The name taken out, null for none.
      */
     fun returnBorrowedNickname(vCard: VCard, serverCard: VCard, record: ShownFields?, mode: Boolean, recordedFn: String?): String? {
-        val legacy = mode && !recordedFn.isNullOrBlank() && serverCard.structuredName == null && serverCard.nicknames.isEmpty()
+        val legacy = mode && !recordedFn.isNullOrBlank() && !ContactsSyncAdapter.hasStructuredName(serverCard) && serverCard.nicknames.isEmpty()
         val nickname = vCard.nicknames.firstOrNull { nickname ->
             val text = nickname.values.firstOrNull() ?: return@firstOrNull false
             (record?.isBorrowed(text) ?: (legacy && text.trim() == recordedFn?.trim())) && serverCard.nicknames.none { text in it.values }
@@ -691,6 +713,67 @@ internal object ProtonFieldForms {
         name.family.orEmpty(), name.given.orEmpty(), name.additionalNames.joinToString(" "),
         name.prefixes.joinToString(" "), name.suffixes.joinToString(" "),
     )
+
+    /**
+     * Texts of fields with a group that a version before 2.2.11 read otherwise, on phones still, made Proton's where the phone left them
+     * (review of B-125): one web writes with a backslash as it stands, which those lost (VCardText), and an address web keeps as a
+     * list with a semicolon in its box or building, of which they showed a piece (WebAddress). Taken for a change, each went to Proton so.
+     */
+    private fun restoreOlderReadings(vCard: VCard, serverCard: VCard) {
+        fun bare(text: String?) = text?.replace("\\", "")
+        fun <T : VCardProperty> texts(mine: List<T>, proton: List<T>, get: (T) -> String?, set: (T, String?) -> Unit) {
+            val exact = proton.mapTo(HashSet()) { get(it) }
+            val left = proton.filter { theirs -> !theirs.group.isNullOrEmpty() && '\\' in get(theirs).orEmpty() && mine.none { get(it) == get(theirs) } }.toMutableList()
+            for (field in mine) {
+                if (get(field) in exact) continue
+                val theirs = left.firstOrNull { bare(get(it)) == bare(get(field)) && get(field).orEmpty().length < get(it).orEmpty().length } ?: continue
+                left.remove(theirs)
+                set(field, get(theirs))
+            }
+        }
+        texts(vCard.notes, serverCard.notes, { it.value }) { field, text -> field.value = text }
+        texts(vCard.titles, serverCard.titles, { it.value }) { field, text -> field.value = text }
+        texts(vCard.roles, serverCard.roles, { it.value }) { field, text -> field.value = text }
+        texts(vCard.urls, serverCard.urls, { it.value }) { field, text -> field.value = text }
+        fun firsts(address: Address) = parts(address).map { it.firstOrNull().orEmpty() }
+        for (theirs in serverCard.addresses.filter { WebAddress.readOtherwiseBefore(it) }) {
+            val older = firsts(WebAddress.upTo229(theirs))
+            if (older.all { it.isBlank() } || vCard.addresses.any { firsts(it) == firsts(theirs) }) continue
+            val field = vCard.addresses.singleOrNull { firsts(it) == older } ?: continue
+            listOf(
+                field.poBoxes to theirs.poBoxes, field.extendedAddresses to theirs.extendedAddresses, field.streetAddresses to theirs.streetAddresses,
+                field.localities to theirs.localities, field.regions to theirs.regions, field.postalCodes to theirs.postalCodes, field.countries to theirs.countries,
+            ).forEach { (part, text) -> val copy = text.toList(); part.clear(); part.addAll(copy) }
+        }
+    }
+
+    /**
+     * Whether the phone's name [mine] is Proton's [proton], part by part, or what a version before 2.2.11 made of it
+     * (ListedName.cutOf). The latter for good, as nothing makes such rows whole: of a name Proton has with a plain comma, taking
+     * off on the phone just what follows it changes nothing on Proton.
+     */
+    private fun sameName(mine: StructuredName, proton: StructuredName): Boolean {
+        val whole = nameOf(proton)
+        return nameOf(mine) == whole || ListedName.cutOf(proton)?.let { (family, given) -> nameOf(mine) == listOf(family, given) + whole.drop(2) } == true
+    }
+
+    /**
+     * [vCard]'s display name made Proton's where a contacts app made it of the first and last name, or of all parts, while a title, a middle
+     * name or a suffix is there too, all of them as Proton has them (2.2.11, B-125). ContactsSyncAdapter.serverDisplayNameToRestore
+     * leaves such a contact alone, as without Proton's copy it cannot tell such a part from one the user typed.
+     */
+    private fun restoreShortenedName(vCard: VCard, serverCard: VCard, recordedFn: String?) {
+        val mine = vCard.structuredName ?: return
+        val proton = serverCard.structuredName ?: return
+        val shown = vCard.formattedName?.value?.trim().orEmpty()
+        // The first and last name, or all the parts, as Android joins them (with a comma before a suffix).
+        fun joined(vararg texts: String?) = ContactsSyncAdapter.foldPreservingCase(texts.filterNot { it.isNullOrBlank() }.joinToString(" "))
+        val whole = joined(*mine.prefixes.toTypedArray(), mine.given, *mine.additionalNames.toTypedArray(), mine.family, *mine.suffixes.toTypedArray())
+        if (shown.isEmpty() || ContactsSyncAdapter.foldPreservingCase(shown) !in setOf(joined(mine.given, mine.family), whole)) return
+        if (!sameName(mine, proton)) return
+        // The one the phone took: a name Proton has instead by now is a change made there, not the phone's shortening.
+        serverCard.formattedNames.firstOrNull { !it.value.isNullOrBlank() && it.value.trim() == recordedFn?.trim() }?.let { vCard.setFormattedName(it.value) }
+    }
 
     /** A structured name's whole form: each of its parts, its parameters and its group. */
     private fun nameForm(name: StructuredName): List<Any?> =

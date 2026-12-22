@@ -215,7 +215,9 @@ internal fun planInviteRecipients(
     recordedOnServer: Set<String>? = null,
     previousFromProton: Boolean = false,
     owedUpdates: Set<String> = emptySet(),
-    owedCancellations: Set<String> = emptySet()
+    owedCancellations: Set<String> = emptySet(),
+    // Guests whose answer Proton holds: they have the event, whatever became of the email (2.2.11, review of B-126).
+    answered: Set<String> = emptySet()
 ): InviteRecipients {
     val cur = current - own
     val listed = onServer?.let { it - own }
@@ -226,7 +228,7 @@ internal fun planInviteRecipients(
         recorded == null -> listed?.intersect(cur) ?: cur
         listed == null -> emptySet()
         else -> (listed intersect cur) - recorded
-    } + (if (previousFromProton) (recorded ?: emptySet()) intersect cur else emptySet())) - pending
+    } + (if (previousFromProton) (recorded ?: emptySet()) intersect cur else emptySet()) + ((prevFailed - prevSent) intersect answered intersect cur)) - pending
     val prev = (recorded ?: emptySet()) + reachedByProton
     val newGuests = cur - prev
     val existing = cur intersect prev
@@ -239,7 +241,8 @@ internal fun planInviteRecipients(
     val invitees = if (sendInvites) newGuests + neverReached else emptySet()
     val visibleChange = sharedChanged || newGuests.isNotEmpty() || removed.isNotEmpty()
     // A failed email is retried under whichever switch sent it, so under either.
-    val retry = if (sendUpdates || sendInvites) prevFailed intersect existing else emptySet()
+    // But never an invitation as an update, once invitations are off, nor again to one who has answered.
+    val retry = if (sendUpdates || sendInvites) (prevFailed intersect existing) - neverReached - (unreached intersect answered) else emptySet()
     val owed = if (sendUpdates) owedUpdates intersect existing else emptySet()
     val updatees = ((if (sendUpdates && visibleChange) existing else emptySet()) + retry + owed) - invitees
     return InviteRecipients(
@@ -256,8 +259,9 @@ internal fun planInviteRecipients(
  * leave the record as it is.
  *
  * The record is what a later phone edit is compared with, as Proton's own clients compare with their
- * stored copy of the event. It is left alone once this app owns it ([appOwnsRecord]: it emailed about
- * the event and keeps the list itself) and while an invitation is [pending]. Without guests on Proton
+ * stored copy of the event. Once this app owns it ([appOwnsRecord]: it emailed about the event and
+ * keeps the list itself) it follows Proton's list all the same, which the guests read must be ([keep]: the user's own addresses
+ * and whoever a sent update is still to tell); it is left alone while an invitation is [pending]. Without guests on Proton
  * ([hasGuests] false) only an existing record is cleared, so events without guests store nothing;
  * [readGuests] is then not called. Addresses are normalised; rows without '@' are dropped, as the
  * upload drops them.
@@ -267,9 +271,19 @@ internal fun downloadedGuestRecord(
     readGuests: () -> List<String>,
     current: Set<String>?,
     appOwnsRecord: Boolean,
-    pending: Set<String>
+    pending: Set<String>,
+    keep: Set<String>
 ): Set<String>? {
-    if (appOwnsRecord || pending.isNotEmpty()) return null
+    if (pending.isNotEmpty()) return null
+    if (appOwnsRecord) {
+        // A guest added in Proton web since (2.2.11, B-126): not on the record, one taken off on the phone later got no
+        // cancellation. And one taken off there leaves it, or put back on the phone they would not be new to it, and get no
+        // invitation: never one of [keep].
+        if (current == null) return null
+        val there = (if (hasGuests) readGuests() else emptyList()).map { normalizeGuestEmail(it) }.filter { '@' in it }.toSet()
+        val known = there + (current intersect keep)
+        return known.takeIf { it != current }
+    }
     if (!hasGuests) return if (!current.isNullOrEmpty()) emptySet() else null
     val guests = readGuests().map { normalizeGuestEmail(it) }.filter { '@' in it }.toSet()
     return if (guests.isEmpty() || guests == current) null else guests
@@ -288,9 +302,27 @@ internal fun downloadedGuestRecord(
  * removed there still has the meeting), rows the phone lost, and for an event last synced before the baseline was kept. The
  * row's without a record. Normalised; rows without '@' are dropped, as the upload drops them.
  */
-internal fun deletedEventGuests(recorded: Set<String>?, onRow: Collection<String>, asSynced: Boolean): Set<String> {
-    if (recorded == null || asSynced) return onRow.map { normalizeGuestEmail(it) }.filter { '@' in it }.toSet()
-    return recorded.map { normalizeGuestEmail(it) }.toSet()
+internal fun deletedEventGuests(
+    recorded: Set<String>?, onRow: Collection<String>, asSynced: Boolean, sent: Set<String> = emptySet(), failed: Set<String> = emptySet()
+): Set<String> {
+    // No email of the event ever reached them (2.2.11, B-126): a cancellation would be the first they hear of it, as for a guest
+    // taken off (planInviteRecipients).
+    val unreached = failed.map { normalizeGuestEmail(it) }.toSet() - sent.map { normalizeGuestEmail(it) }.toSet()
+    val guests = if (recorded == null || asSynced) onRow.map { normalizeGuestEmail(it) }.filter { '@' in it } else recorded.map { normalizeGuestEmail(it) }
+    return guests.toSet() - unreached
+}
+
+/**
+ * Whether an event's guests can see that it changed: [values], its shared columns as the update sends them, against [baseline],
+ * their fingerprint when last synced. Not where only "show as busy or free" did, which is the organiser's own business: Proton web
+ * mails nobody about it, and through 2.2.10 every guest got an update about nothing (2.2.11, B-126). True without a baseline. Pure.
+ */
+internal fun guestsSeeAChange(values: List<String?>, baseline: String?): Boolean {
+    if (baseline == null) return true
+    val at = EventConflictGuard.SHARED_COLUMNS.indexOf(android.provider.CalendarContract.Events.AVAILABILITY)
+    return listOf(values.getOrNull(at), null, "0", "1", "2").none { busy ->
+        EventConflictGuard.fingerprintOf(values.mapIndexed { i, value -> if (i == at) busy else value }) == baseline
+    }
 }
 
 /**
@@ -316,7 +348,12 @@ internal class GuestStatusPlan(
     /** Recorded guests Proton lists that the phone removed: sent as RemovedAttendeeAddresses, as Proton web does. */
     val removedFromProton: Set<String> = emptySet(),
     /** The event's SharedEventID, for the invitations' X-PM-SHARED-EVENT-ID; null when Proton was not read. */
-    val sharedEventId: String? = null
+    val sharedEventId: String? = null,
+    /**
+     * An occurrence only the organiser changed for themselves (IsPersonalSingleEdit; 2.2.11, review of B-126): its guests were never
+     * told of it, so Proton web mails nobody when it goes with its series. Sent as another one it brought each a cancellation of it.
+     */
+    val personalEdit: Boolean = false
 ) {
     val removedAttendeeAddresses: List<String>? get() = removedFromProton.takeIf { it.isNotEmpty() }?.sorted()
 
@@ -363,7 +400,8 @@ internal fun planGuestStatuses(
     removedFromProton: Set<String> = emptySet(),
     sharedEventId: String? = null,
     // The tokens of the user's own addresses (see guestsNewToProton): one Proton lists is no guest the phone lacks.
-    userTokens: Set<String> = emptySet()
+    userTokens: Set<String> = emptySet(),
+    personalEdit: Boolean = false
 ): GuestStatusPlan {
     val reset = breaking && recipients.updatees.isNotEmpty()
     val serverStatus = guests.map { g -> serverStatusByToken?.let { m -> g.tokens.firstNotNullOfOrNull { m[it.lowercase()] } } }
@@ -405,7 +443,7 @@ internal fun planGuestStatuses(
         serverTokenCount == nonOwn.size + ownListed
     return GuestStatusPlan(
         guests, statuses, recipients, reset, matchesServer, fromServer, askedAgain,
-        addedToProton, removedFromProton, sharedEventId
+        addedToProton, removedFromProton, sharedEventId, personalEdit
     )
 }
 
@@ -816,3 +854,47 @@ internal fun isOccurrenceMoved(
     if (originalInstanceTime == null || originalDurationMillis == null) return true
     return dtStartMillis != originalInstanceTime || (dtEndMillis - dtStartMillis) != originalDurationMillis
 }
+
+/**
+ * Whether the guests see no difference between one occurrence changed on the phone ([occurrence], EventConflictGuard
+ * .SHARED_COLUMNS of its row) and its [series]' own: the same title, description, place, all-day flag, zone and status, not
+ * [moved], and the same guests ([guests], [seriesGuests], without the user's own addresses). Then only the organiser's reminder,
+ * colour or busy flag changed there, and nobody is mailed, as Proton web mails nobody for it; through 2.2.10 every guest got an
+ * update about nothing (B-126). False where the series or its guests are not known, or it leaves the occurrence's date ([instance]) out.
+ */
+internal fun guestsSeeNoDifference(
+    occurrence: List<String?>, series: List<String?>?, moved: Boolean, guests: Set<String>, seriesGuests: Set<String>, instance: Long? = null
+): Boolean {
+    if (moved || series == null || seriesGuests.isEmpty() || guests != seriesGuests) return false
+    // Called off before and given back now: the series still leaves its date out, and so do the guests' calendars.
+    val zone = series.getOrNull(EventConflictGuard.COLUMN_EVENT_TIMEZONE) ?: "UTC"
+    val allDay = series.getOrNull(EventConflictGuard.COLUMN_ALL_DAY) == "1"
+    if (instance != null && instance in GuestExclusions.instantsOf(series.getOrNull(EventConflictGuard.COLUMN_EXDATE), zone, allDay)) return false
+    val confirmed = CalendarContract.Events.STATUS_CONFIRMED.toString()
+    return SEEN_BY_GUESTS.all { (column, none) ->
+        val i = EventConflictGuard.SHARED_COLUMNS.indexOf(column)
+        occurrence.getOrNull(i).orEmpty().trim().ifEmpty { none ?: confirmed } == series.getOrNull(i).orEmpty().trim().ifEmpty { none ?: confirmed }
+    }
+}
+
+/** The columns of an occurrence its guests see beside its times, each with what an empty one stands for (null: confirmed). */
+private val SEEN_BY_GUESTS = listOf(
+    CalendarContract.Events.TITLE to "", CalendarContract.Events.DESCRIPTION to "", CalendarContract.Events.EVENT_LOCATION to "",
+    CalendarContract.Events.ALL_DAY to "0", CalendarContract.Events.EVENT_TIMEZONE to "", CalendarContract.Events.STATUS to null,
+)
+
+/** The guests of a [series] who are none of its occurrence's ([occurrence]), normalised, without [own] addresses. */
+internal fun guestsTakenOff(series: Collection<String>, occurrence: Collection<String>, own: Set<String>): Set<String> {
+    fun plain(emails: Collection<String>) = emails.map { normalizeGuestEmail(it) }.filter { '@' in it }.toSet()
+    return plain(series) - plain(occurrence) - own
+}
+
+/** The most times an event's emails are tried before the user is told (CalendarSyncAdapter.invitesWait). */
+private const val INVITE_TRIES = 3
+
+/**
+ * The count of an event whose emails were just sent, of which one [failed] or none, after [counted] failures before: null when
+ * none did, 0 at the last try (given up), else the failures so far, and the event waits to send them again. Pure.
+ */
+internal fun nextInviteStrike(counted: Int, failed: Boolean): Int? =
+    if (!failed) null else (counted + 1).takeIf { it < INVITE_TRIES } ?: 0

@@ -15,6 +15,7 @@ import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncScheduling
+import me.proton.sync.SyncUtils
 import me.proton.sync.account.AccountSession
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.billing.SubscriptionGate
@@ -271,7 +272,7 @@ object ImportManager {
         if (SubscriptionGate.isSyncAllowedCached(context)) {
             for (name in provisioned) {
                 val account = Account(name, ProtonSyncApp.ACCOUNT_TYPE)
-                val abAccount = Account(name, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+                val abAccount = addressBookOf(context, name)
                 AccountProvisioner.requestImmediateSync(context, account, abAccount)
             }
         } else if (provisioned.isNotEmpty()) {
@@ -281,6 +282,11 @@ object ImportManager {
         SyncLog.i(TAG, "Import: imported=$imported overwritten=$overwritten skipped=$skipped failed=$failed settings=$settingsRestored")
         return ImportResult(imported, skipped, overwritten, failed, settingsRestored, restoredLanguage)
     }
+
+    /** The address book of account [name], by its link: a renamed account's keeps its old name until the app's next start (2.2.11). */
+    private fun addressBookOf(context: Context, name: String): Account = Account(
+        SyncUtils.addressBookAccountName(AccountManager.get(context), Account(name, ProtonSyncApp.ACCOUNT_TYPE)), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK
+    )
 
     /**
      * The app language a restore brought ([ImportResult.restoredLanguage], "" = Auto), applied once the import is
@@ -422,7 +428,7 @@ object ImportManager {
     ) {
         val prepared = FullResyncPreparation.Prepared(match.name, SyncPreferences.FORCED_RESYNC_REMOTE_TO_LOCAL)
         FullResyncPreparation.open(
-            context, prepared, match, Account(match.name, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK), "all", groupsRequired = false
+            context, prepared, match, addressBookOf(context, match.name), "all", groupsRequired = false
         )
         for (type in prepared.records.keys) prepared.changing(type)
         try {
@@ -471,7 +477,8 @@ object ImportManager {
             am.removeAccountExplicitly(it)
         }
         // Address-book child mirrors the parent display name (v1.4.14+).
-        am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK).firstOrNull { it.name == displayName }?.let {
+        am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            .firstOrNull { it.name == displayName && !me.proton.sync.SyncUtils.isAddressBookOfAnother(am, displayName, displayName) }?.let {
             @Suppress("DEPRECATION")
             am.removeAccountExplicitly(it)
         }
@@ -512,7 +519,7 @@ object ImportManager {
         )
 
         val cr = context.contentResolver
-        val abAccount = Account(displayName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+        val abAccount = addressBookOf(context, displayName)
         val parentAccount = Account(displayName, ProtonSyncApp.ACCOUNT_TYPE)
         try {
             // DELETE AS A SYNC ADAPTER. A plain delete only tombstones the row, and a tombstone is
@@ -532,7 +539,7 @@ object ImportManager {
                     "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
                         "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
                         "${ContactsContract.RawContacts._ID} IN ($placeholders)",
-                    (listOf(displayName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK) +
+                    (listOf(abAccount.name, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK) +
                         chunk.map { it.toString() }).toTypedArray()
                 )
             }

@@ -96,7 +96,7 @@ class AccountIdentityTest {
         val alias = body(source("account/LoginActivity.kt"), "private fun showAliasDialog(")
         val colon = alias.indexOf("if (AccountIdentity.hasKeySeparator(chosenName)) { " +
             "showAliasDialog(session, prefill = chosenName, refusal = getString(R.string.error_display_name_colon)) return@setPositiveButton }")
-        val taken = alias.indexOf("if (AccountIdentity.takenByOtherSignIn(storedUsernames(), chosenName, session.accountName)) {")
+        val taken = alias.indexOf("if (AccountIdentity.takenByOtherSignIn(storedUsernames(), chosenName, session.accountName) || ")
         val complete = alias.indexOf("onLoginComplete(session, chosenName)")
         assertTrue(alias, colon >= 0 && taken > colon && complete > taken)
         assertTrue(alias, alias.contains("refusal = getString(R.string.error_account_name_taken, chosenName)"))

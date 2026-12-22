@@ -443,3 +443,6 @@ data class EventNotification(
     @SerializedName("Type") val type: Int,  // 0=EMAIL, 1=DEVICE
     @SerializedName("Trigger") val trigger: String  // e.g. "-PT15M"
 )
+
+/** The body of `PUT .../events/{id}/upgrade` ([me.proton.sync.api.ProtonApiClient.upgradeEvent]): a base64 key packet. */
+data class UpgradeEventRequest(@SerializedName("SharedKeyPacket") val sharedKeyPacket: String)

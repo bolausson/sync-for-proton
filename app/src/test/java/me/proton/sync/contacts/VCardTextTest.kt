@@ -214,4 +214,13 @@ class VCardTextTest {
         assertSame(photo, card.photos.single())
         assertEquals(photo.data.toList(), Ezvcard.parse(VCardText.of(card)).first().photos.single().data.toList())
     }
+
+    @Test
+    fun `the gender goes back as Proton web wrote it (B-125)`() {
+        // Web's field is free text. ez-vcard reads it in capitals, and every phone edit sent "FEMALE" back for "Female".
+        for (gender in listOf("Female", "nonbinary", "M", "F;Ms", "Sample \\, text", ";only text", "O;a\\;b", "a;b;c", "plain, text", "back\\\\slash")) {
+            val card = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Sample Person\r\nGENDER:$gender\r\nEND:VCARD\r\n"
+            assertTrue(gender, VCardText.of(VCardText.read(card)!!).lines().contains("GENDER:$gender"))
+        }
+    }
 }

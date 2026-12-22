@@ -595,6 +595,10 @@
     <string name="notification_events_rejected_guests_create">solo puede invitar a personas en calendarios que le pertenecen. El evento se ha quedado solo en este teléfono; quite a los invitados o muévalo a uno de sus calendarios para sincronizarlo.</string>
     <string name="notification_events_rejected_guests_update">solo el propietario de este calendario compartido puede cambiar eventos con invitados, así que este cambio no se ha guardado en Proton.</string>
     <string name="notification_events_rejected_delete">esta cuenta no puede eliminarlo en Proton, así que volverá a este teléfono con la próxima sincronización.</string>
+    <string name="notification_events_rejected_emails">el evento se ha guardado en Proton, pero no se ha podido enviar un correo a sus invitados. Cambie de nuevo el evento para volver a intentarlo o avíseles usted mismo.</string>
+    <string name="notification_unsure_email_title">¿Se envió este correo?</string>
+    <string name="notification_unsure_email_body">La conexión se cortó mientras se enviaba un correo sobre «%1$s» a %2$s, y Proton ya no puede decir si salió. Mire en la carpeta de enviados de Proton Mail. Si el correo está ahí, descarte este mensaje. Si no, toque Enviar de nuevo.</string>
+    <string name="notification_unsure_email_again">Enviar de nuevo</string>
     <string name="notification_events_rejected_personal">sus recordatorios o su color no se han podido guardar en Proton, así que de momento solo se aplican en este teléfono. Cámbielos de nuevo para volver a intentarlo.</string>
     <string name="notification_events_rejected_untitled">(sin título)</string>
     <string name="notification_new_event_hold_untitled">(sin título)</string>

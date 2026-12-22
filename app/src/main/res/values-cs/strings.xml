@@ -632,6 +632,10 @@
     <string name="notification_events_rejected_guests_create">hosty lze zvát jen v kalendářích, které vlastníte. Událost zůstala jen v tomto telefonu; odeberte hosty nebo ji přesuňte do některého ze svých kalendářů, aby se synchronizovala.</string>
     <string name="notification_events_rejected_guests_update">události s hosty může měnit jen vlastník tohoto sdíleného kalendáře, proto tato změna nebyla uložena do Protonu.</string>
     <string name="notification_events_rejected_delete">tento účet ji v Protonu nemůže smazat, proto se při příští synchronizaci do tohoto telefonu vrátí.</string>
+    <string name="notification_events_rejected_emails">událost je uložená v Protonu, ale e-mail jejím hostům se nepodařilo odeslat. Změňte událost znovu a zkuste to tak ještě jednou, nebo jim dejte vědět sami.</string>
+    <string name="notification_unsure_email_title">Byl tento e-mail odeslán?</string>
+    <string name="notification_unsure_email_body">Spojení se přerušilo, když se odesílal e-mail o „%1$s“ na adresy %2$s, a Proton už nedokáže říct, jestli odešel. Podívejte se do složky odeslané pošty v Proton Mailu. Pokud tam e-mail je, toto oznámení zavřete. Pokud ne, klepněte na Odeslat znovu.</string>
+    <string name="notification_unsure_email_again">Odeslat znovu</string>
     <string name="notification_events_rejected_personal">vaše připomenutí nebo barvu se nepodařilo uložit do Protonu, proto zatím platí jen v tomto telefonu. Změňte je znovu a zkuste to tak ještě jednou.</string>
     <string name="notification_events_rejected_untitled">(bez názvu)</string>
     <string name="notification_new_event_hold_untitled">(bez názvu)</string>

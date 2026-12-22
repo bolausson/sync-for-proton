@@ -637,6 +637,10 @@
     <string name="notification_events_rejected_guests_create">ní féidir aíonna a thabhairt isteach ach i bhféilirí is leatsa. D\'fhan an t-imeacht ar an bhfón seo amháin; bain na haíonna nó bog é chuig ceann de d\'fhéilirí féin chun é a shioncrónú.</string>
     <string name="notification_events_rejected_guests_update">ní féidir ach le húinéir an fhéilire chomhroinnte seo imeachtaí le haíonna a athrú, mar sin níor sábháladh an t-athrú seo in Proton.</string>
     <string name="notification_events_rejected_delete">ní féidir leis an gcuntas seo é a scriosadh in Proton, mar sin tiocfaidh sé ar ais ar an bhfón seo leis an gcéad sioncrónú eile.</string>
+    <string name="notification_events_rejected_emails">tá an imeacht sábháilte in Proton, ach níorbh fhéidir ríomhphost a sheoladh chuig a aíonna. Athraigh an imeacht arís chun triail eile a bhaint as, nó cuir féin in iúl dóibh.</string>
+    <string name="notification_unsure_email_title">Ar seoladh an ríomhphost seo?</string>
+    <string name="notification_unsure_email_body">Bhris an ceangal fad a bhí ríomhphost faoi “%1$s” á sheoladh chuig %2$s, agus ní féidir le Proton a rá a thuilleadh ar imigh sé. Féach san fhillteán seolta i Proton Mail. Má tá an ríomhphost ann, ruaig an fógra seo. Mura bhfuil, tapáil Seol arís.</string>
+    <string name="notification_unsure_email_again">Seol arís</string>
     <string name="notification_events_rejected_personal">níorbh fhéidir do mheabhrúcháin ná do dhath a shábháil in Proton, mar sin níl feidhm leo ach ar an bhfón seo faoi láthair. Athraigh arís iad chun triail eile a bhaint as.</string>
     <string name="notification_events_rejected_untitled">(gan teideal)</string>
     <string name="notification_new_event_hold_untitled">(gan teideal)</string>

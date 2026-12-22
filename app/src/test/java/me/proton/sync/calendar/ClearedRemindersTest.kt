@@ -163,7 +163,7 @@ class ClearedRemindersTest {
         // Since the second 2.2.10 round also for rows still the inherited defaults as last synced (PersonalBaseline).
         val parts = body("private fun buildIcalParts(")
         assertTrue(parts, parts.contains(
-            "val apiNotifications: List<EventNotification>? = when { inherits || sameNotifications(localNotifications, eventDefaults) -> null " +
+            "val apiNotifications: List<EventNotification>? = when { inherits || ReminderTriggers.same(localNotifications, eventDefaults) -> null " +
                 "else -> localNotifications }"
         ))
         assertTrue(parts, parts.contains("val inherits = PersonalBaseline.keepsInheriting(personalBaseline, personalState)"))

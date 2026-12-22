@@ -39,8 +39,71 @@ class GroupDriftTest {
     }
 
     @Test
-    fun `a contact with an unsent phone edit is left for its upload`() =
-        assertEquals(GroupDrift.NONE, groupDrift(labelKey(listOf("a", "b")), labelKey(listOf("a")), edited = true))
+    fun `a contact with an unsent phone edit takes web's group change into its rows before its upload (B-125)`() {
+        // Left alone, its upload sent the phone's old groups, and undid the group given or taken in Proton web.
+        assertEquals(GroupDrift.MERGE, groupDrift(labelKey(listOf("a", "b")), labelKey(listOf("a")), edited = true))
+        assertEquals(GroupDrift.NONE, groupDrift(labelKey(listOf("a")), labelKey(listOf("a")), edited = true))
+        // What it had is not known: its groups wait for the download, as before.
+        for (mark in listOf(ContactGroupLinks.STALE_GROUPS, ContactNameRepair.STALE_NAME)) assertEquals(GroupDrift.NONE, groupDrift("a", mark, edited = true))
+        val drift = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText()
+            .substringAfter("private suspend fun contactsWithGroupDrift(").substringBefore("\n    }\n").replace(Regex("\\s+"), " ")
+        // Rows first, then the record, so a sync that breaks off between does it again. Not while the phone's side wins.
+        assertTrue(drift, drift.contains("else if (!phoneWins) when (takeWebsGroups(account, provider, raw, meta.labelIds, mapping.serverLabels, labels, listedNow)) { " +
+            "true -> { contactSyncDao.setServerLabels(parentAccountName, meta.id, key); merged++ } false -> unwritten?.add(meta.id)"))
+        assertTrue(drift, drift.contains("?.localToRemote == true"))
+    }
+
+    @Test
+    fun `web's change is what differs from the record, whatever the phone did`() {
+        val links = mapOf("a" to 1L, "b" to 2L, "c" to 3L)
+        fun change(now: List<String>, recorded: String?, memberOf: Set<Long>, groupless: Set<String> = emptySet()) =
+            ContactGroupLinks.websChange(now, recorded, links, groupless, memberOf)
+        assertEquals(ContactGroupLinks.WebsChange(listOf(2L), emptyList()), change(listOf("a", "b"), "a", setOf(1L)))
+        assertEquals(ContactGroupLinks.WebsChange(emptyList(), listOf(1L)), change(emptyList(), "a", setOf(1L, 3L)))
+        // Taken out of a and put into c on the phone, put into b in web: both stay.
+        assertEquals(ContactGroupLinks.WebsChange(listOf(2L), emptyList()), change(listOf("a", "b"), "a", setOf(3L)))
+        // The same done on both sides.
+        assertEquals(ContactGroupLinks.WebsChange(emptyList(), emptyList()), change(listOf("a", "b"), "a", setOf(1L, 2L)))
+        assertEquals(ContactGroupLinks.WebsChange(emptyList(), emptyList()), change(listOf("x"), "", emptySet(), groupless = setOf("x")))
+        // Out of a group that is gone from the phone too.
+        assertEquals(ContactGroupLinks.WebsChange(emptyList(), emptyList()), change(emptyList(), "gone", emptySet()))
+        // A group this sync has not on the phone: the next one takes the change.
+        assertNull(change(listOf("new"), "", emptySet()))
+        // One Proton does not list either (takeWebsGroups) does not keep the real change from being taken.
+        assertEquals(ContactGroupLinks.WebsChange(listOf(2L), emptyList()), change(listOf("ghost", "b"), "", emptySet(), groupless = setOf("ghost")))
+    }
+
+    @Test
+    fun `a group only one address is in stays that address's (B-125)`() {
+        val names = mapOf("Friends" to "f", "Work" to "w", "New" to "n")
+        fun card(vararg addresses: Pair<String, String?>, groups: List<String>) = ezvcard.VCard().apply {
+            for ((address, group) in addresses) addEmail(ezvcard.property.Email(address).also { it.group = group })
+            if (groups.isNotEmpty()) categories = ezvcard.property.Categories().apply { values.addAll(groups) }
+        }
+        fun tied(card: ezvcard.VCard, vararg labels: Pair<String, Set<String>>): Set<String> {
+            ContactsSyncAdapter.tieGroups(card, labels.toList(), names)
+            return me.proton.sync.contacts.VCardText.of(card.apply { version = ezvcard.VCardVersion.V4_0 }).lines().filter { "CATEGORIES" in it }.toSet()
+        }
+        val both = arrayOf<Pair<String, String?>>("Ann@example.test" to "item1", "ann@work.example.test" to "item2")
+        val friends = arrayOf("ann@example.test" to setOf("f", "w"), "ann@work.example.test" to setOf("w"))
+        // Friends holds the first address alone, Work both, New is the phone's.
+        assertEquals(setOf("CATEGORIES:Work,New", "item1.CATEGORIES:Friends"), tied(card(*both, groups = listOf("Friends", "Work", "New")), *friends))
+        // An address added on the phone comes into the groups every address is in, not into the first one's own.
+        assertEquals(setOf("CATEGORIES:Work", "item1.CATEGORIES:Friends"), tied(card(*both, "ann@new.example.test" to null, groups = listOf("Friends", "Work")), *friends))
+        // The address of the group gone from the phone, or without a group to tie to: the contact stays in it.
+        assertEquals(setOf("CATEGORIES:Friends"), tied(card("ann@work.example.test" to "item2", groups = listOf("Friends")), *friends))
+        // That address corrected on the phone: the group goes with it, not to the other one (review of B-125).
+        assertEquals(
+            setOf("CATEGORIES:Work", "item1.CATEGORIES:Friends"),
+            tied(card("ann.b@example.test" to null, "ann@work.example.test" to "item2", groups = listOf("Friends", "Work")), *friends)
+        )
+        assertEquals(setOf("CATEGORIES:Friends"), tied(card("ann@example.test" to null, "ann@work.example.test" to "item2", groups = listOf("Friends")), *friends))
+        assertEquals(setOf("CATEGORIES:Friends"), tied(card("ann@example.test" to "item1", groups = listOf("Friends")), "ann@example.test" to setOf("f")))
+        assertEquals(emptySet<String>(), tied(card(*both, groups = emptyList()), *friends))
+        val src = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(src.contains("tally.phone) tieGroups(vCard, tally.phone.addressLabels, uploadGroups.labelNames) }"))
+        assertTrue(src.contains("phone.addressLabels = detail.contactEmails.orEmpty().map { it.email to it.labelIds.orEmpty().toSet() }"))
+    }
 
     /** Proton's answer to an upload as the untyped converter hands it over, the contact in the groups [labels]. */
     private fun answer(vararg labels: String): Map<*, *> = mapOf("Code" to 1000.0, "Contact" to mapOf("ID" to "c1", "ModifyTime" to 2000.0, "LabelIDs" to labels.toList()))
@@ -68,12 +131,15 @@ class GroupDriftTest {
         var record: String? = null
         var edited = false
 
+        private fun ids(record: String?) = record.orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+
         /** [labelsRead]: the sync could read the labels; [lookedAt]: the contact is fetched for another reason, and nothing is written. */
         fun sync(labelsRead: Boolean = true, lookedAt: Boolean = false) {
             val listed = labelKey(proton.toList())
             when (if (labelsRead) groupDrift(listed, record, edited) else GroupDrift.NONE) {
                 GroupDrift.ADOPT -> record = listed
                 GroupDrift.FETCH -> { phone = proton; record = listed }
+                GroupDrift.MERGE -> { phone = phone + (proton - ids(record)) - (ids(record) - proton); record = listed }
                 GroupDrift.NONE -> Unit
             }
             if (lookedAt && (labelsRead || !records)) record = listed
@@ -141,7 +207,18 @@ class GroupDriftTest {
     fun `the check never reads the phone's group rows, and every handled contact records Proton's groups`() {
         val src = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText()
         val fn = src.substringAfter("private suspend fun contactsWithGroupDrift(").substringBefore("\n    }\n")
-        assertTrue(fn, fn.contains("if (!labelsRead) return emptySet()"))
+        val flat = fn.replace(Regex("\\s+"), " ")
+        // Unread, nothing is taken over, and an edit of a contact whose groups web changed waits, or it would undo that (full review).
+        assertTrue(fn, flat.contains("if (!labels.fetched) {") && flat.contains("if (!phoneWins) for (meta in allContacts) {"))
+        assertTrue(fn, flat.contains("if (groupDrift(labelKey(meta.labelIds), mapping.serverLabels, edited) == GroupDrift.MERGE) unwritten?.add(meta.id) } return emptySet() }"))
+        // So does one whose new group this run has not made yet; one Proton does not list holds nothing.
+        assertTrue(fn, flat.contains("null -> unwritten?.add(meta.id)"))
+        val take = src.substringAfter("private fun takeWebsGroups(").substringBefore("\n    }\n").replace(Regex("\\s+"), " ")
+        assertTrue(take, take.contains("val never = labels.groupless + (if (listedNow == null) emptySet() else labelIds.orEmpty().filter { it !in listedNow })"))
+        // While its last update is not settled the record is an old one: the phone's own change would come back as one of web's.
+        assertTrue(fn, flat.contains("GroupDrift.MERGE -> if (mapping.sentCards != null && mapping.lastModified < meta.modifyTime && !phoneWins) unwritten?.add(meta.id)"))
+        // The phone's own groups are known all the same: a contact in one of them only stays there.
+        assertTrue(src.contains("fetched = false, phoneGroups = ContactGroupRows.read(provider, account))"))
         assertTrue(fn, !fn.contains("GroupMembership"))
         // Except a card that did not decrypt for want of a key (2.2.9): the next sync, with the key back, fetches it again.
         // A contact written records them with its own row since 2.2.10, as far as that sync could write its groups
@@ -169,7 +246,7 @@ class GroupDriftTest {
         assertTrue(one, one.contains("if (held != null) return held"))
         val write = src.substringAfter("private suspend fun writeFetchedContact(").substringBefore("\n    }\n")
         assertTrue(write, write.contains("serverLabels = groupsWritten.second"))
-        assertTrue(write, write.contains("androidGroupIds = groupsWritten.first"))
+        assertTrue(write, write.contains("androidGroupIds = ContactGroupLinks.withPhoneOnly(groupsWritten.first, phoneOnlyGroups) {"))
         assertTrue(src.contains("|| groupsDrifted"))
     }
 

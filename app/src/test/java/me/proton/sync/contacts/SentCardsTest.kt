@@ -55,6 +55,12 @@ class SentCardsTest {
         assertNull(SentCards.digestOf(sent.take(1)))
         assertNull(SentCards.digestOf(listOf(sent[0], card(ContactCard.TYPE_ENCRYPTED, sent[2].data, null))))
         assertNull(SentCards.noteOf(emptyList(), null))
+        // The groups it names go with it; a note of an older version has none, which is not "no groups".
+        val note = SentCards.read(SentCards.noteOf(sent, null, setOf("work", "friends")))!!
+        assertEquals(digest, note.digest); assertEquals("friends,work", note.labels); assertNull(note.shown)
+        assertEquals("", SentCards.read(SentCards.noteOf(sent, null, emptySet()))!!.labels)
+        assertNull(SentCards.read(SentCards.noteOf(sent, null))!!.labels)
+        assertEquals("an older note", "the rest" to null, SentCards.read("$digest the rest")!!.let { it.shown to it.labels })
     }
 
     /** An armored PGP text of [kind] holding [base64], as [width] wraps it. */
@@ -404,7 +410,7 @@ class SentCardsTest {
         val adapter = source("contacts/ContactsSyncAdapter.kt")
         assertTrue(body(adapter, "private suspend fun uploadModifiedContact(").contains("val response = sendUpdate(provider, account, mapping, cards, tally.phone) if (response.isSuccessful) { contactSyncDao.upsert(recordAfterUpload("))
         val send = body(adapter, "private suspend fun sendUpdate(")
-        val noted = send.indexOf("contactSyncDao.setSentCards(mapping.accountName, mapping.protonContactId, SentCards.noteOf(cards, phone.after))")
+        val noted = send.indexOf("contactSyncDao.setSentCards(mapping.accountName, mapping.protonContactId, SentCards.noteOf(cards, phone.after, phone.sentLabels))")
         val put = send.indexOf("val answer = apiClient.updateContact(mapping.accountName, mapping.protonContactId, UpdateContactRequest(cards = cards))")
         assertTrue(send, noted in 0 until put && put < send.indexOf("SentCards.loseAnswerIfDebug(mapping.protonContactId)"))
         // Whatever kept Proton's answer away, a cut connection or a gateway's error, the rows are made whole (R10B-REV-5), and the
@@ -443,7 +449,9 @@ class SentCardsTest {
         val took = body(adapter, "private suspend fun tookUpdate(")
         assertTrue(took, took.contains("val took = SentCards.digestOf(detail.cards) == note.digest"))
         assertTrue(took, took.contains("if (took && note.shown != null) mapping.androidRawContactId?.let { phone.showing(it, note.shown) }"))
-        assertTrue(took, took.contains("contactSyncDao.upsert(mapping.copy(lastModified = if (took) detail.modifyTime else mapping.lastModified, sentCards = null))"))
+        assertTrue(took, took.contains("contactSyncDao.upsert(mapping.copy(lastModified = if (took) detail.modifyTime else mapping.lastModified, sentCards = null, serverLabels = groups))"))
+        // The groups it named are agreed on with it: the phone putting one back would else be undone as a change of web (full review).
+        assertTrue(took, took.contains("note.labels == null || mapping.serverLabels == ContactNameRepair.STALE_NAME || !took && listed != note.labels -> mapping.serverLabels detail.contactEmails.isNullOrEmpty() -> null else -> note.labels"))
         // Unread, it stays noted for the next sync: nothing is written before the copy is here.
         assertTrue(took, took.indexOf("return false }") < took.indexOf("contactSyncDao.upsert("))
         val showing = body(source("contacts/PhoneCopy.kt"), "fun showing(rawContactId: Long, shown: String) {")

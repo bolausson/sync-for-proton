@@ -1,6 +1,7 @@
 package me.proton.sync.contacts
 
 import me.proton.sync.api.models.ContactMeta
+import me.proton.sync.db.entities.ContactSyncEntity
 
 /**
  * What one contacts sync keeps for its own later steps (2.2.10, round 10): Proton's contacts as its header pass read them
@@ -32,6 +33,30 @@ internal class ContactsRunNotes(
 
     /** Proton's modify time of each contact this run listed. */
     private val times: Map<String, Long> by lazy { listed.associate { it.id to it.modifyTime } }
+
+    /** The contacts (Proton ids) this run writes for the name mode's sake (ContactNameMode). */
+    var nameLayout: Set<String> = emptySet()
+
+    /**
+     * Whether contact [meta], fetched for this run and recorded as [mapping], needs no more than its groups written: Proton's copy
+     * is the one the phone took, its row is there, and neither the name mode nor the name repair owes it a name.
+     */
+    fun onlyGroupsChanged(meta: ContactMeta, mapping: ContactSyncEntity): Boolean =
+        mapping.androidRawContactId != null && mapping.lastModified == meta.modifyTime && meta.id !in nameLayout &&
+            mapping.serverLabels != ContactNameRepair.STALE_NAME && !recordedAhead(meta.id)
+
+    /** The phone's contact groups as this run read them at its start, null where it could not read them or Proton's. */
+    var groupsRead: List<ContactGroupLinks.PhoneGroup>? = null
+
+    /**
+     * Whether one of the phone's groups as they are [now], when the run is over, was renamed or deleted on the phone since the run
+     * read them ([groupsRead]), which marks no contact as edited: that change goes up with a sync of its own (2.2.11). One the run
+     * had read so and Proton did not take is no such change.
+     */
+    fun leavesGroupChange(now: List<ContactGroupLinks.PhoneGroup>?): Boolean {
+        val read = groupsRead?.associateBy({ it.rowId }, { it.title to it.deleted }) ?: return false
+        return now.orEmpty().any { it.sourceId != null && (it.deleted || it.title != it.syncedName) && read[it.rowId] != (it.title to it.deleted) }
+    }
 
     /** The raw contacts edited on the phone while this run worked on them: it neither sent nor overwrote that edit. */
     private val edited = HashSet<Long>()

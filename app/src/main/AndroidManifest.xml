@@ -140,6 +140,11 @@
             android:name=".calendar.EventConflictReceiver"
             android:exported="false" />
 
+        <!-- The answer to "Was this email sent?" (Send again / dismissed) -->
+        <receiver
+            android:name=".calendar.UnsureEmailReceiver"
+            android:exported="false" />
+
         <!-- New event in a shared calendar prompt actions (Move to the default calendar / Keep on phone / Publish) -->
         <receiver
             android:name=".calendar.NewEventHoldReceiver"

@@ -578,6 +578,10 @@
     <string name="notification_events_rejected_guests_create">гости могат да се канят само в календари, които притежавате. Събитието остана само на този телефон; премахнете гостите или го преместете в един от своите календари, за да се синхронизира.</string>
     <string name="notification_events_rejected_guests_update">само собственикът на този споделен календар може да променя събития с гости, затова тази промяна не е запазена в Proton.</string>
     <string name="notification_events_rejected_delete">този акаунт не може да го изтрие в Proton, затова то ще се върне на този телефон при следващата синхронизация.</string>
+    <string name="notification_events_rejected_emails">събитието е запазено в Proton, но имейл до гостите му не можа да бъде изпратен. Променете събитието отново, за да опитате пак, или им съобщете сами.</string>
+    <string name="notification_unsure_email_title">Изпратен ли беше този имейл?</string>
+    <string name="notification_unsure_email_body">Връзката прекъсна, докато имейл за „%1$s“ се изпращаше до %2$s, и Proton вече не може да каже дали е заминал. Погледнете в папката с изпратени писма в Proton Mail. Ако имейлът е там, махнете това известие. Ако не е, докоснете „Изпращане отново“.</string>
+    <string name="notification_unsure_email_again">Изпращане отново</string>
     <string name="notification_events_rejected_personal">вашите напомняния или цвят не можаха да бъдат запазени в Proton, затова засега важат само на този телефон. Променете ги отново, за да опитате пак.</string>
     <string name="notification_events_rejected_untitled">(без заглавие)</string>
     <string name="notification_new_event_hold_untitled">(без заглавие)</string>

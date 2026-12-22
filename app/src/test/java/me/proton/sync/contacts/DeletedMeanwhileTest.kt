@@ -120,7 +120,7 @@ class DeletedMeanwhileTest {
         assertTrue(left, left.contains("syncResult.stats.numSkippedEntries++"))
         val meanwhile = body(adapter, "private fun nothingToSend(")
         assertFalse(left + meanwhile, (left + meanwhile).contains("clearContactDirtyFlag"))
-        assertTrue(meanwhile, meanwhile.contains("val deleted = PhoneCopyStore(provider, account).isDeleted(rawContactId) if (card != null && !deleted && !phone.noRows) return false runNotes?.foundEdited(rawContactId)"))
+        assertTrue(meanwhile, meanwhile.contains("val deleted = PhoneCopyStore(provider, account).isDeleted(rawContactId) if (card != null && !deleted && !phone.noRows) return false if (deleted || card == null || phone.rows == null) runNotes?.foundEdited(rawContactId)"))
         // Whether the card is built from any row is told by its own read of them, not by the one before it.
         val build = body(adapter, "private fun buildVCardFromAndroid(")
         assertTrue(build, build.contains(") ?: return null phone.noRows = cursor.count == 0"))

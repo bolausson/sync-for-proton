@@ -1,9 +1,13 @@
 package me.proton.sync.contacts
 
+import me.proton.sync.crypto.VCardLines
 import ezvcard.Ezvcard
 import ezvcard.VCard
+import ezvcard.VCardDataType
+import ezvcard.io.ParseContext
 import ezvcard.io.scribe.CategoriesScribe
 import ezvcard.io.scribe.EmailScribe
+import ezvcard.io.scribe.GenderScribe
 import ezvcard.io.scribe.NicknameScribe
 import ezvcard.io.scribe.RelatedScribe
 import ezvcard.io.scribe.StringPropertyScribe
@@ -14,6 +18,7 @@ import ezvcard.parameter.VCardParameters
 import ezvcard.property.Categories
 import ezvcard.property.Email
 import ezvcard.property.FormattedName
+import ezvcard.property.Gender
 import ezvcard.property.Nickname
 import ezvcard.property.Note
 import ezvcard.property.Related
@@ -49,15 +54,65 @@ internal object VCardText {
      * one reading for the download, an edit's upload, the one-time look, the filter's dry run, the name repair and a backup
      * (2.2.10): an address Proton web keeps as one list has its parts for each of them ([WebAddress]).
      */
-    fun read(text: String): VCard? = Ezvcard.parse(text.replace(ESCAPED_BASE64, "base64,")).register(WebAddress.scribe).first()
+    fun read(text: String): VCard? = Ezvcard.parse(groupedAsWeb(text.replace(ESCAPED_BASE64, "base64,")))
+        .register(WebAddress.scribe).register(GenderAsWritten).register(ListedName.scribe).first()
+
+    /**
+     * [text] with what ez-vcard cannot tell of a property with a group (2.2.11, B-125): web writes a backslash in the text of one as
+     * it is (`ITEM3.NOTE:C:\temp`), and ez-vcard takes it for an escape and drops it, so the phone's next edit deleted it on Proton.
+     * Doubled, but where it begins an escape every version of this app wrote there (\\ \, \; \n), or a file it was imported from:
+     * Google writes `item1.URL:http\://...`, and web keeps it so. An address is marked as one of a
+     * group, for [WebAddress].
+     */
+    private fun groupedAsWeb(text: String): String {
+        val lines = VCardLines.read(text)
+        fun nameOf(line: VCardLines.Line) = if (line.kind == VCardLines.Kind.PROPERTY && '.' in line.name) line.name.substringAfter('.').uppercase() else ""
+        if (lines.none { line -> nameOf(line).let { it == "ADR" || it in GROUPED_TEXTS && line.raw.any { raw -> '\\' in raw } } }) return text
+        return lines.joinToString("\r\n", postfix = "\r\n") { line ->
+            val name = nameOf(line)
+            if (name == "ADR") return@joinToString line.name + WebAddress.GROUPED + line.unfolded.substring(line.name.length)
+            val value = if (name in GROUPED_TEXTS) valueAt(line.unfolded) else null
+            if (value == null) line.raw.joinToString("\r\n")
+            else line.unfolded.substring(0, value) + LONE_BACKSLASH.replace(line.unfolded.substring(value)) { found ->
+                if (found.value.last() in "\\,;:nN" && found.value.length == 2) found.value else "\\" + found.value
+            }
+        }
+    }
+
+    /** Where the value of the unfolded [line] starts: after its first ':' outside quotes. */
+    private fun valueAt(line: String): Int? {
+        var quoted = false
+        line.forEachIndexed { i, c -> if (c == '"') quoted = !quoted else if (c == ':' && !quoted) return i + 1 }
+        return null
+    }
+
+    /** The properties whose text [escaped] writes for one with a group. */
+    private val GROUPED_TEXTS = setOf("FN", "NOTE", "TITLE", "ROLE", "URL", "EMAIL", "TEL", "RELATED")
+
+    /** A backslash with the character after it, if any. */
+    private val LONE_BACKSLASH = Regex("\\\\.?", RegexOption.DOT_MATCHES_ALL)
+
+    /**
+     * GENDER as it stands: Proton web's field is free text, and ez-vcard reads its first part in capitals, so any edit on the
+     * phone, the name repair and a backup made "FEMALE" of "Female" (B-125, 2.2.11).
+     */
+    private object GenderAsWritten : GenderScribe() {
+        /** The value as it stands in the card, escapes and all, back as it came. */
+        override fun _parseText(value: String, dataType: VCardDataType?, parameters: VCardParameters, context: ParseContext) = Gender(value)
+
+        override fun _writeText(property: Gender, context: WriteContext): String =
+            property.gender.orEmpty() + (property.text?.let { ";$it" } ?: "")
+    }
 
     /** ez-vcard escapes the comma in a data URI as it writes one, and reads the image only without that. */
     private const val ESCAPED_BASE64 = "base64\\,"
 
-    fun of(card: VCard): String = scribes.fold(Ezvcard.write(asWeb(card)).caretEncoding(true)) { writer, scribe -> writer.register(scribe) }.go()
+    fun of(card: VCard): String = of(listOf(card))
 
     fun of(cards: Collection<VCard>): String =
-        scribes.fold(Ezvcard.write(cards.map(::asWeb)).caretEncoding(true)) { writer, scribe -> writer.register(scribe) }.go()
+        // Not strict: CLASS, MAILER and SORT-STRING, which an import from a vCard 3 file left on Proton, are none of vCard 4's
+        // properties, and ez-vcard left them out, so the phone's next edit deleted them (2.2.11, B-125).
+        scribes.fold(Ezvcard.write(cards.map(::asWeb)).caretEncoding(true).versionStrict(false)) { writer, scribe -> writer.register(scribe) }.go()
 
     /** The properties whose value is one text or a list of texts, each written with [escaped], and an address web keeps as a list. */
     private val scribes: List<VCardPropertyScribe<out VCardProperty>> = listOf(
@@ -83,11 +138,16 @@ internal object VCardText {
             override fun _writeText(property: Categories, context: WriteContext) = property.values.joinToString(",") { escaped(it, grouped = false) }
         },
         WebAddress.scribe,
+        GenderAsWritten,
+        ListedName.scribe,
+        // None of vCard 4's: web takes their text as it stands, so nothing in it is escaped.
+        Text(ezvcard.property.Classification::class.java, "CLASS", plain = true), Text(ezvcard.property.Mailer::class.java, "MAILER", plain = true),
+        Text(ezvcard.property.SortString::class.java, "SORT-STRING", plain = true),
     )
 
     /** The property [name] of one text. It only writes: [VCardText] registers it with a writer. */
-    private class Text<T : TextProperty>(type: Class<T>, name: String) : StringPropertyScribe<T>(type, name) {
-        override fun _writeText(property: T, context: WriteContext) = escaped(property.value, property.group != null)
+    private class Text<T : TextProperty>(type: Class<T>, name: String, private val plain: Boolean = false) : StringPropertyScribe<T>(type, name) {
+        override fun _writeText(property: T, context: WriteContext) = escaped(property.value, plain || property.group != null)
 
         override fun _parseValue(value: String): T = throw UnsupportedOperationException("$propertyName is read by ez-vcard's own scribe")
     }
@@ -98,10 +158,13 @@ internal object VCardText {
      * not know, and shows its value as it stands. So there a comma stays a comma, as web writes it itself: with the group,
      * which an upload keeps since 2.2.10 (ProtonFieldForms.keep), a number with a pause was shown and dialled as
      * `+12025550100\,\,123#`. A semicolon is never escaped, as web leaves "\;" as it is. ez-vcard, and so every version of this
-     * app, reads all of these the same with and without the backslash. The writer makes "\n" of a line break.
+     * app, reads all of these the same with and without the backslash. The writer makes "\n" of a line break. With the group a
+     * backslash is written as web does too, as it is, but where [groupedAsWeb] would read it as the start of an escape (2.2.11).
      */
     private fun escaped(text: String?, grouped: Boolean): String =
-        text.orEmpty().replace("\\", "\\\\").let { if (grouped) it else it.replace(",", "\\,") }
+        if (grouped) text.orEmpty().replace(BEFORE_ESCAPED, "\\\\\\\\") else text.orEmpty().replace("\\", "\\\\").replace(",", "\\,")
+
+    private val BEFORE_ESCAPED = Regex("\\\\(?=[\\\\,;:nN\r\n]|\\z)")
 
     /** [card] with the TYPE values web reads ([typesAsWeb]), itself where it has none to change; never changed itself. */
     private fun asWeb(card: VCard): VCard {

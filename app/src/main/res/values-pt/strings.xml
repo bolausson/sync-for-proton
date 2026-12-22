@@ -596,6 +596,10 @@
     <string name="notification_events_rejected_guests_create">só pode convidar pessoas em calendários que lhe pertencem. O evento ficou apenas neste telemóvel; remova os convidados ou mova-o para um dos seus calendários para o sincronizar.</string>
     <string name="notification_events_rejected_guests_update">apenas o proprietário deste calendário partilhado pode alterar eventos com convidados, por isso esta alteração não foi guardada no Proton.</string>
     <string name="notification_events_rejected_delete">esta conta não o pode eliminar no Proton, por isso volta a este telemóvel na próxima sincronização.</string>
+    <string name="notification_events_rejected_emails">o evento foi guardado no Proton, mas não foi possível enviar um e-mail aos seus convidados. Altere novamente o evento para tentar outra vez ou avise-os pessoalmente.</string>
+    <string name="notification_unsure_email_title">Este e-mail foi enviado?</string>
+    <string name="notification_unsure_email_body">A ligação falhou enquanto um e-mail sobre “%1$s” estava a ser enviado para %2$s, e o Proton já não consegue dizer se seguiu. Veja na pasta de enviados do Proton Mail. Se o e-mail lá estiver, ignore esta mensagem deslizando-a. Se não, toque em Enviar novamente.</string>
+    <string name="notification_unsure_email_again">Enviar novamente</string>
     <string name="notification_events_rejected_personal">não foi possível guardar os seus lembretes ou a sua cor no Proton, por isso, por agora, aplicam-se apenas neste telemóvel. Altere-os novamente para tentar outra vez.</string>
     <string name="notification_events_rejected_untitled">(sem título)</string>
     <string name="notification_new_event_hold_untitled">(sem título)</string>

@@ -123,6 +123,17 @@ class OutOfWindowRefreshTest {
     }
 
     @Test
+    fun `the one-time look takes no event that is over already`() {
+        fun look(id: String, row: Long) = mapping(id, row).copy(cachedModifyTime = -1)
+        val past = row(1, FROM - 90L * 86_400_000); val later = row(2, TO + 90L * 86_400_000)
+        val endless = row(3, FROM - 400L * 86_400_000, lastDate = null, series = true); val ended = row(4, FROM - 400L * 86_400_000, lastDate = FROM - 86_400_000L, series = true)
+        val picked = pick(listOf(look("past", 1), look("later", 2), look("endless", 3), look("ended", 4)), listOf(past, later, endless, ended))
+        assertEquals(listOf("later", "endless"), picked.ids)
+        // Marked for another reason it is taken all the same.
+        assertEquals(listOf("past"), pick(listOf(mapping("past", 1, tag = EventRetimePlanner.RETIME_TAG).copy(cachedModifyTime = -1)), listOf(past)).ids)
+    }
+
+    @Test
     fun `an event marked to be downloaded again is taken wherever its row is`() {
         val mappings = listOf(
             mapping("retimed", 1, tag = EventRetimePlanner.RETIME_TAG),
@@ -137,6 +148,9 @@ class OutOfWindowRefreshTest {
         assertTrue(OutOfWindowRefresh.needsDownload(mappings[0]))
         assertTrue(OutOfWindowRefresh.needsDownload(mappings[1]))
         assertFalse(OutOfWindowRefresh.needsDownload(mappings[2]))
+        // One the one-time look has still to see (SyncDaos.forgetModifyTimes, 2.2.11): once, as it gets its time back then.
+        assertTrue(OutOfWindowRefresh.needsDownload(mappings[2].copy(cachedModifyTime = -1_790_000_000)))
+        assertFalse(OutOfWindowRefresh.needsDownload(mappings[2].copy(cachedModifyTime = 1_790_000_000)))
         // Still never one the window returned (it is downloaded there), one Proton no longer has, or one whose row is gone.
         assertTrue(pick(mappings, rows, window = setOf("retimed", "repaired")).ids.isEmpty())
         assertTrue(pick(mappings, rows, allTime = setOf("plain")).ids.isEmpty())
@@ -157,7 +171,7 @@ class OutOfWindowRefreshTest {
         assertTrue(dense, dense.contains("windowIds = windowIds,"))
         val refresh = squash(body("private suspend fun refreshOutsideWindow("))
         // Only with this run's all-time list: without it, which events are still on Proton is not known.
-        assertTrue(refresh, refresh.contains("if (allTimeIds == null || existingEventMappings.isEmpty()) return emptyList()"))
+        assertTrue(refresh, refresh.contains("if (allTimeIds == null || existingEventMappings.isEmpty() && back.isEmpty()) return emptyList()"))
         // Since the 2.2.10 device check, with the window's occurrences (a series counts only by one inside it).
         assertTrue(refresh, refresh.contains("OutOfWindowRefresh.pick( existingEventMappings.values, windowIds, allTimeIds, rows, " +
             "plan.syncStart * 1000, plan.syncEnd * 1000, occurring )"))

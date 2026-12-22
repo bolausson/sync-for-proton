@@ -63,7 +63,29 @@ class InviteePersonalPartTest {
     }
 
     @Test
-    fun `an invitation no Proton client has taken over sends the answer alone, and nobody is told of a refusal`() {
+    fun `an invitation no Proton client has taken over is taken over first, then the reminder goes (B-126)`() {
+        // It comes with a key packet for the address only; the calendar's one is made from it, as Proton web does first.
+        assertEquals(InviteePersonalPart.KeyPacket.ADDRESS, InviteePersonalPart.keyPacketOf(shared = null, address = "wcFM"))
+        assertEquals(InviteePersonalPart.KeyPacket.ADDRESS, InviteePersonalPart.keyPacketOf(shared = " ", address = "wcFM"))
+        assertEquals(InviteePersonalPart.KeyPacket.CALENDAR, InviteePersonalPart.keyPacketOf(shared = "wcFM", address = null))
+        assertEquals(InviteePersonalPart.KeyPacket.CALENDAR, InviteePersonalPart.keyPacketOf(shared = "wcFM", address = "wcFM"))
+        assertEquals(InviteePersonalPart.KeyPacket.NONE, InviteePersonalPart.keyPacketOf(shared = null, address = ""))
+        val send = body("private fun sendInviteePersonalPart(")
+        val over = send.indexOf("takeOver = { runBlocking { takeOver(account, protonCalendarId, protonEventId, existingEvent?.addressKeyPacket) } }")
+        assertTrue(send, over in 0 until send.indexOf("push = { runBlocking { pushPersonalPart(account, protonCalendarId, protonEventId, push.notifications, push.color) } }"))
+        val takeOver = body("private suspend fun takeOver(")
+        assertTrue(takeOver, takeOver.contains("keyManager.wrapEventKeyForCalendar(account.name, protonCalendarId, android.util.Base64.decode(addressKeyPacket, android.util.Base64.DEFAULT)) ?: return false"))
+        // The packet it sends is the one just made, not the one the invitation came with.
+        assertTrue(takeOver, takeOver.contains("apiClient.upgradeEvent( account.name, protonCalendarId, protonEventId, " +
+            "me.proton.sync.api.models.UpgradeEventRequest(android.util.Base64.encodeToString(packet, android.util.Base64.NO_WRAP)) )"))
+        // A key packet that does not open to the event's own key would make the event unreadable for good: checked before it goes.
+        val keys = squash(File("src/main/java/me/proton/sync/crypto/KeyManager.kt").readText().replace("\r\n", "\n").substringAfter("fun wrapEventKeyForCalendar(").substringBefore("\n    }\n"))
+        assertTrue(keys, keys.contains("if (!opened.contentEquals(sessionKey.bytes)) {") && keys.contains("return null"))
+        assertTrue(File("src/main/java/me/proton/sync/api/ProtonApiClient.kt").readText().contains("@PUT(\"calendar/v1/{calendarId}/events/{eventId}/upgrade\")"))
+    }
+
+    @Test
+    fun `an invitation without a key packet sends the answer alone, and nobody is told of a refusal`() {
         // Seen on a phone: an invitation from one Proton account to another comes with an AddressKeyPacket, and Proton takes this
         // member's part only once a client of Proton's has put its own key there (PUT .../upgrade): HTTP 422, Code 2000,
         // "Missing SharedKeyPacket". The app told the user, at every change of a reminder, that Proton had refused the event.
@@ -137,7 +159,7 @@ class InviteePersonalPartTest {
         val answer = rsvp.indexOf("val statusResp = apiClient.updateAttendeeStatus(")
         val plan = rsvp.indexOf("val push = inviteePersonalPush(mapping, parts, existingEvent, protonEventId)")
         val personal = rsvp.indexOf(
-            "if (push != null) { val personalSaved = pushPersonalPart(account, protonCalendarId, protonEventId, push.notifications, push.color) " +
+            "if (push != null) { val personalSaved = sendInviteePersonalPart(account, protonCalendarId, protonEventId, existingEvent, push) " +
                 "settleInviteePersonalPart(account, mapping, parts, push, personalSaved, row.title, settled = !rsvpRetryable) }"
         )
         val clear = rsvp.indexOf("clearSentEdit(provider, account, androidEventId, row.asRead, EventAsRead.Sends.ANSWER)")
@@ -147,14 +169,15 @@ class InviteePersonalPartTest {
         // Outside the answer's try: an answer that failed or found no attendee of ours still sends the phone's change.
         assertTrue(rsvp, rsvp.indexOf("} catch (e: Exception) { rsvpRetryable = true") in 0 until plan)
         // Exactly one personal part, never one without a plan.
-        assertEquals(rsvp, 1, Regex(Regex.escape("pushPersonalPart(")).findAll(rsvp).count())
-        // The dirty flag still follows the answer alone, as before.
+        assertEquals(rsvp, 1, Regex(Regex.escape("= sendInviteePersonalPart(")).findAll(rsvp).count())
+        // The dirty flag follows the answer alone: a row kept for its personal part sent the answer again with it, over a newer
+        // one given in Proton web meanwhile (second review of B-126).
         assertTrue(rsvp, rsvp.contains("return if (rsvpRetryable) UploadOutcome.RETRY else UploadOutcome.DONE"))
         val planned = body("private fun inviteePersonalPush(")
         assertTrue(planned, planned.contains(
             "InviteePersonalPart.plan( mapping.personalBaseline, parts.personalState, parts.apiNotifications, parts.apiColor, " +
                 "protonKnown = existingEvent != null, existingEvent?.notifications, existingEvent?.color, " +
-                "takenOver = !existingEvent?.sharedKeyPacket.isNullOrBlank() )"
+                "takenOver = packet != InviteePersonalPart.KeyPacket.NONE )"
         ))
         for (f in listOf("inviteePersonalPush", "settleInviteePersonalPart", "recordClearedReminders", "recordPersonalBaseline")) {
             assertFalse(f, adapter.contains("suspend fun $f("))
@@ -165,5 +188,26 @@ class InviteePersonalPartTest {
     fun `an invitation's upload still never waits for the repair, as it sends nothing of the event`() {
         assertFalse(RepairHold.waitsForDownload(RepairHold.RESET_STAMP, keepMine = false, answerOnly = true))
         assertTrue(RepairHold.waitsForDownload(RepairHold.RESET_STAMP, keepMine = false, answerOnly = false))
+    }
+
+    @Test
+    fun `a reminder goes to Proton whatever became of the take-over, and the user is told at once where Proton does not take it (review of B-126)`() {
+        val steps = mutableListOf<String>()
+        fun send(packet: InviteePersonalPart.KeyPacket, over: Boolean, taken: Boolean): Boolean {
+            steps.clear()
+            return InviteePersonalPart.send(packet, takeOver = { steps += "upgrade"; over }, push = { steps += "personal"; taken })
+        }
+        // The answer to the take-over was lost, or web did it meanwhile and Proton refuses a second one: the reminder goes all the same.
+        assertTrue(send(InviteePersonalPart.KeyPacket.ADDRESS, over = false, taken = true))
+        assertEquals(listOf("upgrade", "personal"), steps)
+        assertFalse(send(InviteePersonalPart.KeyPacket.ADDRESS, over = false, taken = false))
+        assertTrue(send(InviteePersonalPart.KeyPacket.ADDRESS, over = true, taken = true))
+        assertEquals(listOf("upgrade", "personal"), steps)
+        // One in the calendar already is not taken over again.
+        assertTrue(send(InviteePersonalPart.KeyPacket.CALENDAR, over = false, taken = true))
+        assertEquals(listOf("personal"), steps)
+        // Not taken: the answer is not sent a second time for it, and the user is told now.
+        assertTrue(rsvp, rsvp.contains("if (!rsvpRetryable) { clearSentEdit(") && !rsvp.contains("ownPartGivenUp("))
+        assertTrue(InviteePersonalPart.reportsUnsaved(saved = false, settled = true))
     }
 }

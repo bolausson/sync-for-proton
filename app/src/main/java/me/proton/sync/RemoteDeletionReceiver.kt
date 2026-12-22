@@ -109,7 +109,7 @@ class RemoteDeletionReceiver : BroadcastReceiver() {
                 // Contacts sync runs on the linked address-book account.
                 val am = AccountManager.get(context)
                 val ab = am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK).firstOrNull {
-                    am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) == accountName || it.name == accountName
+                    am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) == accountName
                 } ?: return
                 val bundle = SyncScheduling.userSyncExtras(context, accountName, answering = ab)
                 ContentResolver.requestSync(ab, SyncConstants.AUTHORITY_CONTACTS, bundle)

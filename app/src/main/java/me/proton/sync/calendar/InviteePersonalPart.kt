@@ -43,11 +43,8 @@ internal object InviteePersonalPart {
      * phone's colour ([phoneColor]) if it changed it, else Proton's ([protonColor]), as the upload sends every colour: the
      * nearest of Proton's 20 (PersonalBaseline.colorOf), which is the one Proton holds, as Proton takes no other.
      *
-     * None for an invitation from one Proton account to another that no client of Proton's has [takenOver] yet: it came with an
-     * AddressKeyPacket, and Proton takes this member's part only once a SharedKeyPacket for the calendar is there, which its
-     * clients put there first (PUT events/{id}/upgrade, web's reencryptSharedEvent). It refused the part (HTTP 422, Code 2000),
-     * and the app told the user at every change of a reminder that Proton had refused the event. The reminder stays on the
-     * phone, as in 2.2.9, and goes with the first upload after the invitation was answered or changed in a Proton app.
+     * None where no key packet of the event is known ([takenOver] false, [keyPacketOf]): Proton takes this member's part only
+     * where the event's key is wrapped to the calendar's (HTTP 422, Code 2000, "Missing SharedKeyPacket").
      */
     fun plan(
         baseline: String?,
@@ -69,6 +66,32 @@ internal object InviteePersonalPart {
             remindersFromPhone = reminders,
             colorFromPhone = color
         )
+    }
+
+    /** Where an invitation's event key is wrapped to: the [CALENDAR]'s, only an [ADDRESS] of this account, or [NONE] known. */
+    enum class KeyPacket { CALENDAR, ADDRESS, NONE }
+
+    /**
+     * Which key packet an invitation has. One from another Proton account comes with an AddressKeyPacket ([address]) alone, until
+     * a client of Proton's puts a SharedKeyPacket ([shared]) for the calendar there, which it does before it saves this member's
+     * reminders (PUT events/{id}/upgrade, web's reencryptSharedEvent). The app does the same since 2.2.11 (B-126,
+     * CalendarSyncAdapter.takeOver); 2.2.10 left such a reminder on the phone until the invitation was answered in a Proton app.
+     */
+    fun keyPacketOf(shared: String?, address: String?): KeyPacket = when {
+        !shared.isNullOrBlank() -> KeyPacket.CALENDAR
+        !address.isNullOrBlank() -> KeyPacket.ADDRESS
+        else -> KeyPacket.NONE
+    }
+
+    /**
+     * Sends this member's part ([push]: whether Proton took it) of an invitation with the key packet [packet], taken over into its
+     * calendar first where that is for this account's address alone ([takeOver]). Whatever becomes of the take-over, as Proton's
+     * Android calendar does (UpgradeEventUseCase): its answer can be lost, or web did it meanwhile and Proton refuses a second one,
+     * and then Proton takes the part. Where it was not done Proton refuses it, which is dealt with as any other refusal.
+     */
+    fun send(packet: KeyPacket, takeOver: () -> Boolean, push: () -> Boolean): Boolean {
+        if (packet == KeyPacket.ADDRESS) takeOver()
+        return push()
     }
 
     /**

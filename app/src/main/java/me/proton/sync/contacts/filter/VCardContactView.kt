@@ -137,6 +137,10 @@ class VCardContactView(
                 name !in KNOWN_EXTENDED && !name.startsWith("X-PM-") &&
                     !property.value.isNullOrBlank()
             }
+            // A post office box or a building alone, which no field of the rules names (2.2.11, B-125).
+            is ezvcard.property.Address ->
+                with(property) { listOf(streetAddress, locality, region, postalCode, country) }.all { it.isNullOrBlank() } &&
+                    (property.poBoxes + property.extendedAddresses).any { !it.isNullOrBlank() }
             else -> property.javaClass !in ACCOUNTED_FOR
         }
     }

@@ -371,7 +371,7 @@ class ProtonFieldFormsTest {
         // Proton's current copy, read for the edit's upload, gives the forms back in ProtonFieldForms.keepAll, after the text a
         // download before 2.2.10 cut (R7C-LEGACY-CUT-VALUES), so that the steps after it see the phone's fields as Proton's.
         val keep = adapter.substringAfter("private fun keepProtonsForms(").substringBefore(" private fun ")
-        assertTrue(keep, keep.contains("ProtonFieldForms.keepAll(vCard, serverCard, trimmedCard, phone, recordedServerFn, phone.names.nicknameLayout, ContactsMapper::isShowable)"))
+        assertTrue(keep, keep.contains("ProtonFieldForms.keepAll(vCard, serverCard, trimmedCard, phone, recordedServerFn, phone.names.nicknameLayout, ContactsMapper::isShowable, PhotoLikeness::samePicture)"))
         val preserve = adapter.substringAfter("private suspend fun preserveServerOnlyProperties(").substringBefore(" private fun ")
         assertTrue(preserve, preserve.contains("keepProtonsForms(vCard, serverCard, trimmedCard, recordedServerFn, protonContactId, phone)"))
         // A property of some other program's goes up whole, its parameters with it.

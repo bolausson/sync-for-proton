@@ -544,6 +544,7 @@ class ContactDateRewriteTest {
             "called in the upload branch, right before the upload",
             flat.contains(
                 "} else { rewriteBasicFormContactDates(account, parentAccountName, provider, allContacts, activeConflictIds) " +
+                    "val waiting = prepareForUpload(account, parentAccountName, provider, allContacts, contactLabels, uploadGroups.listed) " +
                     "uploadDirtyContacts(account, parentAccountName, provider, syncResult,"
             ),
         )

@@ -471,7 +471,7 @@ class ContactsRunNotesTest {
                 "return leaveToItsEdit(provider, account, existing, memberships) }"
         ))
         // What the batch left, read before the photos take their time; the flag cleared last, against it.
-        val copy = write.indexOf("val writtenCopy = PhoneCopyStore(provider, account).written(rawContactId)")
+        val copy = write.indexOf("val writtenCopy = phoneCopies.written(rawContactId)")
         assertTrue(write, copy in 0 until write.indexOf("ContactsMapper.writePhotos("))
         assertTrue(write, write.trimEnd().endsWith("settleDownload(provider, account, rawContactId, writtenCopy, photoStored) return ContactStep.WRITTEN"))
         assertFalse(write, write.contains("clearContactDirtyFlag"))
@@ -602,5 +602,45 @@ class ContactsRunNotesTest {
         assertTrue(body("private fun snapshotDirtyContacts(").trimEnd().endsWith(
             "runNotes?.uploading(dirtyContacts.map { it.rawContactId }) return dirtyContacts"
         ))
+    }
+
+    @Test
+    fun `a group renamed or deleted on the phone while the run worked is left for a sync of its own (B-125)`() {
+        fun group(id: Long, title: String, synced: String? = title, deleted: Boolean = false, source: String? = "l$id") =
+            ContactGroupLinks.PhoneGroup(id, title, source, synced, deleted, dirty = true)
+        val notes = ContactsRunNotes(emptyList())
+        assertFalse("groups not read", notes.leavesGroupChange(listOf(group(1, "B", "A"))))
+        notes.groupsRead = listOf(group(1, "A"), group(2, "Refused", "Old"), group(3, "C", deleted = true), group(4, "D"))
+        // As the run read them: a rename or deletion Proton refused is tried by every sync, and asks for none.
+        assertFalse(notes.leavesGroupChange(listOf(group(1, "A"), group(2, "Refused", "Old"), group(3, "C", deleted = true))))
+        assertTrue("renamed since", notes.leavesGroupChange(listOf(group(1, "B", "A"))))
+        assertTrue("deleted since", notes.leavesGroupChange(listOf(group(4, "D", deleted = true))))
+        // Proton's own new name, written by this run, and a group made on the phone, which goes up with its first contact.
+        assertFalse(notes.leavesGroupChange(listOf(group(1, "New", "New"), group(9, "Mine", null, source = null))))
+        assertFalse(notes.leavesGroupChange(null))
+        val source = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(source.contains("runNotes?.groupsRead = contactLabels.phoneGroups"))
+        // Neither signed off as the run's own, or its request is taken for an echo, nor left to the next scheduled sync.
+        assertTrue(source.contains("if (notes?.leavesGroupChange(ContactGroupRows.read(provider, account)) == true) return null"))
+    }
+
+    @Test
+    fun `an edit made while Android's own upload sync ran gets a sync of its own (B-125)`() {
+        val source = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace("\r\n", "\n")
+        fun body(signature: String): String {
+            assertTrue(signature, source.contains(signature))
+            return source.substringAfter(signature).substringBefore("\n    }\n").lines().filterNot { it.trim().startsWith("//") }
+                .joinToString(" ").replace(Regex("\\s+"), " ")
+        }
+        // Android drops the request of an edit made meanwhile as the running sync's double, so on Manual only it waited for the
+        // user's next one. Asked once the run is saved, and only after a clean one: a failed one is tried again anyway.
+        val run = body("private fun doPerformSync(")
+        val asks = run.indexOf("if (err == null && !syncResult.hasError()) askForSyncOfEditDuringRun(account, parentAccountName, provider, extras, notes)")
+        assertTrue(run, asks > run.indexOf("SyncUtils.savePostSyncResult(") && run.contains("val notes = runNotes runNotes = null"))
+        val ask = body("private fun askForSyncOfEditDuringRun(")
+        assertTrue(ask, ask.contains("if (notes == null || !SyncScheduling.isAndroidsUploadSync(extras)) return"))
+        assertTrue(ask, ask.contains("val leaves = notes.leavesEdit(dirtyRows(account, provider) ?: return, PhoneCopyStore(provider, account)::changedSince) || notes.leavesGroupChange(ContactGroupRows.read(provider, account)) if (!leaves) return"))
+        // The address book's account, with the interval and the pause of the account it belongs to.
+        assertTrue(ask, ask.contains("SyncScheduling.requestSyncForEditDuringRun(context, account, SyncConstants.AUTHORITY_CONTACTS, parentAccountName)"))
     }
 }

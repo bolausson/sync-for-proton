@@ -279,24 +279,28 @@ object SyncScheduling {
     internal fun androidsUploadSync(upload: Boolean, appRequest: Boolean): Boolean = upload && !appRequest
 
     /**
-     * Ask for the calendar sync of an edit the user made while Android's own upload sync of [account] ran, which that sync
-     * did not send and whose request Android dropped (CalendarSyncAdapter.askForSyncOfEditDuringRun, 2.2.10, round 11), or, with
+     * Ask for the [authority] sync of an edit the user made while Android's own upload sync of [account] ran, which that sync
+     * did not send and whose request Android dropped (askForSyncOfEditDuringRun of either adapter; the calendar's since 2.2.10,
+     * round 11, the contacts' since 2.2.11, B-125, where [account] is the address book of [parentAccountName]), or, with
      * [followUp], of a change that a sync could not send before a download it did not make ([requestFollowUpSync]): it
      * stands in for the sync Android starts after an edit, so it runs on "Manual only" as that one does
      * ([endsUnaskedRun]), and like it not while automatic sync is off or the account is paused. With the running sync's id
      * ([putRunningSyncId]), or Android would take it for that sync's double as well.
      */
-    internal fun requestSyncForEditDuringRun(context: Context, account: Account, followUp: Boolean = false) {
-        val extras = putRunningSyncId(Bundle(), account, SyncConstants.AUTHORITY_CALENDAR)
+    internal fun requestSyncForEditDuringRun(
+        context: Context, account: Account, authority: String, parentAccountName: String, followUp: Boolean = false
+    ) {
+        val extras = putRunningSyncId(Bundle(), account, authority)
+        val type = if (authority == SyncConstants.AUTHORITY_CALENDAR) "calendar" else "contacts"
         if (followUp) extras.putBoolean(SyncConstants.EXTRA_FOLLOW_UP, true)
         val decision = requestBackgroundSync(
-            context, account, SyncConstants.AUTHORITY_CALENDAR, account.name, extras, manualOnlyApplies = false
+            context, account, authority, parentAccountName, extras, manualOnlyApplies = false
         )
         SyncLog.i(
             TAG,
-            "A change made on the phone is left after this calendar sync of '${account.name}': " +
+            "A change made on the phone is left after this $type sync of '$parentAccountName': " +
                 if (decision == BackgroundRequest.SEND) "another one is asked for, which sends it"
-                else "it waits for the next one (${decision.reason("calendar")})"
+                else "it waits for the next one (${decision.reason(type)})"
         )
     }
 
@@ -329,7 +333,9 @@ object SyncScheduling {
             manual = run.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false),
             followUp = run.getBoolean(SyncConstants.EXTRA_FOLLOW_UP, false),
         )
-        if (how == FollowUp.ORDINARY) return requestSyncForEditDuringRun(context, account, followUp = true)
+        if (how == FollowUp.ORDINARY) return requestSyncForEditDuringRun(
+            context, account, SyncConstants.AUTHORITY_CALENDAR, account.name, followUp = true
+        )
         val preparing = FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)
         if (how == FollowUp.USERS && !preparing) {
             val extras = userSyncExtras(context, account.name, answering = account)
@@ -344,6 +350,24 @@ object SyncScheduling {
                 else -> "another one is asked for, which sends it"
             }
         )
+    }
+
+    /**
+     * The calendar sync that asks what became of an email to guests (SyncWorker.syncForEmailsIn): as the user's own after one the
+     * user started ([manual]: while Android's automatic sync is off it runs no other), else an ordinary one, on Manual only too, as
+     * Android's upload after an edit. None for an account that is gone, or whose emails nobody waits for any more.
+     */
+    internal fun requestSyncForEmails(context: Context, accountName: String, manual: Boolean) {
+        val account = AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).firstOrNull { it.name == accountName } ?: return
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (me.proton.sync.calendar.UnsureEmailStore.read(prefs, accountName).isEmpty()) return
+        if (manual && !FullResyncHold.isPreparing(accountName, SyncConstants.AUTHORITY_CALENDAR)) {
+            ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, userSyncExtras(context, accountName))
+        } else {
+            val decision = requestBackgroundSync(context, account, SyncConstants.AUTHORITY_CALENDAR, accountName, Bundle(), manualOnlyApplies = false)
+            if (decision != BackgroundRequest.SEND) return
+        }
+        SyncLog.i(TAG, "A calendar sync of '$accountName' is asked for: whether an email to guests was sent is not known")
     }
 
     /**
@@ -749,7 +773,7 @@ object SyncScheduling {
      */
     internal fun linkedAddressBook(am: AccountManager, parent: Account, addressBooks: Array<Account>): Account? =
         addressBooks.firstOrNull { am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) == parent.name }
-            ?: addressBooks.firstOrNull { it.name == SyncUtils.addressBookAccountName(am, parent) }
+            ?: addressBooks.firstOrNull { it.name == parent.name && !SyncUtils.isAddressBookOfAnother(am, it.name, parent.name) }
 
     private fun clearPeriodicSyncs(context: Context) {
         val am = AccountManager.get(context)

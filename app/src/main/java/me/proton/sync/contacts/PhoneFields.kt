@@ -87,7 +87,8 @@ internal object PhoneFields {
     private fun nameRows(card: VCard, mode: ContactNameMode): List<NewRow> {
         val display = card.formattedName?.value
         val phonetic = PHONETIC.mapNotNull { (column, property) -> card.getExtendedProperty(property)?.value?.let { column to it } }
-        val name = card.structuredName
+        // One of empty parts, as Proton web's editor writes it, is none (2.2.11, B-125): Android split the display name anyway.
+        val name = card.structuredName?.takeIf { ContactsSyncAdapter.hasStructuredName(card) || card.formattedName == null }
         if (name != null) {
             val shown = if (display != null) mapOf(StructuredName.DISPLAY_NAME to display) else emptyMap()
             return listOf(NewRow(StructuredName.CONTENT_ITEM_TYPE, columnsOf(name) + shown + phonetic))
@@ -120,7 +121,7 @@ internal object PhoneFields {
      * already has a nickname on Proton keeps it; borrowing that slot would overwrite something the user actually entered.
      */
     fun borrowedNickname(card: VCard, mode: ContactNameMode): String? =
-        if (mode == ContactNameMode.NICKNAME && card.structuredName == null && card.nickname?.values.isNullOrEmpty()) card.formattedName?.value else null
+        if (mode == ContactNameMode.NICKNAME && !ContactsSyncAdapter.hasStructuredName(card) && card.nickname?.values.isNullOrEmpty()) card.formattedName?.value else null
 
     /**
      * The same read back, for an upload's [card] built from the rows of [phone]: the display name of a contact without a name

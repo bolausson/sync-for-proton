@@ -174,6 +174,7 @@ object IcsSerializer {
         if (name.isNotBlank()) calendar.properties.add(XProperty("X-WR-CALNAME", name))
 
         vevents.forEach(::dropRepeatedSingletons)
+        vevents.forEach(::sendsNothing)
         // A VTIMEZONE the SOURCE supplied travels with its events. One is never INVENTED.
         //
         // Three attempts were made at inventing one and all three shipped wrong rules. ical4j's
@@ -201,6 +202,19 @@ object IcsSerializer {
         CalendarOutputter(false).output(calendar, bos) // validation OFF (see CalendarBackupBuilder)
         return bos.toString(Charsets.UTF_8.name())
     }
+
+    /**
+     * SCHEDULE-AGENT=NONE on [event]'s organiser and guests (2.2.11, B-127), as the recovery screen's copy has it (PhoneCopyEvents): a
+     * calendar server that sends invitations itself (RFC 6638) would else invite every guest again when the file is imported there.
+     */
+    private fun sendsNothing(event: VEvent) {
+        for (property in event.properties) {
+            if (property.name !in setOf("ORGANIZER", "ATTENDEE")) continue
+            property.parameters.replace(net.fortuna.ical4j.model.parameter.XParameter(SCHEDULE_AGENT, "NONE"))
+        }
+    }
+
+    private const val SCHEDULE_AGENT = "SCHEDULE-AGENT"
 
     /**
      * A VTIMEZONE built from the platform's own timezone database.

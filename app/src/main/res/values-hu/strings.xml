@@ -578,6 +578,10 @@
     <string name="notification_events_rejected_guests_create">vendégeket csak a saját naptáraiban hívhat meg. Az esemény csak ezen a telefonon maradt meg; távolítsa el a vendégeket, vagy helyezze át az egyik saját naptárába a szinkronizáláshoz.</string>
     <string name="notification_events_rejected_guests_update">vendégeket tartalmazó eseményeket csak ennek a megosztott naptárnak a tulajdonosa módosíthat, ezért ez a módosítás nem lett mentve a Protonba.</string>
     <string name="notification_events_rejected_delete">ez a fiók nem törölheti a Protonban, ezért a következő szinkronizáláskor visszakerül erre a telefonra.</string>
+    <string name="notification_events_rejected_emails">az eseményt a Proton elmentette, de egy e-mailt nem sikerült elküldeni a vendégeinek. Módosítsa újra az eseményt az újrapróbálkozáshoz, vagy értesítse őket saját maga.</string>
+    <string name="notification_unsure_email_title">Elment ez az e-mail?</string>
+    <string name="notification_unsure_email_body">A kapcsolat megszakadt, miközben egy e-mail a(z) „%1$s“ eseményről a következő címekre ment: %2$s, és a Proton már nem tudja megmondani, hogy elment-e. Nézze meg az elküldött levelek mappáját a Proton Mailben. Ha az e-mail ott van, húzza el ezt az értesítést. Ha nincs, koppintson az Újraküldés gombra.</string>
+    <string name="notification_unsure_email_again">Újraküldés</string>
     <string name="notification_events_rejected_personal">az emlékeztetőit vagy a színét nem sikerült menteni a Protonba, ezért egyelőre csak ezen a telefonon érvényesek. Módosítsa őket újra az újrapróbálkozáshoz.</string>
     <string name="notification_events_rejected_untitled">(nincs cím)</string>
     <string name="notification_new_event_hold_untitled">(nincs cím)</string>

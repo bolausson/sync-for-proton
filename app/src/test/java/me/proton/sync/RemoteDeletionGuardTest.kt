@@ -429,7 +429,7 @@ class RemoteDeletionGuardTest {
         ))
         val conflicts = File("src/main/java/me/proton/sync/calendar/EventConflictGuard.kt").readText().replace("\r\n", "\n")
         val all = conflicts.substringAfter("fun forgetAll(").substringBefore("\n    }\n")
-        assertTrue(all, all.contains("prefs(c).edit().remove(heldKey(accountName)).remove(localWinsKey(accountName)).apply()"))
+        assertTrue(all, all.contains("prefs(c).edit().remove(heldKey(accountName)).remove(localWinsKey(accountName)).remove(restoreKey(accountName)).remove(comingBackKey(accountName)).apply()"))
         val failures = guard.substringAfter("private fun forgetRemovalFailures(").substringBefore("\n    }\n")
         for (line in listOf(
             "me.proton.sync.calendar.EventRemovalFailures.forgetAll(p, a)",

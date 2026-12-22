@@ -212,8 +212,7 @@ internal object CancelledSingleEdits {
      * series' update mail its guests beside the occurrence's cancellation (2.2.10, review finding F2 of the merge of B-119).
      */
     fun ownChange(values: List<String?>, baseline: String, toldApart: Set<String>, zone: String): Boolean =
-        EventConflictGuard.fingerprintOf(values) != baseline &&
-            (toldApart.isEmpty() || EventConflictGuard.fingerprintOf(withoutDates(values, toldApart, zone)) != baseline)
+        guestsSeeAChange(values, baseline) && (toldApart.isEmpty() || guestsSeeAChange(withoutDates(values, toldApart, zone), baseline))
 
     /**
      * [values] with each value of its EXDATE column that names an occurrence of [dates] taken out (the same text, or the

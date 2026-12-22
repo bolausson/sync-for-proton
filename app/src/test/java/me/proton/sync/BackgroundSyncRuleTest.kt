@@ -936,7 +936,11 @@ class BackgroundSyncRuleTest {
         // SyncScheduling asks Android in those two places, and for the one more sync a change left by the user's own waits for
         // (requestFollowUpSync, 2.2.10), with userSyncExtras. Every request made anywhere else takes userSyncExtras or
         // forcedResyncExtras ("every sync the user starts takes its extras from SyncScheduling", above).
-        assertEquals(3, src.lines().count { it.contains("ContentResolver.requestSync(") })
+        // Since 2.2.11 also for the sync that asks what became of an email to guests, after one the user started.
+        assertEquals(4, src.lines().count { it.contains("ContentResolver.requestSync(") })
+        assertTrue(squash(code(body(scheduling(), "internal fun requestSyncForEmails("))).contains(
+            "ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, userSyncExtras(context, accountName))"
+        ))
         assertTrue(squash(code(body(scheduling(), "fun requestCatchUpSyncs("))).contains("ContentResolver.requestSync( account, authority, catchUpExtras("))
         assertTrue(squash(code(body(scheduling(), "internal fun requestFollowUpSync("))).contains(
             "val extras = userSyncExtras(context, account.name, answering = account) extras.putBoolean(SyncConstants.EXTRA_FOLLOW_UP, true) " +

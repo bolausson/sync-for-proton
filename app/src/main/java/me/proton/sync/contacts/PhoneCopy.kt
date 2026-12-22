@@ -102,6 +102,9 @@ internal class PhoneCopy(
     /** The label ids of the groups the upload names (ContactsSyncAdapter.labelsAfterUpload). */
     var sentLabels: Set<String> = emptySet()
 
+    /** Each address of Proton's copy the upload is built on, with the ids of the groups Proton has it in (ContactsSyncAdapter.tieGroups). */
+    var addressLabels: List<Pair<String, Set<String>>> = emptyList()
+
     /**
      * Whether the contact had no row left when the upload's card was built from them (ContactsSyncAdapter
      * .buildVCardFromAndroid), as one deleted on the phone since the upload took its list has none (ContactsSyncAdapter
@@ -370,6 +373,29 @@ internal class PhoneCopyStore(private val provider: ContentProviderClient, priva
             }
         }
         return if (written && settled.unchanged) PhoneCopy.digestOf(rows(rawContactId)) else null
+    }
+
+    /**
+     * The data row of raw contact [rawContactId] that holds Samsung's portrait as a download put it there, unchanged since; null for
+     * one the user set, for none, and where the record does not say. A download of a copy without a portrait takes that row off
+     * ([removePortrait]; 2.2.11, B-125): left there, a portrait deleted in Proton web came back with the phone's next edit.
+     */
+    fun protonsPortrait(rawContactId: Long): DataRow? {
+        val copy = read(rawContactId)
+        return copy.photoRows[ShownFields.Kind.PORTRAIT]?.takeIf { copy.record?.isRow(ShownFields.Kind.PORTRAIT, it) == true }
+    }
+
+    /** Takes [row], Samsung's portrait ([protonsPortrait]), off raw contact [rawContactId], only while it is as it was read. */
+    fun removePortrait(rawContactId: Long, row: DataRow) {
+        try {
+            provider.delete(
+                SyncUtils.asCallerSyncAdapter(Data.CONTENT_URI, account),
+                "${Data._ID} = ? AND ${Data.RAW_CONTACT_ID} = ? AND ${Data.MIMETYPE} = ? AND ${Data.DATA_VERSION} = ?",
+                arrayOf(row.id.toString(), rawContactId.toString(), ContactsMapper.SAMSUNG_PROFILE_CARD_MIMETYPE, row.version.toString())
+            )
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not take a portrait deleted on Proton off raw contact $rawContactId (${e.javaClass.simpleName})")
+        }
     }
 
     /** What a download's batch left in raw contact [rawContactId], read right after it, for [settleDownload]; null when it cannot be read. */

@@ -111,7 +111,7 @@ class LocalEditsTest {
         // guests, times). Only a held or just raised collision is skipped, and only a live event waits for default reminders
         // that could not be read, which a tombstone takes none of.
         val apply = body("private suspend fun applyFetchedEvents(")
-        val skip = apply.indexOf("if (collision == LocalCollision.SKIP_EVENT) continue")
+        val skip = apply.indexOf("if (collision == LocalCollision.SKIP_EVENT) {")
         val waits = apply.indexOf("if (collision == LocalCollision.APPLY_SERVER && leavesForUnknownDefaults(account, event, ctx, syncResult)) continue")
         assertTrue(apply, skip >= 0 && waits > skip && apply.indexOf("val androidEventId = writeFetchedEventRows(") > waits)
         assertFalse(apply, apply.contains("APPLY_TO_DELETED"))
@@ -155,9 +155,9 @@ class LocalEditsTest {
     @Test
     fun `the reclaim takes a deleted row only where no live one carries the event's id`() {
         val reclaim = body("private fun findLocalEventBySyncId(")
-        assertTrue(reclaim, reclaim.contains("arrayOf(CalendarContract.Events._ID, CalendarContract.Events.DELETED, CalendarContract.Events.ORIGINAL_SYNC_ID)"))
+        assertTrue(reclaim, reclaim.contains("arrayOf( CalendarContract.Events._ID, CalendarContract.Events.DELETED, CalendarContract.Events.ORIGINAL_SYNC_ID, CalendarContract.Events.STATUS )"))
         assertTrue(reclaim, reclaim.contains("while (live == null && c.moveToNext()) {"))
-        assertTrue(reclaim, reclaim.contains("if (isException) continue"))
+        assertTrue(reclaim, reclaim.contains("if (isException && !single || single && c.getInt(3) == CalendarContract.Events.STATUS_CANCELED) continue"))
         assertTrue(reclaim, reclaim.contains("if (c.isNull(1) || c.getInt(1) == 0) live = id else if (deleted == null) deleted = id } live ?: deleted }"))
         // Adopted, it is mapped like any row, which is what lets its deletion reach Proton.
         val apply = body("private suspend fun applyFetchedEvents(")
@@ -171,7 +171,11 @@ class LocalEditsTest {
         val mail = body("private fun mailDeletionCancellations(")
         assertTrue(mail, mail.contains(
             "val guests = deletedEventGuests( recorded = prefs.getStringSet(SyncPreferences.eventAttendeesKey(mapping.protonEventId), null), " +
-                "onRow = onRow, asSynced = GuestBaseline.asSynced(mapping.guestFingerprint, GuestBaseline.of(onRow, guestOwnAddresses(account.name))) )"
+                "onRow = onRow, asSynced = GuestBaseline.asSynced(mapping.guestFingerprint, GuestBaseline.of(onRow, guestOwnAddresses(account.name))), " +
+                "sent = prefs.getStringSet(\"invite_sent_\${mapping.protonEventId}\", null).orEmpty() + " +
+                "rows.filter { it.status in ANSWERED }.map { it.email }, " +
+                "failed = if (mapping.protonEventId in prefs.getStringSet(UNCLEAR_FAILURES, null).orEmpty()) emptySet() " +
+                "else prefs.getStringSet(\"invite_failed_\${mapping.protonEventId}\", null).orEmpty() ) + joinedAfterEdit(provider, account, androidEventId, mapping)"
         ))
         assertTrue(mail, mail.contains(
             "val times = DeletedEventTimes.of( mapping.cachedDtStartLine, mapping.cachedDtEndLine, mapping.cachedRrule, " +
@@ -224,7 +228,7 @@ class LocalEditsTest {
         val cursor = restore.indexOf("resetCalendarCursor(account, mapping.protonCalendarId)")
         assertTrue(restore, mapping >= 0 && row > mapping && cursor > row)
         val apply = body("private suspend fun applyFetchedEvents(")
-        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId(provider, androidCalId, event.id) else null"))
+        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId( provider, androidCalId, event.id, single = !extractEventCacheFields(event).recurrenceId.isNullOrBlank() ) else null"))
     }
 
     private companion object {

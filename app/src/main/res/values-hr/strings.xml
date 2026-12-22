@@ -596,6 +596,10 @@
     <string name="notification_events_rejected_guests_create">goste možete pozvati samo u kalendarima koje posjedujete. Događaj je ostao samo na ovom telefonu; uklonite goste ili ga premjestite u jedan od svojih kalendara da bi se sinkronizirao.</string>
     <string name="notification_events_rejected_guests_update">samo vlasnik ovog dijeljenog kalendara može mijenjati događaje s gostima, pa ova promjena nije spremljena u Proton.</string>
     <string name="notification_events_rejected_delete">ovaj ga račun ne može izbrisati u Protonu, pa će se vratiti na ovaj telefon pri sljedećoj sinkronizaciji.</string>
+    <string name="notification_events_rejected_emails">događaj je spremljen u Proton, ali e-pošta njegovim gostima nije se mogla poslati. Ponovno promijenite događaj kako biste pokušali opet ili ih sami obavijestite.</string>
+    <string name="notification_unsure_email_title">Je li ova e-pošta poslana?</string>
+    <string name="notification_unsure_email_body">Veza se prekinula dok se e-pošta o događaju „%1$s“ slala na %2$s, a Proton više ne može reći je li otišla. Pogledajte u mapu poslane pošte u Proton Mailu. Ako je e-pošta ondje, odbacite ovu obavijest. Ako nije, dodirnite Pošalji ponovno.</string>
+    <string name="notification_unsure_email_again">Pošalji ponovno</string>
     <string name="notification_events_rejected_personal">vaši podsjetnici ili boja nisu se mogli spremiti u Proton, pa zasad vrijede samo na ovom telefonu. Promijenite ih ponovno kako biste pokušali opet.</string>
     <string name="notification_events_rejected_untitled">(bez naslova)</string>
     <string name="notification_new_event_hold_untitled">(bez naslova)</string>

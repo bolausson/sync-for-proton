@@ -91,6 +91,59 @@ internal object StartOver {
     fun isFresh(prefs: SharedPreferences, accountName: String): Boolean =
         prefs.contains(SyncPreferences.startOverEventsKey(accountName)) || prefs.getBoolean(SyncPreferences.startOverContactsKey(accountName), false)
 
+    /**
+     * The app starts with a new sync database while accounts of it are on the phone: its storage was cleared in Android's settings,
+     * which leaves the accounts and their contacts and events (2.2.11, B-127). The first syncs of each then follow the rules of a
+     * start-over, by the same marks: without them Proton's copy went over changes not sent yet, and contacts only this phone has
+     * were removed as leftovers. Not for an account that has the marks already ([clear]), nor one with nothing on the phone, a new
+     * one; where that cannot be read, as clearing the storage takes the permissions too, it counts as having some. Never throws.
+     */
+    fun markNewDatabase(context: Context) {
+        try {
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            // While Android does not know the app's account types it lists none of them: done at a start that does.
+            val known = DatabaseEncryption.accountsHere(context) != null
+            prefs.edit().apply { if (known) remove(MARKS_OWED) else putBoolean(MARKS_OWED, true) }.commit()
+            for (account in AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)) {
+                if (isFresh(prefs, account.name) || !hasRows(context, account)) continue
+                prefs.edit()
+                    .putString(SyncPreferences.startOverEventsKey(account.name), StartOverEvents.newMark(prefs, account.name, System.currentTimeMillis()))
+                    .putBoolean(SyncPreferences.startOverContactsKey(account.name), true)
+                    // The setting that says the user chose this name went with the others. Without it the start-up migration renames
+                    // an account not named by an address (ProtonSyncApp.migrateParentAccountNames), whose calendars it may not write
+                    // without the permissions, and the start after that removed the account with every contact and event of it.
+                    .putBoolean(SyncPreferences.displayNameUserChosenKey(account.name), true)
+                    .commit()
+                openRecords(prefs, account.name)
+                SyncLog.w(TAG, "The app has a new sync database, but contacts or events of an account are on the phone: its first syncs link them")
+            }
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Whether an account's contacts and events are on the phone could not be told (${e.javaClass.simpleName})")
+        }
+    }
+
+    /** [markNewDatabase] where an earlier start owed it, asked at every start. */
+    fun markIfOwed(context: Context) {
+        if (PreferenceManager.getDefaultSharedPreferences(context).getBoolean(MARKS_OWED, false)) markNewDatabase(context)
+    }
+
+    private const val MARKS_OWED = "start_over_marks_owed"
+
+    /** Whether contacts or synced events of [account] are on the phone; true too where that cannot be read. */
+    private fun hasRows(context: Context, account: Account): Boolean = try {
+        fun any(uri: android.net.Uri, selection: String, vararg args: String) =
+            context.contentResolver.query(uri, arrayOf("_id"), selection, args, null)?.use { it.count > 0 } != false
+        any(
+            android.provider.CalendarContract.Events.CONTENT_URI, "account_name = ? AND account_type = ? AND _sync_id IS NOT NULL",
+            account.name, ProtonSyncApp.ACCOUNT_TYPE
+        ) || any(
+            android.provider.ContactsContract.RawContacts.CONTENT_URI, "account_name = ? AND account_type = ?",
+            SyncUtils.addressBookAccountName(AccountManager.get(context), account), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK
+        )
+    } catch (e: Exception) {
+        true
+    }
+
     private fun opensAgain(): DataRecovery.Reason? {
         SyncLog.i(TAG, "The app's data opens again: nothing is given up")
         return null

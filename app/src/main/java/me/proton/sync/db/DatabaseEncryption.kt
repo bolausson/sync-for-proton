@@ -121,10 +121,13 @@ object DatabaseEncryption {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .let { if (it.contains(KEY_FAILS_SINCE_BOOT)) it.edit().remove(KEY_FAILS_SINCE_BOOT).apply() }
 
-        if (!dbFile.exists()) {
+        if (!dbFile.exists() && !adoptLeftCopy(dbFile, passphrase)) {
             SyncLog.i(TAG, "New database; it will be created encrypted")
+            me.proton.sync.recovery.StartOver.markNewDatabase(context)
             return Prepared(passphrase)
         }
+        me.proton.sync.recovery.StartOver.markIfOwed(context)
+        if (!alreadyEncrypted && !isPlaintext(dbFile)) return Prepared(passphrase)
         if (alreadyEncrypted) return Prepared(passphrase)
 
         SyncLog.i(TAG, "Found a plaintext sync database; converting it to an encrypted one")
@@ -235,6 +238,25 @@ object DatabaseEncryption {
     }
 
     /**
+     * Puts the checked copy into place that a version before 2.2.11 left beside no database, ended between deleting the old file and
+     * renaming it ([convertInPlace]; B-127). Only one that opens with [passphrase] and has its schema version, which goes in last.
+     */
+    private fun adoptLeftCopy(dbFile: File, passphrase: ByteArray): Boolean {
+        val tmp = File(dbFile.parentFile, TMP_NAME)
+        if (!tmp.exists()) return false
+        val complete = try {
+            net.zetetic.database.sqlcipher.SQLiteDatabase.openDatabase(
+                tmp.absolutePath, passphrase.copyOf(), null, net.zetetic.database.sqlcipher.SQLiteDatabase.OPEN_READWRITE, null,
+            ).use { it.version > 0 && tableCounts(it).isNotEmpty() }
+        } catch (e: Exception) {
+            false
+        }
+        val adopted = complete && tmp.renameTo(dbFile)
+        SyncLog.w(TAG, "No sync database, but an encrypted copy of one: " + if (adopted) "put into place" else "it cannot be used")
+        return adopted
+    }
+
+    /**
      * Copies every table into a new encrypted file, then puts it in place of the old one.
      *
      * Copying the schema and rows does not carry the schema version (`PRAGMA user_version`), and
@@ -309,13 +331,11 @@ object DatabaseEncryption {
             // this is meant to stop leaving on disk.
             File(dbFile.absolutePath + "-wal").delete()
             File(dbFile.absolutePath + "-shm").delete()
-            if (!dbFile.delete()) {
-                SyncLog.e(TAG, "Could not remove the plaintext database; keeping it")
-                tmp.delete()
-                return false
-            }
+            // Over the old file in one step (2.2.11, B-127): deleted first, an app ended in between was left with no database, and
+            // the next start made an empty one beside the complete copy.
             if (!tmp.renameTo(dbFile)) {
-                SyncLog.e(TAG, "Could not move the encrypted database into place")
+                SyncLog.e(TAG, "Could not move the encrypted database into place; keeping the plaintext one")
+                tmp.delete()
                 return false
             }
             SyncLog.i(TAG, "Converted $actual to an encrypted database at schema $version")

@@ -1189,6 +1189,32 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
+     * The key of an event ([keyPacketBytes], a key packet any key of the account opens) wrapped to calendar [calendarId]'s key: the
+     * SharedKeyPacket that takes an invitation over (2.2.11, CalendarSyncAdapter.takeOver). Null when the packet does not open, the
+     * calendar has no key here, or the calendar's own key does not open the new packet to the very same key: sent, such a packet
+     * would leave the event unreadable in every client.
+     */
+    fun wrapEventKeyForCalendar(accountName: String, calendarId: String, keyPacketBytes: ByteArray): ByteArray? {
+        val sessionKey = recoverSessionKey(keyPacketBytes, accountName) ?: return null
+        val calRing = goCalendarRings["$accountName:cal:$calendarId"] ?: run {
+            SyncLog.w(TAG, "wrapEventKeyForCalendar: no key ring for $accountName cal=$calendarId")
+            return null
+        }
+        return try {
+            val packet = calRing.encryptSessionKey(bridgeSessionKey(sessionKey))
+            val opened = calRing.decryptSessionKey(packet).bytes()
+            if (!opened.contentEquals(sessionKey.bytes)) {
+                SyncLog.e(TAG, "wrapEventKeyForCalendar: the new key packet does not open to the event's key; not used")
+                return null
+            }
+            packet
+        } catch (e: Throwable) {
+            SyncLog.w(TAG, "wrapEventKeyForCalendar: the event's key could not be wrapped for cal=$calendarId: ${e.message}")
+            null
+        }
+    }
+
+    /**
      * Split an armored PGP message into its KeyPacket (PKESK) and DataPacket (SEIPD) parts.
      * Returns a Pair of (keyPacketBytes, dataPacketBytes).
      *

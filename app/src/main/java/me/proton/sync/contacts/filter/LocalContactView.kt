@@ -190,7 +190,7 @@ object ContactFilterPreview {
             "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
                 "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
                 "${ContactsContract.RawContacts.DELETED} = 0",
-            arrayOf(accountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
+            arrayOf(bookName(context, accountName), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
             null,
         )?.use { c ->
             while (c.moveToNext()) names[c.getLong(0)] = c.getString(1)
@@ -217,6 +217,11 @@ object ContactFilterPreview {
         }
     }
 
+    /** The account's address book, by its link: a renamed account's keeps its old name until the app's next start. */
+    private fun bookName(context: Context, accountName: String): String = me.proton.sync.SyncUtils.addressBookAccountName(
+        android.accounts.AccountManager.get(context), android.accounts.Account(accountName, ProtonSyncApp.ACCOUNT_TYPE)
+    )
+
     private fun readGroupTitles(context: Context, accountName: String): Map<Long, String> {
         val titles = HashMap<Long, String>()
         context.contentResolver.query(
@@ -225,7 +230,7 @@ object ContactFilterPreview {
             "${ContactsContract.Groups.ACCOUNT_NAME} = ? AND " +
                 "${ContactsContract.Groups.ACCOUNT_TYPE} = ? AND " +
                 "${ContactsContract.Groups.DELETED} = 0",
-            arrayOf(accountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
+            arrayOf(bookName(context, accountName), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
             null,
         )?.use { c ->
             while (c.moveToNext()) c.getString(1)?.let { titles[c.getLong(0)] = it }
@@ -266,7 +271,7 @@ object ContactFilterPreview {
             projection,
             "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
                 "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
-            arrayOf(accountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
+            arrayOf(bookName(context, accountName), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
             null,
         )?.use { c ->
             while (c.moveToNext()) {

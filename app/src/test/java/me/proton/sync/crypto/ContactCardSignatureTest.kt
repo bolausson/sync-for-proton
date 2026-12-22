@@ -463,7 +463,8 @@ class ContactCardSignatureTest {
         assertTrue(copy, copy.contains("val card = parsedCard(keyFieldsToCarry(accountName, protonContactId, read))"))
         assertTrue(code(source("contacts/ContactsSyncAdapter.kt")).contains("private fun parsedCard(text: String): VCard? = VCardText.read(text)"))
         assertTrue(code(source("contacts/VCardText.kt")).contains(
-            "fun read(text: String): VCard? = Ezvcard.parse(text.replace(ESCAPED_BASE64, \"base64,\")).register(WebAddress.scribe).first()"
+            "fun read(text: String): VCard? = Ezvcard.parse(groupedAsWeb(text.replace(ESCAPED_BASE64, \"base64,\"))) " +
+                ".register(WebAddress.scribe).register(GenderAsWritten).register(ListedName.scribe).first()"
         ))
         // The card as read before 2.2.10 gives back texts only (ProtonFieldForms.restoreTrimmed), never a key field.
         assertTrue(copy, copy.contains("read.trimmedVCard()?.let(::parsedCard)"))

@@ -67,7 +67,7 @@ class StartOverTest {
             "contacts_rejected_repost_", "new_event_holds_",
         ),
         "an event by its Proton id, which its row keeps, or by the row itself" to listOf(
-            "conflict_held_", "conflict_local_wins_", "calendar_pending_cancels_", "restore_awaited_series_",
+            "conflict_held_", "conflict_local_wins_", "calendar_pending_cancels_", "calendar_unsure_emails_", "calendar_series_guests_", "calendar_restore_answers_", "calendar_coming_back_", "restore_awaited_series_",
             "remote_del_count_calendar_", "remote_del_pending_calendar_", "remote_del_approved_calendar_",
             "remote_del_confirmed_calendar_", "remote_del_rekeyed_calendar_", "event_delete_strikes_", "event_delete_noticed_",
             "event_download_strikes_", "event_download_noticed_", "event_remove_strikes_", "event_remove_noticed_",
@@ -76,14 +76,15 @@ class StartOverTest {
         "a pass done once, or what one found out about this phone" to listOf(
             "tz_retime_", "contact_date_rewrite_halted_", "contact_date_rewrite_late_", "filter_tel_uri_rejudged_", "blank_event_repair_",
             "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_",
-            "cancelled_edit_repair_",
+            "cancelled_edit_repair_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_",
+            "filter_address_rejudged_", "contact_local_refusals_retried_",
         ),
         "the last failure's text, until the next sync" to listOf(
             "last_sync_error_msg_contacts_", "last_sync_error_msg_calendar_", "verification_failed_contacts_",
             "verification_failed_calendar_", "verification_posted_at_",
         ),
         "a debug build's fixture" to listOf(
-            "debug_default_calendar_fixture_", "debug_calendar_settings_fixture_", "debug_own_rows_fixture_", "debug_refusal_fixture_",
+            "debug_default_calendar_fixture_", "debug_calendar_settings_fixture_", "debug_own_rows_fixture_", "debug_email_fault_", "debug_refusal_fixture_",
         ),
     ).flatMap { (why, prefixes) -> prefixes.map { it to why } }.toMap()
 
@@ -195,7 +196,7 @@ class StartOverTest {
         )
         // It asks for no sync and calls no API; no account and no row of the phone goes.
         val code = source.replace(Regex("(?s)/\\*.*?\\*/"), " ").replace(Regex("(?m)//.*$"), " ")
-        for (never in listOf("requestSync", "contentResolver", "removeAccount", "Retrofit", "revoke(", "endLeftovers", ".clear()")) {
+        for (never in listOf("requestSync", "contentResolver.delete", "contentResolver.update", "contentResolver.insert", "applyBatch", "removeAccount", "Retrofit", "revoke(", "endLeftovers", ".clear()")) {
             assertFalse(never, code.contains(never))
         }
         assertTrue(body("private fun opensAgain(): DataRecovery.Reason? {").endsWith("return null"))

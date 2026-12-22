@@ -522,6 +522,6 @@ class ContactCardResignPassTest {
         assertTrue(script.contains("\n  contact-resign)\n"))
         assertTrue(script.contains("case \"\$3\" in show|run|reset) ;; *) usage ;; esac"))
         assertTrue(script.contains("--es debug_command contact_resign --es account \"\$(dq \"\$2\")\" --es mode \"\$3\""))
-        assertTrue(script.contains("proton) case \"\${4:-}\" in tel-uri|multi-fn|email-pin|many|resign-legacy|resign-foreign|pin-foreign|pin-legacy|listed|related|po-box|labels|forms|photos|photo-link|imported) ;;"))
+        assertTrue(script.contains("proton) case \"\${4:-}\" in tel-uri|multi-fn|two-addresses|email-pin|many|resign-legacy|resign-foreign|pin-foreign|pin-legacy|listed|related|po-box|labels|forms|photos|big-photo|photo-link|imported) ;;"))
     }
 }

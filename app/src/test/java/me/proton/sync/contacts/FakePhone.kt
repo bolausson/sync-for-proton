@@ -235,10 +235,16 @@ internal class FakePhone(var mode: ContactNameMode = ContactNameMode.ANDROID) : 
     /** What ContactsMapper.isShowable asks Android of a photo. */
     private fun showable(photo: ezvcard.property.Photo): Boolean = ContactsMapper.imageOf(photo) != null
 
+    /** What PhotoLikeness.samePicture sees: a phone's copy is the image and one byte more ([FakePhone]'s photos). */
+    private fun samePicture(mine: ezvcard.property.Photo, proton: ezvcard.property.Photo): Boolean {
+        val (copy, image) = ContactsMapper.imageOf(mine) to ContactsMapper.imageOf(proton)
+        return copy != null && image != null && copy.take(image.size) == image.toList()
+    }
+
     /** Whether the contact holds all that [proton] does (ProtonFieldForms.holdsAll, as ContactsSyncAdapter.phoneHoldsAll asks). */
     fun holdsAll(proton: ProtonCopy): Boolean {
         val phone = copy()
-        return ProtonFieldForms.holdsAll(card(phone), proton.card, proton.trimmed, phone, recordedFn, phone.names.nicknameLayout, ::showable)
+        return ProtonFieldForms.holdsAll(card(phone), proton.card, proton.trimmed, phone, recordedFn, phone.names.nicknameLayout, ::showable, ::samePicture)
     }
 
     /**
@@ -334,7 +340,7 @@ internal class FakePhone(var mode: ContactNameMode = ContactNameMode.ANDROID) : 
     fun send(proton: ProtonCopy): Pair<ProtonCopy, PhoneCopy> {
         val phone = copy()
         val card = card(phone).also(::protonsName)
-        ProtonFieldForms.keepAll(card, proton.card, proton.trimmed, phone, recordedFn, phone.names.nicknameLayout, ::showable)
+        ProtonFieldForms.keepAll(card, proton.card, proton.trimmed, phone, recordedFn, phone.names.nicknameLayout, ::showable, ::samePicture)
         sent = card
         return ProtonCopy.after(card) to phone
     }

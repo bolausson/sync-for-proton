@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import me.proton.sync.SecretFields
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
+import me.proton.sync.SyncPreferences
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.ProtonApiError
 import me.proton.sync.crypto.KeyManager
@@ -37,7 +38,9 @@ class CalendarInviteSender(
      * mail-server-level metadata. Sourced per-account from
      * [me.proton.sync.SyncPreferences.inviteSubjectIncludeTitleKey].
      */
-    private val includeTitleInSubject: Boolean = false
+    private val includeTitleInSubject: Boolean = false,
+    /** Where an email is noted while its sending is not known (UnsureEmailStore). */
+    private val prefs: android.content.SharedPreferences
 ) {
     companion object {
         private const val TAG = "CalendarInvite"
@@ -51,8 +54,35 @@ class CalendarInviteSender(
          * is accepted on the next attempt.
          */
         private const val SEND_SETTLE_MS = 1200L
-        private const val SEND_ATTEMPTS = 3
+
         private const val SEND_RETRY_MS = 1500L
+
+        /** Remove a draft that was never sent, so a retry does not leave one behind each time. */
+        internal suspend fun deleteDraft(apiClient: ProtonApiClient, accountName: String, draftId: String) {
+            try {
+                apiClient.deleteMessages(accountName,
+                    Gson().toJson(mapOf("IDs" to listOf(draftId))).toRequestBody(JSON_MEDIA))
+                SyncLog.d(TAG, "Cleaned up failed draft $draftId")
+            } catch (e: Exception) {
+                SyncLog.d(TAG, "Could not clean up draft $draftId: ${e.message}")
+            }
+        }
+
+        /** What Proton says of the message [draftId]; null without a connection. */
+        internal suspend fun askProton(apiClient: ProtonApiClient, accountName: String, draftId: String): UnsureEmails.Answer? = try {
+            val response = apiClient.getMessage(accountName, draftId)
+            val error = if (response.isSuccessful) null else response.errorBody()?.string()
+            DraftSending.answerOf(response.code(), response.body(), error).also {
+                if (it != UnsureEmails.Answer.SENT) SyncLog.i(TAG, "Asked what became of an email to guests: $it (HTTP ${response.code()}${error?.let { e -> ProtonApiError.describe(e, withError = false) }.orEmpty()})")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: java.io.IOException) {
+            null
+        } catch (e: Exception) {
+            UnsureEmails.Answer.NONE
+        }
+
         private val TEXT_MEDIA = "text/plain".toMediaType()
         private val OCTET_MEDIA = "application/octet-stream".toMediaType()
 
@@ -386,6 +416,9 @@ class CalendarInviteSender(
         val organizerName: String? = null,
         /** For a CANCEL: the whole event is cancelled (true), or only its recipients were removed. */
         val cancelWholeEvent: Boolean = true,
+        /** Proton's id of the event, whose records name its guests, and whom this email asks again (UnsureEmail). */
+        val eventId: String? = null,
+        val askedAgain: Set<String> = emptySet(),
         /**
          * The rules the invitation's VTIMEZONE for [timezone] describes when they are not the phone's own: the
          * online rules ("Update time zones online", UploadTimes.Plan.inviteRules), or null. A reader that applies
@@ -469,7 +502,7 @@ class CalendarInviteSender(
             val ics = buildIcs(event, "REQUEST")
             val plainBody = buildPlainTextBody(event, "REQUEST", isUpdate)
             val subject = buildSubject(event, "REQUEST", isUpdate, includeTitleInSubject)
-            sendToAllRecipients(event, recipients, subject, plainBody, ics, "REQUEST", if (isUpdate) "update" else "invitation")
+            sendToAllRecipients(event, recipients, subject, plainBody, ics, "REQUEST", if (isUpdate) UnsureEmail.UPDATE else UnsureEmail.INVITATION)
         } catch (e: Exception) {
             SyncLog.w(TAG, "Failed to send invitations for event ${event.uid.take(12)}…: ${e.message}")
             SendResult(emptySet(), recipients.map { it.email.lowercase() }.toSet())
@@ -500,16 +533,22 @@ class CalendarInviteSender(
 
     /**
      * Send METHOD:CANCEL to [removedAttendees]: the event is gone ([wholeEvent]), or they were taken off
-     * its guest list. Returns who was reached, so a failure can be retried (PendingCancellations).
+     * its guest list. Returns who was reached, so a failure can be retried (PendingCancellations). [earlier] is the queue's entry
+     * this is another try of, whose count goes on should its sending stay unknown.
      */
-    suspend fun sendCancellations(event: EventInfo, removedAttendees: List<AttendeeInfo>, wholeEvent: Boolean = true): SendResult {
+    internal suspend fun sendCancellations(
+        event: EventInfo, removedAttendees: List<AttendeeInfo>, wholeEvent: Boolean = true, earlier: PendingCancellation? = null
+    ): SendResult {
         if (removedAttendees.isEmpty()) return SendResult(emptySet(), emptySet())
         val cancelEvent = cancellationOf(event, removedAttendees, wholeEvent)
         return try {
             val ics = buildIcs(cancelEvent, "CANCEL")
             val plainBody = buildPlainTextBody(cancelEvent, "CANCEL")
             val subject = buildSubject(cancelEvent, "CANCEL", isUpdate = false, includeTitleInSubject = includeTitleInSubject)
-            sendToAllRecipients(cancelEvent, removedAttendees, subject, plainBody, ics, "CANCEL", "cancellation")
+            sendToAllRecipients(
+                cancelEvent, removedAttendees, subject, plainBody, ics, "CANCEL", UnsureEmail.CANCELLATION,
+                earlier ?: PendingCancellations.of(event, removedAttendees, wholeEvent)
+            )
         } catch (e: Exception) {
             SyncLog.w(TAG, "Failed to send cancellations for event ${event.uid.take(12)}…: ${e.message}")
             SendResult(emptySet(), removedAttendees.map { it.email.lowercase() }.toSet())
@@ -531,7 +570,8 @@ class CalendarInviteSender(
         plainBody: String,
         ics: String,
         method: String,
-        kind: String
+        kind: String,
+        cancellation: PendingCancellation? = null
     ): SendResult {
         // Resolve public keys for all recipients
         val resolved = recipients.map { att ->
@@ -736,34 +776,71 @@ class CalendarInviteSender(
 
             sendPackages = packages
         } catch (e: Exception) {
-            deleteDraft(draftId)
+            deleteDraft(apiClient, accountName, draftId)
             throw e
         }
 
         // Step 4: Send, once Proton has had a moment to store what we just wrote (see SEND_SETTLE_MS).
         kotlinx.coroutines.delay(SEND_SETTLE_MS)
-        var sendResponse = apiClient.sendDraft(
-            accountName, draftId, Gson().toJson(mapOf("AutoSaveContacts" to 0, "Packages" to sendPackages)).toRequestBody(JSON_MEDIA)
+        val payload = Gson().toJson(mapOf("AutoSaveContacts" to 0, "Packages" to sendPackages))
+        // Noted before Proton is asked: should the answer, or the app, be gone by then, a later sync asks what became of it.
+        val guests = recipients.map { normalizeGuestEmail(it.email) }.toSet()
+        val note = UnsureEmail(
+            draftId = draftId, kind = kind, eventId = event.eventId, uid = event.uid, recurrenceIdLine = event.recurrenceIdLine?.ifEmpty { null },
+            title = event.summary, recipients = guests, askedAgain = event.askedAgain.map { normalizeGuestEmail(it) }.toSet() intersect guests,
+            sentAt = System.currentTimeMillis(), cancellation = cancellation,
+            tries = prefs.getInt("invite_retry_count_${event.eventId}", 0) + 1
         )
-        var sendError = if (sendResponse.isSuccessful) null else (sendResponse.errorBody()?.string() ?: "no body")
-        var attempt = 1
-        while (sendError != null && attempt < SEND_ATTEMPTS && isDraftNotReadable(sendResponse.code(), sendError)) {
-            val wait = SEND_RETRY_MS * attempt
-            SyncLog.w(TAG, "Proton could not read the draft of this $kind yet; asking again in ${wait}ms " +
-                "(attempt ${attempt + 1}/$SEND_ATTEMPTS)")
-            kotlinx.coroutines.delay(wait)
-            sendResponse = apiClient.sendDraft(
-                accountName, draftId, Gson().toJson(mapOf("AutoSaveContacts" to 0, "Packages" to sendPackages)).toRequestBody(JSON_MEDIA)
-            )
-            sendError = if (sendResponse.isSuccessful) null else (sendResponse.errorBody()?.string() ?: "no body")
-            attempt++
+        UnsureEmailStore.update(prefs, accountName) { it + note }
+        // In the event's records at once, not only after the run's last email: the app may end during the next one, and mailed this
+        // one's guests again then. From here on the note stands for them.
+        UnsureEmailStore.countAsReached(prefs, note)
+        // A cancellation counts once it is off the queue too, below or at the next sync's look.
+        if (kind != UnsureEmail.CANCELLATION) UnsureEmailStore.counted(prefs, accountName, draftId)
+        UnsureEmailStore.owedNoLonger(prefs, note)
+        val fault = if (me.proton.sync.BuildConfig.DEBUG) prefs.getString(SyncPreferences.debugEmailFaultKey(accountName), null) else null
+        val result = DraftSending.run(
+            send = {
+                if (fault == "unsent") throw java.io.IOException("made up: nothing was sent")
+                val response = apiClient.sendDraft(accountName, draftId, payload.toRequestBody(JSON_MEDIA))
+                if (fault == "lost") throw java.io.IOException("made up: the answer is lost")
+                DraftSending.Answer(response.code(), if (response.isSuccessful) null else (response.errorBody()?.string() ?: "no body"))
+            },
+            isSent = { fault == null && isSent(draftId) },
+            notReadable = { isDraftNotReadable(it.code, it.body) },
+            wait = { tried ->
+                SyncLog.w(TAG, "Proton could not read the draft of this $kind yet, or gave no answer; asking again in ${SEND_RETRY_MS * tried}ms")
+                kotlinx.coroutines.delay(SEND_RETRY_MS * tried)
+            }
+        )
+        if (result.outcome == DraftSending.Outcome.UNKNOWN) {
+            // Proton may have sent it: the draft and the note stay, its guests count as reached, and a later sync asks Proton.
+            if (kind == UnsureEmail.CANCELLATION) {
+                PendingCancellationStore.update(prefs, accountName) { PendingCancellations.purgeReinvited(it, event.uid, note.recurrenceIdLine, guests) }
+                UnsureEmailStore.counted(prefs, accountName, draftId)
+            }
+            SyncLog.w(TAG, "Whether Proton sent this $kind is not known (HTTP ${result.answer?.code ?: "none"}); asked at a later sync")
+            return SendResult(recipients.map { it.email.lowercase() }.toSet(), emptySet())
         }
-        if (sendError != null) {
+        if (result.outcome == DraftSending.Outcome.REFUSED && event.eventId != null && kind != UnsureEmail.CANCELLATION) {
+            UnsureEmailStore.write(prefs, event.eventId, UnsureEmails.notSent(UnsureEmailStore.records(prefs, event.eventId), note), settled = false)
+        }
+        // A cancellation it took comes off the queue before its note goes: from the queue alone it would go again, should the app end here.
+        if (result.outcome == DraftSending.Outcome.SENT && kind == UnsureEmail.CANCELLATION) PendingCancellationStore.update(prefs, accountName) {
+            PendingCancellations.purgeReinvited(it, event.uid, note.recurrenceIdLine, guests)
+        }
+        // Proton's answer is there. One it took also ends the notes of what the same guests were told before.
+        UnsureEmailStore.update(prefs, accountName) { all ->
+            val others = all.filter { it.draftId != draftId }
+            if (result.outcome == DraftSending.Outcome.REFUSED) others
+            else UnsureEmails.superseded(others, event.uid, note.key, whole = method == "CANCEL" && event.cancelWholeEvent && note.recurrenceIdLine == null, guests)
+        }
+        if (result.outcome == DraftSending.Outcome.REFUSED) {
             // A refused send delivered nothing, so the draft goes.
-            deleteDraft(draftId)
-            // sendError stays the raw text above, because isDraftNotReadable reads it; only Code and Error leave.
-            throw RuntimeException("Send failed: HTTP ${sendResponse.code()}" + ProtonApiError.describe(sendError))
+            deleteDraft(apiClient, accountName, draftId)
+            throw RuntimeException("Send failed: HTTP ${result.answer?.code ?: "none"}" + ProtonApiError.describe(result.answer?.body ?: "no answer"))
         }
+        if (result.answer?.taken != true) SyncLog.i(TAG, "Proton had sent this $kind already")
 
         val allEmails = resolved.map { it.attendee.email.lowercase() }.toSet()
         val encLabel = buildString {
@@ -777,16 +854,8 @@ class CalendarInviteSender(
         return SendResult(allEmails, emptySet())
     }
 
-    /** Remove a draft that was never sent, so a retry does not leave one behind each time. */
-    private suspend fun deleteDraft(draftId: String) {
-        try {
-            apiClient.deleteMessages(accountName,
-                Gson().toJson(mapOf("IDs" to listOf(draftId))).toRequestBody(JSON_MEDIA))
-            SyncLog.d(TAG, "Cleaned up failed draft $draftId")
-        } catch (e: Exception) {
-            SyncLog.d(TAG, "Could not clean up draft $draftId: ${e.message}")
-        }
-    }
+    /** Whether Proton says that it has sent draft [draftId]; false for any other answer or none. */
+    private suspend fun isSent(draftId: String): Boolean = askProton(apiClient, accountName, draftId) == UnsureEmails.Answer.SENT
 
     /**
      * The key [email]'s copy of the invitation is encrypted to: a Proton guest's key that takes email, a post-quantum

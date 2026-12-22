@@ -601,6 +601,10 @@
     <string name="notification_events_rejected_guests_create">invitații pot fi adăugați doar în calendarele pe care le dețineți. Evenimentul a rămas doar pe acest telefon; eliminați invitații sau mutați-l într-unul dintre calendarele dvs. pentru a-l sincroniza.</string>
     <string name="notification_events_rejected_guests_update">doar proprietarul acestui calendar partajat poate modifica evenimentele cu invitați, așa că această modificare nu a fost salvată în Proton.</string>
     <string name="notification_events_rejected_delete">acest cont nu îl poate șterge în Proton, așa că va reveni pe acest telefon la următoarea sincronizare.</string>
+    <string name="notification_events_rejected_emails">evenimentul este salvat în Proton, dar un e-mail către invitații lui nu a putut fi trimis. Modificați din nou evenimentul pentru a reîncerca sau anunțați-i chiar dvs.</string>
+    <string name="notification_unsure_email_title">A fost trimis acest e-mail?</string>
+    <string name="notification_unsure_email_body">Conexiunea s-a întrerupt în timp ce un e-mail despre „%1$s“ era trimis către %2$s, iar Proton nu mai poate spune dacă a plecat. Uitați-vă în dosarul de mesaje trimise din Proton Mail. Dacă e-mailul este acolo, închideți această notificare. Dacă nu, atingeți Trimiteți din nou.</string>
+    <string name="notification_unsure_email_again">Trimiteți din nou</string>
     <string name="notification_events_rejected_personal">mementourile sau culoarea dvs. nu au putut fi salvate în Proton, așa că deocamdată se aplică doar pe acest telefon. Modificați-le din nou pentru a reîncerca.</string>
     <string name="notification_events_rejected_untitled">(fără titlu)</string>
     <string name="notification_new_event_hold_untitled">(fără titlu)</string>

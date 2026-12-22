@@ -110,7 +110,7 @@ class RecoveryEntriesTest {
                 "settings.BackupSettingsActivity", "settings.ContactFilterRulesActivity", "settings.ContactFilterRuleEditorActivity",
                 "settings.LicencesActivity", "account.AuthenticatorService", "contacts.ContactsSyncService", "calendar.CalendarSyncService",
                 "contacts.ConflictResolutionReceiver", "calendar.BulkDeletionReceiver", "RemoteDeletionReceiver",
-                "calendar.EventConflictReceiver", "calendar.NewEventHoldReceiver",
+                "calendar.EventConflictReceiver", "calendar.UnsureEmailReceiver", "calendar.NewEventHoldReceiver",
             ),
             asked.map { it.removePrefix("me.proton.sync.") }.toSet(),
         )

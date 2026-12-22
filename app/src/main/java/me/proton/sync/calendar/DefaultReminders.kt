@@ -14,6 +14,9 @@ internal class CalendarSettingsRead(
     val cause: Throwable? = null
 ) {
     val known: Boolean get() = settings != null
+
+    /** Whether the read failed in a way that passes: no answer, too many requests, a fault of Proton's. */
+    val failedForNow: Boolean get() = !known && (cause != null || httpCode == 429 || (httpCode ?: 0) >= 500)
 }
 
 /**

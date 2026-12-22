@@ -155,11 +155,23 @@ object SyncUtils {
      * mismatched children are renamed in-place and contact rows re-pointed to the new
      * account_name automatically.
      *
-     * @param am unused now — kept in the signature so the caller pattern doesn't change.
+     * Until that start a renamed account's address book keeps its old name, and so it does without the contacts permission: it is
+     * found by its link then (2.2.11), or the card's contacts switch addressed an account that does not exist.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun addressBookAccountName(am: AccountManager, parentAccount: Account): String {
-        return parentAccount.name
+    fun addressBookAccountName(am: AccountManager, parentAccount: Account): String =
+        am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            .firstOrNull { am.getUserData(it, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) == parentAccount.name }?.name
+            // One without an address book of its own: never another account's, which goes by that name until the next start.
+            ?: if (isAddressBookOfAnother(am, parentAccount.name, parentAccount.name)) parentAccount.name + " (contacts)" else parentAccount.name
+
+    /**
+     * Whether an address book named [name] is there that belongs to another account on the phone than [parentName]: one renamed,
+     * whose address book takes its new name at the app's next start. Its name is free for nobody until then (2.2.11, B-127).
+     */
+    fun isAddressBookOfAnother(am: AccountManager, name: String, parentName: String): Boolean {
+        val book = am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK).firstOrNull { it.name == name } ?: return false
+        val owner = am.getUserData(book, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) ?: return false
+        return owner != parentName && am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).any { it.name == owner }
     }
 
     /**
@@ -753,8 +765,10 @@ object SyncUtils {
      */
     private fun isTypeSwitchedOn(context: Context, accountName: String, syncType: String): Boolean = try {
         if (syncType == "contacts") {
-            val addressBook = Account(accountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
-            if (AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK).none { it.name == accountName }) {
+            val am = AccountManager.get(context)
+            // By its link: a renamed account's address book keeps its old name until the next start.
+            val addressBook = Account(addressBookAccountName(am, Account(accountName, ProtonSyncApp.ACCOUNT_TYPE)), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            if (am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK).none { it.name == addressBook.name }) {
                 true
             } else {
                 android.content.ContentResolver.getSyncAutomatically(addressBook, SyncConstants.AUTHORITY_CONTACTS)

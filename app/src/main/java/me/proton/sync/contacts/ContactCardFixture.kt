@@ -104,6 +104,8 @@ internal object ContactCardFixture {
             "tel-uri" -> listOf("FN:$PREFIX tel", "TEL;VALUE=uri;TYPE=cell:tel:+1-555-0100")
             // As Proton web stores a contact with two names: FN sorted and numbered by PREF, no N
             "multi-fn" -> listOf("FN;PREF=1:$PREFIX preferred", "FN;PREF=2:$PREFIX other", "EMAIL;PREF=1:fixture-fn@example.com")
+            // Two addresses, for a group that holds one of them (proton-group-members first; B-125)
+            "two-addresses" -> listOf("FN:$PREFIX two", "item1.EMAIL;PREF=1:fixture-two-a@example.com", "item2.EMAIL;PREF=2:fixture-two-b@example.com")
             // As web stores an address with an encryption setting: the setting tied to it by the group
             "email-pin" -> listOf("FN:$PREFIX pin", "item1.EMAIL;PREF=1:fixture-pin@example.com", "item1.X-PM-ENCRYPT:true")
             // B-100: a note folded after a space, so a line of the encrypted card ends in one (signed as through 2.2.7 below)
@@ -155,6 +157,8 @@ internal object ContactCardFixture {
                 "FN:$PREFIX photos", "PHOTO;PREF=1:${jpegUri(android.graphics.Color.RED)}", "PHOTO;PREF=2:${jpegUri(android.graphics.Color.BLUE)}",
                 "PHOTO;PREF=3:https://example.com/fixture.jpg",
             )
+            // 2.2.11: one larger and finer than a phone keeps (PhotoLikeness), then phone-old-rows makes its record an older version's
+            "big-photo" -> listOf("FN:$PREFIX big photo", "PHOTO;PREF=1:${bigPhotoUri()}")
             "photo-link" -> listOf("FN:$PREFIX photo link", "PHOTO:https://example.com/fixture.jpg")
             // 2.2.10: what web makes of an iCloud file (WebAddress, ContactsMapper.isPlainImage): each address one list, the
             // second as another save in web leaves it, the third with two semicolons in its street, the photo its Base64 text
@@ -166,7 +170,7 @@ internal object ContactCardFixture {
                 "PHOTO;ENCODING=b;TYPE=JPEG;VALUE=binary;PREF=1:${jpegUri(android.graphics.Color.GREEN).substringAfter(",")}",
             )
             else -> {
-                SyncLog.w(TAG, "contact_fixture proton: the shape is tel-uri, multi-fn, email-pin, resign-legacy, resign-foreign, pin-foreign, pin-legacy, listed, related, po-box, labels, forms, photos, photo-link or imported")
+                SyncLog.w(TAG, "contact_fixture proton: the shape is tel-uri, multi-fn, two-addresses, email-pin, resign-legacy, resign-foreign, pin-foreign, pin-legacy, listed, related, po-box, labels, forms, photos, big-photo, photo-link or imported")
                 return
             }
         }
@@ -179,6 +183,26 @@ internal object ContactCardFixture {
         val response = deps.apiClient().createContacts(account.name, CreateContactRequest(contacts = listOf(CreateContactBody(cards = cards))))
         val inner = ((response.body()?.get("Responses") as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("Response") as? Map<*, *>
         SyncLog.i(TAG, "contact_fixture proton $shape: HTTP ${response.code()}, Code ${(inner?.get("Code") as? Number)?.toInt()}, id ${(inner?.get("Contact") as? Map<*, *>)?.get("ID")}")
+    }
+
+    /** A detailed picture of 1600 by 1200 pixels as web keeps a photo: waves of colour, a dark disc, a bright bar, fine lines. */
+    private fun bigPhotoUri(): String {
+        val bitmap = android.graphics.Bitmap.createBitmap(1600, 1200, android.graphics.Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(1600 * 1200) { i ->
+            val x = i % 1600
+            val y = i / 1600
+            fun wave(a: Double, b: Double) = (128 + 90 * kotlin.math.sin(x / a + y / b)).toInt()
+            when {
+                (x - 640) * (x - 640) + (y - 600) * (y - 600) < 90_000 -> android.graphics.Color.rgb(40, 30, 60)
+                x > 1280 && y > 360 -> android.graphics.Color.rgb(240, 230, if (y % 6 < 2) 20 else 120)
+                else -> android.graphics.Color.rgb(wave(140.0, 420.0), wave(500.0, 130.0), wave(90.0, 900.0))
+            }
+        }
+        bitmap.setPixels(pixels, 0, 1600, 0, 0, 1600, 1200)
+        val out = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+        bitmap.recycle()
+        return "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
     }
 
     /** A small one-colour image as web keeps a photo: a data URI. */
@@ -535,7 +559,7 @@ internal object ContactCardFixture {
      */
     private fun oldRows(context: Context, ab: Account) {
         val imported = fixtureEndingWith(context, ab, "imported")
-        val ids = listOfNotNull(fixtureEndingWith(context, ab, "po box"), fixtureEndingWith(context, ab, "labels"), imported)
+        val ids = listOfNotNull(fixtureEndingWith(context, ab, "po box"), fixtureEndingWith(context, ab, "labels"), imported, fixtureEndingWith(context, ab, "big photo"))
         if (ids.isEmpty()) { SyncLog.w(TAG, "contact_fixture phone-old-rows: no '$PREFIX po box', '$PREFIX labels' or '$PREFIX imported' on the phone"); return }
         val resolver = context.contentResolver
         val data = SyncUtils.asCallerSyncAdapter(Data.CONTENT_URI, ab)
@@ -765,6 +789,7 @@ internal object ContactCardFixture {
             }
             val groupIds = (header.labelIds.orEmpty() + detail.contactEmails.orEmpty().flatMap { it.labelIds.orEmpty() }).toSet()
             if (groupIds.isEmpty()) SyncLog.i(TAG, "    in no group")
+            else SyncLog.i(TAG, "    groups of each address, in order: ${detail.contactEmails.orEmpty().map { e -> e.labelIds.orEmpty().map { labels[it]?.name } }}")
             for (id in groupIds) {
                 val label = labels[id]
                 SyncLog.i(TAG, "    group '${label?.name}' colour ${label?.color}, one of Proton's: ${label?.color?.uppercase() in ProtonColors.ACCENT_HEX}")

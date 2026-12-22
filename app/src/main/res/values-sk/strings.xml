@@ -620,6 +620,10 @@
     <string name="notification_events_rejected_guests_create">hostí môžete pozývať len v kalendároch, ktoré vlastníte. Udalosť zostala len v tomto telefóne; odstráňte hostí alebo ju presuňte do niektorého zo svojich kalendárov, aby sa synchronizovala.</string>
     <string name="notification_events_rejected_guests_update">udalosti s hosťami môže meniť len vlastník tohto zdieľaného kalendára, preto táto zmena nebola uložená do Protonu.</string>
     <string name="notification_events_rejected_delete">tento účet ju v Protone nemôže odstrániť, preto sa pri ďalšej synchronizácii do tohto telefónu vráti.</string>
+    <string name="notification_events_rejected_emails">udalosť je uložená v Protone, ale e-mail jej hosťom sa nepodarilo odoslať. Zmeňte udalosť znova a skúste to tak ešte raz, alebo im dajte vedieť sami.</string>
+    <string name="notification_unsure_email_title">Bol tento e-mail odoslaný?</string>
+    <string name="notification_unsure_email_body">Spojenie sa prerušilo, keď sa odosielal e-mail o „%1$s“ na adresy %2$s, a Proton už nevie povedať, či odišiel. Pozrite sa do priečinka odoslanej pošty v Proton Maile. Ak tam e-mail je, toto oznámenie zatvorte. Ak nie, klepnite na Odoslať znova.</string>
+    <string name="notification_unsure_email_again">Odoslať znova</string>
     <string name="notification_events_rejected_personal">vaše pripomenutia alebo farbu sa nepodarilo uložiť do Protonu, preto zatiaľ platia len v tomto telefóne. Zmeňte ich znova a skúste to tak ešte raz.</string>
     <string name="notification_events_rejected_untitled">(bez názvu)</string>
     <string name="notification_new_event_hold_untitled">(bez názvu)</string>

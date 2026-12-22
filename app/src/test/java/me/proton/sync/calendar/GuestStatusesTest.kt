@@ -640,14 +640,15 @@ class GuestStatusesTest {
         appOwnsRecord: Boolean = false, pending: Set<String> = emptySet()
     ): Pair<Set<String>?, Boolean> {
         var read = false
-        val result = downloadedGuestRecord(hasGuests, { read = true; rows }, current, appOwnsRecord, pending)
+        val result = downloadedGuestRecord(hasGuests, { read = true; rows }, current, appOwnsRecord, pending, keep = emptySet())
         return result to read
     }
 
     @Test
-    fun theDownloadLeavesARecordThisAppOwnsAlone() {
+    fun aRecordThisAppOwnsFollowsProtonsList() {
         assertEquals(null to false, record(true, listOf(guest), null, appOwnsRecord = true))
-        assertEquals(null to false, record(true, listOf(guest), setOf(other), appOwnsRecord = true))
+        // Read only where the phone's guests are Proton's (recordGuestBaseline).
+        assertEquals(setOf(guest) to true, record(true, listOf(guest), setOf(other), appOwnsRecord = true))
         assertEquals(null to false, record(true, listOf(guest), null, pending = setOf(other)))
     }
 

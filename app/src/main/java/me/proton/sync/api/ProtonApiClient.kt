@@ -325,6 +325,18 @@ interface ProtonApiClient {
         @Path("calendarId") calendarId: String
     ): Response<CalendarPassphraseResponse>
 
+    /**
+     * An invitation from another Proton account taken over into the calendar (2.2.11; WebClients upgradeP2PInvite): the event's key
+     * wrapped to the calendar's key. Before it Proton refuses this member's personal part. Answers `{Code, Event}`.
+     */
+    @PUT("calendar/v1/{calendarId}/events/{eventId}/upgrade")
+    suspend fun upgradeEvent(
+        @Tag accountName: String,
+        @Path("calendarId") calendarId: String,
+        @Path("eventId") eventId: String,
+        @Body body: me.proton.sync.api.models.UpgradeEventRequest
+    ): Response<Map<String, Any>>
+
     @PUT("calendar/v1/{calendarId}/events/{eventId}/attendees/{attendeeId}")
     suspend fun updateAttendeeStatus(
         @Tag accountName: String,
@@ -401,6 +413,10 @@ interface ProtonApiClient {
         @Tag accountName: String,
         @Body body: okhttp3.RequestBody
     ): Response<Map<String, Any>>
+
+    /** One message, asked whether it was sent (DraftSending). */
+    @GET("mail/v4/messages/{id}")
+    suspend fun getMessage(@Tag accountName: String, @Path("id") id: String): Response<Map<String, Any>>
 
     @POST("mail/v4/messages/{draftId}")
     suspend fun sendDraft(

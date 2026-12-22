@@ -231,6 +231,161 @@ class PersonalBaselineTest {
     }
 
     @Test
+    fun `a week reminder an older version could not read comes with the event's next look, and the phone's own stay (B-126)`() {
+        val both = listOf(EventNotification(1, "-P1W"), EventNotification(1, "-PT15M"))
+        val old = PersonalBaseline.encode(phone15, inherits = false) // as 2.2.10 recorded it: without the week
+        assertTrue(PersonalBaseline.missedWeeks(old, both))
+        val come = PersonalBaseline.refresh(old, phone15, both, null, inherits = false)!!
+        assertEquals(both, come.reminders)
+        assertFalse("once", PersonalBaseline.missedWeeks(come.baseline, both))
+        // The user has changed the reminders on the phone since: theirs stay.
+        val hour = PersonalBaseline.State(PersonalBaseline.remindersText(oneHour), null)
+        // An invitation whose reminders 2.2.10 recorded as apart from Proton's, the week left out: still apart.
+        val apart = PersonalBaseline.firstRecord(hour, fifteen, inherits = false, invitation = true, defaults = null, defaultsKnown = true)
+        assertNull(PersonalBaseline.refresh(apart, hour, both, null, inherits = false, moved = false)?.reminders)
+        // The user changed the other reminder before that look: theirs stays, and the week they never saw comes beside it, or
+        // the next upload would take it off Proton.
+        val merged = PersonalBaseline.refresh(old, hour, both, null, inherits = false, moved = false)!!
+        assertEquals(PersonalBaseline.remindersText(listOf(60 to ALERT, 10080 to ALERT)), PersonalBaseline.remindersText(merged.reminders!!))
+        assertTrue("still theirs to send", PersonalBaseline.remindersEdited(merged.baseline, PersonalBaseline.State(PersonalBaseline.remindersText(merged.reminders!!), null)))
+        assertFalse(PersonalBaseline.missedWeeks(merged.baseline, both))
+        // Apart: looked at once, the record names Proton's with the week, so one added there later comes down.
+        val seen = PersonalBaseline.refresh(apart, hour, both, null, inherits = false, moved = false)!!
+        assertNull(seen.reminders)
+        assertTrue(PersonalBaseline.missedWeeks(apart, both) && !PersonalBaseline.missedWeeks(seen.baseline, both))
+        val two = both + EventNotification(1, "-P2W")
+        assertEquals(two, PersonalBaseline.refresh(seen.baseline, hour, two, null, inherits = false, moved = true)?.reminders)
+        for (none in listOf(null, PersonalBaseline.UNSAVED)) assertFalse(PersonalBaseline.missedWeeks(none, both))
+        assertFalse(PersonalBaseline.missedWeeks(old, oneDay))
+        assertFalse(PersonalBaseline.missedWeeks(old, null))
+    }
+
+    @Test
+    fun `a week that took the place of the other reminder comes too (review of B-126)`() {
+        val week = listOf(EventNotification(1, "-P1W"))
+        // 2.2.10 could read none of Proton's reminders, so it kept the 15 minutes and recorded them as agreed.
+        val old = PersonalBaseline.encode(phone15, inherits = false)
+        assertTrue(PersonalBaseline.missedWeeks(old, week))
+        val come = PersonalBaseline.refresh(old, phone15, week, null, inherits = false, moved = false)!!
+        assertEquals(week, come.reminders)
+        assertFalse("once", PersonalBaseline.missedWeeks(come.baseline, week))
+        // Seen already, beside another reminder of before.
+        assertFalse(PersonalBaseline.missedWeeks(PersonalBaseline.encode(PersonalBaseline.State("1:10080,1:15", null), false), week))
+        // An own event straight from 2.2.9, whose first record is made of the row.
+        assertEquals(week, PersonalBaseline.firstLook(phone15, week, inherits = false, invitation = false, defaults = null, defaultsKnown = true).refresh?.reminders)
+    }
+
+    @Test
+    fun `a week the user added by hand too is not doubled, and an edit that waits does not take one off Proton (review of B-126)`() {
+        val both = listOf(EventNotification(1, "-P1W"), EventNotification(1, "-PT15M"))
+        val old = PersonalBaseline.encode(phone15, inherits = false)
+        val byHand = PersonalBaseline.State(PersonalBaseline.remindersText(listOf(15 to ALERT, 10080 to ALERT)), null)
+        val merged = PersonalBaseline.refresh(old, byHand, both, null, inherits = false, moved = false)!!
+        assertEquals("nothing to write", null, merged.reminders)
+        // Web had put the week in the place of the 15 minutes, which the phone still has beside its own week: the user's list goes up,
+        // and is not taken for what Proton has (third review).
+        val week = listOf(EventNotification(1, "-P1W"))
+        val replaced = PersonalBaseline.refresh(old, byHand, week, null, inherits = false, moved = false)!!
+        assertTrue(PersonalBaseline.remindersEdited(replaced.baseline, byHand))
+        // The same on the calendar's defaults, set in web to a list of its own meanwhile: not sent as the defaults.
+        val defaults = PersonalBaseline.encode(phone15, inherits = true)
+        assertFalse(PersonalBaseline.keepsInheriting(PersonalBaseline.refresh(defaults, byHand, both, null, inherits = false, moved = false)!!.baseline, byHand))
+        assertFalse(PersonalBaseline.missedWeeks(merged.baseline, both))
+        // Without a record (an edit made under 2.2.9), or one the user chose to keep: the phone's reminders with the week.
+        val hour = PersonalBaseline.State(PersonalBaseline.remindersText(oneHour), null)
+        for (record in listOf(null, old)) {
+            assertEquals("1:10080,1:60", PersonalBaseline.remindersText(PersonalBaseline.weeksBeside(record, hour, both)!!))
+            assertNull(PersonalBaseline.weeksBeside(record, byHand, both))
+            assertNull(PersonalBaseline.weeksBeside(record, hour, fifteen))
+            assertNull(PersonalBaseline.weeksBeside(record, hour, null))
+        }
+        // Not one the phone had and the user took off, nor on an invitation whose reminders are apart, nor after a push that failed.
+        assertNull(PersonalBaseline.weeksBeside(PersonalBaseline.encode(byHand, inherits = false), hour, both))
+        assertNull(PersonalBaseline.weeksBeside(PersonalBaseline.firstRecord(hour, fifteen, inherits = false, invitation = true, defaults = null, defaultsKnown = true), hour, both))
+        assertNull(PersonalBaseline.weeksBeside(PersonalBaseline.UNSAVED, hour, both))
+        // Brought once: a week the user takes off again while the edit still waits stays off (third review).
+        for (record in listOf(null, old)) assertNull(PersonalBaseline.weeksBeside(PersonalBaseline.withWeeks(record, both, inherits = false), hour, both))
+        assertEquals(PersonalBaseline.UNSAVED, PersonalBaseline.withWeeks(null, both, inherits = false))
+        assertTrue(PersonalBaseline.remindersEdited(PersonalBaseline.withWeeks(old, both, inherits = false), hour))
+        val brings = body("private fun bringMissedWeeks(")
+        assertTrue(brings, brings.contains("calendarEventSyncDao.setPersonalBaseline(account.name, eventId, PersonalBaseline.withWeeks(baseline, protonReminders, inherits))"))
+        assertTrue(brings, brings.contains("writePersonalRefresh(provider, account, androidEventId, eventId, PersonalBaseline.Refresh(list, null, baseline.orEmpty()))"))
+        // Where it is asked: an unchanged event whose edit waits, one the download writes over such an edit, and "Keep mine".
+        val settle = body("private fun settleUnchangedPersonalPart(")
+        assertTrue(settle, settle.contains("} else if (event.isOrganizer != 0) { bringMissedWeeks(provider, account, localId, event.id, null, protonReminders, inherits) }"))
+        val pending = body("private fun refreshPendingPersonalPart(")
+        assertTrue(pending, pending.contains("if (existing.personalBaseline == null && event.isOrganizer != 0) bringMissedWeeks(provider, account, androidEventId, event.id, null, protonReminders, inherits)"))
+        assertTrue(pending, pending.contains("event.color, inherits, moved = false)"))
+        assertTrue(pending, pending.contains("calendarEventSyncDao.setPersonalBaseline(account.name, event.id, it.baseline)"))
+        val apply = body("private suspend fun applyFetchedEvents(")
+        assertTrue(apply, apply.contains("if (collision == LocalCollision.SKIP_EVENT) { bringWeeksToKeptVersion(provider, account, event, existing, calendarSettings) continue }"))
+        val kept = body("private fun bringWeeksToKeptVersion(")
+        assertTrue(kept, kept.contains("if (existing != null && EventConflictGuard.isLocalWins(context, account.name, event.id)) bringWeeksToWaitingRow(provider, account, event, existing, settings)"))
+        val waiting = body("private fun bringWeeksToWaitingRow(")
+        // One the repair reset goes up as it is too.
+        assertTrue(body("private fun stampsUnchangedReset(").contains("calendarEventSyncDao.upsert(stamped) } bringWeeksToWaitingRow(provider, account, event, existing, ctx.calendarSettings)"))
+        assertTrue(waiting, waiting.contains("bringMissedWeeks( provider, account, row, event.id, existing.personalBaseline, protons, PersonalBaseline.inheritsAfterDownload("))
+        assertTrue(waiting, waiting.contains("if (event.isOrganizer == 0) return"))
+    }
+
+    @Test
+    fun `an update straight from 2-2-9 or older makes the first record right with a week in it, and the week comes at once`() {
+        val both = listOf(EventNotification(1, "-P1W"), EventNotification(1, "-PT15M"))
+        fun look(phone: PersonalBaseline.State, protons: List<EventNotification>?, inherits: Boolean, invitation: Boolean, defaults: List<EventNotification>?) =
+            PersonalBaseline.firstLook(phone, protons, inherits, invitation, defaults, defaultsKnown = true)
+        val now = PersonalBaseline.State(PersonalBaseline.remindersText(both), null)
+        // An own event with the calendar's defaults of a week and 15 minutes: the phone has the 15 minutes.
+        val own = look(phone15, both, inherits = true, invitation = false, defaults = both)
+        assertEquals(both, own.refresh?.reminders)
+        assertTrue(PersonalBaseline.keepsInheriting(own.record, now))
+        // An invitation with that list of its own, and one with a day where the phone has such defaults: both come.
+        assertEquals(both, look(phone15, both, inherits = false, invitation = true, defaults = fifteen).refresh?.reminders)
+        assertEquals(oneDay, look(phone15, oneDay, inherits = false, invitation = true, defaults = both).refresh?.reminders)
+        // An own event whose reminder on the phone is another one: as before, with the event's next change on Proton.
+        val hour = PersonalBaseline.State(PersonalBaseline.remindersText(oneHour), null)
+        val differs = look(hour, both, inherits = false, invitation = false, defaults = null)
+        // But the week it never saw comes beside it, or the phone's next edit would take that off Proton (third review).
+        assertEquals("1:10080,1:60", PersonalBaseline.remindersText(differs.refresh!!.reminders!!))
+        assertEquals("1:10080,1:60", differs.record!!.substringBefore('|'))
+        assertEquals("the next change on Proton comes down", oneDay,
+            PersonalBaseline.refresh(differs.record, PersonalBaseline.State("1:10080,1:60", null), oneDay, null, inherits = false)?.reminders)
+        assertNull("no week: as before", look(hour, fifteen, inherits = false, invitation = false, defaults = null).refresh)
+        assertFalse(PersonalBaseline.missedWeeks(differs.record, both))
+    }
+
+    @Test
+    fun `the look waits for an event it could not look at, and brings the weeks to a calendar the app only reads (full review)`() {
+        val finish = body("private fun finishUnchangedEvent(")
+        assertTrue(finish, finish.contains("val lookWaits = (existing.cachedModifyTime ?: 0) < 0 && (settingsRead.failedForNow || PersonalBaseline.recorded(calInfo.type) && record == null && localId in locallyDirtyIds)"))
+        assertTrue(finish, finish.contains("existing.cachedModifyTime != event.modifyTime && !lookWaits)"))
+        assertTrue(CalendarSettingsRead(null, httpCode = 503).failedForNow && CalendarSettingsRead(null, httpCode = 429).failedForNow && CalendarSettingsRead(null, cause = java.io.IOException()).failedForNow)
+        // One that can never be read would have the whole calendar fetched at every sync.
+        assertFalse(CalendarSettingsRead(null, httpCode = 403).failedForNow)
+        val protons = listOf(EventNotification(1, "-PT15M"), EventNotification(1, "-P1W"))
+        assertTrue(PersonalBaseline.lacksOnlyWeeks(phone15, protons))
+        val more = PersonalBaseline.State(PersonalBaseline.remindersText(listOf(15 to ALERT, 30 to ALERT)), null)
+        assertFalse(PersonalBaseline.lacksOnlyWeeks(more, protons))
+        assertFalse(PersonalBaseline.lacksOnlyWeeks(phone15, protons.take(1)))
+        assertFalse(PersonalBaseline.lacksOnlyWeeks(null, protons))
+        val settle = body("private fun settleUnchangedPersonalPart(")
+        assertTrue(settle, settle.contains("if ((existing.cachedModifyTime ?: 0) < 0 && localId !in locallyDirtyIds && PersonalBaseline.lacksOnlyWeeks("))
+    }
+
+    @Test
+    fun `every event of the user's own calendars is looked at once more after the update`() {
+        // An unchanged calendar is skipped and a windowed listing fetches only what moved, so without it the week never came,
+        // and an invitation last seen by 2.2.9 never got its first record.
+        val sync = body("private suspend fun performCalendarSync(")
+        val look = sync.indexOf("lookAtEveryEventOnce(account, calendars)")
+        assertTrue(sync, look > sync.indexOf("val calendars = fetchCalendarList(") && look < sync.indexOf("linkSentCreates("))
+        val once = body("private suspend fun lookAtEveryEventOnce(")
+        assertTrue(once, once.contains("if (prefs.getBoolean(key, false)) return"))
+        assertTrue(once, once.contains("for (calendar in calendars) { calendarEventSyncDao.forgetModifyTimes(account.name, calendar.id) resetCalendarCursor(account, calendar.id) }"))
+        assertTrue(body("private fun settleUnchangedPersonalPart(").contains("protonReminders, event.color, inherits, moved && seen > 0)"))
+        assertTrue(body("private fun buildIcalParts(").contains("trigger = ReminderTriggers.of(minutes, allDay == 1)"))
+    }
+
+    @Test
     fun `a colour that goes up alone leaves the reminders' record as it is (review finding CAL-UPG-2)`() {
         val own = PersonalBaseline.State(PersonalBaseline.remindersText(listOf(1440 to ALERT)), null)
         val record = PersonalBaseline.firstRecord(own, fifteen, inherits = true, invitation = true, defaults = fifteen, defaultsKnown = true)!!
@@ -310,7 +465,8 @@ class PersonalBaselineTest {
         val after = body("private fun personalBaselineAfterWrite(")
         assertTrue(after, after.contains("if (!PersonalBaseline.recorded(calInfo.type)) return null"))
         // A row left dirty kept the phone's pending part: its record stays until the upload.
-        assertTrue(after, after.contains("if (read.dirty) return existing?.personalBaseline"))
+        // As the pending part's refresh left it, right before.
+        assertTrue(after, after.contains("if (read.dirty) return existing?.let { runBlocking { calendarEventSyncDao.getByProtonId(it.accountName, event.id) }?.personalBaseline ?: it.personalBaseline }"))
         assertTrue(body("private fun buildUpdatedMapping(").contains(
             "personalBaseline = PersonalBaseline.afterPush( existingMapping.personalBaseline, parts.personalState, parts.apiNotifications, personalSaved, organiser = true )"
         ))
@@ -349,12 +505,19 @@ class PersonalBaselineTest {
             "defaults = defaultNotificationsFor(calendarSettings, event.fullDay == 1), defaultsKnown = calendarSettings != null ) " +
             "look.refresh?.let { writePersonalRefresh(provider, account, localId, event.id, it) } record = look.record }"))
         assertTrue(settle, settle.contains(
-            "(existing.cachedModifyTime != null && event.modifyTime > 0 && event.modifyTime != existing.cachedModifyTime) || " +
-                "PersonalBaseline.defaultsMoved(baseline, protonReminders, inherits)"
+            "else if (moved || " +
+                "PersonalBaseline.defaultsMoved(baseline, protonReminders, inherits) || PersonalBaseline.missedWeeks(baseline, protonReminders)"
         ))
         assertTrue(settle, settle.contains(
-            "PersonalBaseline.refresh(baseline, readPersonalState(provider, localId)?.state, protonReminders, event.color, inherits)"
+            "PersonalBaseline.refresh(baseline, readPersonalState(provider, localId)?.state, protonReminders, event.color, inherits, moved && seen > 0)"
         ))
+        // The one-time look keeps the time, below zero, so another change Proton made since the last sync is seen at it too.
+        assertTrue(settle, settle.contains("val seen = existing.cachedModifyTime ?: 0 val moved = seen != 0L && event.modifyTime > 0 && event.modifyTime != kotlin.math.abs(seen)"))
+        assertTrue(File("src/main/java/me/proton/sync/db/daos/SyncDaos.kt").readText().contains(
+            "SET cached_modify_time = CASE WHEN cached_modify_time IS NULL THEN -1 ELSE -cached_modify_time END WHERE account_name = :accountName AND proton_calendar_id = :calendarId AND (cached_modify_time IS NULL OR cached_modify_time > 0)"
+        ))
+        // Below zero a listing fetches the event, as without a time.
+        assertTrue(listingSaysChanged(0, 1_790_000_000, 0, -1_790_000_000))
         // The ModifyTime it compares is the one before this run's, recorded after it.
         assertTrue(unchanged, unchanged.indexOf("settleUnchangedPersonalPart(") < unchanged.indexOf("calendarEventSyncDao.setModifyTime("))
         // A changed event's download over a pending personal edit takes Proton's part the phone did not change.
@@ -378,7 +541,7 @@ class PersonalBaselineTest {
         val parts = body("private fun buildIcalParts(")
         assertTrue(parts, parts.contains("val inherits = PersonalBaseline.keepsInheriting(personalBaseline, personalState)"))
         assertTrue(parts, parts.contains(
-            "val apiNotifications: List<EventNotification>? = when { inherits || sameNotifications(localNotifications, eventDefaults) -> null " +
+            "val apiNotifications: List<EventNotification>? = when { inherits || ReminderTriggers.same(localNotifications, eventDefaults) -> null " +
                 "else -> localNotifications }"
         ))
     }

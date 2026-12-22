@@ -392,7 +392,7 @@ class SignedInUnlockTest {
         val rename = code(body(appText, "    fun renameParentAccount("))
         val fresh = rename.indexOf("forgetSessionAndKeys(desired)")
         assertTrue(rename, fresh >= 0 && fresh < rename.indexOf("if (!am.addAccountExplicitly(newParent, null, null)) {"))
-        val former = rename.indexOf("am.removeAccountExplicitly(oldParent) forgetSessionAndKeys(oldParent.name)")
+        val former = rename.indexOf("am.removeAccountExplicitly(oldParent) renameIsOver() forgetSessionAndKeys(oldParent.name)")
         assertTrue(rename, former > fresh)
         assertFalse(rename, rename.contains("removeSession("))
     }

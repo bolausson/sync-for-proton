@@ -69,9 +69,14 @@ internal class ShownFields private constructor(
      * row did not change since, and neither did Proton's photo. False when the record does not say.
      */
     fun unchangedPhoto(kind: Kind, row: DataRow?, photo: Photo): Boolean {
-        val shown = photoRows[kind] ?: return false
-        return row != null && row.id == shown.id && row.version == shown.version && shown.digest == digestOf(photo)
+        return isRow(kind, row) && photoRows[kind]?.digest == digestOf(photo)
     }
+
+    /** Whether [row] is the phone's row of the photo of [kind] as the record names it, unchanged since. */
+    fun isRow(kind: Kind, row: DataRow?): Boolean = photoRows[kind]?.let { row != null && row.id == it.id && row.version == it.version } == true
+
+    /** Whether the record names the phone's row of its photo of [kind], which then says whether that changed ([unchangedPhoto]). */
+    fun namesPhotoRow(kind: Kind): Boolean = kind in photoRows
 
     /**
      * This record once the provider has stored the contact photo it names, whose data row is [row] now: a download that gave up
