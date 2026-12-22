@@ -6,14 +6,16 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Color
 import android.provider.CalendarContract
 import androidx.preference.PreferenceManager
+import dagger.hilt.android.EntryPointAccessors
 import me.proton.sync.ProtonSyncApp
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncScheduling
-import me.proton.sync.SyncUtils
+import me.proton.sync.backup.BackupDependenciesEntryPoint
 import me.proton.sync.db.daos.CalendarEventSyncDao
 import java.time.LocalDateTime
 import java.time.Year
@@ -148,14 +150,33 @@ internal object TimeZoneDebugCommands {
         SyncLog.i(TAG, "retime run '${account.name}': calendar sync requested; the pass runs at its start")
     }
 
+    /** The modes [retimeFixture] takes (the retime_fixture debug command's mode extra); anything else, or none, is "clean". */
+    private val RETIME_FIXTURE_MODES = setOf("clean", "dirty", "edited", "noreminders", "guest", "answer", "color")
+
+    /** The made-up guest the "guest" mode of [retimeFixture] adds (example.test: no mail can reach it). */
+    private const val FIXTURE_GUEST = "sfp-guest-probe@example.test"
+
     /**
-     * retime_fixture (extras event_id, minutes, mode = clean | dirty | edited): make one of this account's synced rows
-     * look stored with other rules. Its start (and end) move by [minutes] through the sync-adapter URI and its
-     * mapping's baseline (fingerprint and time record) is re-taken, as if the download had written it so.
+     * retime_fixture (extras event_id, minutes, mode = clean | dirty | edited | noreminders | guest): make one of this
+     * account's synced rows look stored with other rules. Its start (and end) move by [minutes] through the sync-adapter
+     * URI and its mapping's baseline (fingerprint and time record) is re-taken, as if the download had written it so.
      * "dirty" then adds a reminder and "edited" changes the title, both through the normal URI as a user would.
      * Then retime_run: clean is downloaded again; dirty is only marked, its upload sends Proton's own
      * time text with the reminder, and it is downloaded again at the following sync; edited is marked the same
      * way, its upload sends the new title with Proton's own time text, and it is downloaded again afterwards.
+     * Since 2.2.10, with 0 minutes, two more user edits for the device checks: "noreminders" removes every reminder of the
+     * event (B-035: the upload sends "no reminders", and the calendar's defaults must not come back), and "guest" adds
+     * the made-up guest [FIXTURE_GUEST] (GuestBaseline: with a change on Proton made before the next sync, that sync asks
+     * which version to keep instead of writing Proton's guest list over it). Both through the normal URI as a calendar
+     * app writes them, which marks the event for upload. And two for this member's own part (PersonalBaseline, the second
+     * 2.2.10 round): "answer" changes this account's own answer on an invitation (accepted, or tentative when it already
+     * is, on the attendee row of one of its addresses, as a calendar app answers), so only the answer goes up and Proton
+     * keeps this member's reminders and colour; "color" gives the event the next of Proton's colours, so an invitation sends
+     * that colour with Proton's own reminders. Never for a row deleted on this phone whose deletion waits to go up: the
+     * start moved alone, as such a row's write takes it, had the provider give the deleted event an occurrence again. A
+     * write that changed nothing (the row changed since its read, holds a value the write cannot carry back, or has no
+     * start) is logged as not written, and nothing else changes: no baseline, no edit of the mode (review finding
+     * R7-CALDL-REV-4: through it the fixture re-baselined the row and made the mode's edit all the same).
      */
     suspend fun retimeFixture(
         context: Context,
@@ -163,14 +184,23 @@ internal object TimeZoneDebugCommands {
         dao: CalendarEventSyncDao,
         eventId: Long,
         minutes: Int,
-        mode: String
+        requestedMode: String?
     ) {
+        val mode = requestedMode?.takeIf { it in RETIME_FIXTURE_MODES } ?: "clean"
         val mapping = dao.getByAndroidId(account.name, eventId)
         if (mapping == null) {
             SyncLog.w(TAG, "retime_fixture ignored: row $eventId has no mapping on '${account.name}'")
             return
         }
         val resolver = context.contentResolver
+        if (CalendarDownloadDebug.deletedOnPhone(resolver, eventId)) {
+            SyncLog.w(TAG, "retime_fixture ignored: row $eventId is deleted on this phone, its deletion waiting to go up")
+            return
+        }
+        // An event a calendar app saved in a shape the provider's clean-up leaves without a length gets it as Android keeps
+        // it first (SeriesLengths, 2.2.10): the write below is the sync adapter's, which the provider tidies so.
+        SeriesLengths.passRows(resolver, account, listOf(eventId)).takeIf { it.eventful }
+            ?.let { SyncLog.i(TAG, "retime_fixture: row $eventId first: ${it.summary()}") }
         val row = resolver.query(
             ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
             arrayOf(
@@ -187,14 +217,20 @@ internal object TimeZoneDebugCommands {
             return
         }
         val shift = minutes * 60_000L
-        val values = ContentValues().apply {
-            put(CalendarContract.Events.DTSTART, row.second.first + shift)
-            row.second.second?.let { put(CalendarContract.Events.DTEND, it + shift) }
-        }
-        val uri = ContentUris.withAppendedId(SyncUtils.asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, account), eventId)
         val client = resolver.acquireContentProviderClient(CalendarContract.AUTHORITY) ?: return
         client.use { provider ->
-            provider.update(uri, values, null, null)
+            // Its start and end moved with the row's whole expansion set (EventExpansion, 2.2.10): the provider expands the
+            // row again from this update's own values alone, and DTSTART and DTEND alone made a series one occurrence. A
+            // row read deleted gets no change (its write takes the start alone, which gives the deleted event an occurrence
+            // again), and the update re-checks DELETED as read (EventExpansion.checkedColumns).
+            val written = EventExpansion.update(provider, account, eventId) { set ->
+                if (EventExpansion.isDeleted(set)) null else EventExpansion.shifted(set, shift)
+            }
+            if (written == 0) {
+                SyncLog.w(TAG, "retime_fixture: row $eventId not written (deleted, changed since its read, holding a value " +
+                    "the write cannot carry back, or without a start); nothing else changed")
+                return
+            }
             val shared = EventConflictGuard.readSharedValues(provider, eventId)
             dao.setBaseline(
                 account.name, mapping.protonEventId,
@@ -212,7 +248,71 @@ internal object TimeZoneDebugCommands {
                 ContentValues().apply { put(CalendarContract.Events.TITLE, (row.third ?: "") + " (edited)") },
                 null, null
             )
+            "noreminders" -> resolver.delete(
+                CalendarContract.Reminders.CONTENT_URI, "${CalendarContract.Reminders.EVENT_ID} = ?", arrayOf(eventId.toString())
+            )
+            "guest" -> resolver.insert(CalendarContract.Attendees.CONTENT_URI, ContentValues().apply {
+                put(CalendarContract.Attendees.EVENT_ID, eventId)
+                put(CalendarContract.Attendees.ATTENDEE_EMAIL, FIXTURE_GUEST)
+                put(CalendarContract.Attendees.ATTENDEE_RELATIONSHIP, CalendarContract.Attendees.RELATIONSHIP_ATTENDEE)
+                put(CalendarContract.Attendees.ATTENDEE_TYPE, CalendarContract.Attendees.TYPE_REQUIRED)
+                put(CalendarContract.Attendees.ATTENDEE_STATUS, CalendarContract.Attendees.ATTENDEE_STATUS_INVITED)
+            })
+            "answer" -> fixtureAnswer(context, account, eventId)
+            "color" -> fixtureColor(context, eventId)
         }
         SyncLog.i(TAG, "retime_fixture: row $eventId moved by $minutes min and re-baselined ($mode); next: the retime_run debug command for '${account.name}'")
+    }
+
+    /**
+     * The "answer" mode of [retimeFixture]: this account's own answer on the event changed as a calendar app answers (accepted,
+     * or tentative when it already is), on the first attendee row of one of its addresses (PendingPersonalPart.ownEmails: its
+     * Proton addresses as this process knows them, its calendar's owner address, the account's name), through the normal URI.
+     */
+    private fun fixtureAnswer(context: Context, account: Account, eventId: Long) {
+        val resolver = context.contentResolver
+        val owner = resolver.query(
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId), arrayOf(CalendarContract.Events.OWNER_ACCOUNT),
+            null, null, null
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        val addresses = EntryPointAccessors.fromApplication(context.applicationContext, BackupDependenciesEntryPoint::class.java)
+            .keyManager().getAddressEmails(account.name)
+        val own = PendingPersonalPart.ownEmails(addresses, owner, account.name)
+        val row = resolver.query(
+            CalendarContract.Attendees.CONTENT_URI,
+            arrayOf(CalendarContract.Attendees._ID, CalendarContract.Attendees.ATTENDEE_EMAIL, CalendarContract.Attendees.ATTENDEE_STATUS),
+            "${CalendarContract.Attendees.EVENT_ID} = ?", arrayOf(eventId.toString()), null
+        )?.use { c ->
+            var found: Pair<Long, Int>? = null
+            while (found == null && c.moveToNext()) {
+                if (PendingPersonalPart.isOwn(c.getString(1), own)) found = c.getLong(0) to c.getInt(2)
+            }
+            found
+        }
+        if (row == null) {
+            SyncLog.w(TAG, "retime_fixture answer: row $eventId has no attendee row of this account; nothing answered")
+            return
+        }
+        val status = if (row.second == CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED) {
+            CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE
+        } else CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED
+        resolver.update(
+            ContentUris.withAppendedId(CalendarContract.Attendees.CONTENT_URI, row.first),
+            ContentValues().apply { put(CalendarContract.Attendees.ATTENDEE_STATUS, status) }, null, null
+        )
+        SyncLog.i(TAG, "retime_fixture answer: row $eventId answered " +
+            (if (status == CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED) "accepted" else "tentative") + " on this phone")
+    }
+
+    /** The "color" mode of [retimeFixture]: the event given the next of Proton's colours, through the normal URI. */
+    private fun fixtureColor(context: Context, eventId: Long) {
+        val resolver = context.contentResolver
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+        val now = resolver.query(uri, arrayOf(CalendarContract.Events.EVENT_COLOR), null, null, null)
+            ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getInt(0) else null }
+        val palette = ProtonColors.ACCENT_HEX
+        val next = palette[(palette.indexOf(now?.let { ProtonColors.nearestAccentHex(it) }) + 1) % palette.size]
+        resolver.update(uri, ContentValues().apply { put(CalendarContract.Events.EVENT_COLOR, Color.parseColor(next)) }, null, null)
+        SyncLog.i(TAG, "retime_fixture color: row $eventId has Proton's colour ${palette.indexOf(next) + 1} of ${palette.size} now")
     }
 }

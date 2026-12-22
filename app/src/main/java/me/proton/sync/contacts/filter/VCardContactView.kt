@@ -1,6 +1,7 @@
 package me.proton.sync.contacts.filter
 
 import ezvcard.VCard
+import me.proton.sync.contacts.ContactFieldTypes
 
 /**
  * A contact whose card has been decrypted, so every syncable field is knowable.
@@ -51,17 +52,18 @@ class VCardContactView(
             RuleField.NICKNAME -> cleaned(vCard.nickname?.values)
 
             RuleField.EMAIL -> cleaned(vCard.emails.map { it.value })
-            RuleField.EMAIL_TYPE -> cleaned(vCard.emails.flatMap { e -> e.types.map { it.value } })
+            // A type or a label as the user typed it: a TYPE value cannot hold every one as it is (ContactFieldTypes, 2.2.10).
+            RuleField.EMAIL_TYPE -> cleaned(vCard.emails.flatMap { e -> e.types.map { ContactFieldTypes.labelOf(it.value) } })
             // A number written as a tel: URI has no text (B-100); ContactsMapper reads it the same way.
             RuleField.PHONE -> cleaned(vCard.telephoneNumbers.map { me.proton.sync.contacts.ContactsMapper.phoneNumberOf(it) })
-            RuleField.PHONE_TYPE -> cleaned(vCard.telephoneNumbers.flatMap { p -> p.types.map { it.value } })
+            RuleField.PHONE_TYPE -> cleaned(vCard.telephoneNumbers.flatMap { p -> p.types.map { ContactFieldTypes.labelOf(it.value) } })
 
             RuleField.ADDRESS_STREET -> cleaned(vCard.addresses.map { it.streetAddress })
             RuleField.ADDRESS_LOCALITY -> cleaned(vCard.addresses.map { it.locality })
             RuleField.ADDRESS_REGION -> cleaned(vCard.addresses.map { it.region })
             RuleField.ADDRESS_POSTAL_CODE -> cleaned(vCard.addresses.map { it.postalCode })
             RuleField.ADDRESS_COUNTRY -> cleaned(vCard.addresses.map { it.country })
-            RuleField.ADDRESS_TYPE -> cleaned(vCard.addresses.flatMap { a -> a.types.map { it.value } })
+            RuleField.ADDRESS_TYPE -> cleaned(vCard.addresses.flatMap { a -> a.types.map { ContactFieldTypes.labelOf(it.value) } })
 
             RuleField.ORGANIZATION -> cleaned(vCard.organization?.values)
             RuleField.TITLE -> cleaned(vCard.titles.map { it.value })
@@ -73,7 +75,9 @@ class VCardContactView(
             RuleField.BIRTHDAY -> nonBlank(dateText(vCard.birthday))
             RuleField.ANNIVERSARY -> nonBlank(dateText(vCard.anniversary))
             RuleField.CUSTOM_DATE -> cleaned(vCard.getExtendedProperties("X-ABDATE").map { it.value })
-            RuleField.SIP -> nonBlank(ext("X-SIP"))
+            // Every one, as the phone holds them all since 2.2.10 (LocalContactView): by the first alone, the sync and the dry
+            // run answered a rule about the second differently (WIRE-4).
+            RuleField.SIP -> cleaned(vCard.getExtendedProperties("X-SIP").map { it.value })
             // Presence is what matters for a photo; the bytes are not something a rule can match.
             RuleField.PHOTO -> if (hasPhoto()) listOf("photo") else emptyList()
 

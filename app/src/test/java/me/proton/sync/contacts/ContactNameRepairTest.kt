@@ -3,9 +3,15 @@ package me.proton.sync.contacts
 import ezvcard.VCard
 import ezvcard.property.FormattedName
 import ezvcard.property.StructuredName
+import me.proton.sync.contacts.ContactsSyncAdapter.Companion.GroupDrift
+import me.proton.sync.contacts.ContactsSyncAdapter.Companion.groupDrift
+import me.proton.sync.contacts.ContactsSyncAdapter.Companion.labelKey
+import me.proton.sync.db.entities.ContactSyncEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -94,5 +100,62 @@ class ContactNameRepairTest {
     fun `half a structured name is not the split`() {
         assertNull(ContactNameRepair.inventedName("id", card("a@example.com", given = "a@example")))
         assertNull(ContactNameRepair.inventedName("id", card("a@example.com", family = "com")))
+    }
+
+    // ---- The sync record of a repaired contact (2.2.10) ----------------------------------------------------------------
+
+    /** The record of a contact Proton has with the invented name, on the phone unless [raw] is null. */
+    private fun record(lastModified: Long, raw: Long? = 7L) = ContactSyncEntity(
+        accountName = "names@example.test", protonContactId = "c-1", androidRawContactId = raw, lastModified = lastModified,
+        syncTag = "f|S|1|abc", serverFn = "a@example.com", serverHasN = 1, serverGiven = "a@example", serverFamily = "com",
+        serverLabels = "g-1",
+    )
+
+    @Test
+    fun `a repaired contact takes Proton's time of the repair and is written again on the phone`() {
+        val after = ContactNameRepair.recordAfterRepair(record(1_500L), "a@example.com", before = 1_500L, after = 2_000L)
+        // The next sync lists it at that time: a phone edit made before it is no edit on both sides.
+        assertEquals(2_000L, after.lastModified)
+        // No structured name on Proton any more, so the upload leaves out the one the phone's rows still hold.
+        assertEquals(0, after.serverHasN)
+        assertEquals("a@example.com", after.serverFn)
+        // Fetched and written again by the next sync, whatever groups Proton lists, unless an edit waits on the phone. By a
+        // mark of its own (R10-REV-4): its groups are not out of step, as an older version's group leaves them.
+        assertEquals(ContactNameRepair.STALE_NAME, after.serverLabels)
+        assertFalse(ContactNameRepair.STALE_NAME.all { it.isLetterOrDigit() || it in "-_=," })
+        assertTrue(ContactNameRepair.STALE_NAME != ContactGroupLinks.STALE_GROUPS)
+        assertEquals(GroupDrift.FETCH, groupDrift(labelKey(listOf("g-1")), after.serverLabels, edited = false))
+        assertEquals(GroupDrift.NONE, groupDrift(labelKey(listOf("g-1")), after.serverLabels, edited = true))
+        // Nothing else of the record changes.
+        assertEquals(record(1_500L), after.copy(lastModified = 1_500L, serverHasN = 1, serverLabels = "g-1"))
+    }
+
+    @Test
+    fun `a contact owed its groups as well keeps that mark, which brings it down too`() {
+        val owed = record(1_500L).copy(serverLabels = ContactGroupLinks.STALE_GROUPS)
+        val after = ContactNameRepair.recordAfterRepair(owed, "a@example.com", before = 1_500L, after = 2_000L)
+        assertEquals(ContactGroupLinks.STALE_GROUPS to 2_000L, after.serverLabels to after.lastModified)
+    }
+
+    @Test
+    fun `an edit's upload keeps the mark, as the phone's rows still hold the name it left out`() {
+        val adapter = java.io.File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText()
+        val recorded = adapter.substringAfter("private fun recordAfterUpload(").substringAfter(") = ContactSyncEntity(").substringBefore("\n    )")
+        assertTrue(recorded, recorded.contains("serverLabels = mapping.serverLabels.takeIf { it == ContactNameRepair.STALE_NAME }"))
+    }
+
+    @Test
+    fun `a record behind Proton, one off the phone and an answer without a time keep the next sync's download`() {
+        // Behind Proton, or without the answer's time: the record stays before it, so the contact comes down.
+        for (kept in listOf(
+            ContactNameRepair.recordAfterRepair(record(1_000L), "a@example.com", before = 1_500L, after = 2_000L) to 1_000L,
+            ContactNameRepair.recordAfterRepair(record(1_500L), "a@example.com", before = 1_500L, after = null) to 1_500L,
+            // Kept off the phone by a rule: judged again, as the card a rule reads has changed.
+            ContactNameRepair.recordAfterRepair(record(1_500L, raw = null), "a@example.com", before = 1_500L, after = 2_000L) to 1_500L,
+        )) {
+            assertEquals(kept.second, kept.first.lastModified)
+            assertEquals("g-1", kept.first.serverLabels)
+            assertEquals(0, kept.first.serverHasN)
+        }
     }
 }

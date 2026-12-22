@@ -36,11 +36,30 @@ import java.time.ZoneId
  * Until 1.11.5 an override's cached RECURRENCE-ID was ical4j's re-formatted value, which in the zones ical4j
  * misread is the misread instant again: it can neither confirm nor correct ORIGINAL_INSTANCE_TIME. Such an
  * override is downloaded again once ("legacy occurrence"), which stores Proton's own line.
+ *
+ * A series in a shape the download no longer writes ("series shape", DownloadTimes.seriesShapeOutdated, 2.2.10,
+ * B-016) differs too, whatever its zone: stored without a DURATION, with RDATE values the provider reads at other
+ * times than Proton's, or, of RDATEs alone, without its own start among them. TimeZoneRuleSource.ALGORITHM_VERSION v2
+ * makes every phone check once for them.
+ *
+ * So does a series of this account's own that a version before 2.2.10 wrote and that may hold what Proton dropped since
+ * ("stale series", [staleSeries], 2.2.10): it has exclusions (an EXDATE column or cancelled placeholders), or a rule where
+ * Proton's last copy had none.
+ * Those versions never emptied a column Proton had cleared, so such a row kept the EXDATEs and placeholders of exclusions
+ * Proton removed, hiding occurrences Proton shows, and the rule of a series Proton made a single event, repeating it.
+ * Downloaded once more, it is written as the download writes now (ClearedFields). Only when its times leave it alone, and
+ * it pulls in no overrides: their times are not in question.
  */
 internal object EventRetimePlanner {
 
     /** calendar_event_sync.sync_tag of an event the next download must re-apply although Proton did not change it. */
     const val RETIME_TAG = "retime"
+
+    /** The reason of a series stored in a shape the download no longer writes (2.2.10, B-016). */
+    const val SERIES_SHAPE = "series shape"
+
+    /** The reason of a series written before 2.2.10 that may keep what Proton dropped ([staleSeries]; 2.2.10, B-036). */
+    const val STALE_SERIES = "stale series"
 
     class Mapping(
         val protonEventId: String,
@@ -50,7 +69,20 @@ internal object EventRetimePlanner {
         val cachedDtEndLine: String?,
         val cachedUid: String?,
         val cachedRecurrenceId: String?,
-        val sharedFingerprint: String?
+        val sharedFingerprint: String?,
+        /** Proton's RRULE as the event's last download or upload left it (cached_rrule), null for none. */
+        val cachedRrule: String? = null,
+        /**
+         * Whether the mapping holds Proton's carry-over lines (cached_signed_extras, B-011): every download and upload
+         * stores them since 2.2.10, so a mapping without them was last written by an older version.
+         */
+        val carryOverKnown: Boolean = true,
+        /**
+         * Proton's IsOrganizer as the mapping last recorded it (cached_is_organizer): 1 for an event of this account's own
+         * (a subscribed calendar's too), 0 for a copy it was invited to, null when not known (a mapping last written before
+         * 1.3.83). Only [staleSeries] reads it.
+         */
+        val isOrganizer: Int? = null
     )
 
     class Row(
@@ -71,6 +103,9 @@ internal object EventRetimePlanner {
         val fingerprint: String
     ) {
         val isSeries: Boolean get() = !rrule.isNullOrEmpty() || !rdate.isNullOrEmpty()
+
+        /** The row's EXDATE column, from [sharedValues]. */
+        val exdate: String? get() = sharedValues.getOrNull(EventConflictGuard.COLUMN_EXDATE)
     }
 
     enum class Verdict { GONE, HELD, UNEVALUABLE, RULE_FREE, CONSISTENT, TAG, LEAVE_LOCAL_CHANGE, TAG_DIRTY }
@@ -111,7 +146,10 @@ internal object EventRetimePlanner {
     ): List<Decision> {
         val decisions = LinkedHashMap<String, Decision>()
         for (m in mappings) {
-            decisions[m.protonEventId] = evaluate(m, rows[m.androidEventId], placeholders, held, rules, available, resolve)
+            val row = rows[m.androidEventId]
+            decisions[m.protonEventId] = withStaleSeries(
+                evaluate(m, row, placeholders, held, rules, available, resolve), m, row, placeholders[m.protonEventId]
+            )
         }
         // A flagged series pulls in its overrides: their ORIGINAL_INSTANCE_TIME came from the same rules. Linked
         // by the override row's ORIGINAL_SYNC_ID, or by UID within the calendar for an override not linked locally.
@@ -123,8 +161,9 @@ internal object EventRetimePlanner {
                 overridesByUid.getOrPut(m.protonCalendarId to m.cachedUid) { ArrayList() }.add(m)
             }
         }
+        // Not a stale series (2.2.10): it is downloaded again for its exclusions or its rule, never for its times.
         val flaggedSeries = decisions.values.filter { d ->
-            d.tags && rows[d.mapping.androidEventId]?.let { it.isSeries && it.originalSyncId == null } == true
+            d.tags && d.reason != STALE_SERIES && rows[d.mapping.androidEventId]?.let { it.isSeries && it.originalSyncId == null } == true
         }
         for (series in flaggedSeries) {
             val linked = LinkedHashSet<Mapping>()
@@ -151,6 +190,46 @@ internal object EventRetimePlanner {
         return decisions.values.toList()
     }
 
+    /**
+     * [decision], or, when it leaves the row alone and the row is a [staleSeries], the decision to download that series
+     * again (2.2.10): tagged, as TAG_DIRTY while its upload is pending, or left alone as a local change (an edit the upload
+     * gave up on), as every tag of the pass is. Never when the rules for its times could not be had in this run: the
+     * download would write them with the fallback. Without a zone, so the log's per-zone list stays about times.
+     */
+    private fun withStaleSeries(decision: Decision, m: Mapping, r: Row?, placeholders: List<Long>?): Decision {
+        if (r == null) return decision
+        val timesLeaveIt = decision.verdict == Verdict.CONSISTENT || decision.verdict == Verdict.RULE_FREE ||
+            (decision.verdict == Verdict.UNEVALUABLE && !decision.unavailable)
+        if (!timesLeaveIt || !staleSeries(m, r, placeholders)) return decision
+        if (r.dirty) return Decision(m, Verdict.TAG_DIRTY, STALE_SERIES)
+        val changedHere = m.sharedFingerprint != null && r.fingerprint != m.sharedFingerprint
+        return Decision(m, if (changedHere) Verdict.LEAVE_LOCAL_CHANGE else Verdict.TAG, STALE_SERIES)
+    }
+
+    /**
+     * Whether [r] is a series whose row a version before 2.2.10 wrote ([Mapping.carryOverKnown] false) and that may keep
+     * what Proton has dropped since: it has exclusions (its EXDATE column, or clean cancelled [placeholders]), or a rule
+     * while the rule Proton's last copy had (cached_rrule) is none.
+     *
+     * Only an event of this account's own ([Mapping.isOrganizer] 1; review finding R13-UPG-1). Of a copy it was invited to
+     * (0) those versions sent Proton the answer alone, so its row may hold what only the phone has: an occurrence the guest
+     * deleted (GuestExclusions) and the guest's own reminders; written over with Proton's copy at the first sync after the
+     * update, both were gone for good, with nothing changed on Proton. Such a row is written as the download writes now at
+     * the organiser's next change, which first marks the guest's own deletions (CalendarSyncAdapter.markOlderGuestExclusions).
+     * Not known (null): not guessed, left as it is too. A series master of any calendar: a subscribed one's too
+     * (review finding CTS-2), whose events come in clear cards, cache no signed start line ([Mapping.cachedDtStartLine]) and
+     * are where feeds drop exclusions and rules. Once downloaded by 2.2.10 or later its carry-over lines are known, an
+     * external event rebuilt from its clear parts included (EventCarryOver.ofDownload records none for it), and the next
+     * run leaves it alone (idempotent).
+     */
+    fun staleSeries(m: Mapping, r: Row, placeholders: List<Long>?): Boolean {
+        if (m.carryOverKnown || r.deleted || m.isOrganizer != 1) return false
+        if (!r.isSeries || r.originalSyncId != null || m.cachedRecurrenceId != null) return false
+        val excludes = !r.exdate.isNullOrBlank() || !placeholders.isNullOrEmpty()
+        val ruleGone = !r.rrule.isNullOrBlank() && m.cachedRrule.isNullOrBlank()
+        return excludes || ruleGone
+    }
+
     private fun evaluate(
         m: Mapping,
         r: Row?,
@@ -162,6 +241,15 @@ internal object EventRetimePlanner {
     ): Decision {
         if (r == null || r.deleted) return Decision(m, Verdict.GONE)
         if (m.protonEventId in held) return Decision(m, Verdict.HELD)
+        // A series stored in a shape the download no longer writes (2.2.10, B-016): no DURATION, so Android showed its
+        // occurrences without a length, RDATE values the provider reads at other times than Proton's, or a series of
+        // RDATEs alone without its own start among them, which hid the DTSTART occurrence. Judged from the row alone,
+        // before the cached lines, which a subscribed calendar (where such series come from) does not have.
+        if (r.isSeries && DownloadTimes.seriesShapeOutdated(r.duration, r.rdate, r.allDay, r.dtStart, !r.rrule.isNullOrEmpty())) {
+            if (r.dirty) return Decision(m, Verdict.TAG_DIRTY, SERIES_SHAPE)
+            val changedHere = m.sharedFingerprint != null && r.fingerprint != m.sharedFingerprint
+            return Decision(m, if (changedHere) Verdict.LEAVE_LOCAL_CHANGE else Verdict.TAG, SERIES_SHAPE)
+        }
         val startLine = IcalPropLine.parse(m.cachedDtStartLine)
             ?: return Decision(m, Verdict.UNEVALUABLE, "no cached start")
         val start = IcalTimeValues.single(startLine) ?: return Decision(m, Verdict.UNEVALUABLE, "unreadable cached start")
@@ -199,7 +287,8 @@ internal object EventRetimePlanner {
                 if (Math.floorDiv(stored, 1000L) != expectedStart.epochSecond) mismatches.add("start")
                 if (!standalone) {
                     if (expectedEnd != null) {
-                        val expectedSeconds = expectedEnd.epochSecond - expectedStart.epochSecond
+                        // The length the download writes, never negative since 2.2.10 (B-016).
+                        val expectedSeconds = DownloadTimes.seriesSeconds(false, expectedStart.toEpochMilli(), expectedEnd.toEpochMilli(), null)
                         val storedSeconds = IcalDurations.seconds(r.duration)
                         if (storedSeconds != null && storedSeconds != expectedSeconds) mismatches.add("duration")
                     }
@@ -296,7 +385,13 @@ internal object EventRetimePlanner {
                     .joinToString(",") { "${if (it.key > 0) "+" else ""}${it.key}min x${it.value}" }
                 "$zone ${ds.size}" + if (deltas.isNotEmpty()) " ($deltas)" else ""
             }
+        // The series downloaded again for their shape alone (2.2.10, B-016), so a check names them.
+        val shapes = decisions.count { it.reason == SERIES_SHAPE }
+        // And those for what a version before 2.2.10 kept of their exclusions or rule (2.2.10, B-036).
+        val stale = decisions.count { it.reason == STALE_SERIES }
         return counts + (if (unavailable > 0) " | rules unavailable for $unavailable" else "") +
+            (if (shapes > 0) " | series shape $shapes" else "") +
+            (if (stale > 0) " | stale series $stale" else "") +
             if (zones.isNotEmpty()) " | zones: $zones" else ""
     }
 }

@@ -185,9 +185,9 @@ internal object SessionRevoker {
 
     /**
      * New tokens for the session [uid], from its own [refreshToken] (POST auth/v4/refresh, as TokenRefreshAuthenticator
-     * sends it). Proton refusing the refresh token (HTTP 400, 401 or 422: the session expired or was ended) is
-     * [Refresh.Refused]; anything else that fails ([Refresh.Failed]) leaves the session valid. The new tokens go to the
-     * DELETE that follows and to the caller's onRotated.
+     * sends it). Proton refusing the refresh token (HTTP 400, 401 or 422, or Code 10013: the session expired or was ended;
+     * SessionRefusals.isRefusal) is [Refresh.Refused]; anything else that fails ([Refresh.Failed]) leaves the session
+     * valid. The new tokens go to the DELETE that follows and to the caller's onRotated.
      */
     private fun refreshAccessToken(uid: String, refreshToken: String): Refresh {
         val request = Request.Builder()
@@ -203,13 +203,19 @@ internal object SessionRevoker {
                 val body = response.body?.string()
                 // Code and Error only, never the body: a refresh reply carries tokens.
                 val detail = "HTTP ${response.code}" + ProtonApiError.describe(body)
+                // The one rule for what a refused refresh is (SessionRefusals.isRefusal, 2.2.10): 400, 401, 422, or Code 10013.
+                val code = ProtonApiError.parse(body)?.first
                 if (!response.isSuccessful) {
-                    return if (response.code in setOf(400, 401, 422)) Refresh.Refused(detail) else Refresh.Failed(detail)
+                    return if (SessionRefusals.isRefusal(response.code, code)) Refresh.Refused(detail) else Refresh.Failed(detail)
                 }
                 val tokens = runCatching { gson.fromJson(body, RefreshTokenResponse::class.java) }.getOrNull()?.takeIf { it.code == 1000 }
                 val access = tokens?.accessToken
                 val refresh = tokens?.refreshToken
-                if (access.isNullOrEmpty() || refresh.isNullOrEmpty()) Refresh.Failed(detail) else Refresh.Token(Tokens(access, refresh))
+                if (access.isNullOrEmpty() || refresh.isNullOrEmpty()) {
+                    if (code == ProtonApiError.CODE_REFRESH_TOKEN_INVALID) Refresh.Refused(detail) else Refresh.Failed(detail)
+                } else {
+                    Refresh.Token(Tokens(access, refresh))
+                }
             }
         } catch (e: Exception) {
             Refresh.Failed(e.javaClass.simpleName)

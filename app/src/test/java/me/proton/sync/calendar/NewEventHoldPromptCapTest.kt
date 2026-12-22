@@ -122,7 +122,7 @@ class NewEventHoldPromptCapTest {
     @Test
     fun `a refresh takes down what is past the limit before it posts, one refresh at a time, and the summary first`() {
         val refresh = squash(body(holds, "fun refreshPrompts("))
-        assertTrue(refresh, refresh.contains("synchronized(promptLock) { postPrompts(context, provider, account, mappedCalendarIds, alertId) }"))
+        assertTrue(refresh, refresh.contains("synchronized(promptLock) { postPrompts(context, provider, account, mappedCalendarIds, mappedEventIds, alertId) }"))
         val post = squash(body(holds, "private fun postPrompts("))
         val read = post.indexOf("val onScreen = SyncNotificationHelper.activeNotificationIds(context)")
         val plan = post.indexOf("val plan = NewEventHoldRules.promptPlan(prompts.map { it.entry }, alertId)")
@@ -152,18 +152,18 @@ class NewEventHoldPromptCapTest {
         // posts five prompts: only their series are read, by the very plan the refresh then posts by.
         val post = squash(body(holds, "private fun postPrompts("))
         val drawn = post.indexOf(
-            "val prompts = prompts(context, provider, account, mappedCalendarIds, waiting) { drawn -> NewEventHoldRules.promptPlan(drawn, alertId).shown }"
+            "val prompts = prompts(context, provider, account, mappedCalendarIds, mappedEventIds, waiting) { drawn -> NewEventHoldRules.promptPlan(drawn, alertId).shown }"
         )
         val plan = post.indexOf("val plan = NewEventHoldRules.promptPlan(prompts.map { it.entry }, alertId)")
         assertTrue(post, drawn >= 0 && plan > drawn)
         assertEquals(post, 2, Regex(Regex.escape("NewEventHoldRules.promptPlan(")).findAll(post).count())
         val prompts = squash(body(holds, "fun prompts("))
         assertTrue(prompts, prompts.contains("return drawn.map { e ->"))
-        assertTrue(prompts, prompts.contains("exceptionCalendars(provider, account, checked)"))
+        assertTrue(prompts, prompts.contains("exceptionCalendars(provider, account, checked, mappedEventIds)"))
         assertEquals(prompts, 1, Regex(Regex.escape("exceptionCalendars(")).findAll(prompts).count())
         // The dialog keeps the check for the one entry it shows.
         val dialog = squash(code(source("java/me/proton/sync/settings/NewEventHoldDialog.kt")))
-        assertTrue(dialog, dialog.contains("NewEventHolds.prompts(context, client, account, mappedCalendarIds, listOf(entry))?.firstOrNull()"))
+        assertTrue(dialog, dialog.contains("NewEventHolds.prompts(context, client, account, mappedCalendarIds, mappedEventIds, listOf(entry))?.firstOrNull()"))
     }
 
     @Test

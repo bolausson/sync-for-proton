@@ -29,11 +29,15 @@ class SignInSessionsTest {
     /** Whether an end on Proton settles (the record goes) or fails (no network: the record stays for a later try). */
     private var endsSettle = true
 
+    /** The typed names whose key copies an abandoned attempt asked to drop (SignInKeyCopies.drop decides about each). */
+    private val forgotten = mutableListOf<String>()
+
     private fun screen(owner: HumanVerification.SignInOwner = HumanVerification.SignInOwner()) = SignInSessions(
         owner = owner,
         revoke = { session, _, record -> revoked += session; if (record != null && endsSettle) records -= record },
         remember = { "record-${nextRecord++}".also { records += it } },
         unremember = { records -= it },
+        forgetKeys = { forgotten += it },
     )
 
     private fun session(name: String, uid: String, access: String = "access-$uid", mailboxPassword: String? = null) =
@@ -254,6 +258,56 @@ class SignInSessionsTest {
         sessions.finish(final, previousOfFinal = session(A, ""))
         assertTrue(revoked.isEmpty())
         assertFalse(sessions.holding)
+    }
+
+    @Test
+    fun anAbandonedAttemptAsksToDropTheKeysItsReadsLeftUnderItsTypedName() {
+        // 2.2.10, from the sign-out review: a sign-in abandoned after its keys were read left them in memory under the typed
+        // name until the next change of the accounts. SignInKeyCopies.drop then decides (never an account's own keys).
+        account(B, "b-old")
+        val sessions = screen()
+        sessions.hold(session("bare-name", "attempt"))
+        sessions.abandon("closed")
+        assertEquals(listOf("bare-name"), forgotten)
+        sessions.abandon("closed again")
+        assertEquals("nothing held, nothing asked", listOf("bare-name"), forgotten)
+        // A later attempt on the same screen lets the earlier one go, with its copy, before its own key reads.
+        val again = screen()
+        again.hold(session("first-name", "first"))
+        again.hold(session("second-name", "second"))
+        assertEquals(listOf("bare-name", "first-name"), forgotten)
+        // The same attempt held again is no abandon.
+        again.hold(session("second-name", "second", access = "again"))
+        assertEquals(listOf("bare-name", "first-name"), forgotten)
+    }
+
+    @Test
+    fun aFinishedSignInLeavesItsKeysToTheScreenWhichDropsTheCopyAfterTheStore() {
+        // onLoginComplete and onReauthComplete drop a copy themselves once the final session is stored (SignInKeyCopiesTest):
+        // the finish itself asks for nothing.
+        account(B, "b-old")
+        val sessions = screen()
+        val attempt = session(A, "new")
+        sessions.hold(attempt)
+        finishInto(sessions, B, attempt)
+        assertTrue(forgotten.isEmpty())
+        sessions.abandon("after the finish")
+        assertTrue("a finished attempt is no longer held", forgotten.isEmpty())
+    }
+
+    @Test
+    fun anEndThatThrowsStillDropsTheCopy() {
+        val owner = HumanVerification.SignInOwner()
+        val sessions = SignInSessions(
+            owner = owner,
+            revoke = { _, _, _ -> throw IllegalStateException("made-up") },
+            forgetKeys = { forgotten += it },
+        )
+        sessions.hold(session(A, "attempt"))
+        val thrown = runCatching { sessions.abandon("closed") }.exceptionOrNull()
+        assertTrue(thrown is IllegalStateException)
+        assertEquals(listOf(A), forgotten)
+        assertNull(owner.session)
     }
 
     @Test

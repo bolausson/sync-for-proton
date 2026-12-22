@@ -50,7 +50,12 @@ internal object EventRetimePass {
                 cachedDtEndLine = e.cachedDtEndLine,
                 cachedUid = e.cachedUid,
                 cachedRecurrenceId = e.cachedRecurrenceId,
-                sharedFingerprint = e.sharedFingerprint
+                sharedFingerprint = e.sharedFingerprint,
+                // For a series a version before 2.2.10 wrote (EventRetimePlanner.staleSeries, B-036).
+                cachedRrule = e.cachedRrule,
+                carryOverKnown = e.cachedSignedExtras != null,
+                // Only this account's own (review finding R13-UPG-1).
+                isOrganizer = e.cachedIsOrganizer
             )
         }
         val rows = readRows(provider, mappings.map { it.androidEventId })
@@ -80,7 +85,8 @@ internal object EventRetimePass {
             .map { it.mapping.protonCalendarId }.toSet()
         for (d in decisions) {
             if (d.verdict == EventRetimePlanner.Verdict.LEAVE_LOCAL_CHANGE) {
-                SyncLog.w(TAG, "Re-time: event ${d.mapping.protonEventId} keeps its stored times (${d.reason}): " +
+                // "Is not downloaded again" since 2.2.10: a stale series (B-036) is about its exclusions, not its times.
+                SyncLog.w(TAG, "Re-time: event ${d.mapping.protonEventId} is not downloaded again (${d.reason}): " +
                     "its shared fields differ from the last synced state, and downloading it again would undo that")
             }
         }
@@ -166,7 +172,9 @@ internal object EventRetimePass {
     /**
      * Series Proton id to the ORIGINAL_INSTANCE_TIME of its clean cancelled placeholders: the rows the download
      * writes for each EXDATE (DIRTY = 0, no _SYNC_ID). A user's own pending "delete this occurrence" is DIRTY = 1
-     * and not counted. Null when the provider cannot be read.
+     * and not counted. Nor, since 2.2.10, a guest's own exclusion the phone keeps (GuestExclusions.MARK_COLUMN): the
+     * download never writes it again, so one the organiser's moved series left off its occurrences would have the series
+     * downloaded again at every pass. Null when the provider cannot be read.
      */
     private fun readPlaceholders(provider: ContentProviderClient, seriesByCalendar: Map<Long, Set<String>>): Map<String, List<Long>>? {
         val out = HashMap<String, MutableList<Long>>()
@@ -177,8 +185,9 @@ internal object EventRetimePass {
                     arrayOf(CalendarContract.Events.ORIGINAL_SYNC_ID, CalendarContract.Events.ORIGINAL_INSTANCE_TIME),
                     "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.STATUS} = ? AND " +
                         "${CalendarContract.Events._SYNC_ID} IS NULL AND ${CalendarContract.Events.DIRTY} = 0 AND " +
-                        "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.ORIGINAL_SYNC_ID} IS NOT NULL",
-                    arrayOf(calendarId.toString(), CalendarContract.Events.STATUS_CANCELED.toString()),
+                        "${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.ORIGINAL_SYNC_ID} IS NOT NULL AND " +
+                        "(${GuestExclusions.MARK_COLUMN} IS NULL OR ${GuestExclusions.MARK_COLUMN} != ?)",
+                    arrayOf(calendarId.toString(), CalendarContract.Events.STATUS_CANCELED.toString(), GuestExclusions.MARK),
                     null
                 )
             } catch (e: Exception) {

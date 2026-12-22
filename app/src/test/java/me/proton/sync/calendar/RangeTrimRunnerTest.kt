@@ -146,7 +146,7 @@ class RangeTrimRunnerTest {
         val src = java.io.File("src/main/java/me/proton/sync/settings/SyncSettingsActivity.kt").readText().replace("\r\n", "\n")
         val listener = src.substringAfter("private val cardRowListener =").substringBefore("\n    }\n")
         for (key in listOf("SyncPreferences.calendarTrimPastKey(name)", "SyncPreferences.includeExternalCalendarsKey(name)",
-            "key.endsWith(\"_external\") && key.startsWith(SyncPreferences.lastSyncRangeKey(name, \"\"))")) {
+            "key.endsWith(\"_external\") && SyncPreferences.rangeKeysOf(listOf(key), name, handles.map { it.parentAccount.name }).isNotEmpty()")) {
             assertEquals(key, true, listener.contains(key))
         }
         assertEquals(true, listener.contains("refreshTrimValue(handle.parentAccount)"))
@@ -165,7 +165,7 @@ class RangeTrimRunnerTest {
         assertEquals(true, refresh.indexOf("trimValueJobs.remove(account.name)?.cancel()") in 0 until refresh.indexOf("lifecycleScope.launch"))
         // The narrowing offer compares with the value the Past events picker opened with, read as the sync reads it.
         assertEquals(true, src.contains("onChangedFrom(live, chosen)"))
-        assertEquals(true, src.contains("fun days(v: String) = (v.toLongOrNull() ?: SyncPreferences.DEFAULT_PAST_DAYS).coerceAtLeast(1)"))
+        assertEquals(true, src.contains("fun days(v: String) = SyncPreferences.calendarRangeDays(v, SyncPreferences.DEFAULT_PAST_DAYS)"))
         assertEquals(false, src.contains("lastPastDays"))
     }
 

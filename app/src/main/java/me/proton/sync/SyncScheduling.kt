@@ -265,13 +265,99 @@ object SyncScheduling {
         }
     }
 
-    /** Whether [parentAccountName]'s sync interval is "Manual only" (-1); unset reads as the default interval. */
+    /**
+     * Whether a run was started by Android itself for an edit on the phone ([extras]: SYNC_EXTRAS_UPLOAD, and none of the
+     * app's own requests, which all carry [SyncConstants.EXTRA_APP_REQUEST]).
+     */
+    internal fun isAndroidsUploadSync(extras: Bundle): Boolean =
+        androidsUploadSync(
+            upload = extras.getBoolean(ContentResolver.SYNC_EXTRAS_UPLOAD, false),
+            appRequest = extras.getBoolean(SyncConstants.EXTRA_APP_REQUEST, false),
+        )
+
+    /** The pure half of [isAndroidsUploadSync]. */
+    internal fun androidsUploadSync(upload: Boolean, appRequest: Boolean): Boolean = upload && !appRequest
+
+    /**
+     * Ask for the calendar sync of an edit the user made while Android's own upload sync of [account] ran, which that sync
+     * did not send and whose request Android dropped (CalendarSyncAdapter.askForSyncOfEditDuringRun, 2.2.10, round 11), or, with
+     * [followUp], of a change that a sync could not send before a download it did not make ([requestFollowUpSync]): it
+     * stands in for the sync Android starts after an edit, so it runs on "Manual only" as that one does
+     * ([endsUnaskedRun]), and like it not while automatic sync is off or the account is paused. With the running sync's id
+     * ([putRunningSyncId]), or Android would take it for that sync's double as well.
+     */
+    internal fun requestSyncForEditDuringRun(context: Context, account: Account, followUp: Boolean = false) {
+        val extras = putRunningSyncId(Bundle(), account, SyncConstants.AUTHORITY_CALENDAR)
+        if (followUp) extras.putBoolean(SyncConstants.EXTRA_FOLLOW_UP, true)
+        val decision = requestBackgroundSync(
+            context, account, SyncConstants.AUTHORITY_CALENDAR, account.name, extras, manualOnlyApplies = false
+        )
+        SyncLog.i(
+            TAG,
+            "A change made on the phone is left after this calendar sync of '${account.name}': " +
+                if (decision == BackgroundRequest.SEND) "another one is asked for, which sends it"
+                else "it waits for the next one (${decision.reason("calendar")})"
+        )
+    }
+
+    /** How [requestFollowUpSync] asks: not at all, as an ordinary request, or as a sync the user starts. */
+    internal enum class FollowUp { NONE, ORDINARY, USERS }
+
+    /**
+     * How a clean calendar run asks for the sync that a change it left waits for ([requestFollowUpSync]), whatever started it:
+     * as the user's own after one the user started ([manual]: while Android's automatic sync is off it runs no other), as an
+     * ordinary one after any other. Not at all after one that was asked for this way itself ([followUp]), so no change keeps
+     * the syncs going.
+     */
+    internal fun followUpOf(manual: Boolean, followUp: Boolean): FollowUp = when {
+        followUp -> FollowUp.NONE
+        manual -> FollowUp.USERS
+        else -> FollowUp.ORDINARY
+    }
+
+    /**
+     * Ask for one more calendar sync of [account] when the clean one that ends now ([run]: its extras) left a change made on the
+     * phone that goes up only on top of a version of its event which another sync's download brings (CalendarRunNotes
+     * .awaitsDownload: an occurrence deleted of a series Proton changed since; 2.2.10, review finding R11FIX-REV-3). Until that
+     * finding only Android's own upload sync asked ([requestSyncForEditDuringRun]): after a sync the user started, with
+     * automatic sync off, the user read that it had succeeded, while Proton and the guests kept the occurrence until the next
+     * tap. Nothing is asked while a full re-sync of the account's calendar is being prepared ([FullResyncHold]): that sends or
+     * drops the phone's changes itself, and its own request follows.
+     */
+    internal fun requestFollowUpSync(context: Context, account: Account, run: Bundle) {
+        val how = followUpOf(
+            manual = run.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false),
+            followUp = run.getBoolean(SyncConstants.EXTRA_FOLLOW_UP, false),
+        )
+        if (how == FollowUp.ORDINARY) return requestSyncForEditDuringRun(context, account, followUp = true)
+        val preparing = FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)
+        if (how == FollowUp.USERS && !preparing) {
+            val extras = userSyncExtras(context, account.name, answering = account)
+            extras.putBoolean(SyncConstants.EXTRA_FOLLOW_UP, true)
+            ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, extras)
+        }
+        SyncLog.i(
+            TAG,
+            "A change made on the phone is left after this calendar sync of '${account.name}': " + when {
+                how == FollowUp.NONE -> "it waits for the next one (this one was asked for it already)"
+                preparing -> "it waits for the next one (${BackgroundRequest.RESYNC_PREPARING.reason("calendar")})"
+                else -> "another one is asked for, which sends it"
+            }
+        )
+    }
+
+    /**
+     * Whether [parentAccountName]'s sync interval is "Manual only" (-1, or any period of 0 or below:
+     * SyncPreferences.isManualOnlyInterval); unset reads as the default interval.
+     */
     private fun isManualOnly(context: Context, parentAccountName: String): Boolean =
-        SyncPreferences.getLongFromStringPref(
-            PreferenceManager.getDefaultSharedPreferences(context),
-            SyncPreferences.eventLoopIntervalKey(parentAccountName),
-            SyncConstants.DEFAULT_INITIAL_PERIODIC_SYNC_SECONDS,
-        ) < 0
+        SyncPreferences.isManualOnlyInterval(
+            SyncPreferences.getLongFromStringPref(
+                PreferenceManager.getDefaultSharedPreferences(context),
+                SyncPreferences.eventLoopIntervalKey(parentAccountName),
+                SyncConstants.DEFAULT_INITIAL_PERIODIC_SYNC_SECONDS,
+            )
+        )
 
     // ---- Syncs the user starts ----
 
@@ -384,9 +470,11 @@ object SyncScheduling {
 
     /**
      * The extras of a full re-sync, [flag] being SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL or EXTRA_FORCE_LOCAL_TO_REMOTE:
-     * manual, and Android keeps retrying it whatever its automatic sync says. Its preparation already deleted the
-     * mappings or the phone's copy and marked the rows, and only a retry that keeps the force flag finishes the job as
-     * one (EXTRA_FORCE_LOCAL_TO_REMOTE keeps invitation emails off). A new bundle per call.
+     * manual, and Android keeps retrying it whatever its automatic sync says, while the re-sync's record is open
+     * ([staleManualRun]). Its preparation already deleted the mappings or the phone's copy and marked the rows. Since
+     * 2.2.10 (B-092) the flag carries no rule: the record does (FullResyncRecord), so this run, its retries and any other
+     * sync of the type finish the job alike, entry by entry; the flag starts the work at once and labels the run. A new
+     * bundle per call.
      */
     internal fun forcedResyncExtras(flag: String): Bundle = manualExtras(retries = true).apply { putBoolean(flag, true) }
 
@@ -422,7 +510,8 @@ object SyncScheduling {
      *  - Android's retry of a sync the user started ([firstAttempt] false: Android gives every manual request
      *    SYNC_EXTRAS_IGNORE_BACKOFF, and only its retry after a failure drops it), once [userSyncRetries] no longer allows
      *    one: automatic sync switched off or Manual only chosen after the request was made: [StaleRun.RETRY_NOT_ALLOWED].
-     * A full re-sync ([forced]) always runs, as its retries finish it. So does a request made with
+     * A full re-sync ([forced]: its force flag, while its record is open, FullResyncRules.countsAsForced) always runs, as
+     * its retries finish it; a late retry of one whose job is done follows the rule above (B-092). So does a request made with
      * SYNC_EXTRAS_DO_NOT_RETRY ([doNotRetry]): Android retries one only after SYNC_ALREADY_IN_PROGRESS, a tap during a
      * running sync, which then runs after it. A first attempt of anything else is the user's own request and runs.
      */
@@ -458,8 +547,13 @@ object SyncScheduling {
                 scheduledByWorker = extras.getBoolean(SyncConstants.EXTRA_SCHEDULED_BY_WORKER, false),
                 firstAttempt = extras.getBoolean(ContentResolver.SYNC_EXTRAS_IGNORE_BACKOFF, false),
                 doNotRetry = extras.getBoolean(ContentResolver.SYNC_EXTRAS_DO_NOT_RETRY, false),
-                forced = extras.getBoolean(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL, false) ||
-                    extras.getBoolean(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE, false),
+                // [syncTypeLabel] is "Calendar" or "Contacts": in lower case, the record's type (FullResyncRecord.TYPE_*).
+                forced = FullResyncRuns.countsAsForced(
+                    context, parentAccountName, syncTypeLabel.lowercase(),
+                    forceFlag = extras.getBoolean(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL, false) ||
+                        extras.getBoolean(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE, false),
+                    tag = tag,
+                ),
                 masterSyncOn = masterSyncOn,
                 manualOnly = isManualOnly(context, parentAccountName),
             )
@@ -535,10 +629,11 @@ object SyncScheduling {
     /**
      * Whether, and how, one type of one account gets its catch-up sync. A switched-off type gets none.
      *
-     * On "Manual only" (-1), a type whose sync was never even attempted ([everAttempted] false: no success and no
-     * failure recorded) is owed the first sync the gate dropped, the setup chooser's or a restore's own MANUAL
-     * request, which would have run there. One that ran and failed is not: the gate dropped nothing, and that
-     * setting promises no sync the user did not start, so it gets nothing, like one that has synced.
+     * On "Manual only" (-1, or any period of 0 or below: SyncPreferences.isManualOnlyInterval), a type whose sync was
+     * never even attempted ([everAttempted] false: no success and no failure recorded) is owed the first sync the gate
+     * dropped, the setup chooser's or a restore's own MANUAL request, which would have run there. One that ran and
+     * failed is not: the gate dropped nothing, and that setting promises no sync the user did not start, so it gets
+     * nothing, like one that has synced.
      *
      * Otherwise, with Android's automatic sync on: an ordinary request (not expedited, so it never pre-empts a running
      * sync). With it off, Android runs only SYNC_EXTRAS_MANUAL requests, so a type whose first sync was never attempted
@@ -555,7 +650,7 @@ object SyncScheduling {
         everAttempted: Boolean = everSynced,
     ): CatchUp = when {
         !switchedOn -> CatchUp.NONE
-        storedIntervalSeconds < 0 -> if (!everAttempted && !paused) CatchUp.MANUAL else CatchUp.NONE
+        SyncPreferences.isManualOnlyInterval(storedIntervalSeconds) -> if (!everAttempted && !paused) CatchUp.MANUAL else CatchUp.NONE
         masterSyncOn -> CatchUp.ORDINARY
         !everAttempted && !paused -> CatchUp.MANUAL
         else -> CatchUp.NONE
@@ -587,6 +682,7 @@ object SyncScheduling {
                     SyncPreferences.eventLoopIntervalKey(parent.name),
                     SyncConstants.DEFAULT_INITIAL_PERIODIC_SYNC_SECONDS,
                 )
+                val manualOnly = SyncPreferences.isManualOnlyInterval(interval)
                 val paused = SyncUtils.isSyncPaused(context, parent.name, isManual = false)
                 // syncType is "calendar" or "contacts", the last-sync key's own (SyncUtils' outcome bookkeeping).
                 fun request(account: Account, authority: String, syncType: String): Boolean {
@@ -606,7 +702,7 @@ object SyncScheduling {
                         account, authority,
                         catchUpExtras(
                             manual = how == CatchUp.MANUAL,
-                            retries = userSyncRetries(masterSyncOn = masterSync, manualOnly = interval < 0),
+                            retries = userSyncRetries(masterSyncOn = masterSync, manualOnly = manualOnly),
                         ),
                     )
                     return true
@@ -617,7 +713,7 @@ object SyncScheduling {
                 val contactsAsked = ab != null && request(ab, SyncConstants.AUTHORITY_CONTACTS, "contacts")
                 if (contactsAsked) contacts++
                 // A Manual only account counts as left alone unless one of its first syncs was owed.
-                if (interval < 0 && !calendarAsked && !contactsAsked) manual++
+                if (manualOnly && !calendarAsked && !contactsAsked) manual++
             }
             val left = if (manual > 0) "; $manual account(s) on Manual only left alone" else ""
             if (masterSync) {
@@ -755,6 +851,13 @@ object SyncScheduling {
         }
     }
 
+    /** The schedule_info line's interval: "manual" (with the stored value when it is no -1), else the seconds. */
+    private fun manualOrSeconds(interval: Long): String = when {
+        interval == -1L -> "manual"
+        SyncPreferences.isManualOnlyInterval(interval) -> "manual (${interval}s)"
+        else -> "${interval}s"
+    }
+
     /**
      * Debug builds' schedule_info: per account, what is armed and what it was armed from, and on the first line what is
      * left of the removed event loop's jobs. The unique work names are not visible in dumpsys jobscheduler, so this is
@@ -794,7 +897,7 @@ object SyncScheduling {
                     "periodic ${periodic(ab, SyncConstants.AUTHORITY_CONTACTS)}"
             SyncLog.i(
                 tag,
-                "schedule_info: '$name': interval ${if (interval < 0) "manual" else "${interval}s"}; " +
+                "schedule_info: '$name': interval ${manualOrSeconds(interval)}; " +
                     "calendar switch ${if (ContentResolver.getSyncAutomatically(parent, SyncConstants.AUTHORITY_CALENDAR)) "on" else "off"}, " +
                     "periodic ${periodic(parent, SyncConstants.AUTHORITY_CALENDAR)}; contacts $contacts; " +
                     "contacts watchdog ${work(SyncWorker.workName(name, "contacts"))} (fallback " +

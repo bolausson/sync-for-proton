@@ -1,12 +1,11 @@
 package me.proton.sync.calendar
 
 import com.google.gson.Gson
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.ProtonApiError
-import me.proton.sync.api.protonRecipientKey
-import me.proton.sync.api.unexpectedKeyLookupFailure
 import me.proton.sync.crypto.KeyManager
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -199,6 +198,8 @@ class CalendarInviteSender(
                 sb.append(CR)
             }
 
+            if (!cancel) sb.append(event.extraLines)
+
             sb.append("END:VEVENT${CR}")
             sb.append("END:VCALENDAR${CR}")
             return sb.toString()
@@ -341,7 +342,12 @@ class CalendarInviteSender(
         val token: String,
         val partstat: String = "NEEDS-ACTION",
         val role: String = "REQ-PARTICIPANT"
-    )
+    ) {
+        /** Never the guest's address or name, only whether they are there (2.2.10, B-117). */
+        override fun toString(): String =
+            "AttendeeInfo(email=${SecretFields.shown(email)}, name=${SecretFields.shown(name)}, token=$token, " +
+                "partstat=$partstat, role=$role)"
+    }
 
     data class EventInfo(
         val uid: String,
@@ -393,16 +399,43 @@ class CalendarInviteSender(
          * exactly the same; null to format [dtStart] and [dtEnd].
          */
         val dtStartText: String? = null,
-        val dtEndText: String? = null
-    )
+        val dtEndText: String? = null,
+        /**
+         * The event's own properties the sender has no field for, as Proton's stored parts hold them (EventCarryOver
+         * .forInvitation, B-011, 2.2.10): whole folded lines each with its CRLF, written into a REQUEST as they are, so a
+         * video meeting's X-PM-CONFERENCE-ID and X-PM-CONFERENCE-URL reach Proton Mail's join card as web's invitations
+         * carry them. Never into a CANCEL.
+         */
+        val extraLines: String = ""
+    ) {
+        /**
+         * Ids, times and counts only (2.2.10, found with B-023): a data class prints [sessionKey], which decrypts the
+         * shared event, and the title, notes, place, guests' addresses and meeting link, which the logs never carry.
+         * The session key shows only whether it is set.
+         */
+        override fun toString(): String =
+            "EventInfo(uid=$uid, sharedEventId=$sharedEventId, sequence=$sequence, dtStart=$dtStart, dtEnd=$dtEnd, " +
+                "timezone=$timezone, allDay=$allDay, attendees=${attendees.size}, sessionKey=${SecretFields.shown(sessionKey)}, " +
+                "cancelWholeEvent=$cancelWholeEvent)"
+    }
 
-    data class SendResult(val sent: Set<String>, val failed: Set<String>)
+    data class SendResult(val sent: Set<String>, val failed: Set<String>) {
+        /** How many were reached and how many not, never who (2.2.10, B-117): both are sets of guests' addresses. */
+        override fun toString(): String = "SendResult(sent=${sent.size}, failed=${failed.size})"
+    }
+
+    /** Each guest's key, asked of Proton as its web asks it (2.2.10, INV-6): see [getRecipientPublicKey]. */
+    private val guestKeys = GuestKeyLookup(apiClient, keyManager, accountName, TAG)
 
     /** Recipient info with resolved public key (null = external). */
     private data class ResolvedRecipient(
         val attendee: AttendeeInfo,
         val pubKeyArmored: String?
-    )
+    ) {
+        /** The key only as there or not (2.2.10, B-117): an armored public key names its owner, address and all. */
+        override fun toString(): String =
+            "ResolvedRecipient(attendee=$attendee, pubKeyArmored=${SecretFields.shown(pubKeyArmored)})"
+    }
 
     /**
      * Send METHOD:REQUEST invitation emails to specified attendees (excluding the organizer).
@@ -552,42 +585,27 @@ class CalendarInviteSender(
 
             try {
                 val icsBytes = ics.toByteArray(Charsets.UTF_8)
-                val keyPackets: ByteArray
-                val encryptedData: ByteArray
 
+                // One AES-256 key for the sender's own copy (its key packet is what the upload stores) and every Proton
+                // guest; an all-external invitation is the same with no guest keys. Its key comes back with it, for the
+                // outside guests' package. Since 2.2.10 (B-113) the own copy goes to the address's v6 key on a
+                // post-quantum address, as Proton's web; signing stays with the v4 key. Before, an all-external send
+                // let the key's preferences pick the cipher and then told Proton "aes256" whatever it was, and both
+                // paths opened their own key packet again to learn the key.
+                val internalPubKeys = internalRecipients.map { it.pubKeyArmored!! }
+                val icsMessage = keyManager.encryptForAddressAndRecipients(accountName, event.organizer, ics, internalPubKeys)
+                val keyPackets = icsMessage.senderKeyPacket
+                val encryptedData = icsMessage.dataPacket
                 if (internalRecipients.isNotEmpty()) {
-                    // Encrypt to sender + ALL internal recipients → shared session key
-                    val internalPubKeys = internalRecipients.map { it.pubKeyArmored!! }
-                    val result = keyManager.encryptForAddressAndRecipients(
-                        accountName, event.organizer, ics, internalPubKeys
-                    )
-                    keyPackets = result.first        // sender PKESK for upload
-                    encryptedData = result.third     // SEIPD (shared)
-
                     // Map each recipient PKESK by email
                     val pkeskMap = mutableMapOf<String, String>()
                     for ((i, r) in internalRecipients.withIndex()) {
                         pkeskMap[r.attendee.email.lowercase()] =
-                            android.util.Base64.encodeToString(result.second[i], android.util.Base64.NO_WRAP)
+                            android.util.Base64.encodeToString(icsMessage.recipientKeyPackets[i], android.util.Base64.NO_WRAP)
                     }
                     recipientPkesks = pkeskMap
-
-                    // If there are also external recipients, recover the session key
-                    if (externalRecipients.isNotEmpty()) {
-                        attachmentSessionKeyBytes = keyManager.decryptSessionKeyWithAddressKey(
-                            keyPackets, encryptedData, accountName, event.organizer
-                        )?.second
-                    }
-                } else {
-                    // All external: encrypt to sender only
-                    val icsEncrypted = keyManager.encryptForAddress(accountName, event.organizer, ics)
-                    val icsSplit = keyManager.splitPgpMessage(icsEncrypted)
-                    keyPackets = icsSplit.first
-                    encryptedData = icsSplit.second
-                    attachmentSessionKeyBytes = keyManager.decryptSessionKeyWithAddressKey(
-                        keyPackets, encryptedData, accountName, event.organizer
-                    )?.second
                 }
+                if (externalRecipients.isNotEmpty()) attachmentSessionKeyBytes = icsMessage.sessionKey
 
                 val sigBytes = keyManager.createBinaryDetachedSignature(icsBytes, accountName, event.organizer)
 
@@ -648,17 +666,18 @@ class CalendarInviteSender(
             if (internalRecipients.isNotEmpty()) {
                 try {
                     val internalPubKeys = internalRecipients.map { it.pubKeyArmored!! }
+                    // Signed with the address's v4 key, as Proton's web signs every package body and as the outside
+                    // guests' body already was (2.2.10, B-113): before, the Proton guests' body carried no signature.
                     val bodyResult = keyManager.encryptForAddressAndRecipients(
-                        accountName, event.organizer, plainBody, internalPubKeys
+                        accountName, event.organizer, plainBody, internalPubKeys, signed = true
                     )
-                    // bodyResult: (senderPKESK, [recipientPKESKs], SEIPD)
-                    val internalBodyB64 = android.util.Base64.encodeToString(bodyResult.third, android.util.Base64.NO_WRAP)
+                    val internalBodyB64 = android.util.Base64.encodeToString(bodyResult.dataPacket, android.util.Base64.NO_WRAP)
 
                     val internalAddresses = mutableMapOf<String, Any>()
                     for ((i, r) in internalRecipients.withIndex()) {
                         val addr = mutableMapOf<String, Any>(
                             "Type" to 1,
-                            "BodyKeyPacket" to android.util.Base64.encodeToString(bodyResult.second[i], android.util.Base64.NO_WRAP),
+                            "BodyKeyPacket" to android.util.Base64.encodeToString(bodyResult.recipientKeyPackets[i], android.util.Base64.NO_WRAP),
                             "Signature" to 1
                         )
                         val pkesk = recipientPkesks?.get(r.attendee.email.lowercase())
@@ -770,28 +789,10 @@ class CalendarInviteSender(
     }
 
     /**
-     * Look up a recipient's public key. Returns the armored key if they are a Proton user, null for
-     * anyone else. "Proton user" means RecipientType 1, see [protonRecipientKey].
+     * The key [email]'s copy of the invitation is encrypted to: a Proton guest's key that takes email, a post-quantum
+     * guest's v6 key before their v4 one, as Proton's web chooses it (2.2.10, review finding INV-6; GuestKeyLookup reads
+     * keys/all, with the older route as its fallback). Null for anyone the invitation reaches unencrypted, as an
+     * outside guest. Up to 2.2.9 the first key of the older route, a post-quantum guest's v4 key.
      */
-    private suspend fun getRecipientPublicKey(email: String): String? {
-        return try {
-            val response = apiClient.getPublicKeys(accountName, email)
-            if (!response.isSuccessful) {
-                val body = try { response.errorBody()?.string() } catch (_: Exception) { null }
-                // An external address normally comes back as a 200 with RecipientType 2, and a
-                // missing or non-Proton address can also fail with 33102 or 33103. Anything else is a
-                // real failure: it silently downgrades a Proton recipient to external.
-                unexpectedKeyLookupFailure(response.code(), body)?.let { reason ->
-                    SyncLog.w(TAG, "Key lookup for $email failed ($reason); treating it as a non-Proton address, " +
-                        "so this invitation is not end-to-end encrypted to it")
-                }
-                return null
-            }
-            protonRecipientKey(response.body())
-        } catch (e: Exception) {
-            SyncLog.w(TAG, "Key lookup for $email failed (${e.message}); treating it as a non-Proton address, " +
-                "so this invitation is not end-to-end encrypted to it")
-            null
-        }
-    }
+    private suspend fun getRecipientPublicKey(email: String): String? = guestKeys.forMail(email)
 }

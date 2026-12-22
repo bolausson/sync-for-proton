@@ -70,9 +70,68 @@ class SubscriptionManager @Inject constructor(
     /** Returns true when the cached state permits sync (Trial or Active). */
     fun isSyncAllowed(): Boolean = _state.value.isActive
 
-    /** No billing client to connect — just kick a validation refresh. */
+    /**
+     * The background check: the app's start (ProtonSyncApp) and a settings import. No billing client to connect, so a
+     * licence check, but at most about once an hour since 2.2.10 (B-010, [LicenceCheckThrottle]). Up to 2.2.9 it asked the
+     * licence proxy at every start of the app's process, the starts for background syncs included (about 96 a day on a
+     * 15-minute interval): 4,324 checks from 50 subscriptions in a week, a few phones about 75 a day. Between two checks
+     * the stored state stands, which the gate reads and the scheduling observer arms or disarms from, as after a check
+     * that changed nothing. Settings ([refreshForSettings]), an entered or restored id, the re-check after Paddle's
+     * payment page and the debug fixtures still check at once ([refreshState], [activate]).
+     */
     fun connect() {
-        scope.launch { refreshState() }
+        scope.launch { refreshIfDue() }
+    }
+
+    /** [connect]'s check. */
+    private suspend fun refreshIfDue() {
+        refreshLock.withLock { checkIfDue() }
+    }
+
+    /**
+     * The background check, for a caller that holds [refreshLock]: a licence check when [LicenceCheckThrottle.isDue]
+     * says so, else a log line that it was skipped.
+     */
+    private fun checkIfDue() {
+        val last = prefs.getLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, 0L)
+        val now = System.currentTimeMillis()
+        val due = checkDue(last, now, LicenceCheckThrottle.INTERVAL_MS)
+        if (due) {
+            checkStoredId(why = "background")
+        } else {
+            SyncLog.i(TAG, "Licence check skipped: the last one was ${(now - last) / 60_000} min ago (in the background at most one an hour)")
+        }
+    }
+
+    /**
+     * Whether a check asks the proxy now, when the last one, recorded at [lastMs], stands for [intervalMs]
+     * ([LicenceCheckThrottle.isDue], which always asks without a stored id or state).
+     */
+    private fun checkDue(lastMs: Long, nowMs: Long, intervalMs: Long): Boolean = LicenceCheckThrottle.isDue(
+        idStored = !currentSubId().isNullOrBlank(),
+        stateKnown = _state.value != SubscriptionState.Unknown,
+        lastCheckMs = lastMs,
+        nowMs = nowMs,
+        intervalMs = intervalMs,
+    )
+
+    /**
+     * Settings' check when its screen opens or comes back: one, at once (2.2.10, B-010). Its onResume used to call
+     * [connect] and [refreshState], two checks for each opening, and every debug command opens it. Not when a check ended
+     * seconds before ([LicenceCheckThrottle.SETTINGS_FRESH_MS]): a cold start by the user opening the app runs the
+     * background check first, when it is due, and this one waited for it on [refreshLock] and asked the proxy again a
+     * second later, for the same answer.
+     */
+    suspend fun refreshForSettings() {
+        refreshLock.withLock {
+            val last = prefs.getLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, 0L)
+            val now = System.currentTimeMillis()
+            if (checkDue(last, now, LicenceCheckThrottle.SETTINGS_FRESH_MS)) {
+                checkStoredId(why = "settings")
+            } else {
+                SyncLog.i(TAG, "Licence check skipped (settings): the last one ended ${(now - last) / 1000} s ago, its answer stands")
+            }
+        }
     }
 
     /** The currently stored Paddle subscription id, if any (for the manage UI). */
@@ -147,7 +206,8 @@ class SubscriptionManager @Inject constructor(
      */
     @Synchronized
     fun removeLicense() {
-        prefs.edit().remove(SyncPreferences.KEY_PADDLE_SUB_ID).remove(SyncPreferences.KEY_LICENSE_CONFIRMED).apply()
+        prefs.edit().remove(SyncPreferences.KEY_PADDLE_SUB_ID).remove(SyncPreferences.KEY_LICENSE_CONFIRMED)
+            .remove(SyncPreferences.KEY_LICENSE_LAST_CHECK).apply()
         clearGrace()
         transition(SubscriptionState.NoSubscription)
         SyncLog.i(TAG, "Subscription id removed from this phone (the card's hidden Remove licence key)")
@@ -173,22 +233,25 @@ class SubscriptionManager @Inject constructor(
     }
 
     /**
-     * One licence check at a time. Settings' onResume starts two while the app's own startup check may
-     * still be running; unserialised, an unconfirmed id went out as "activation" two or three times at
-     * once. In a queue, the first answer confirms the id and the rest go out as "refresh".
+     * One licence check at a time. Settings' onResume starts one (up to 2.2.9 two) while the app's own start
+     * check may still be running, and an entry, a restore or a debug verb can add more; unserialised, an
+     * unconfirmed id went out as "activation" two or three times at once. In a queue, the first answer
+     * confirms the id and the rest go out as "refresh", and a settings check that comes seconds after another
+     * takes its answer (2.2.10, B-010: [refreshForSettings]).
      */
     private val refreshLock = Mutex()
 
+    /** A licence check now, whatever the last one ([connect] is the throttled one). */
     suspend fun refreshState() {
-        refreshLock.withLock { checkStoredId() }
+        refreshLock.withLock { checkStoredId(why = "requested") }
     }
 
     /**
-     * [refreshState]'s check, for a caller that already holds [refreshLock].
+     * [refreshState]'s check, for a caller that already holds [refreshLock]; [why] names the caller in its log line.
      *
      * @return the verdict it applied, or null when no id is stored or a fixture answer was dropped.
      */
-    private fun checkStoredId(): LicenseVerdict? {
+    private fun checkStoredId(why: String): LicenseVerdict? {
         val subId = prefs.getString(SyncPreferences.KEY_PADDLE_SUB_ID, null)?.trim()
         if (subId.isNullOrEmpty()) {
             val had = prefs.getString(SyncPreferences.KEY_SUBSCRIPTION_PRODUCT, null)
@@ -201,6 +264,12 @@ class SubscriptionManager @Inject constructor(
 
         val fixtureBefore = debugFixtureBody
         val verdict = callValidate(subId, licenseConfirmed())
+        // When the stored id was last checked, whatever the answer: the background check waits about an hour after it
+        // (B-010). A failed check counts too, so a proxy out of reach is not asked at every start; the offline grace
+        // (KEY_LICENSE_FIRST_FAILED) runs on its own clock and is judged at each check that fails.
+        prefs.edit().putLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, System.currentTimeMillis()).apply()
+        // One line per check (2.2.10): checks are few now, and the line shows which caller asked. Never the id.
+        SyncLog.i(TAG, "Licence checked ($why): $verdict")
         // Debug fixtures only (always null in release): a check that went to the network before a
         // fixture was set must not replace the fixture when its answer lands afterwards. On a cold
         // start the app's own startup check is exactly that, and it overwrote a fresh fixture.
@@ -251,7 +320,7 @@ class SubscriptionManager @Inject constructor(
         val stored = currentSubId()?.trim()
         if (stored != null && stored.lowercase() == candidate) {
             if (debugOffline) SyncLog.i("DebugCommand", "license_enter: offline applies to a different id only; re-checking the stored one")
-            val verdict = checkStoredId()
+            val verdict = checkStoredId(why = "the stored id entered again")
             val outcome = verdict?.let(::recheckOutcome) ?: ActivationOutcome.NotChecked("no_subscription_id")
             SyncLog.i(TAG, "Entered subscription id is the stored one; re-checked: $outcome")
             return outcome
@@ -270,8 +339,9 @@ class SubscriptionManager @Inject constructor(
      * real answer does.
      * What each verdict means, and why, is in [LicenseVerdict].
      */
-    // Synchronized with updateState: settings' onResume starts two refreshes at once, and a debug
-    // fixture adds a main-thread writer, so the StateFlow and the persisted state must change together.
+    // Synchronized with updateState: checks queue on refreshLock, but a debug fixture applies its answer
+    // from the main thread outside it (and up to 2.2.9 settings' onResume started two checks at once), so
+    // the StateFlow and the persisted state must change together.
     @Synchronized
     private fun applyVerdict(verdict: LicenseVerdict, checkedId: String) {
         // The user can save a different id while a check for the old one is on the network. Its answer
@@ -308,7 +378,7 @@ class SubscriptionManager @Inject constructor(
                     val from = if (was.paused) "paused" else if (was.paymentFailed) "unpaid" else "expired"
                     SyncLog.i(TAG, "Subscription ${if (verdict.trial) "in trial" else "active"} again (was $from); sync on")
                 }
-                // Logged when it changes only: every app start and every settings visit re-checks.
+                // Logged when it changes only: app starts (at most one an hour) and every settings visit re-check.
                 val change = verdict.scheduledChange
                 if (change != before.scheduledChangeOrNull()) {
                     SyncLog.i(
@@ -336,12 +406,13 @@ class SubscriptionManager @Inject constructor(
             }
 
             LicenseVerdict.Suspended -> {
-                // Paused, not ended: sync stops but the id stays and is checked again on every start.
+                // Paused, not ended: sync stops but the id stays and is checked again (an app start at most once an hour,
+                // every settings visit).
                 // Paddle can resume a paused subscription, and forgetting the id here would leave the
                 // user to find and paste it again when it does.
                 clearGrace()
                 markConfirmed()
-                // Logged on the way in only: every app start and every settings visit re-checks.
+                // Logged on the way in only: app starts (at most one an hour) and every settings visit re-check.
                 val wasPaused = (_state.value as? SubscriptionState.Expired)?.paused == true
                 transition(
                     SubscriptionState.Expired(
@@ -410,6 +481,8 @@ class SubscriptionManager @Inject constructor(
             prefs.edit()
                 .putString(SyncPreferences.KEY_PADDLE_SUB_ID, candidate)
                 .putBoolean(SyncPreferences.KEY_LICENSE_CONFIRMED, false)
+                // Checked just now (B-010): the background check waits about an hour after it.
+                .putLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, System.currentTimeMillis())
                 .apply()
             clearGrace()
             transition(_state.value.withoutPaddleDetails())
@@ -524,6 +597,43 @@ class SubscriptionManager @Inject constructor(
         val verdict = classifyLicenseAnswer(200, body, licenseConfirmed())
         SyncLog.i("DebugCommand", "license_fixture: '$status' stands in for the proxy until refresh ($verdict)")
         applyVerdict(verdict, checkedId = storedId!!)
+    }
+
+    /**
+     * Debug builds' licence-check verb (2.2.10, B-010). show: read-only, when the stored id was last checked and whether
+     * the background check would ask the proxy now. start: the background check now, as an app start runs it
+     * ([checkIfDue]), after recording the last check [minutesAgo] minutes ago when given (61 and more: it checks; less
+     * than 60: it skips), under the one check lock, so the settings screen's own check, which the verb's opening runs too,
+     * lands before or after it and never between the two (after a check it made, within seconds: skipped, as at a cold
+     * start, [refreshForSettings]). The id is never logged.
+     */
+    fun debugLicenceCheck(mode: String?, minutesAgo: Long?) {
+        if (!me.proton.sync.BuildConfig.DEBUG) return
+        when (mode) {
+            "show" -> {
+                val now = System.currentTimeMillis()
+                val last = prefs.getLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, 0L)
+                val idStored = !currentSubId().isNullOrBlank()
+                val stateKnown = _state.value != SubscriptionState.Unknown
+                val due = LicenceCheckThrottle.isDue(idStored, stateKnown, last, now)
+                SyncLog.i(
+                    "DebugCommand",
+                    "licence_check show: last check " + (if (last > 0L) "${(now - last) / 60_000} min ago" else "not recorded") +
+                        "; id stored $idStored, state known $stateKnown; the background check now would " +
+                        (if (due) "ask the proxy" else "skip it") + " (at most one an hour)"
+                )
+            }
+            "start" -> scope.launch {
+                refreshLock.withLock {
+                    if (minutesAgo != null) {
+                        prefs.edit().putLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, System.currentTimeMillis() - minutesAgo * 60_000).commit()
+                    }
+                    SyncLog.i("DebugCommand", "licence_check start: the background check, as at an app start" + (minutesAgo?.let { ", the last check recorded $it min ago" } ?: ""))
+                    checkIfDue()
+                }
+            }
+            else -> SyncLog.w("DebugCommand", "licence_check: mode must be show or start [minutes], not '$mode'")
+        }
     }
 
     private fun clearGrace() {

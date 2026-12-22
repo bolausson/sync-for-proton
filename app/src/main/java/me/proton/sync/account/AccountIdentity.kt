@@ -41,4 +41,17 @@ internal object AccountIdentity {
         val stored = storedUsernames[name] ?: return false
         return !sameSignIn(stored, signIn)
     }
+
+    /**
+     * Whether [name] holds a colon, which no new account name may since 2.2.10 (error_display_name_colon). KeyManager keeps
+     * an account's address, calendar and other rings under "<name>:<address>", "<name>:cal:<calendar id>" and the like, so
+     * a name with a colon reads as the start of another account's keys ("work:team" and the account "work") or, until the
+     * round 7 fixes, as one of them: the address b@x of an account "a" signed from "a:b@x", the account-level signing slot
+     * of an account called "a:b@x", and the two took it from each other (that slot is "<name>:" since, KeyManager
+     * .accountSlot). Refused by the alias prompt at a sign-in (LoginActivity) and by the Display name rename
+     * (SyncSettingsActivity.applyDisplayNameRename, and ProtonSyncApp.renameParentAccount behind it). An account named so
+     * before, or restored from a backup (ImportManager keeps a restored name as it is), keeps working: KeyManager
+     * .clearKeyRing drops only its own keys (crypto.AccountKeyNames).
+     */
+    fun hasKeySeparator(name: String): Boolean = name.contains(':')
 }

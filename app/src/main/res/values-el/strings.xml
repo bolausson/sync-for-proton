@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
 
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton Calendar</string>
@@ -8,7 +13,7 @@
     <string name="hint_username">Email ή όνομα χρήστη</string>
     <string name="hint_password">Κωδικός πρόσβασης</string>
     <string name="btn_sign_in">Σύνδεση</string>
-    <string name="sync_interval_title">Διάστημα συγχρονισμού</string>
+    <string name="sync_interval_title">Διά\u00ADστη\u00ADμα συγ\u00ADχρο\u00ADνι\u00ADσμού</string>
     <string name="settings_title">Ρυθμίσεις</string>
     <string name="error_login_failed">Η σύνδεση απέτυχε. Ελέγξτε τα διαπιστευτήριά σας.</string>
     <string name="error_empty_credentials">Εισαγάγετε όνομα χρήστη και κωδικό πρόσβασης.</string>
@@ -39,27 +44,30 @@
     <string name="sync_contacts">Επαφές</string>
     <string name="sync_calendar">Ημερολόγιο</string>
     <string name="calendar_timeframe_title">Εύρος συγχρονισμού ημερολογίου</string>
-    <string name="calendar_timeframe_past_title">Προηγούμενα συμβάντα</string>
-    <string name="calendar_timeframe_future_title">Μελλοντικά συμβάντα</string>
+    <string name="calendar_timeframe_past_title">Προ\u00ADη\u00ADγού\u00ADμε\u00ADνα συμ\u00ADβά\u00ADντα</string>
+    <string name="calendar_timeframe_future_title">Μελ\u00ADλο\u00ADντι\u00ADκά συμ\u00ADβά\u00ADντα</string>
     <string name="exclude_external_calendars_title">Εξαίρεση εξωτερικών ημερολογίων</string>
     <string name="exclude_external_calendars_summary">Παράλειψη συνδρομητικών/εισαγόμενων ημερολογίων (π.χ. από Google)</string>
 
     <string name="label_expand">Ανάπτυξη</string>
-    <string name="label_display_name">Εμφανιζόμενο όνομα</string>
+    <string name="label_collapse">Σύμπτυξη</string>
+    <string name="label_state_expanded">Αναπτυγμένο</string>
+    <string name="label_state_collapsed">Συμπτυγμένο</string>
+    <string name="label_display_name">Εμ\u00ADφα\u00ADνι\u00ADζό\u00ADμε\u00ADνο όνομα</string>
     <string name="label_fallback_full_sync">Εφεδρικός πλήρης συγχρονισμός</string>
     <string name="label_notify_on_failure">Ειδοποίηση σε αποτυχία</string>
     <string name="label_notify_in_progress">Εμφάνιση ειδοποίησης κατά τον συγχρονισμό</string>
-    <string name="btn_sync_contacts">Συγχρονισμός επαφών</string>
+    <string name="btn_sync_contacts">Συγ\u00ADχρο\u00ADνι\u00ADσμός επαφών</string>
     <string name="label_include_external_calendars">Συμπερίληψη εξωτερικών ημερολογίων</string>
-    <string name="label_poll_attendee_status">Έλεγχος κατάστασης συμμετεχόντων</string>
+    <string name="label_poll_attendee_status">Έλεγχος κατάστασης συμ\u00ADμε\u00ADτε\u00ADχό\u00ADντων</string>
     <string name="label_send_email_invites">Αποστολή προσκλήσεων μέσω email</string>
     <string name="label_send_email_updates">Αποστολή ενημερώσεων μέσω email</string>
     <string name="label_send_email_cancellations">Αποστολή ακυρώσεων μέσω email</string>
     <string name="label_invite_subject_include_title">Συμπερίληψη τίτλου συμβάντος στο θέμα της πρόσκλησης</string>
-    <string name="btn_sync_calendar">Συγχρονισμός ημερολογίου</string>
+    <string name="btn_sync_calendar">Συγ\u00ADχρο\u00ADνι\u00ADσμός ημερολογίου</string>
     <string name="btn_sync_all_now">Συγχρονισμός όλων τώρα</string>
     <string name="label_long_press_hint">Παρατεταμένο πάτημα σε οποιοδήποτε κουμπί συγχρονισμού για αναγκαστικό πλήρη επανασυγχρονισμό</string>
-    <string name="btn_reauthenticate">Επαναπιστοποίηση</string>
+    <string name="btn_reauthenticate">Επα\u00ADνα\u00ADπι\u00ADστο\u00ADποί\u00ADη\u00ADση</string>
     <string name="btn_remove">Αφαίρεση</string>
 
     <string name="btn_add_another_account">Προσθήκη άλλου λογαριασμού Proton</string>
@@ -67,8 +75,8 @@
     <string name="btn_sync_now">Συγχρονισμός</string>
     <string name="label_sync_all_long_press_hint">Παρατεταμένο πάτημα για αναγκαστικό πλήρη επανασυγχρονισμό</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Πλήρης επανασυγχρονισμός (%1$d λογαριασμός)</item>
-        <item quantity="other">Πλήρης επανασυγχρονισμός (%1$d λογαριασμοί)</item>
+        <item quantity="one">Πλήρης επα\u00ADνα\u00ADσυγ\u00ADχρο\u00ADνι\u00ADσμός (%1$d λογαριασμός)</item>
+        <item quantity="other">Πλήρης επα\u00ADνα\u00ADσυγ\u00ADχρο\u00ADνι\u00ADσμός (%1$d λογαριασμοί)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Επιλέξτε κατεύθυνση συγχρονισμού για όλους τους λογαριασμούς:\n\nΑπομακρυσμένο → Τοπικό: Διαγραφή τοπικών δεδομένων και εκ νέου λήψη από το Proton.\n\nΤοπικό → Απομακρυσμένο: Μεταφόρτωση όλων των τοπικών δεδομένων στο Proton (αντικαθιστά τα απομακρυσμένα).</string>
     <plurals name="toast_sync_all_started">
@@ -77,7 +85,7 @@
     </plurals>
     <string name="label_background_sync_title">Ο συγχρονισμός στο παρασκήνιο δεν λειτουργεί;</string>
     <string name="btn_open_battery_settings">Άνοιγμα ρυθμίσεων μπαταρίας</string>
-    <string name="btn_view_sync_logs">Προβολή αρχείων καταγραφής συγχρονισμού</string>
+    <string name="btn_view_sync_logs">Προβολή αρχείων καταγραφής συγ\u00ADχρο\u00ADνι\u00ADσμού</string>
     <string name="label_verbose_logging_title">Λεπτομερής καταγραφή</string>
     <string name="label_file_logging_title">Αποθήκευση αρχείων καταγραφής σε αρχείο</string>
     <string name="label_timezone_updates_title">Ενημέρωση ζωνών ώρας μέσω διαδικτύου</string>
@@ -85,14 +93,14 @@
     <string name="sfp_timezone_data_outdated">Τα δεδομένα ζωνών ώρας αυτού του τηλεφώνου είναι παλιά (έκδοση %1$s).</string>
     <string name="btn_choose_log_folder">Αλλαγή φακέλου</string>
     <string name="label_log_folder_path">Αποθήκευση σε: %1$s</string>
-    <string name="btn_send_report">Αποστολή αναφοράς στον προγραμματιστή</string>
+    <string name="btn_send_report">Αποστολή αναφοράς στον προ\u00ADγραμ\u00ADμα\u00ADτι\u00ADστή</string>
     <string name="send_report_subject">Αναφορά Sync for Proton: v%1$s</string>
     <string name="send_report_body_template">Έκδοση εφαρμογής: %1$s\nΛεπτομερής καταγραφή: %2$s\nΣυσκευή: %3$s %4$s (Android %5$s)\n\nΤι κάνατε όταν συνέβη αυτό; (παρακαλώ περιγράψτε σύντομα)\n\n\nΤα αρχεία καταγραφής είναι συνημμένα.</string>
     <string name="send_report_chooser_title">Αποστολή αναφοράς</string>
     <string name="toast_send_report_failed">Δεν ήταν δυνατό το άνοιγμα της εφαρμογής αλληλογραφίας: %s</string>
 
     <string name="title_sync_logs">Αρχεία καταγραφής</string>
-    <string name="btn_auto_scroll">Αυτόματη κύλιση</string>
+    <string name="btn_auto_scroll">Αυ\u00ADτό\u00ADμα\u00ADτη κύλιση</string>
 
     <string name="btn_sign_in_with_proton">Σύνδεση με Proton</string>
     <string name="label_authentication_required">Απαιτείται έλεγχος ταυτότητας</string>
@@ -100,27 +108,25 @@
     <string name="label_sync_disabled">Συγχρονισμός απενεργοποιημένος</string>
     <string name="label_never">Ποτέ</string>
     <string name="label_off">Ανενεργό</string>
-    <string name="label_all">Όλα</string>
-    <string name="label_manual_only">Μόνο χειροκίνητα</string>
+    <string name="label_manual_only">Μόνο χει\u00ADρο\u00ADκί\u00ADνη\u00ADτα</string>
     <string name="label_sync_mode_all">Όλα τα συμβάντα</string>
-    <string name="label_sync_mode_custom">Προσαρμοσμένο εύρος</string>
+    <string name="label_sync_mode_custom">Προ\u00ADσαρ\u00ADμο\u00ADσμέ\u00ADνο εύρος</string>
     <string name="dialog_title_display_name">Εμφανιζόμενο όνομα</string>
     <string name="dialog_message_display_name">Επιλέξτε νέο εμφανιζόμενο όνομα για αυτόν τον λογαριασμό. Χρησιμοποιείται στις Ρυθμίσεις → Διαχείριση λογαριασμών και στον υπότιτλο \"Λογαριασμός\" της επαφής.</string>
     <string name="dialog_title_past_events">Προηγούμενα συμβάντα</string>
     <string name="dialog_title_future_events">Μελλοντικά συμβάντα</string>
-    <string name="dialog_title_contacts_fallback">Εφεδρικός πλήρης συγχρονισμός επαφών</string>
-    <string name="dialog_title_calendar_fallback">Εφεδρικός πλήρης συγχρονισμός ημερολογίου</string>
+    <string name="dialog_title_contacts_fallback">Εφε\u00ADδρι\u00ADκός πλήρης συγ\u00ADχρο\u00ADνι\u00ADσμός επαφών</string>
+    <string name="dialog_title_calendar_fallback">Εφε\u00ADδρι\u00ADκός πλήρης συγ\u00ADχρο\u00ADνι\u00ADσμός ημε\u00ADρο\u00ADλο\u00ADγί\u00ADου</string>
     <string name="dialog_title_remove_account">Αφαίρεση λογαριασμού</string>
     <string name="dialog_message_remove_account">Αφαίρεση %s;\n\nΌλες οι συγχρονισμένες επαφές και τα συμβάντα ημερολογίου θα διαγραφούν από αυτήν τη συσκευή.</string>
-    <string name="dialog_title_full_resync">Πλήρης επανασυγχρονισμός (%s)</string>
+    <string name="dialog_title_full_resync">Πλήρης επα\u00ADνα\u00ADσυγ\u00ADχρο\u00ADνι\u00ADσμός (%s)</string>
     <string name="dialog_message_full_resync">Επιλέξτε κατεύθυνση συγχρονισμού:\n\nΑπομακρυσμένο → Τοπικό: Διαγραφή τοπικών %1$s και εκ νέου λήψη από το Proton.\n\nΤοπικό → Απομακρυσμένο: Μεταφόρτωση όλων των τοπικών %2$s στο Proton (αντικαθιστά τα απομακρυσμένα).</string>
-    <string name="btn_remote_to_local">Απομακρυσμένο → Τοπικό</string>
-    <string name="btn_local_to_remote">Τοπικό → Απομακρυσμένο</string>
+    <string name="btn_remote_to_local">Απο\u00ADμα\u00ADκρυ\u00ADσμέ\u00ADνο → Τοπικό</string>
+    <string name="btn_local_to_remote">Τοπικό → Απο\u00ADμα\u00ADκρυ\u00ADσμέ\u00ADνο</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Ακύρωση</string>
-    <string name="dialog_message_enter_value">Εισαγάγετε τιμή σε %s:</string>
-    <string name="label_days">ημέρες</string>
-    <string name="label_minutes">λεπτά</string>
+    <string name="dialog_message_enter_days">Εισαγάγετε τον αριθμό των ημερών:</string>
+    <string name="hint_custom_days">π.χ. %1$d</string>
     <string name="toast_contacts_sync_started">Ο συγχρονισμός επαφών ξεκίνησε</string>
     <string name="toast_calendar_sync_started">Ο συγχρονισμός ημερολογίου ξεκίνησε</string>
     <string name="toast_sync_started">Ο συγχρονισμός ξεκίνησε</string>
@@ -137,7 +143,7 @@
     <string name="dialog_message_battery">Για αξιόπιστο συγχρονισμό στο παρασκήνιο, ορίστε τη χρήση μπαταρίας σε \"Απεριόριστη\" στην επόμενη οθόνη.\n\nΜεταβείτε στο Μπαταρία → Απεριόριστη.</string>
     <string name="btn_open_settings">Άνοιγμα ρυθμίσεων</string>
     <string name="btn_later">Αργότερα</string>
-    <string name="label_custom_suffix">, προσαρμοσμένο</string>
+    <string name="label_custom_suffix">, προ\u00ADσαρ\u00ADμο\u00ADσμέ\u00ADνο</string>
     <plurals name="label_days_format">
         <item quantity="one">%d ημέρα</item>
         <item quantity="other">%d ημέρες</item>
@@ -145,6 +151,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d λεπτό</item>
         <item quantity="other">%d λεπτά</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d ώρα</item>
+        <item quantity="other">%d ώρες</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
 
@@ -208,13 +218,15 @@
 
     <string name="toast_logs_copied">Τα αρχεία καταγραφής αντιγράφηκαν στο πρόχειρο</string>
     <string name="toast_export_failed">Η εξαγωγή απέτυχε: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Σε αυτό το τηλέφωνο δεν υπάρχει εφαρμογή για την επιλογή αρχείου ή φακέλου. Ενεργοποιήστε την εφαρμογή Αρχεία στις ρυθμίσεις του Android και, στη συνέχεια, δοκιμάστε ξανά.</string>
     <string name="error_log_share_restart">Το Android διατηρεί ακόμη μια παλιά καταχώριση αυτής της εφαρμογής, οπότε δεν είναι δυνατή η κοινή χρήση του αρχείου εντοπισμού σφαλμάτων. Επανεκκινήστε το τηλέφωνο και, στη συνέχεια, δοκιμάστε ξανά.</string>
     <string name="toast_log_saved">Το αρχείο καταγραφής αποθηκεύτηκε</string>
     <string name="toast_save_failed">Η αποθήκευση απέτυχε: %s</string>
     <string name="label_export_logs_chooser">Εξαγωγή αρχείων καταγραφής</string>
 
     <string name="label_language">Γλώσσα</string>
-    <string name="label_language_auto">Αυτόματα (προεπιλογή συστήματος)</string>
+    <string name="label_language_auto">Αυ\u00ADτό\u00ADμα\u00ADτα (προ\u00ADε\u00ADπι\u00ADλο\u00ADγή συ\u00ADστή\u00ADμα\u00ADτος)</string>
     <string name="label_subscription">Συνδρομή</string>
     <string name="label_subscription_none">Ο συγχρονισμός είναι απενεργοποιημένος. Δωρεάν για 7 ημέρες, στη συνέχεια ξεκινά η χρέωση εκτός αν ακυρώσετε.</string>
     <plurals name="label_subscription_trial_days">
@@ -236,7 +248,7 @@
     <string name="btn_upgrade">Αναβάθμιση</string>
     <string name="btn_renew">Ανανέωση</string>
     <string name="btn_manage_subscription">Διαχείριση συνδρομής</string>
-    <string name="dialog_title_choose_plan">Επιλέξτε το πλάνο σας: περιλαμβάνεται δωρεάν δοκιμή 7 ημερών</string>
+    <string name="dialog_title_choose_plan">Επιλέξτε το πλάνο σας: πε\u00ADρι\u00ADλαμ\u00ADβά\u00ADνε\u00ADται δωρεάν δοκιμή 7 ημερών</string>
     <string name="plan_monthly_title">Μηνιαία: %1$s</string>
     <string name="plan_monthly_subtitle">Δωρεάν για 7 ημέρες, μετά %1$s/μήνα</string>
     <string name="plan_annual_title">Ετήσια: %1$s</string>
@@ -258,7 +270,7 @@
         <item>6 μήνες</item>
         <item>1 έτος</item>
         <item>2 έτη</item>
-        <item>Προσαρμοσμένο (ημέρες)…</item>
+        <item>Προ\u00ADσαρ\u00ADμο\u00ADσμέ\u00ADνο (ημέρες)…</item>
     </string-array>
 
     <string-array name="calendar_future_entries">
@@ -266,7 +278,7 @@
         <item>6 μήνες</item>
         <item>1 έτος</item>
         <item>2 έτη</item>
-        <item>Προσαρμοσμένο (ημέρες)…</item>
+        <item>Προ\u00ADσαρ\u00ADμο\u00ADσμέ\u00ADνο (ημέρες)…</item>
     </string-array>
 
     <string-array name="sync_interval_entries">
@@ -278,15 +290,16 @@
         <item>6 ώρες</item>
         <item>12 ώρες</item>
         <item>24 ώρες</item>
-        <item>Μόνο χειροκίνητα</item>
+        <item>Μόνο χει\u00ADρο\u00ADκί\u00ADνη\u00ADτα</item>
     </string-array>
 
     <string name="dialog_hint_display_name">Εμφανιζόμενο όνομα</string>
     <string name="toast_display_name_blank">Το εμφανιζόμενο όνομα δεν μπορεί να είναι κενό.</string>
+    <string name="error_display_name_colon">Το εμφανιζόμενο όνομα δεν μπορεί να περιέχει άνω και κάτω τελεία (:).</string>
     <string name="toast_display_name_taken">Λογαριασμός με όνομα \"%s\" υπάρχει ήδη.</string>
     <string name="toast_display_name_renamed">Το εμφανιζόμενο όνομα ενημερώθηκε σε \"%s\".</string>
     <string name="toast_display_name_failed">Αδυναμία ενημέρωσης του εμφανιζόμενου ονόματος. Δοκιμάστε ξανά.</string>
-    <string name="dialog_title_display_name_recovery">Επαναφορά εμφανιζόμενου ονόματος;</string>
+    <string name="dialog_title_display_name_recovery">Επαναφορά εμ\u00ADφα\u00ADνι\u00ADζό\u00ADμε\u00ADνου ονόματος;</string>
     <string name="dialog_message_display_name_recovery">Το προσαρμοσμένο εμφανιζόμενο όνομα για αυτόν τον λογαριασμό ίσως αντικαταστάθηκε σε προηγούμενη ενημέρωση. Να οριστεί τώρα;</string>
     <string name="btn_set_display_name">Ορισμός</string>
     <string name="btn_skip">Παράλειψη</string>
@@ -306,7 +319,7 @@
     <string name="info_sync_calendar_body">Όταν είναι ενεργό, τα ημερολόγιά σας Proton συγχρονίζονται στο ημερολόγιο του Android, ώστε τα συμβάντα να εμφανίζονται στο Google Calendar, στο Samsung Calendar και σε οποιαδήποτε άλλη εφαρμογή ημερολογίου. Αμφίδρομα: οι επεξεργασίες που κάνετε στο τηλέφωνο μεταφορτώνονται πίσω στο Proton για κάθε ημερολόγιο που μπορείτε να επεξεργαστείτε, συμπεριλαμβανομένων των ημερολογίων που άλλοι μοιράζονται μαζί σας.</string>
     <string name="info_include_external_calendars_body">Το Proton μπορεί να περιέχει συνδρομητικά ημερολόγια (π.χ. μια εξωτερική ροή ICS) και ημερολόγια αργιών. Αυτά είναι μόνο για ανάγνωση από την πλευρά του Proton. Όταν είναι απενεργοποιημένο, η εφαρμογή τα παραλείπει και συγχρονίζει μόνο τα δικά σας επεξεργάσιμα ημερολόγια. Ενεργοποιήστε το αν θέλετε να καθρεφτίζονται και αυτά τα μόνο για ανάγνωση ημερολόγια στο τηλέφωνό σας.</string>
     <string name="info_sync_mode_body">Το \"Όλα τα συμβάντα\" συγχρονίζει ολόκληρο το ιστορικό του ημερολογίου σας και όλα τα μελλοντικά συμβάντα, ιδανικό αν θέλετε τα πάντα στο τηλέφωνό σας (ο πρώτος συγχρονισμός ενός μεγάλου ημερολογίου μπορεί να διαρκέσει αρκετά λεπτά). Το \"Προσαρμοσμένο εύρος\" διατηρεί τα μεγάλα ημερολόγια γρήγορα, συγχρονίζοντας μόνο ένα παράθυρο ημερών γύρω από τη σημερινή ημέρα: τα συμβάντα τους εκτός του παραθύρου δεν λαμβάνονται, ενώ όσα βρίσκονται ήδη σε αυτό το τηλέφωνο παραμένουν, εκτός αν η επιλογή \"Αφαίρεση παλαιότερων συμβάντων από αυτό το τηλέφωνο\" είναι ενεργή για το ημερολόγιό τους. Τα μικρά ημερολόγια συγχρονίζονται πάντα ολόκληρα.</string>
-    <string name="label_trim_old_events">Αφαίρεση παλαιότερων συμβάντων από αυτό το τηλέφωνο</string>
+    <string name="label_trim_old_events">Αφαί\u00ADρε\u00ADση πα\u00ADλαιό\u00ADτε\u00ADρων συμ\u00ADβά\u00ADντων από αυτό το τη\u00ADλέ\u00ADφω\u00ADνο</string>
     <string name="info_trim_old_events_body">Για τα ημερολόγια που επιλέγετε, τα συμβάντα που έληξαν περισσότερο από μία ημέρα πριν από την αρχή του εύρους σας αφαιρούνται από αυτό το τηλέφωνο στον επόμενο συγχρονισμό, και τα μεταγενέστερα μόλις γίνουν εξίσου παλιά. Παραμένουν στον λογαριασμό σας Proton και εκεί δεν διαγράφεται τίποτα. Τα αντίγραφα ασφαλείας των δικών σας ημερολογίων δημιουργούνται από τα δεδομένα σας στο Proton, οπότε εξακολουθούν να περιέχουν αυτά τα συμβάντα· για τα συνδρομητικά ημερολόγια και τα ημερολόγια αργιών δεν δημιουργούνται αντίγραφα ασφαλείας. Ένα επαναλαμβανόμενο συμβάν παραμένει, με όλες τις προηγούμενες ημερομηνίες του, όσο εκτείνεται μέσα στο εύρος σας ή δεν έχει ημερομηνία λήξης, επειδή το τηλέφωνο αποθηκεύει ένα επαναλαμβανόμενο συμβάν ως μία καταχώριση. Επίσης παραμένουν τα συμβάντα με αλλαγές που δεν έχουν σταλεί ακόμη στο Proton, καθώς και όσα δημιουργήθηκαν ή τροποποιήθηκαν για τελευταία φορά τις τελευταίες 7 ημέρες, με βάση την έκδοση που υπάρχει σε αυτό το τηλέφωνο και όχι το πότε έγινε η λήψη της στο τηλέφωνο. Μπορείτε να επιλέξετε μόνο ημερολόγια που είναι πολύ μεγάλα για να συγχρονιστούν ολόκληρα, και τα συμβάντα μετά το εύρος σας δεν αφαιρούνται ποτέ. Για να επαναφέρετε τα συμβάντα που αφαιρέθηκαν, επιλέξτε μεγαλύτερο εύρος ή το \"Όλα τα συμβάντα\".</string>
     <string name="trim_dialog_title">Αφαίρεση παλαιότερων συμβάντων από αυτό το τηλέφωνο</string>
     <string name="trim_dialog_intro">Επιλέξτε τα ημερολόγια που θέλετε να τακτοποιήσετε. Τα συμβάντα που έληξαν πριν από τις %1$s αφαιρούνται από αυτό το τηλέφωνο στον επόμενο συγχρονισμό, και τα μεταγενέστερα μόλις γίνουν εξίσου παλιά. Παραμένουν στον λογαριασμό σας Proton. Ένα επαναλαμβανόμενο συμβάν που συνεχίζεται μετά από αυτή την ημερομηνία παραμένει, με όλες τις ημερομηνίες του.</string>
@@ -322,12 +335,12 @@
     <string name="trim_no_large_calendars">Κανένα από τα ημερολόγια αυτού του λογαριασμού δεν είναι αρκετά μεγάλο. Τα μικρά ημερολόγια συγχρονίζονται ολόκληρα και διατηρούν όλα τα συμβάντα τους.</string>
     <string name="trim_external_off_note">Τα ημερολόγια αργιών και τα συνδρομητικά ημερολόγια δεν συγχρονίζονται όσο η επιλογή \"Συμπερίληψη εξωτερικών ημερολογίων\" είναι απενεργοποιημένη, οπότε δεν εμφανίζονται στη λίστα και δεν αφαιρείται τίποτα από αυτά.</string>
     <plurals name="trim_value_on">
-        <item quantity="one">Ενεργό για %1$d ημερολόγιο</item>
-        <item quantity="other">Ενεργό για %1$d ημερολόγια</item>
+        <item quantity="one">Ενεργό για %1$d ημε\u00ADρο\u00ADλό\u00ADγιο</item>
+        <item quantity="other">Ενεργό για %1$d ημε\u00ADρο\u00ADλό\u00ADγια</item>
     </plurals>
     <string name="trim_dialog_save">Αποθήκευση</string>
     <string name="trim_read_failed">Δεν ήταν δυνατή η ανάγνωση των ημερολογίων σε αυτό το τηλέφωνο, οπότε δεν άλλαξε τίποτα.</string>
-    <string name="label_default_calendar">Προεπιλεγμένο ημερολόγιο</string>
+    <string name="label_default_calendar">Προ\u00ADε\u00ADπι\u00ADλεγ\u00ADμέ\u00ADνο ημερολόγιο</string>
     <string name="info_default_calendar_body">Τα νέα συμβάντα προστίθενται στο προεπιλεγμένο ημερολόγιό σας στο Proton, και αυτό το τηλέφωνο το επισημαίνει ως κύριο ημερολόγιο του λογαριασμού. Αν το αλλάξετε εδώ, αλλάζει και στο Proton, οπότε το Proton στο web και οι εφαρμογές του Proton χρησιμοποιούν το νέο, και εκεί καταλήγουν οι προσκλήσεις που απαντάτε στο Proton Mail. Μόνο ένα ενεργό ημερολόγιο που σας ανήκει μπορεί να είναι το προεπιλεγμένο, όχι ένα κοινόχρηστο, ένα συνδρομητικό ή ένα ημερολόγιο αργιών.</string>
     <string name="default_calendar_connecting">Γίνεται σύνδεση με το Proton…</string>
     <string name="default_calendar_changed">Το προεπιλεγμένο ημερολόγιο άλλαξε</string>
@@ -385,7 +398,7 @@
     <string name="backup_btn_import_settings">Εισαγωγή ρυθμίσεων…</string>
     <string name="backup_export_title">Εξαγωγή αντιγράφου ασφαλείας</string>
     <string name="backup_btn_export">Εξαγωγή</string>
-    <string name="backup_include_accounts">Συμπερίληψη λογαριασμών &amp; διαπιστευτηρίων</string>
+    <string name="backup_include_accounts">Συμπερίληψη λογαριασμών &amp; δια\u00ADπι\u00ADστευ\u00ADτη\u00ADρί\u00ADων</string>
     <string name="backup_explainer_settings_only">Μόνο οι ρυθμίσεις και οι προτιμήσεις σας. Ασφαλές για αποθήκευση οπουδήποτε.</string>
     <string name="backup_explainer_full">⚠️ Περιλαμβάνει τα διαπιστευτήρια σύνδεσής σας στο Proton. Οποιοσδήποτε έχει αυτό το αρχείο και τον κωδικό πρόσβασής του μπορεί να αποκτήσει πρόσβαση στις επαφές &amp; στο ημερολόγιό σας στο Proton. Επιλέξτε έναν ισχυρό κωδικό πρόσβασης και φυλάξτε το αρχείο με ασφάλεια.</string>
     <string name="backup_explainer_subscription">Περιλαμβάνεται επίσης το αναγνωριστικό συνδρομής σας, ώστε ο συγχρονισμός να παραμένει ενεργοποιημένος μετά την επαναφορά.</string>
@@ -412,7 +425,7 @@
     <string name="backup_collision_body">Αυτοί οι λογαριασμοί έχουν ήδη ρυθμιστεί σε αυτήν τη συσκευή:\n\n%1$s\n\nΝα αντικατασταθούν με το αντίγραφο ασφαλείας ή να παραλειφθούν και να διατηρηθούν αυτά που υπάρχουν εδώ;</string>
     <string name="backup_btn_overwrite">Αντικατάσταση</string>
     <string name="backup_btn_skip">Παράλειψη</string>
-    <string name="backup_import_done_title">Η εισαγωγή ολοκληρώθηκε</string>
+    <string name="backup_import_done_title">Η εισαγωγή ολο\u00ADκλη\u00ADρώ\u00ADθη\u00ADκε</string>
     <string name="backup_import_done_body">Εισήχθησαν: %1$d\nΑντικαταστάθηκαν: %2$d\nΠαραλείφθηκαν: %3$d\nΑπέτυχαν: %4$d</string>
     <string name="backup_import_failed_title">Η εισαγωγή απέτυχε</string>
     <string name="backup_error_wrong_format">Αυτό το αρχείο δεν είναι αντίγραφο ασφαλείας του Sync for Proton.</string>
@@ -471,9 +484,10 @@
     <string name="backup_run_now">Δημιουργία αντιγράφου τώρα</string>
     <string name="backup_running">Δημιουργία αντιγράφου ασφαλείας…</string>
     <string name="backup_last_never">Δεν υπάρχει ακόμη αντίγραφο ασφαλείας.</string>
-    <string name="backup_last_run">Τελευταίο αντίγραφο ασφαλείας: %1$s, %2$s</string>
+    <string name="backup_last_run">Τελευταίο αντίγραφο ασφαλείας: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Τελευταίο αντίγραφο ασφαλείας: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Το προγραμματισμένο αντίγραφο ασφαλείας παραλείφθηκε στις %1$s: ο αυτόματος συγχρονισμός του Android είναι ανενεργός</string>
-    <string name="backup_decrypt_action">Αποκρυπτογράφηση αντιγράφου ασφαλείας…</string>
+    <string name="backup_decrypt_action">Απο\u00ADκρυ\u00ADπτο\u00ADγρά\u00ADφη\u00ADση αντιγράφου ασφαλείας…</string>
     <string name="backup_decrypt_body">Επιλέξτε ένα κρυπτογραφημένο αρχείο αντιγράφου ασφαλείας (.gpg) και εισαγάγετε τον κωδικό πρόσβασής του. Τα περιεχόμενα θα αποθηκευτούν, αποκρυπτογραφημένα, στον φάκελο αντιγράφων ασφαλείας σας.</string>
     <string name="backup_decrypting">Αποκρυπτογράφηση…</string>
     <string name="backup_decrypt_done">Αποκρυπτογραφήθηκε στο \"%1$s\" στον φάκελο αντιγράφων ασφαλείας σας.</string>
@@ -495,6 +509,16 @@
     </plurals>
     <string name="backup_result_skipped">Παραλείφθηκε: η πηγή δεν επέστρεψε δεδομένα, οπότε διατηρήθηκε το τελευταίο έγκυρο αντίγραφο ασφαλείας.</string>
     <string name="backup_result_failed">Το αντίγραφο ασφαλείας απέτυχε: %1$s</string>
+    <string name="backup_result_failed_because">Το αντίγραφο ασφαλείας απέτυχε. %1$s</string>
+    <string name="backup_failure_no_accounts">Δεν έχει συνδεθεί λογαριασμός Proton.</string>
+    <string name="backup_failure_nothing_selected">Δεν έχουν επιλεγεί ούτε ημερολόγια ούτε επαφές.</string>
+    <string name="backup_failure_nothing_read">Δεν ήταν δυνατό να διαβαστεί τίποτα από το Proton. Ελέγξτε τα αρχεία καταγραφής συγχρονισμού και δοκιμάστε ξανά.</string>
+    <string name="backup_failure_nothing_found">Δεν υπήρχαν δεδομένα για αντίγραφο ασφαλείας.</string>
+    <string name="backup_failure_nothing_saved">Δεν αποθηκεύτηκαν ημερολόγια ή επαφές.</string>
+    <string name="backup_failure_no_passphrase">Η κρυπτογράφηση είναι ενεργή, αλλά δεν έχει οριστεί κωδικός πρόσβασης.</string>
+    <string name="backup_failure_passphrase_unreadable">Αυτό το τηλέφωνο δεν μπορεί πλέον να διαβάσει τον κωδικό πρόσβασης των αντιγράφων ασφαλείας σας. Ορίστε τον ξανά.</string>
+    <string name="backup_failure_write_failed">Δεν ήταν δυνατή η αποθήκευσή του στον φάκελο αντιγράφων ασφαλείας.</string>
+    <string name="backup_failure_timeout">Διήρκεσε υπερβολικά πολύ.</string>
     <string name="backup_result_folder_lost">Ο φάκελος αντιγράφων ασφαλείας δεν είναι πλέον προσβάσιμος.</string>
     <string name="backup_notif_success_title">Το αντίγραφο ασφαλείας ολοκληρώθηκε</string>
     <string name="backup_notif_skipped_title">Το αντίγραφο ασφαλείας παραλείφθηκε</string>
@@ -510,7 +534,7 @@
     <string name="backup_reminder_proton_export">Εξαγωγή από το web του Proton</string>
     <string name="backup_reminder_later">Αργότερα</string>
     <string name="backup_reminder_dont_remind">Επιλέγω συνειδητά να μην χρησιμοποιήσω αντίγραφα ασφαλείας. Μη μου το υπενθυμίσετε ξανά.</string>
-    <string name="backup_reminder_optout_title">Απενεργοποίηση υπενθυμίσεων αντιγράφων ασφαλείας;</string>
+    <string name="backup_reminder_optout_title">Απε\u00ADνερ\u00ADγο\u00ADποί\u00ADη\u00ADση υπενθυμίσεων αντιγράφων ασφαλείας;</string>
     <string name="backup_reminder_optout_body">Είστε σίγουροι ότι δεν θέλετε να ρυθμίσετε αντίγραφα ασφαλείας; Δεν θα κρατάτε τα δικά σας αντίγραφα ασφαλείας των ημερολογίων και των επαφών σας, και δεν θα σας το υπενθυμίσουμε ξανά!</string>
     <string name="backup_reminder_optout_confirm">Ναι, σταματήστε τις υπενθυμίσεις</string>
     <string name="backup_reminder_optout_cancel">Όχι, συνεχίστε τις υπενθυμίσεις</string>
@@ -524,30 +548,30 @@
         <item quantity="one">%1$d συμβάν ημερολογίου δεν υπάρχει πλέον στο Proton (%2$s). Για την προστασία των δεδομένων σας ΔΕΝ διαγράφηκε ακόμη από αυτό το τηλέφωνο. Να διαγραφεί και εδώ ή να παραμείνει στο τηλέφωνο;</item>
         <item quantity="other">%1$d συμβάντα ημερολογίου δεν υπάρχουν πλέον στο Proton (%2$s). Για την προστασία των δεδομένων σας ΔΕΝ διαγράφηκαν ακόμη από αυτό το τηλέφωνο. Να διαγραφούν και εδώ ή να παραμείνουν στο τηλέφωνο;</item>
     </plurals>
-    <string name="remote_deletion_delete">Διαγραφή από το τηλέφωνο</string>
-    <string name="remote_deletion_keep">Διατήρηση στο τηλέφωνο</string>
+    <string name="remote_deletion_delete">Δια\u00ADγρα\u00ADφή από το τη\u00ADλέ\u00ADφω\u00ADνο</string>
+    <string name="remote_deletion_keep">Δια\u00ADτή\u00ADρη\u00ADση στο τη\u00ADλέ\u00ADφω\u00ADνο</string>
 
     <!-- Redesigned settings UI: sections, status hero, quick-tool tiles, sign-in & empty screens -->
     <string name="sfp_group_account">Λογαριασμός</string>
     <string name="sfp_group_contacts">Επαφές</string>
     <string name="sfp_group_calendar">Ημερολόγιο</string>
     <string name="sfp_event_loop_subtitle">Πόσο συχνά να γίνεται έλεγχος για απομακρυσμένες αλλαγές όσο ο αυτόματος συγχρονισμός του Android είναι ενεργός</string>
-    <string name="sfp_show_advanced">Εμφάνιση email &amp; επιλογών για προχωρημένους</string>
-    <string name="sfp_hide_advanced">Απόκρυψη email &amp; επιλογών για προχωρημένους</string>
+    <string name="sfp_show_advanced">Εμφάνιση email &amp; επιλογών για προ\u00ADχω\u00ADρη\u00ADμέ\u00ADνους</string>
+    <string name="sfp_hide_advanced">Απόκρυψη email &amp; επιλογών για προ\u00ADχω\u00ADρη\u00ADμέ\u00ADνους</string>
     <string name="sfp_group_email_attendees">Email στους συμμετέχοντες</string>
     <string name="sfp_section_accounts">Λογαριασμοί</string>
     <string name="sfp_section_app">Εφαρμογή &amp; δεδομένα</string>
-    <string name="sfp_hero_ok">Όλα συγχρονισμένα</string>
-    <string name="sfp_hero_warn">Ο συγχρονισμός χρειάζεται προσοχή</string>
+    <string name="sfp_hero_ok">Όλα συγ\u00ADχρο\u00ADνι\u00ADσμέ\u00ADνα</string>
+    <string name="sfp_hero_warn">Ο συγ\u00ADχρο\u00ADνι\u00ADσμός χρειάζεται προσοχή</string>
     <string name="sfp_hero_subtitle_ok">Όλοι οι ενεργοποιημένοι λογαριασμοί είναι ενημερωμένοι</string>
     <string name="sfp_hero_subtitle_warn">Ένας ή περισσότεροι λογαριασμοί χρειάζονται συγχρονισμό ή σύνδεση</string>
     <string name="sfp_sync_all_now">Συγχρονισμός όλων τώρα</string>
     <string name="sfp_auto_sync_off">Ο αυτόματος συγχρονισμός του Android είναι ανενεργός: οι λογαριασμοί συγχρονίζονται μόνο όταν πατάτε «Συγχρονισμός»</string>
-    <string name="sfp_tile_logs">Αρχείο καταγραφής</string>
-    <string name="sfp_tile_backup">Αντίγραφο ασφαλείας</string>
-    <string name="sfp_tile_battery">Μπαταρία</string>
+    <string name="sfp_tile_logs">Αρχείο κα\u00ADτα\u00ADγρα\u00ADφής</string>
+    <string name="sfp_tile_backup">Αντί\u00ADγρα\u00ADφο ασφα\u00ADλεί\u00ADας</string>
+    <string name="sfp_tile_battery">Μπα\u00ADτα\u00ADρία</string>
     <string name="sfp_stat_contacts">επαφές</string>
-    <string name="sfp_stat_events">συμβάντα</string>
+    <string name="sfp_stat_events">συμ\u00ADβά\u00ADντα</string>
     <string name="sfp_login_title">Σύνδεση στο Proton</string>
     <string name="sfp_login_subtitle">Ο κωδικός σας δεν αποστέλλεται ποτέ στο Proton: η σύνδεση γίνεται με SRP.</string>
     <string name="sfp_login_reassurance">Κρυπτογράφηση του ίδιου του Proton · μηδενική παρακολούθηση</string>
@@ -573,6 +597,7 @@
     <string name="notification_contacts_rejected_summary">Αυτές οι νέες επαφές στο %1$s δεν ήταν δυνατό να αποθηκευτούν στο Proton. Προς το παρόν υπάρχουν μόνο σε αυτό το τηλέφωνο:</string>
     <string name="notification_contacts_rejected_unnamed">(χωρίς όνομα)</string>
     <string name="notification_contacts_rejected_local_reason">δεν ήταν δυνατή η προετοιμασία για μεταφόρτωση σε αυτό το τηλέφωνο</string>
+    <string name="notification_events_rejected_date">το Proton Calendar δέχεται μόνο συμβάντα που ξεκινούν από το 1970 έως το 2037. Αυτό το συμβάν μένει όπως είναι σε αυτό το τηλέφωνο. Αλλάξτε την ημερομηνία έναρξής του για να συγχρονιστεί.</string>
     <string name="notification_events_rejected_guests_create">προσκεκλημένοι μπορούν να προστεθούν μόνο σε ημερολόγια που σας ανήκουν. Το συμβάν έμεινε μόνο σε αυτό το τηλέφωνο. Αφαιρέστε τους προσκεκλημένους ή μετακινήστε το σε ένα δικό σας ημερολόγιο για να συγχρονιστεί.</string>
     <string name="notification_events_rejected_guests_update">μόνο ο κάτοχος αυτού του κοινόχρηστου ημερολογίου μπορεί να αλλάξει συμβάντα με προσκεκλημένους, επομένως αυτή η αλλαγή δεν αποθηκεύτηκε στο Proton.</string>
     <string name="notification_events_rejected_delete">αυτός ο λογαριασμός δεν μπορεί να το διαγράψει στο Proton, οπότε θα επανέλθει σε αυτό το τηλέφωνο με τον επόμενο συγχρονισμό.</string>
@@ -585,8 +610,18 @@
     <string name="notification_contacts_too_large_missing">δεν υπάρχει σε αυτό το τηλέφωνο</string>
     <string name="notification_contacts_delete_refused_title">Ορισμένες επαφές δεν διαγράφηκαν στο Proton</string>
     <string name="notification_contacts_delete_refused_summary">Αυτές οι επαφές στο %1$s διαγράφηκαν σε αυτό το τηλέφωνο, αλλά το Proton αρνήθηκε να τις διαγράψει. Υπάρχουν ακόμη στο Proton και στις άλλες συσκευές σας:</string>
+    <string name="notification_contacts_remove_failed_title">Ορισμένες επαφές δεν αφαιρέθηκαν από αυτό το τηλέφωνο</string>
+    <string name="notification_contacts_remove_failed_summary">Αυτές οι επαφές στο %1$s δεν υπάρχουν πλέον στο Proton, αλλά αυτό το τηλέφωνο δεν μπόρεσε να τις αφαιρέσει:</string>
     <string name="notification_events_delete_refused_title">Ορισμένα συμβάντα δεν διαγράφηκαν στο Proton</string>
     <string name="notification_events_delete_refused_summary">Αυτά τα συμβάντα στο %1$s διαγράφηκαν σε αυτό το τηλέφωνο, αλλά το Proton αρνήθηκε να τα διαγράψει. Υπάρχουν ακόμη στο Proton και στις άλλες συσκευές σας:</string>
+    <string name="notification_events_download_failed_title">Ορισμένα συμβάντα δεν ήταν δυνατό να ληφθούν</string>
+    <string name="notification_events_download_failed_summary">Ορισμένα συμβάντα σε αυτά τα ημερολόγια στο %1$s δεν ήταν δυνατό να ληφθούν, οπότε λείπουν από αυτό το τηλέφωνο ή εμφανίζονται σε παλαιότερη έκδοση. Υπάρχουν ακόμη στο Proton και στις άλλες συσκευές σας:</string>
+    <string name="notification_events_remove_failed_title">Ορισμένα συμβάντα δεν αφαιρέθηκαν από αυτό το τηλέφωνο</string>
+    <string name="notification_events_remove_failed_summary">Αυτά τα συμβάντα στο %1$s δεν υπάρχουν πλέον στο Proton, αλλά αυτό το τηλέφωνο δεν μπόρεσε να τα αφαιρέσει:</string>
+    <string name="notification_contacts_edit_refused_title">Ορισμένες αλλαγές σε επαφές δεν αποθηκεύτηκαν στο Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Αυτές οι επαφές στο %1$s άλλαξαν σε αυτό το τηλέφωνο, αλλά οι αλλαγές δεν ήταν δυνατό να αποθηκευτούν στο Proton, οπότε το Proton και οι άλλες συσκευές σας έχουν ακόμη την προηγούμενη έκδοση. Αυτό το τηλέφωνο δοκιμάζει ξανά σε κάθε συγχρονισμό:</string>
+    <string name="notification_events_upload_refused_title">Ορισμένες αλλαγές σε συμβάντα δεν αποθηκεύτηκαν στο Proton</string>
+    <string name="notification_events_upload_refused_summary">Αυτά τα συμβάντα στο %1$s δημιουργήθηκαν ή άλλαξαν σε αυτό το τηλέφωνο, αλλά οι αλλαγές δεν ήταν δυνατό να αποθηκευτούν στο Proton, οπότε το Proton και οι άλλες συσκευές σας δεν τις έχουν. Αυτό το τηλέφωνο δοκιμάζει ξανά σε κάθε συγχρονισμό:</string>
     <string name="notification_conflict_title">Το συμβάν άλλαξε σε δύο σημεία</string>
     <string name="notification_conflict_body">Το «%1$s» τροποποιήθηκε σε αυτό το τηλέφωνο και στο Proton Calendar. Ποια έκδοση θέλετε να διατηρήσετε;</string>
     <string name="notification_conflict_body_shared">Το «%1$s» τροποποιήθηκε σε αυτό το τηλέφωνο και από %2$s στο Proton Calendar. Αν κρατήσετε τη δική σας έκδοση, θα αντικαταστήσει τη δική του.</string>
@@ -611,18 +646,18 @@
     <string name="toast_log_too_large_to_copy">Το αρχείο καταγραφής είναι πολύ μεγάλο για αντιγραφή. Χρησιμοποιήστε Κοινή χρήση ή Αποθήκευση.</string>
     <string name="label_log_filter_title">Sync ή Όλα</string>
     <string name="info_log_filter_body">Καθορίζει ποιες γραμμές εμφανίζονται σε αυτή την οθόνη. Το Sync δείχνει τι έκανε ο συγχρονισμός, καθώς και όλες τις προειδοποιήσεις και τα σφάλματα. Το Όλα προσθέτει τις τεχνικές λεπτομέρειες: κλειδιά, σύνδεση, δίκτυο και εσωτερική λειτουργία ημερολογίου.\n\nΑυτό αλλάζει μόνο ό,τι βλέπετε. Η εφαρμογή καταγράφει τα πάντα ούτως ή άλλως, και η Αντιγραφή, η Αποθήκευση και η Κοινή χρήση στέλνουν πάντα το πλήρες αρχείο εντοπισμού σφαλμάτων.</string>
-    <string name="label_contact_filters">Ποιες επαφές συγχρονίζονται</string>
+    <string name="label_contact_filters">Ποιες επαφές συγ\u00ADχρο\u00ADνί\u00ADζο\u00ADνται</string>
     <string name="title_contact_filters">Φίλτρα επαφών</string>
     <string name="info_contact_filters_body">Το Proton δημιουργεί μια επαφή για καθέναν με τον οποίο ανταλλάσσετε email, οπότε το τηλέφωνο γεμίζει με καταχωρίσεις που δεν προσθέσατε ποτέ. Οι κανόνες αποφασίζουν ποιες επαφές φτάνουν σε αυτό το τηλέφωνο. Ελέγχονται με τη σειρά και αποφασίζει ο πρώτος που ταιριάζει, άρα η σειρά μετράει. Ό,τι δεν πιάνει κανένας κανόνας το χειρίζεται η ρύθμιση στο τέλος της λίστας. Οι επαφές δεν διαγράφονται ποτέ από τον λογαριασμό σας Proton: ένας κανόνας απλώς εμποδίζει την αντιγραφή τους εδώ, και θα ερωτηθείτε πάντα πριν αφαιρεθεί οτιδήποτε από το τηλέφωνο.</string>
     <string name="contact_filters_value_all">Όλες οι επαφές</string>
-    <string name="contact_filters_value_filtered">Φιλτραρισμένες</string>
+    <string name="contact_filters_value_filtered">Φιλ\u00ADτρα\u00ADρι\u00ADσμέ\u00ADνες</string>
     <string name="contact_filters_empty_title">Δεν υπάρχουν ακόμη κανόνες</string>
     <string name="contact_filters_empty_body">Κάθε επαφή αυτού του λογαριασμού Proton συγχρονίζεται στο τηλέφωνό σας. Προσθέστε έναν κανόνα για να το αλλάξετε.</string>
-    <string name="contact_filters_add">Προσθήκη κανόνα</string>
-    <string name="contact_filters_templates">Χρήση προτύπου</string>
+    <string name="contact_filters_add">Προ\u00ADσθή\u00ADκη κανόνα</string>
+    <string name="contact_filters_templates">Χρήση προ\u00ADτύ\u00ADπου</string>
     <string name="contact_filters_fallthrough">Όλα τα υπόλοιπα</string>
-    <string name="contact_filters_action_sync">Συγχρονισμός</string>
-    <string name="contact_filters_action_exclude">Χωρίς συγχρονισμό</string>
+    <string name="contact_filters_action_sync">Συγ\u00ADχρο\u00ADνι\u00ADσμός</string>
+    <string name="contact_filters_action_exclude">Χωρίς συγ\u00ADχρο\u00ADνι\u00ADσμό</string>
     <string name="contact_filters_direction_download">Από το Proton</string>
     <string name="contact_filters_direction_upload">Προς το Proton</string>
     <string name="contact_filters_direction_both">Και προς τις δύο κατευθύνσεις</string>
@@ -636,7 +671,7 @@
         <item quantity="other">Οι κανόνες επαφών σας δεν ταιριάζουν πλέον σε %1$d επαφές αυτού του τηλεφώνου (%2$s). Παραμένουν στον λογαριασμό σας Proton και δεν θα διαγραφούν εκεί. Να αφαιρεθούν από αυτό το τηλέφωνο ή να διατηρηθούν;</item>
     </plurals>
     <string name="contact_filter_removal_keep">Διατήρηση στο τηλέφωνο</string>
-    <string name="contact_filters_value_waiting">Αναμένεται η επιλογή σας</string>
+    <string name="contact_filters_value_waiting">Ανα\u00ADμέ\u00ADνε\u00ADται η επιλογή σας</string>
     <string name="contact_filter_kept_row">Διατηρούνται σε αυτό το τηλέφωνο</string>
     <string name="contact_filter_kept_body">Επιλέξατε Διατήρηση στο τηλέφωνο για αυτές τις επαφές, οπότε παραμένουν σε αυτό το τηλέφωνο και συνεχίζουν να συγχρονίζονται, παρόλο που οι κανόνες επαφών σας δεν τις αφορούν πλέον. Σε κάθε περίπτωση βρίσκονται στον λογαριασμό σας στο Proton. Επιλέξτε Ερώτηση ξανά και ο επόμενος συγχρονισμός θα ρωτήσει άλλη μία φορά αν θα αφαιρεθούν από αυτό το τηλέφωνο.</string>
     <string name="contact_filter_kept_ask_again">Ερώτηση ξανά</string>
@@ -655,8 +690,8 @@
     <string name="contact_filter_match_all">Όλες οι συνθήκες</string>
     <string name="contact_filter_match_any">Οποιαδήποτε συνθήκη</string>
     <string name="contact_filter_add_condition">Προσθήκη συνθήκης</string>
-    <string name="contact_filter_preview">Δοκιμή κανόνων</string>
-    <string name="contact_filter_save">Αποθήκευση</string>
+    <string name="contact_filter_preview">Δοκιμή κα\u00ADνό\u00ADνων</string>
+    <string name="contact_filter_save">Απο\u00ADθή\u00ADκευ\u00ADση</string>
     <string name="contact_filter_edit_title_new">Νέος κανόνας</string>
     <string name="contact_filter_edit_title">Επεξεργασία κανόνα</string>
     <string name="contact_filter_condition_field">Πεδίο</string>
@@ -715,7 +750,7 @@
     <string name="filter_field_modify_time">Τελευταία αλλαγή</string>
     <string name="filter_field_groups">Ομάδες</string>
     <string name="filter_field_group_count">Αριθμός ομάδων</string>
-    <string name="filter_field_formatted_name">Εμφανιζόμενο όνομα</string>
+    <string name="filter_field_formatted_name">Εμ\u00ADφα\u00ADνι\u00ADζό\u00ADμε\u00ADνο όνομα</string>
     <string name="filter_field_given_name">Όνομα</string>
     <string name="filter_field_family_name">Επώνυμο</string>
     <string name="filter_field_additional_names">Μεσαίο όνομα</string>
@@ -762,12 +797,12 @@
     <string name="filter_op_count_lte">το πλήθος είναι το πολύ</string>
     <string name="filter_op_only">είναι μόνο</string>
     <string name="filter_op_exactly">είναι ακριβώς</string>
-    <string name="label_name_mode">Επαφές μόνο με εμφανιζόμενο όνομα</string>
+    <string name="label_name_mode">Επαφές μόνο με εμ\u00ADφα\u00ADνι\u00ADζό\u00ADμε\u00ADνο όνομα</string>
     <string name="name_mode_title">Επαφές μόνο με εμφανιζόμενο όνομα</string>
     <string name="name_mode_info">Το Proton δημιουργεί μια επαφή για κάθε άτομο με το οποίο ανταλλάσσετε email, και αυτές οι επαφές έχουν μόνο ένα εμφανιζόμενο όνομα και τίποτα άλλο. Το Android δεν αποθηκεύει όνομα που δεν μπορεί να συμπληρώσει, οπότε φτιάχνει ένα αποσπώντας το από το εμφανιζόμενο όνομα: μια διεύθυνση όπως app@example.com γίνεται όνομα app@example και επώνυμο com, και το όνομα που δείχνει μετά το τηλέφωνό σας είναι app@example com, με την τελεία να έχει γίνει κενό.\n\nΑν επιλέξετε πεδίο μόνοι σας, το Android δεν έχει τίποτα να επινοήσει. Επηρεάζονται μόνο οι επαφές που δεν έχουν όνομα ή επώνυμο στο Proton, και τίποτα δεν αλλάζει ποτέ στο Proton.</string>
-    <string name="name_mode_android">Να αποφασίζει το Android</string>
+    <string name="name_mode_android">Να απο\u00ADφα\u00ADσί\u00ADζει το Android</string>
     <string name="name_mode_android_desc">Τρέχουσα συμπεριφορά. Το Android χωρίζει το εμφανιζόμενο όνομα και μπορεί να το δείξει λάθος.</string>
-    <string name="name_mode_nickname">Ψευδώνυμο</string>
+    <string name="name_mode_nickname">Ψευ\u00ADδώ\u00ADνυ\u00ADμο</string>
     <string name="name_mode_nickname_desc">Το όνομα εμφανίζεται σωστά. Το όνομα και το επώνυμο μένουν κενά, όπως ακριβώς τα έχει το Proton.</string>
     <string name="name_mode_given">Όνομα</string>
     <string name="name_mode_given_desc">Το όνομα εμφανίζεται σωστά, με ολόκληρο το εμφανιζόμενο όνομα στο πεδίο Όνομα.</string>
@@ -819,13 +854,44 @@
     <string name="setup_choose_save">Έναρξη συγχρονισμού</string>
     <string name="setup_choose_none">Όχι τώρα</string>
     <string name="setup_choose_saved_inactive">Αποθηκεύτηκε. Ο συγχρονισμός ξεκινά μόλις υπάρξει ενεργή συνδρομή.</string>
-    <string name="sfp_hero_nothing_enabled">Δεν συγχρονίζεται ακόμη τίποτα</string>
+    <string name="sfp_hero_nothing_enabled">Δεν συγ\u00ADχρο\u00ADνί\u00ADζε\u00ADται ακόμη τίποτα</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Επιλέξτε επαφές, ημερολόγιο ή και τα δύο στον λογαριασμό παρακάτω</string>
-    <string name="sfp_hero_awaiting_first_sync">Αναμονή για τον πρώτο συγχρονισμό</string>
+    <string name="sfp_hero_awaiting_first_sync">Αναμονή για τον πρώτο συγ\u00ADχρο\u00ADνι\u00ADσμό</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Δεν έχει αντιγραφεί ακόμη τίποτα σε αυτό το τηλέφωνο</string>
-    <string name="sfp_hero_sync_off">Ο συγχρονισμός είναι απενεργοποιημένος</string>
+    <string name="sfp_hero_sync_off">Ο συγ\u00ADχρο\u00ADνι\u00ADσμός είναι απε\u00ADνερ\u00ADγο\u00ADποι\u00ADη\u00ADμέ\u00ADνος</string>
     <string name="sfp_hero_subtitle_sync_off">Ο συγχρονισμός παραμένει απενεργοποιημένος μέχρι να υπάρξει ενεργή συνδρομή. Δείτε την ενότητα Συνδρομή παραπάνω.</string>
 
     <string name="toast_resync_skipped">Δεν υπάρχει τίποτα για συγχρονισμό: ο συγχρονισμός για %1$s είναι ανενεργός</string>
+
+    <!-- The recovery screen and its notification (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Ο συγ\u00ADχρο\u00ADνι\u00ADσμός σταμάτησε σε αυτό το τηλέφωνο</string>
+    <string name="recovery_notification_text">Ανοίξτε την εφαρμογή για να δείτε τι μπορείτε να κάνετε.</string>
+    <string name="recovery_text_lost">Το Android έχασε το κλειδί που ανοίγει τα δεδομένα αυτής της εφαρμογής. Αυτό συμβαίνει σπάνια, για παράδειγμα μετά από ενημέρωση του συστήματος.</string>
+    <string name="recovery_text_not_answering">Η εφαρμογή δεν μπορεί αυτή τη στιγμή να ανοίξει τα δεδομένα της, επειδή ο ασφαλής χώρος αποθήκευσης του Android δεν ανταποκρίνεται. Επανεκκινήστε το τηλέφωνο και, στη συνέχεια, ανοίξτε ξανά την εφαρμογή.</string>
+    <string name="recovery_text_incomplete">Η εφαρμογή δεν μπορεί να ανοίξει τα δεδομένα της, επειδή η εγκατάστασή της είναι ελλιπής. Εγκαταστήστε την ξανά από εκεί που την αποκτήσατε, χωρίς να την αφαιρέσετε πρώτα.</string>
+    <string name="recovery_not_affected">Οι επαφές και τα συμβάντα σας δεν έχουν επηρεαστεί. Βρίσκονται ακόμη σε αυτό το τηλέφωνο και στον λογαριασμό σας Proton, και τίποτα δεν αλλάζει μέχρι να αποφασίσετε.</string>
+    <string name="recovery_not_affected_waiting">Οι επαφές και τα συμβάντα σας δεν έχουν επηρεαστεί. Βρίσκονται ακόμη σε αυτό το τηλέφωνο, και ο συγχρονισμός θα λειτουργήσει ξανά μόλις ανταποκριθεί ο χώρος αποθήκευσης.</string>
+    <string name="recovery_nothing_waiting">Καμία αλλαγή σε αυτό το τηλέφωνο δεν περιμένει να σταλεί στο Proton.</string>
+    <string name="recovery_not_on_proton">Αλλαγές σε αυτό το τηλέφωνο που δεν έχουν σταλεί ακόμη στο Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Η εφαρμογή δεν μπορεί να διαπιστώσει αν όλα βρίσκονται στο Proton.</string>
+    <string name="recovery_only_here">Ορισμένες επαφές, ορισμένα συμβάντα ή κάποια στοιχεία τους υπάρχουν μόνο σε αυτό το τηλέφωνο και θα παραμείνουν εδώ.</string>
+    <string name="recovery_copy_title">Αποθηκεύστε πρώτα ένα αντίγραφο</string>
+    <string name="recovery_copy_text">Μπορείτε να αποθηκεύσετε τις επαφές και τα συμβάντα Proton αυτού του τηλεφώνου σε αρχεία που μπορούν να εισαχθούν σε άλλες εφαρμογές και στο Proton. Θα τα χρειαστείτε μόνο αν αργότερα λείπει κάτι. Τα αρχεία δεν είναι κρυπτογραφημένα.</string>
+    <string name="recovery_copy_contacts">Αποθήκευση επαφών</string>
+    <string name="recovery_copy_events">Αποθήκευση συμβάντων</string>
+    <string name="recovery_saving">Αποθήκευση…</string>
+    <string name="recovery_saved">Το αντίγραφο αποθηκεύτηκε: %1$s.</string>
+    <string name="recovery_not_saved">Δεν ήταν δυνατή η αποθήκευση: %1$s.</string>
+    <string name="recovery_too_large">Αυτό το αρχείο είναι πολύ μεγάλο για εισαγωγή στο Proton. Άλλες εφαρμογές ίσως το δεχτούν.</string>
+    <string name="recovery_unfinished">Το τελευταίο αντίγραφο δεν ολοκληρώθηκε και το αρχείο του δεν μπορεί να χρησιμοποιηθεί. Αποθηκεύστε το ξανά.</string>
+    <string name="recovery_no_permission">Η εφαρμογή χρειάζεται άδεια για την ανάγνωσή τους. Μπορείτε να τη δώσετε στις ρυθμίσεις του Android για αυτή την εφαρμογή.</string>
+    <string name="recovery_setup_title">Συνδεθείτε ξανά</string>
+    <string name="recovery_setup_text">Αφού συνδεθείτε, η εφαρμογή θα κατεβάσει τα πάντα από το Proton. Στο μεταξύ, οι επαφές και τα συμβάντα σας παραμένουν σε αυτό το τηλέφωνο. Για λίγα λεπτά οι επαφές μπορεί να εμφανίζονται δύο φορές. Οι ρυθμίσεις της εφαρμογής διατηρούνται.</string>
+    <string name="recovery_setup_button">Σύνδεση ξανά</string>
+    <string name="recovery_setup_question">Θέλετε να συνδεθείτε ξανά;</string>
+    <string name="recovery_setup_uploaded_later">Θα σταλούν στο Proton αφού συνδεθείτε.</string>
+    <string name="recovery_setup_contact_twice">Μια επαφή που αλλάξατε σε αυτό το τηλέφωνο μπορεί στη συνέχεια να εμφανίζεται δύο φορές. Διαγράψτε αυτήν που δεν χρειάζεστε. Μια επαφή που διαγράψατε σε αυτό το τηλέφωνο θα επανέλθει.</string>
+    <string name="recovery_try_again">Δοκιμάστε ξανά</string>
+
     <string name="plural_rules_language">el</string>
 </resources>

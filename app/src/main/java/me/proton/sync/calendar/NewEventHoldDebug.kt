@@ -54,7 +54,7 @@ internal object NewEventHoldDebug {
         var promptsUp = 0
         try {
             val present = NewEventHolds.presentRows(client, account, entries.map { it.eventId })
-            val prompts = NewEventHolds.prompts(context, client, account, mappedCalendarIds, entries)
+            val prompts = NewEventHolds.prompts(context, client, account, mappedCalendarIds, mappedEventIds, entries)
                 ?.associateBy { it.entry.eventId }.orEmpty()
             for (e in entries) {
                 val row = present?.get(e.eventId)

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The tag under which a button keeps what it shows of a label with soft hyphens (SoftHyphenViews, 2.2.10, B-032). -->
+    <item name="soft_hyphen_label" type="id" />
+</resources>

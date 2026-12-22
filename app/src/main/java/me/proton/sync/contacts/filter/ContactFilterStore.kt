@@ -3,6 +3,7 @@ package me.proton.sync.contacts.filter
 import android.content.Context
 import androidx.preference.PreferenceManager
 import com.google.gson.Gson
+import me.proton.sync.LogNames
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 
@@ -10,9 +11,9 @@ import me.proton.sync.SyncPreferences
  * Reads and writes the per-account filter rules.
  *
  * Stored as a gson JSON string in the default SharedPreferences under a key ending in the account
- * name. That suffix is load-bearing: `ProtonSyncApp.renameAccountInPrefs` rewrites keys on an
- * account rename with a regex anchored on `_<oldName>` and re-puts string values unchanged, so a
- * string-valued suffixed key survives a rename with no extra code. The same shape also round-trips
+ * name. That suffix is load-bearing: `ProtonSyncApp.renameAccountInPrefs` moves an account's keys on
+ * a rename by their prefixes (SyncPreferences.renamedAccountKey) and re-puts string values unchanged,
+ * so a string-valued suffixed key survives a rename with no extra code. The same shape also round-trips
  * through `.sppbackup`, whose importer writes each value with the put of its key's declared type
  * (BackupSettings.writeImported): this key is text, so the rules come back as the JSON text they were
  * saved as. A hand-edited backup that holds the rules as a JSON object rather than as text, or as
@@ -128,7 +129,8 @@ object ContactFilterStore {
                 c != null && c.field != null && c.op != null && c.op.isValidFor(c.field)
             }
             if (conditions.size != rule.conditions.orEmpty().size) {
-                SyncLog.w(TAG, "Dropped unreadable condition(s) from rule '${rule.name}'")
+                // The rule by its id: its name, which the user typed, only with Verbose logging (LogNames; B-117 review F4).
+                SyncLog.w(TAG, "Dropped unreadable condition(s) from rule ${rule.id}${LogNames.named(rule.name)}")
             }
             if (conditions.isEmpty()) null
             else rule.copy(

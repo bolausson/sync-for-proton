@@ -29,7 +29,8 @@ import me.proton.sync.db.SyncDatabase
  * SyncSettingsActivity.handleDebugCommand; B-107, B-049). [answer]: show, read-only and without the network, or the
  * question's answers through the handlers the notification and the Contact filters screen use. [fixture]: the probe
  * rule, a probe contact's row and mapping taken away as a Remote-to-Local resync does, or its recorded modify time set
- * to 0, for probe contacts only. Logs Proton ids, raw contact ids, flags and counts, never a contact's name.
+ * to 0, for probe contacts only, or (2.2.10) their removal made to fail. Logs Proton ids, raw contact ids, flags and
+ * counts, never a contact's name.
  */
 internal object FilterRemovalDebug {
     private const val TAG = "DebugCommand"
@@ -83,6 +84,10 @@ internal object FilterRemovalDebug {
     private suspend fun show(context: Context, db: SyncDatabase, accountName: String, ab: Account) {
         val waiting = RemoteDeletionGuard.pendingIds(context, TYPE, accountName)
         val kept = RemoteDeletionGuard.keptIds(context, TYPE, accountName)
+        val confirmed = RemoteDeletionGuard.confirmedIds(context, TYPE, accountName)
+        val failures = me.proton.sync.contacts.filter.FilterRemovalFailures.counts(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), accountName
+        )
         val mappings = db.contactSyncDao().getAllByAccount(accountName)
         val byId = mappings.associateBy { it.protonContactId }
         val byRow = mappings.mapNotNull { m -> m.androidRawContactId?.let { it to m } }.toMap()
@@ -90,11 +95,14 @@ internal object FilterRemovalDebug {
         val excludedOff = mappings.count {
             it.androidRawContactId == null && FilterTag.verdictOf(it.syncTag) == RuleAction.EXCLUDE
         }
+        // Since 2.2.10 Delete from phone confirms the waiting contacts (confirmed, until each is removed or given up at
+        // its third failure); "Delete given before 2.2.10" is an answer to a question an older version asked.
         SyncLog.i(
             TAG,
-            "filter_removal show '$accountName': waiting ${waiting.size}, Delete given " +
-                "${RemoteDeletionGuard.isApproved(context, TYPE, accountName)}, kept ${kept.size}, " +
-                "excluded without a phone row $excludedOff"
+            "filter_removal show '$accountName': waiting ${waiting.size}, confirmed ${confirmed.size}, Delete given " +
+                "before 2.2.10 ${RemoteDeletionGuard.isApproved(context, TYPE, accountName)}, kept ${kept.size}, " +
+                "excluded without a phone row $excludedOff, failed removals by raw contact $failures, removal fault " +
+                "${me.proton.sync.contacts.ContactRemovalFailures.debugFailing ?: "off"}"
         )
         fun line(label: String, id: String) {
             val m = byId[id]
@@ -107,6 +115,7 @@ internal object FilterRemovalDebug {
             )
         }
         waiting.sorted().forEach { line("waiting", it) }
+        confirmed.sorted().forEach { line("confirmed", it) }
         kept.sorted().forEach { line("kept", it) }
         for ((raw, state) in rows) {
             if (!state.probe) continue
@@ -212,8 +221,23 @@ internal object FilterRemovalDebug {
                     )
                 }
             }
-            else -> SyncLog.w(TAG, "filter_fixture ignored: mode must be probe-rule, unmap or rewind, not '$mode'")
+            // 2.2.10: removing the probe contacts fails as a provider error would, until off or the app's process ends
+            // (ContactRemovalFailures.debugFailing, also read by the approved filter removals), for the device check of
+            // a filter removal whose "Delete from phone" stays until its third failure.
+            "removal-fault" -> removalFault(context, ab, arg)
+            else -> SyncLog.w(TAG, "filter_fixture ignored: mode must be probe-rule, unmap, rewind or removal-fault, not '$mode'")
         }
+    }
+
+    /** filter_fixture removal-fault on|off: the probe contacts' raw contacts as they are now, or none. */
+    private fun removalFault(context: Context, ab: Account, arg: String) {
+        if (arg != "on" && arg != "off") {
+            SyncLog.w(TAG, "filter_fixture removal-fault ignored: on or off, not '$arg'")
+            return
+        }
+        val probes = if (arg == "on") rowStates(context, ab).filterValues { it.probe }.keys else emptySet()
+        me.proton.sync.contacts.ContactRemovalFailures.debugFailing = if (arg == "on") probes else null
+        SyncLog.i(TAG, "filter_fixture removal-fault $arg: ${if (arg == "on") "raw contacts $probes" else "off"}; no sync requested")
     }
 
     private fun probeRule() = FilterRule(

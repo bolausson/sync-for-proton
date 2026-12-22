@@ -55,9 +55,12 @@
         </intent>
     </queries>
 
+    <!-- allowBackup and dataExtractionRules together: no file of the app goes into a cloud backup or to a new phone that is
+         set up from this one. From Android 12 on, allowBackup alone stops only the first (data_extraction_rules.xml). -->
     <application
         android:name=".ProtonSyncApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/sync_for_proton"
         android:roundIcon="@mipmap/sync_for_proton_round"
         android:label="@string/app_name"
@@ -169,6 +172,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- The recovery screen (2.2.10): the only screen while the app's own data does not open (recovery.DataRecovery).
+             Every other one opens it then, and it opens settings once the data does. -->
+        <activity
+            android:name=".settings.RecoveryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.SyncForProton" />
 
         <!-- CAPTCHA verification activity -->
         <activity

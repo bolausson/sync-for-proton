@@ -120,6 +120,7 @@
                         app:tint="@color/sfp_warn" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/account_signin_status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -149,6 +150,7 @@
                         app:tint="@color/sfp_warn" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/account_holds_status"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -176,6 +178,7 @@
                         app:tint="@color/sfp_warn" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/contact_filter_removal_title"
@@ -207,6 +210,7 @@
                         app:tint="@color/sfp_warn" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/remote_deletion_title"
@@ -246,13 +250,16 @@
                     app:tint="?attr/colorPrimary" />
             </FrameLayout>
 
+            <!-- Decorative: the header says whether the card is open and what a double-tap does (its state description
+                 and click label, set with the arrow's turn in SyncSettingsActivity.showCardExpanded). Until 2.2.10 the
+                 arrow was named "Expand" in both states. -->
             <ImageView
                 android:id="@+id/expand_icon"
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:src="@drawable/ic_sfp_chevron_down"
                 app:tint="@color/sfp_text_faint"
-                android:contentDescription="@string/label_expand" />
+                android:importantForAccessibility="no" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -297,6 +304,7 @@
                     android:focusable="true">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -345,6 +353,7 @@
                             android:gravity="center_vertical">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                                 android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -363,10 +372,17 @@
                             android:textSize="@dimen/sfp_text_row_sub" />
                     </LinearLayout>
 
+                    <!-- Held to 140dp as the card's other values are (2.2.10, B-032): unheld, "Manual only" took most of the
+                         row at the largest font sizes and left the title beside it narrower than a syllable. At the
+                         normal font size every entry fits on one line (the widest, French "Manuel uniquement", about
+                         128dp in Roboto). -->
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/value_event_loop"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:maxWidth="140dp"
                         android:textColor="@color/sfp_text_secondary"
                         android:textSize="@dimen/sfp_text_row_value" />
                 </LinearLayout>
@@ -384,6 +400,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -442,6 +459,7 @@
                             android:gravity="center_vertical">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                                 android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -487,6 +505,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -522,6 +541,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -532,6 +552,7 @@
                     <ImageView android:id="@+id/info_contact_filters" style="@style/InfoIcon" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/value_contact_filters"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -561,6 +582,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -571,6 +593,7 @@
                     <ImageView android:id="@+id/info_name_mode" style="@style/InfoIcon" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/value_name_mode"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -600,6 +623,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -681,6 +705,7 @@
                             android:gravity="center_vertical">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                                 android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -742,6 +767,7 @@
                         app:tint="@color/sfp_warn" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/label_new_event_holds"
                         android:layout_width="0dp"
                         android:layout_weight="1"
@@ -775,6 +801,7 @@
                     android:visibility="gone">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/label_new_event_kept"
                         android:layout_width="0dp"
                         android:layout_weight="1"
@@ -822,6 +849,7 @@
                             android:gravity="center_vertical">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                                 android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -855,6 +883,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -894,6 +923,7 @@
                         android:focusable="false" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -925,6 +955,7 @@
                         android:focusable="false" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -957,6 +988,7 @@
                         android:focusable="true">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -967,6 +999,7 @@
                         <ImageView android:id="@+id/info_past_events" style="@style/InfoIcon" />
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:id="@+id/value_past_events"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -989,6 +1022,7 @@
                         android:focusable="true">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -999,6 +1033,7 @@
                         <ImageView android:id="@+id/info_future_events" style="@style/InfoIcon" />
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:id="@+id/value_future_events"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -1022,6 +1057,7 @@
                         android:focusable="true">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                             android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -1032,6 +1068,7 @@
                         <ImageView android:id="@+id/info_trim_old_events" style="@style/InfoIcon" />
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:id="@+id/value_trim_old_events"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -1055,6 +1092,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -1083,6 +1121,7 @@
                     android:paddingVertical="@dimen/sfp_row_pad_v">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:layout_width="0dp"
                         android:layout_weight="1"
                         android:layout_height="wrap_content"
@@ -1173,6 +1212,7 @@
                         android:paddingVertical="@dimen/sfp_row_pad_v">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -1201,6 +1241,7 @@
                         android:paddingVertical="@dimen/sfp_row_pad_v">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -1229,6 +1270,7 @@
                         android:paddingVertical="@dimen/sfp_row_pad_v">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -1257,6 +1299,7 @@
                         android:paddingVertical="@dimen/sfp_row_pad_v">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
@@ -1289,6 +1332,7 @@
                         android:focusable="true">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -1299,6 +1343,7 @@
                         <ImageView android:id="@+id/info_contacts_fallback" style="@style/InfoIcon" />
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:id="@+id/value_contacts_fallback"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -1325,6 +1370,7 @@
                         android:focusable="true">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="0dp"
                         android:layout_weight="1"
                             android:layout_height="wrap_content"
@@ -1335,6 +1381,7 @@
                         <ImageView android:id="@+id/info_calendar_fallback" style="@style/InfoIcon" />
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:id="@+id/value_calendar_fallback"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"

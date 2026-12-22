@@ -11,8 +11,6 @@ import android.util.Base64
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncUtils
 import ezvcard.VCard
-import ezvcard.parameter.EmailType
-import ezvcard.parameter.TelephoneType
 import java.util.Locale
 
 /**
@@ -54,7 +52,16 @@ object ContactsMapper {
         GroupMembership.CONTENT_ITEM_TYPE
     )
 
-    private fun isPortraitPhoto(photo: ezvcard.property.Photo): Boolean =
+    /**
+     * The kinds of row a sync sends or writes: [MANAGED_MIMETYPES] and Samsung's portrait. Every other row of a contact is
+     * on this phone alone (2.2.10): an instant messenger entry, or what a contacts app or the phone's maker keeps with it.
+     */
+    internal val SYNCED_MIMETYPES: List<String> = MANAGED_MIMETYPES.toList() + SAMSUNG_PROFILE_CARD_MIMETYPE
+
+    /** [MANAGED_MIMETYPES] without the group memberships, which a rewrite leaves as they are when its groups are not known. */
+    private val MANAGED_MIMETYPES_BUT_GROUPS = MANAGED_MIMETYPES.filter { it != GroupMembership.CONTENT_ITEM_TYPE }.toTypedArray()
+
+    internal fun isPortraitPhoto(photo: ezvcard.property.Photo): Boolean =
         photo.parameters.first(PORTRAIT_PARAM_NAME) == PORTRAIT_PARAM_VALUE
 
     /**
@@ -72,8 +79,46 @@ object ContactsMapper {
     }
 
     /** Pick the contact's main avatar photo (non-portrait), falling back to whatever's first. */
-    private fun primaryPhoto(vCard: VCard): ezvcard.property.Photo? =
+    internal fun primaryPhoto(vCard: VCard): ezvcard.property.Photo? =
         vCard.photos.firstOrNull { !isPortraitPhoto(it) } ?: vCard.photos.firstOrNull()
+
+    /** The photo a download restores Samsung's portrait from ([writeSamsungProfileCardFromVCard]). */
+    internal fun portraitPhoto(vCard: VCard): ezvcard.property.Photo? = vCard.photos.firstOrNull { isPortraitPhoto(it) }
+
+    /** A photo's image, when the card holds it; null for one that is a link, which never reaches the phone. */
+    internal fun imageOf(photo: ezvcard.property.Photo?): ByteArray? =
+        photo?.let { it.data ?: tryDecodePhotoUri(it.url) ?: plainImage(it.url) }?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Whether Proton keeps [photo] as a vCard 3 file had it, its Base64 text alone (`PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQ...`,
+     * 2.2.10): what Proton web leaves of the photos of an iCloud or macOS export, and shows by putting "data:image/png;base64,"
+     * before it (WebClients shared/lib/helpers/image.ts formatImage). ez-vcard takes the text for a link. No version up to
+     * 2.2.9 read it, so such a photo never got to the phone, and any phone edit deleted it on Proton.
+     */
+    internal fun isPlainImage(photo: ezvcard.property.Photo): Boolean = photo.data == null && plainImage(photo.url) != null
+
+    /** The image whose Base64 [text] is ([isPlainImage]), null for a link and for anything else that is no image Android reads. */
+    private fun plainImage(text: String?): ByteArray? {
+        val image = try {
+            // A file folded with two spaces leaves one of them in the text.
+            val written = text.orEmpty()
+            java.util.Base64.getDecoder().decode(if (written.any { it.isWhitespace() }) written.filterNot { it.isWhitespace() } else written)
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        return image.takeIf { IMAGE_START.containsMatchIn(String(it, 0, minOf(it.size, 12), Charsets.ISO_8859_1)) }
+    }
+
+    /** How the formats Android reads begin, a character for a byte: JPEG, PNG, GIF, WebP, HEIF and AVIF, BMP. */
+    private val IMAGE_START = Regex("^(\u00FF\u00D8\u00FF|\u0089PNG|GIF8|RIFF.{4}WEBP|.{4}ftyp|BM)", RegexOption.DOT_MATCHES_ALL)
+
+    /** Whether this phone can show [photo]: the card holds its image, in a format Android decodes. */
+    internal fun isShowable(photo: ezvcard.property.Photo): Boolean {
+        val image = imageOf(photo) ?: return false
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(image, 0, image.size, bounds)
+        return bounds.outWidth > 0
+    }
 
     /** Above this a photo is not put into the batch at full size; see [photoForBatch]. */
     private const val BATCH_PHOTO_MAX_BYTES = 128_000
@@ -94,12 +139,37 @@ object ContactsMapper {
      */
     const val PARTIAL_WRITE_MARKER = "sfp-partial-download"
 
+    /**
+     * RawContacts.SYNC2 of a contact whose rows are as this version's download writes them (2.2.10, the eighth review of
+     * 2.2.10): the version of what that download writes, set in one batch with the rows ([mapToAndroidOps]). Since this
+     * one, 4, a postal address's post office box (StructuredPostal.POBOX, R7C-PO-BOX) and its extended address, every part of
+     * an address web keeps as a list ([WebAddress]), every SIP address, the type and label [ContactFieldTypes] gives a field,
+     * and no text cut on its way (R7C-CUT-REPAIR), none of which a download up to 2.2.9 wrote. A contact without the mark may
+     * have been written by one of those, so its upload keeps what they left out (ProtonFieldForms.keep, restoreTrimmed), and
+     * LegacyPhoneCopies makes its rows whole and marks it. A contact made on the phone is marked too, before it is sent: its
+     * rows are what Proton gets. No released version used SYNC2 before (test builds of 2.2.10 wrote 2, with the box alone,
+     * and 3, without web's lists), and an edit on the phone keeps it.
+     */
+    const val ROWS_VERSION = "4"
+
+    /**
+     * Whether the rows of a raw contact whose RawContacts.SYNC2 is [mark] are as this version's download writes them
+     * ([ROWS_VERSION]).
+     */
+    fun rowsCurrent(mark: String?): Boolean = (mark?.toIntOrNull() ?: 0) >= ROWS_VERSION.toInt()
+
     sealed class WriteOutcome {
         /** Stored in [calls] provider calls. */
         data class Written(val rawContactId: Long, val calls: Int) : WriteOutcome()
 
         /** Not written at all; sizes in parcel bytes. */
         data class TooLarge(val totalBytes: Int, val largestRowBytes: Int) : WriteOutcome()
+
+        /**
+         * Not written at all, as the batch refused itself ([cause]): the existing contact was edited or deleted on the phone
+         * since the caller looked at it ([stillClean]), unless that contact turns out as it was then.
+         */
+        class RowChanged(val cause: android.content.OperationApplicationException) : WriteOutcome()
     }
 
     /**
@@ -112,7 +182,8 @@ object ContactsMapper {
      * [ContactWriteBudget.SINGLE_CALL_MAX_BYTES] it is still tried as one batch, which usually fits the
      * Binder buffer, as it always was before the budget existed. A TransactionTooLargeException never
      * reaches the provider, so nothing is applied, and it comes back as [WriteOutcome.TooLarge], as does
-     * anything larger.
+     * anything larger. The batch begins with a look of its own at the contact (2.2.10, R10-REV-3): one edited or deleted on
+     * the phone since the caller's look is left as it is ([WriteOutcome.RowChanged]).
      *
      * A new contact over the budget is created empty with [PARTIAL_WRITE_MARKER] and filled in several
      * batches, the last of which clears the marker. If a batch fails, the contact is removed again (a
@@ -125,15 +196,21 @@ object ContactsMapper {
         vCard: VCard,
         account: Account,
         existingRawContactId: Long?,
-        androidGroupIds: List<Long>,
+        /** The group rows the contact is in; null leaves the memberships it has as they are ([mapToAndroidOps]). */
+        androidGroupIds: List<Long>?,
         nameMode: ContactNameMode,
     ): WriteOutcome {
         val ops = mapToAndroidOps(vCard, account, existingRawContactId, androidGroupIds, nameMode)
+        if (existingRawContactId != null) ops.add(0, stillClean(existingRawContactId, account))
         val sizes = ops.map { parcelBytes(it) }
         val total = sizes.sum()
         val largest = sizes.maxOrNull() ?: 0
         if (total <= ContactWriteBudget.CALL_BYTES) {
-            val results = applyBatchRetrying(provider, ops)
+            val results = try {
+                applyBatchRetrying(provider, ops)
+            } catch (e: android.content.OperationApplicationException) {
+                if (existingRawContactId != null) return WriteOutcome.RowChanged(e) else throw e
+            }
             return WriteOutcome.Written(existingRawContactId ?: ContentUris.parseId(results[0].uri!!), 1)
         }
         if (largest > ContactWriteBudget.SINGLE_CALL_MAX_BYTES ||
@@ -148,6 +225,8 @@ object ContactsMapper {
             } catch (e: android.os.TransactionTooLargeException) {
                 SyncLog.w(TAG, "Contacts provider refused a ${total / 1024} KB update of raw contact $existingRawContactId: ${e.message}")
                 WriteOutcome.TooLarge(total, largest)
+            } catch (e: android.content.OperationApplicationException) {
+                WriteOutcome.RowChanged(e)
             }
         }
 
@@ -193,6 +272,22 @@ object ContactsMapper {
             throw e
         }
     }
+
+    /**
+     * The first step of a batch that rewrites raw contact [rawContactId]: the whole batch only while the contact is the
+     * [account]'s (UPD-2) and holds no edit and no deletion of the user's, checked in the batch's own transaction (2.2.10,
+     * R10-REV-3). The caller's look at the row comes some milliseconds before, more for a large contact, and the first thing
+     * the batch does is to delete the contact's rows: an edit saved in between was gone at once, with no trace of it.
+     */
+    fun stillClean(rawContactId: Long, account: Account): ContentProviderOperation =
+        ContentProviderOperation.newAssertQuery(RawContacts.CONTENT_URI)
+            .withSelection(
+                "${RawContacts._ID} = ? AND ${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ? AND " +
+                    "${RawContacts.DIRTY} = 0 AND ${RawContacts.DELETED} = 0",
+                arrayOf(rawContactId.toString(), account.name, account.type)
+            )
+            .withExpectedCount(1)
+            .build()
 
     /**
      * applyBatch, tried again after [ContactWriteBudget.RETRY_DELAYS_MS] when Binder refuses the size. A
@@ -248,8 +343,12 @@ object ContactsMapper {
         return shrunk
     }
 
+    /** The data row of the contact photo [photo] as it goes into a batch ([photoForBatch]); null for one the phone cannot show. */
+    internal fun photoRow(photo: ezvcard.property.Photo?): PhoneFields.NewRow? =
+        imageOf(photo)?.let { photoForBatch(it) }?.let { PhoneFields.NewRow(Photo.CONTENT_ITEM_TYPE, mapOf(Photo.PHOTO to it)) }
+
     /** [bytes] re-encoded as a JPEG no larger than [maxDim] px on its longest side, or null if undecodable. */
-    private fun scaledJpeg(bytes: ByteArray, maxDim: Int, quality: Int = 85): ByteArray? = try {
+    internal fun scaledJpeg(bytes: ByteArray, maxDim: Int, quality: Int = 85): ByteArray? = try {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
@@ -296,7 +395,11 @@ object ContactsMapper {
         vCard: VCard,
         account: Account,
         existingRawContactId: Long?,
-        androidGroupIds: List<Long> = emptyList(),
+        /**
+         * The group rows the contact is in. Null (2.2.10): the memberships an existing contact has stay as they are, for a
+         * sync that does not know every group of the contact (ContactGroupLinks.membershipWrite); none for a new one.
+         */
+        androidGroupIds: List<Long>? = emptyList(),
         nameMode: ContactNameMode = ContactNameMode.ANDROID
     ): ArrayList<ContentProviderOperation> {
         val ops = ArrayList<ContentProviderOperation>()
@@ -306,14 +409,24 @@ object ContactsMapper {
             // Update: delete only the rows we actually manage (see MANAGED_MIMETYPES).
             // Anything else (Samsung's profile_card portrait, other vendor extensions)
             // is left untouched so it survives the rewrite.
-            val placeholders = MANAGED_MIMETYPES.joinToString(",") { "?" }
+            val managed = if (androidGroupIds == null) MANAGED_MIMETYPES_BUT_GROUPS else MANAGED_MIMETYPES
+            val placeholders = managed.joinToString(",") { "?" }
             ops.add(
                 ContentProviderOperation.newDelete(dataUri)
                     .withSelection(
                         "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND " +
                                 "${ContactsContract.Data.MIMETYPE} IN ($placeholders)",
-                        arrayOf(existingRawContactId.toString(), *MANAGED_MIMETYPES)
+                        arrayOf(existingRawContactId.toString(), *managed)
                     )
+                    .build()
+            )
+            // What these rows hold (ROWS_VERSION, ShownFields), with them in the one batch.
+            ops.add(
+                ContentProviderOperation.newUpdate(
+                    SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(RawContacts.CONTENT_URI, existingRawContactId), account)
+                )
+                    .withValue(RawContacts.SYNC2, ROWS_VERSION)
+                    .withValue(RawContacts.SYNC3, shownBy(vCard, nameMode).text())
                     .build()
             )
             addDataOps(ops, vCard, dataUri, rawContactId = existingRawContactId, androidGroupIds = androidGroupIds, nameMode = nameMode)
@@ -325,6 +438,8 @@ object ContactsMapper {
                 )
                     .withValue(RawContacts.ACCOUNT_NAME, account.name)
                     .withValue(RawContacts.ACCOUNT_TYPE, account.type)
+                    .withValue(RawContacts.SYNC2, ROWS_VERSION)
+                    .withValue(RawContacts.SYNC3, shownBy(vCard, nameMode).text())
                     .build()
             )
             addDataOps(ops, vCard, dataUri, backReference = 0, androidGroupIds = androidGroupIds, nameMode = nameMode)
@@ -333,185 +448,37 @@ object ContactsMapper {
         return ops
     }
 
+    /**
+     * What the phone shows of [vCard]'s job titles, roles, organisations, nicknames and photos once a download wrote it
+     * (ShownFields, RawContacts.SYNC3). [avatar], [portrait]: whether the contact photo and Samsung's portrait got there,
+     * [photoRows] their rows then ([writePhotos]); every image the card holds is taken to until then.
+     */
+    private fun shownBy(
+        vCard: VCard,
+        nameMode: ContactNameMode,
+        avatar: Boolean = imageOf(primaryPhoto(vCard)) != null,
+        portrait: Boolean = imageOf(portraitPhoto(vCard)) != null,
+        photoRows: Map<ShownFields.Kind, DataRow> = emptyMap(),
+    ): ShownFields = ShownFields.ofDownload(vCard, PhoneFields.borrowedNickname(vCard, nameMode), avatar, portrait, photoRows)
+
     private fun addDataOps(
         ops: ArrayList<ContentProviderOperation>,
         vCard: VCard,
         dataUri: Uri,
         rawContactId: Long? = null,
         backReference: Int? = null,
-        androidGroupIds: List<Long> = emptyList(),
+        androidGroupIds: List<Long>? = emptyList(),
         nameMode: ContactNameMode = ContactNameMode.ANDROID
     ) {
-        // Structured Name (including phonetic names from X-PHONETIC-* properties)
-        val name = vCard.structuredName
-        val phoneticFirst = vCard.getExtendedProperty("X-PHONETIC-FIRST-NAME")?.value
-        val phoneticMiddle = vCard.getExtendedProperty("X-PHONETIC-MIDDLE-NAME")?.value
-        val phoneticLast = vCard.getExtendedProperty("X-PHONETIC-LAST-NAME")?.value
-        if (name != null) {
+        fun insert(mimeType: String, columns: Map<String, Any?>) {
             val op = ContentProviderOperation.newInsert(dataUri)
                 .withRawContactReference(rawContactId, backReference)
-                .withValue(ContactsContract.Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
-                .withValue(StructuredName.GIVEN_NAME, name.given)
-                .withValue(StructuredName.FAMILY_NAME, name.family)
-                .withValue(StructuredName.MIDDLE_NAME, name.additionalNames?.joinToString(" "))
-                .withValue(StructuredName.PREFIX, name.prefixes?.joinToString(" "))
-                .withValue(StructuredName.SUFFIX, name.suffixes?.joinToString(" "))
-            val fn = vCard.formattedName?.value
-            if (fn != null) op.withValue(StructuredName.DISPLAY_NAME, fn)
-            if (phoneticFirst != null) op.withValue(StructuredName.PHONETIC_GIVEN_NAME, phoneticFirst)
-            if (phoneticMiddle != null) op.withValue(StructuredName.PHONETIC_MIDDLE_NAME, phoneticMiddle)
-            if (phoneticLast != null) op.withValue(StructuredName.PHONETIC_FAMILY_NAME, phoneticLast)
-            ops.add(op.build())
-        } else if (vCard.formattedName != null) {
-            // Proton has a display name and no structured name, which is every contact it
-            // auto-creates from a mail exchange. Handing the provider a display name on its own
-            // makes it invent the other half by splitting on the dot, and then rebuild the display
-            // name from the pieces, so "app@example.com" ends up shown as "app@example com".
-            // Filling one component deliberately leaves the provider nothing to invent.
-            val display = vCard.formattedName.value
-            val op = ContentProviderOperation.newInsert(dataUri)
-                .withRawContactReference(rawContactId, backReference)
-                .withValue(ContactsContract.Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
-                .withValue(StructuredName.DISPLAY_NAME, display)
-            // A contact that already has a nickname on Proton keeps it; borrowing that slot would
-            // overwrite something the user actually entered. Such a contact falls back to putting
-            // the display name in the first name, which still leaves the provider nothing to split.
-            val nicknameTaken = vCard.nickname?.values?.isNotEmpty() == true
-            val effectiveMode =
-                if (nameMode == ContactNameMode.NICKNAME && nicknameTaken) ContactNameMode.GIVEN
-                else nameMode
-            when (effectiveMode) {
-                ContactNameMode.GIVEN -> op.withValue(StructuredName.GIVEN_NAME, display)
-                ContactNameMode.FAMILY -> op.withValue(StructuredName.FAMILY_NAME, display)
-                // Handled below: the name row is skipped entirely so the provider has nothing to
-                // split, and the nickname becomes the contact's display-name source.
-                ContactNameMode.NICKNAME -> Unit
-                ContactNameMode.ANDROID -> Unit
-            }
-            if (phoneticFirst != null) op.withValue(StructuredName.PHONETIC_GIVEN_NAME, phoneticFirst)
-            if (phoneticMiddle != null) op.withValue(StructuredName.PHONETIC_MIDDLE_NAME, phoneticMiddle)
-            if (phoneticLast != null) op.withValue(StructuredName.PHONETIC_FAMILY_NAME, phoneticLast)
-            if (effectiveMode == ContactNameMode.NICKNAME) {
-                ops.add(
-                    ContentProviderOperation.newInsert(dataUri)
-                        .withRawContactReference(rawContactId, backReference)
-                        .withValue(ContactsContract.Data.MIMETYPE, Nickname.CONTENT_ITEM_TYPE)
-                        .withValue(Nickname.NAME, display)
-                        .build()
-                )
-                // Phonetic components would drag a structured name back in, so they only ride
-                // along when there is one.
-                if (phoneticFirst != null || phoneticMiddle != null || phoneticLast != null) {
-                    ops.add(op.build())
-                }
-            } else {
-                ops.add(op.build())
-            }
-        }
-
-        // Emails
-        for (email in vCard.emails) {
-            // v1.4.27: also recognise CELL/MOBILE on email so the round-trip
-            // preserves Android's TYPE_MOBILE label (Samsung Contacts exposes it).
-            val type = when {
-                email.types.contains(EmailType.HOME) -> Email.TYPE_HOME
-                email.types.contains(EmailType.WORK) -> Email.TYPE_WORK
-                email.types.any { it.value.equals("cell", ignoreCase = true) ||
-                                  it.value.equals("mobile", ignoreCase = true) } -> Email.TYPE_MOBILE
-                else -> Email.TYPE_OTHER
-            }
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, Email.CONTENT_ITEM_TYPE)
-                    .withValue(Email.ADDRESS, email.value)
-                    .withValue(Email.TYPE, type)
-                    .build()
-            )
-        }
-
-        // Phone numbers
-        // v1.4.27: handle HOME+FAX and WORK+FAX combinations explicitly so the
-        // round-trip preserves Android's separate TYPE_FAX_HOME / TYPE_FAX_WORK.
-        for (phone in vCard.telephoneNumbers) {
-            // From the text, or from a tel: URI (phoneNumberOf). A TEL without a number writes no row: there is nothing
-            // to dial, and the upload leaves such a row out anyway.
-            val number = phoneNumberOf(phone)?.takeIf { it.isNotBlank() } ?: continue
-            val hasHome = phone.types.contains(TelephoneType.HOME)
-            val hasWork = phone.types.contains(TelephoneType.WORK)
-            val hasFax = phone.types.contains(TelephoneType.FAX)
-            val type = when {
-                hasFax && hasHome -> Phone.TYPE_FAX_HOME
-                hasFax && hasWork -> Phone.TYPE_FAX_WORK
-                hasFax -> Phone.TYPE_FAX_WORK
-                hasHome -> Phone.TYPE_HOME
-                hasWork -> Phone.TYPE_WORK
-                phone.types.contains(TelephoneType.CELL) -> Phone.TYPE_MOBILE
-                phone.types.contains(TelephoneType.PAGER) -> Phone.TYPE_PAGER
-                phone.types.any { it.value.equals("main", ignoreCase = true) } -> Phone.TYPE_MAIN
-                phone.types.any { it.value.equals("other", ignoreCase = true) } -> Phone.TYPE_OTHER
-                else -> Phone.TYPE_OTHER
-            }
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE)
-                    .withValue(Phone.NUMBER, number)
-                    .withValue(Phone.TYPE, type)
-                    .build()
-            )
-        }
-
-        // Addresses
-        for (addr in vCard.addresses) {
-            val type = when {
-                addr.types.any { it.value.equals("home", ignoreCase = true) } -> StructuredPostal.TYPE_HOME
-                addr.types.any { it.value.equals("work", ignoreCase = true) } -> StructuredPostal.TYPE_WORK
-                else -> StructuredPostal.TYPE_OTHER
-            }
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, StructuredPostal.CONTENT_ITEM_TYPE)
-                    .withValue(StructuredPostal.STREET, addr.streetAddress)
-                    .withValue(StructuredPostal.CITY, addr.locality)
-                    .withValue(StructuredPostal.REGION, addr.region)
-                    .withValue(StructuredPostal.POSTCODE, addr.postalCode)
-                    .withValue(StructuredPostal.COUNTRY, addr.country)
-                    .withValue(StructuredPostal.TYPE, type)
-                    .build()
-            )
-        }
-
-        // Organization + Title + Role
-        val org = vCard.organization
-        val title = vCard.titles?.firstOrNull()
-        val role = vCard.roles?.firstOrNull()
-        if (org != null || title != null || role != null) {
-            val op = ContentProviderOperation.newInsert(dataUri)
-                .withRawContactReference(rawContactId, backReference)
-                .withValue(ContactsContract.Data.MIMETYPE, Organization.CONTENT_ITEM_TYPE)
-            org?.let {
-                op.withValue(Organization.COMPANY, it.values?.firstOrNull())
-                if (it.values != null && it.values.size > 1) {
-                    op.withValue(Organization.DEPARTMENT, it.values.drop(1).joinToString(";"))
-                }
-            }
-            title?.let { op.withValue(Organization.TITLE, it.value) }
-            role?.let { op.withValue(Organization.JOB_DESCRIPTION, it.value) }
+                .withValue(ContactsContract.Data.MIMETYPE, mimeType)
+            for ((column, value) in columns) op.withValue(column, value)
             ops.add(op.build())
         }
 
-        // Notes
-        for (note in vCard.notes) {
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, Note.CONTENT_ITEM_TYPE)
-                    .withValue(Note.NOTE, note.value)
-                    .build()
-            )
-        }
+        for (row in PhoneFields.rowsOf(vCard, nameMode)) insert(row.mimeType, row.columns)
 
         // Photo - handle both binary data and data URI format
         for (photo in vCard.photos) {
@@ -521,136 +488,11 @@ object ContactsMapper {
             val urlShape = rawUrl?.let { "${it.substringBefore(':', "?")}:(${it.length} chars)" }
             SyncLog.d(TAG, "Photo$portraitTag: data=${photo.data?.size ?: "null"} bytes, url=${urlShape ?: "null"}")
         }
-        val photo = primaryPhoto(vCard)
-        if (photo != null) {
-            val photoBytes = (photo.data ?: tryDecodePhotoUri(photo.url?.toString()))?.let { photoForBatch(it) }
-            if (photoBytes != null) {
-                ops.add(
-                    ContentProviderOperation.newInsert(dataUri)
-                        .withRawContactReference(rawContactId, backReference)
-                        .withValue(ContactsContract.Data.MIMETYPE, Photo.CONTENT_ITEM_TYPE)
-                        .withValue(Photo.PHOTO, photoBytes)
-                        .build()
-                )
-            }
-        }
+        photoRow(primaryPhoto(vCard))?.let { insert(it.mimeType, it.columns) }
 
-        // Birthday
-        val bday = vCard.birthday
-        if (bday != null) {
-            val dateStr = parseDateProperty(bday)
-            if (dateStr != null) {
-                ops.add(
-                    ContentProviderOperation.newInsert(dataUri)
-                        .withRawContactReference(rawContactId, backReference)
-                        .withValue(ContactsContract.Data.MIMETYPE, Event.CONTENT_ITEM_TYPE)
-                        .withValue(Event.START_DATE, dateStr)
-                        .withValue(Event.TYPE, Event.TYPE_BIRTHDAY)
-                        .build()
-                )
-            }
-        }
-
-        // Anniversary
-        val anniversary = vCard.anniversary
-        if (anniversary != null) {
-            val dateStr = parseDateProperty(anniversary)
-            if (dateStr != null) {
-                ops.add(
-                    ContentProviderOperation.newInsert(dataUri)
-                        .withRawContactReference(rawContactId, backReference)
-                        .withValue(ContactsContract.Data.MIMETYPE, Event.CONTENT_ITEM_TYPE)
-                        .withValue(Event.START_DATE, dateStr)
-                        .withValue(Event.TYPE, Event.TYPE_ANNIVERSARY)
-                        .build()
-                )
-            }
-        }
-
-        // Nickname
-        val nickname = vCard.nickname
-        if (nickname != null && nickname.values?.isNotEmpty() == true) {
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, Nickname.CONTENT_ITEM_TYPE)
-                    .withValue(Nickname.NAME, nickname.values.first())
-                    .build()
-            )
-        }
-
-        // Websites
-        for (url in vCard.urls) {
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, Website.CONTENT_ITEM_TYPE)
-                    .withValue(Website.URL, url.value)
-                    .withValue(Website.TYPE, Website.TYPE_OTHER)
-                    .build()
-            )
-        }
-
-        // Relationships (RELATED property)
-        for (related in vCard.relations) {
-            val name = related.text ?: related.uri ?: continue
-            val type = when (related.types?.firstOrNull()?.value?.lowercase()) {
-                "spouse" -> Relation.TYPE_SPOUSE
-                "child" -> Relation.TYPE_CHILD
-                "parent" -> Relation.TYPE_PARENT
-                "sibling" -> Relation.TYPE_RELATIVE
-                "friend" -> Relation.TYPE_FRIEND
-                "colleague" -> Relation.TYPE_ASSISTANT
-                else -> Relation.TYPE_CUSTOM
-            }
-            val op = ContentProviderOperation.newInsert(dataUri)
-                .withRawContactReference(rawContactId, backReference)
-                .withValue(ContactsContract.Data.MIMETYPE, Relation.CONTENT_ITEM_TYPE)
-                .withValue(Relation.NAME, name)
-                .withValue(Relation.TYPE, type)
-            if (type == Relation.TYPE_CUSTOM) {
-                op.withValue(Relation.LABEL, related.types?.firstOrNull()?.value ?: "other")
-            }
-            ops.add(op.build())
-        }
-
-        // SIP address (X-SIP extended property)
-        val sipProp = vCard.getExtendedProperty("X-SIP")
-        if (sipProp != null) {
-            @Suppress("DEPRECATION")
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, SipAddress.CONTENT_ITEM_TYPE)
-                    .withValue(SipAddress.SIP_ADDRESS, sipProp.value)
-                    .withValue(SipAddress.TYPE, SipAddress.TYPE_OTHER)
-                    .build()
-            )
-        }
-
-        // Custom date events (X-ABDATE extended property)
-        for (prop in vCard.getExtendedProperties("X-ABDATE")) {
-            val label = prop.getParameter("X-ABLABEL")
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, Event.CONTENT_ITEM_TYPE)
-                    .withValue(Event.START_DATE, prop.value)
-                    .withValue(Event.TYPE, Event.TYPE_OTHER)
-                    .withValue(Event.LABEL, label)
-                    .build()
-            )
-        }
-
-        // Group memberships
-        for (groupId in androidGroupIds) {
-            ops.add(
-                ContentProviderOperation.newInsert(dataUri)
-                    .withRawContactReference(rawContactId, backReference)
-                    .withValue(ContactsContract.Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
-                    .withValue(GroupMembership.GROUP_ROW_ID, groupId)
-                    .build()
-            )
+        // Group memberships (none written when the existing ones stay: mapToAndroidOps left them out of the delete)
+        for (groupId in androidGroupIds.orEmpty()) {
+            insert(GroupMembership.CONTENT_ITEM_TYPE, mapOf(GroupMembership.GROUP_ROW_ID to groupId))
         }
     }
 
@@ -658,14 +500,14 @@ object ContactsMapper {
      * Map a vCard date property (BDAY/ANNIVERSARY) to Android's Event.START_DATE string.
      *
      * Handles all four wire forms seen on Proton contacts (v1.6.23):
-     *  - text values: our own uploads are text "19900215" (the upload strips the dashes) or "--02-15". Since 2.2.1 a
-     *    basic-form date is spelled the extended way here ("1990-02-15", "--02-15", see [ContactDates]), because
-     *    several calendar and birthday apps skip the basic form; any other text is passed through verbatim;
-     *  - real dates (BDAY:19900215) — formatted as yyyy-MM-dd; a date-time in UTC (BDAY:19900215T000000Z) reaches
-     *    us as an Instant, which has no calendar date of its own, so its UTC date is taken. Before 2.2.1 such a date
-     *    was dropped. It reaches the phone when 2.2.1 or later downloads the contact (a new contact, a change on Proton,
-     *    a Remote-to-Local reload); a contact an older version wrote without it keeps no row until then, and its next
-     *    edit on the phone still removes the date on Proton, as before;
+     *  - text values: our own uploads were text "19900215" through 2.2.9 and are "--02-15" for a date without a year.
+     *    Since 2.2.1 a basic-form date is spelled the extended way here ("1990-02-15", "--02-15", see [ContactDates]),
+     *    because several calendar and birthday apps skip the basic form; any other text is passed through verbatim;
+     *  - real dates (BDAY:19900215, as web and our own uploads since 2.2.10 write one), formatted as yyyy-MM-dd; a
+     *    date-time in UTC (BDAY:19900215T000000Z) reaches us as an Instant, which has no calendar date of its own, so its
+     *    UTC date is taken. Before 2.2.1 such a date was dropped; a contact written without it gets its row once
+     *    LegacyPhoneCopies makes it whole, and its edits keep it on Proton until then (ProtonFieldForms
+     *    .carryNotDownloaded, 2.2.10);
      *  - Apple's omit-year convention (BDAY;X-APPLE-OMIT-YEAR=1604:16040215) — the sentinel
      *    year is stripped to Android's native year-less "--MM-dd" instead of leaking a
      *    literal year-1604 birthday;
@@ -755,6 +597,53 @@ object ContactsMapper {
     }
 
     /**
+     * The photos of a contact a download just wrote, beyond the thumbnail its batch holds: the full-size contact photo
+     * ([writeDisplayPhotoFromVCard]) and Samsung's portrait ([writeSamsungProfileCardFromVCard]). Then the contact's
+     * record of what the phone shows (ShownFields) takes the rows they are in, by which an edit's upload sees them
+     * unchanged, and is put right where one of them did not get there, an image the phone cannot decode say
+     * (R8C-REV-5): that upload takes a photo the phone showed and holds no more for one deleted there, and would delete
+     * on Proton one the phone never had.
+     *
+     * Whether the provider has stored all of it: false while a contact photo is still on its way ([awaitPhotoStored]), which
+     * marks the contact as edited once it gets there (R10B-REV-3).
+     */
+    fun writePhotos(
+        provider: android.content.ContentProviderClient,
+        rawContactId: Long,
+        vCard: VCard,
+        account: Account,
+        nameMode: ContactNameMode,
+    ): Boolean {
+        val stored = writeDisplayPhotoFromVCard(provider, rawContactId, vCard, account)
+        writeSamsungProfileCardFromVCard(provider, rawContactId, vCard, account)
+        val avatar = imageOf(primaryPhoto(vCard)) != null
+        val portrait = imageOf(portraitPhoto(vCard)) != null
+        if (!avatar && !portrait) return stored
+        try {
+            val rows = HashMap<ShownFields.Kind, DataRow>()
+            fun find(kind: ShownFields.Kind, mimeType: String) {
+                val (id, version) = rowVersion(provider, rawContactId, mimeType) ?: return
+                rows[kind] = DataRow(id, mimeType, emptyMap(), version)
+            }
+            if (avatar) find(ShownFields.Kind.AVATAR, Photo.CONTENT_ITEM_TYPE)
+            if (portrait) find(ShownFields.Kind.PORTRAIT, SAMSUNG_PROFILE_CARD_MIMETYPE)
+            val avatarThere = ShownFields.Kind.AVATAR in rows
+            val portraitThere = ShownFields.Kind.PORTRAIT in rows
+            if (avatarThere != avatar || portraitThere != portrait) {
+                SyncLog.i(TAG, "Not every photo of raw contact $rawContactId reached the phone (contact photo $avatarThere of $avatar, portrait $portraitThere of $portrait); an edit's upload keeps Proton's")
+            }
+            provider.update(
+                SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawContactId), account),
+                android.content.ContentValues().apply { put(RawContacts.SYNC3, shownBy(vCard, nameMode, avatarThere, portraitThere, rows).text()) },
+                null, null
+            )
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not check the photos of raw contact $rawContactId: ${e.javaClass.simpleName}")
+        }
+        return stored
+    }
+
+    /**
      * Write the vCard's photo to the raw contact's display-photo asset URI.
      *
      * Why a separate call (and not just another batch op): Android's
@@ -772,19 +661,19 @@ object ContactsMapper {
      *
      * No-ops cleanly when the vCard has no photo, when the photo bytes are
      * empty, or when the asset write fails. Errors are logged at WARN level
-     * so a single bad photo doesn't break the whole sync.
+     * so a single bad photo doesn't break the whole sync. False when a photo
+     * was written and the provider had not stored it in time.
      */
-    fun writeDisplayPhotoFromVCard(
+    private fun writeDisplayPhotoFromVCard(
         provider: android.content.ContentProviderClient,
         rawContactId: Long,
         vCard: VCard,
         account: Account
-    ) {
-        val photoProperty = primaryPhoto(vCard) ?: return
-        val photoBytes = photoProperty.data ?: tryDecodePhotoUri(photoProperty.url?.toString()) ?: return
-        if (photoBytes.isEmpty()) return
+    ): Boolean {
+        val photoBytes = imageOf(primaryPhoto(vCard)) ?: return true
 
-        try {
+        var written = false
+        return try {
             // Tagged as the sync adapter, which is right for the write itself but does not stop the
             // provider marking the contact changed once it has stored the photo; see awaitPhotoStored.
             val rawContactUri = SyncUtils.asCallerSyncAdapter(
@@ -794,17 +683,18 @@ object ContactsMapper {
             val displayPhotoUri = Uri.withAppendedPath(
                 rawContactUri, ContactsContract.RawContacts.DisplayPhoto.CONTENT_DIRECTORY
             )
-            val rowBefore = photoRowVersion(provider, rawContactId)
-            val written = provider.openAssetFile(displayPhotoUri, "rw")?.use { afd ->
+            val rowBefore = rowVersion(provider, rawContactId, Photo.CONTENT_ITEM_TYPE)
+            written = provider.openAssetFile(displayPhotoUri, "rw")?.use { afd ->
                 afd.createOutputStream().use { out ->
                     out.write(photoBytes)
                 }
                 true
             } ?: false
             SyncLog.d(TAG, "Wrote display photo for raw contact $rawContactId: ${photoBytes.size} bytes")
-            if (written) awaitPhotoStored(provider, rawContactId, rowBefore)
+            !written || awaitPhotoStored(provider, rawContactId, rowBefore)
         } catch (e: Exception) {
             SyncLog.w(TAG, "Display photo write failed for raw contact $rawContactId: ${e.message}")
+            !written
         }
     }
 
@@ -812,7 +702,8 @@ object ContactsMapper {
     private const val PHOTO_STORE_TIMEOUT_MS = 2_000L
 
     /**
-     * Returns once the provider has stored a display photo written through its asset file.
+     * Returns once the provider has stored a display photo written through its asset file, false when it
+     * had not within [PHOTO_STORE_TIMEOUT_MS].
      *
      * The write returns as soon as the bytes are in the pipe. The provider stores the photo afterwards
      * on a background thread, and that step updates the photo row without the sync-adapter flag, so it
@@ -834,14 +725,14 @@ object ContactsMapper {
         provider: android.content.ContentProviderClient,
         rawContactId: Long,
         before: Pair<Long, Long>?,
-    ) {
+    ): Boolean {
         val start = android.os.SystemClock.elapsedRealtime()
         try {
             while (android.os.SystemClock.elapsedRealtime() - start < PHOTO_STORE_TIMEOUT_MS) {
-                val now = photoRowVersion(provider, rawContactId)
+                val now = rowVersion(provider, rawContactId, Photo.CONTENT_ITEM_TYPE)
                 if (now != null && now != before) {
                     SyncLog.d(TAG, "Display photo for raw contact $rawContactId stored after ${android.os.SystemClock.elapsedRealtime() - start} ms")
-                    return
+                    return true
                 }
                 Thread.sleep(20)
             }
@@ -849,15 +740,16 @@ object ContactsMapper {
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         }
+        return false
     }
 
-    /** The (_ID, DATA_VERSION) of a raw contact's photo row, or null without one. */
-    private fun photoRowVersion(provider: android.content.ContentProviderClient, rawContactId: Long): Pair<Long, Long>? =
+    /** The (_ID, DATA_VERSION) of a raw contact's row of the kind [mimeType], or null without one. */
+    private fun rowVersion(provider: android.content.ContentProviderClient, rawContactId: Long, mimeType: String): Pair<Long, Long>? =
         provider.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DATA_VERSION),
             "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
-            arrayOf(rawContactId.toString(), Photo.CONTENT_ITEM_TYPE),
+            arrayOf(rawContactId.toString(), mimeType),
             null
         )?.use { c -> if (c.moveToFirst()) c.getLong(0) to c.getLong(1) else null }
 
@@ -878,15 +770,13 @@ object ContactsMapper {
      * Samsung ignores the row, the [MANAGED_MIMETYPES] allow-list delete still
      * keeps any pre-existing profile_card row untouched, so nothing regresses.
      */
-    fun writeSamsungProfileCardFromVCard(
+    private fun writeSamsungProfileCardFromVCard(
         provider: android.content.ContentProviderClient,
         rawContactId: Long,
         vCard: VCard,
         account: Account
     ) {
-        val portraitPhoto = vCard.photos.firstOrNull { isPortraitPhoto(it) } ?: return
-        val original = portraitPhoto.data ?: tryDecodePhotoUri(portraitPhoto.url?.toString()) ?: return
-        if (original.isEmpty()) return
+        val original = imageOf(portraitPhoto(vCard)) ?: return
         // The insert below carries the whole image in DATA15, one Binder call with the same limit as a
         // batch. A portrait over the budget is stored at the size the upload caps portraits to anyway.
         val photoBytes = if (original.size <= PORTRAIT_MAX_BYTES) {

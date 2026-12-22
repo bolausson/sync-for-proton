@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
 
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton Calendar</string>
@@ -8,7 +13,7 @@
     <string name="hint_username">E-mail lub nazwa u\u017cytkownika</string>
     <string name="hint_password">Has\u0142o</string>
     <string name="btn_sign_in">Zaloguj si\u0119</string>
-    <string name="sync_interval_title">Interwa\u0142 synchronizacji</string>
+    <string name="sync_interval_title">Interwa\u0142 syn\u00ADchro\u00ADni\u00ADza\u00ADcji</string>
     <string name="settings_title">Ustawienia</string>
     <string name="error_login_failed">Logowanie nie powiod\u0142o si\u0119. Sprawd\u017a swoje dane logowania.</string>
     <string name="error_empty_credentials">Wprowad\u017a nazw\u0119 u\u017cytkownika i has\u0142o.</string>
@@ -39,16 +44,19 @@
     <string name="sync_contacts">Kontakty</string>
     <string name="sync_calendar">Kalendarz</string>
     <string name="calendar_timeframe_title">Zakres synchronizacji kalendarza</string>
-    <string name="calendar_timeframe_past_title">Przesz\u0142e wydarzenia</string>
-    <string name="calendar_timeframe_future_title">Przysz\u0142e wydarzenia</string>
+    <string name="calendar_timeframe_past_title">Prze\u00ADsz\u0142e wy\u00ADda\u00ADrze\u00ADnia</string>
+    <string name="calendar_timeframe_future_title">Przy\u00ADsz\u0142e wy\u00ADda\u00ADrze\u00ADnia</string>
     <string name="exclude_external_calendars_title">Wyklucz kalendarze zewn\u0119trzne</string>
     <string name="exclude_external_calendars_summary">Pomi\u0144 subskrybowane/zaimportowane kalendarze (np. z Google)</string>
 
     <string name="label_expand">Rozwi\u0144</string>
-    <string name="label_display_name">Wy\u015bwietlana nazwa</string>
+    <string name="label_collapse">Zwiń</string>
+    <string name="label_state_expanded">Rozwinięte</string>
+    <string name="label_state_collapsed">Zwinięte</string>
+    <string name="label_display_name">Wy\u00AD\u015bwie\u00ADtla\u00ADna nazwa</string>
     <string name="label_fallback_full_sync">Awaryjna pe\u0142na synchronizacja</string>
     <string name="label_notify_on_failure">Powiadom o b\u0142\u0119dzie</string>
-    <string name="label_notify_in_progress">Pokazuj powiadomienie podczas synchronizacji</string>
+    <string name="label_notify_in_progress">Pokazuj po\u00ADwia\u00ADdo\u00ADmie\u00ADnie podczas synchronizacji</string>
     <string name="btn_sync_contacts">Synchronizuj kontakty</string>
     <string name="label_include_external_calendars">Do\u0142\u0105cz kalendarze zewn\u0119trzne</string>
     <string name="label_poll_attendee_status">Sprawdzaj status uczestnik\u00f3w</string>
@@ -67,10 +75,10 @@
     <string name="btn_sync_now">Synchronizuj</string>
     <string name="label_sync_all_long_press_hint">Przytrzymaj, aby wymusić pełną resynchronizację</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Pełna resynchronizacja (%1$d konto)</item>
-        <item quantity="few">Pełna resynchronizacja (%1$d konta)</item>
-        <item quantity="many">Pełna resynchronizacja (%1$d kont)</item>
-        <item quantity="other">Pełna resynchronizacja (%1$d konta)</item>
+        <item quantity="one">Pełna re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja (%1$d konto)</item>
+        <item quantity="few">Pełna re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja (%1$d konta)</item>
+        <item quantity="many">Pełna re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja (%1$d kont)</item>
+        <item quantity="other">Pełna re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja (%1$d konta)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Wybierz kierunek synchronizacji dla wszystkich kont:\n\nZdalny → Lokalny: Usuń lokalne dane i pobierz ponownie z Proton.\n\nLokalny → Zdalny: Prześlij wszystkie lokalne dane do Proton (nadpisuje zdalne).</string>
     <plurals name="toast_sync_all_started">
@@ -79,9 +87,9 @@
         <item quantity="many">Synchronizacja rozpoczęta dla %d kont</item>
         <item quantity="other">Synchronizacja rozpoczęta dla %d konta</item>
     </plurals>
-    <string name="label_background_sync_title">Synchronizacja w tle nie dzia\u0142a?</string>
+    <string name="label_background_sync_title">Syn\u00ADchro\u00ADni\u00ADza\u00ADcja w tle nie dzia\u0142a?</string>
     <string name="btn_open_battery_settings">Ustawienia baterii</string>
-    <string name="btn_view_sync_logs">Poka\u017c dziennik synchronizacji</string>
+    <string name="btn_view_sync_logs">Poka\u017c dziennik syn\u00ADchro\u00ADni\u00ADza\u00ADcji</string>
     <string name="label_verbose_logging_title">Szczeg\u00f3\u0142owe logowanie</string>
     <string name="label_file_logging_title">Zapisuj dziennik do pliku</string>
     <string name="label_timezone_updates_title">Aktualizuj strefy czasowe przez internet</string>
@@ -95,36 +103,34 @@
     <string name="send_report_chooser_title">Wy\u015blij raport</string>
     <string name="toast_send_report_failed">Nie mo\u017cna otworzy\u0107 aplikacji pocztowej: %s</string>
 
-    <string name="title_sync_logs">Dziennik synchronizacji</string>
-    <string name="btn_auto_scroll">Autoprzewijanie</string>
+    <string name="title_sync_logs">Dziennik syn\u00ADchro\u00ADni\u00ADza\u00ADcji</string>
+    <string name="btn_auto_scroll">Au\u00ADto\u00ADprze\u00ADwi\u00ADja\u00ADnie</string>
 
     <string name="btn_sign_in_with_proton">Zaloguj si\u0119 przez Proton</string>
-    <string name="label_authentication_required">Wymagane uwierzytelnienie</string>
+    <string name="label_authentication_required">Wymagane uwie\u00ADrzy\u00ADtel\u00ADnie\u00ADnie</string>
     <string name="label_syncing_status">Synchronizacja: %s</string>
     <string name="label_sync_disabled">Synchronizacja wy\u0142\u0105czona</string>
     <string name="label_never">Nigdy</string>
     <string name="label_off">Wy\u0142.</string>
-    <string name="label_all">Wszystko</string>
     <string name="label_sync_mode_all">Wszystkie wydarzenia</string>
-    <string name="label_sync_mode_custom">Niestandardowy zakres</string>
+    <string name="label_sync_mode_custom">Nie\u00ADstan\u00ADdar\u00ADdo\u00ADwy zakres</string>
     <string name="label_manual_only">Tylko r\u0119cznie</string>
     <string name="dialog_title_display_name">Wy\u015bwietlana nazwa</string>
     <string name="dialog_message_display_name">Wybierz nową nazwę wyświetlaną dla tego konta. Używana w Ustawieniach → Zarządzaj kontami oraz jako podtytuł \"Konto\" w kontaktach.</string>
     <string name="dialog_title_past_events">Przesz\u0142e wydarzenia</string>
     <string name="dialog_title_future_events">Przysz\u0142e wydarzenia</string>
-    <string name="dialog_title_contacts_fallback">Awaryjna pe\u0142na synchronizacja kontakt\u00f3w</string>
-    <string name="dialog_title_calendar_fallback">Awaryjna pe\u0142na synchronizacja kalendarza</string>
+    <string name="dialog_title_contacts_fallback">Awa\u00ADryj\u00ADna pe\u0142na syn\u00ADchro\u00ADni\u00ADza\u00ADcja kon\u00ADtak\u00ADt\u00f3w</string>
+    <string name="dialog_title_calendar_fallback">Awa\u00ADryj\u00ADna pe\u0142na syn\u00ADchro\u00ADni\u00ADza\u00ADcja ka\u00ADlen\u00ADda\u00ADrza</string>
     <string name="dialog_title_remove_account">Usu\u0144 konto</string>
     <string name="dialog_message_remove_account">Usun\u0105\u0107 %s?\n\nWszystkie zsynchronizowane kontakty i wydarzenia kalendarzowe zostan\u0105 usuni\u0119te z tego urz\u0105dzenia.</string>
-    <string name="dialog_title_full_resync">Pe\u0142na resynchronizacja (%s)</string>
+    <string name="dialog_title_full_resync">Pe\u0142na re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja (%s)</string>
     <string name="dialog_message_full_resync">Wybierz kierunek synchronizacji:\n\nZdalny → Lokalny: Usu\u0144 lokalne %1$s i pobierz ponownie z Proton.\n\nLokalny → Zdalny: Prze\u015blij wszystkie lokalne %2$s do Proton (nadpisuje zdalne).</string>
     <string name="btn_remote_to_local">Zdalny → Lokalny</string>
     <string name="btn_local_to_remote">Lokalny → Zdalny</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Anuluj</string>
-    <string name="dialog_message_enter_value">Wprowad\u017a warto\u015b\u0107 w %s:</string>
-    <string name="label_days">dni</string>
-    <string name="label_minutes">minuty</string>
+    <string name="dialog_message_enter_days">Wprowadź liczbę dni:</string>
+    <string name="hint_custom_days">np. %1$d</string>
     <string name="toast_contacts_sync_started">Synchronizacja kontakt\u00f3w rozpocz\u0119ta</string>
     <string name="toast_calendar_sync_started">Synchronizacja kalendarza rozpocz\u0119ta</string>
     <string name="toast_sync_started">Synchronizacja rozpocz\u0119ta</string>
@@ -137,11 +143,11 @@
     <string name="label_contacts_lower">kontakty</string>
     <string name="label_calendar_lower">kalendarz</string>
     <string name="label_all_data">wszystkie dane</string>
-    <string name="dialog_title_battery">W\u0142\u0105cz nieograniczone u\u017cycie baterii</string>
+    <string name="dialog_title_battery">W\u0142\u0105cz nie\u00ADogra\u00ADni\u00ADczo\u00ADne u\u017cycie baterii</string>
     <string name="dialog_message_battery">Aby synchronizacja w tle dzia\u0142a\u0142a niezawodnie, ustaw u\u017cycie baterii na \"Nieograniczone\" na nast\u0119pnym ekranie.\n\nPrzejd\u017a do Bateria → Nieograniczone.</string>
     <string name="btn_open_settings">Otw\u00f3rz ustawienia</string>
     <string name="btn_later">P\u00f3\u017aniej</string>
-    <string name="label_custom_suffix">, niestandardowy</string>
+    <string name="label_custom_suffix">, nie\u00ADstan\u00ADdar\u00ADdo\u00ADwy</string>
     <plurals name="label_days_format">
         <item quantity="one">%d dzień</item>
         <item quantity="few">%d dni</item>
@@ -153,6 +159,12 @@
         <item quantity="few">%d minuty</item>
         <item quantity="many">%d minut</item>
         <item quantity="other">%d minuty</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d godzina</item>
+        <item quantity="few">%d godziny</item>
+        <item quantity="many">%d godzin</item>
+        <item quantity="other">%d godziny</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
 
@@ -216,13 +228,15 @@
 
     <string name="toast_logs_copied">Dziennik skopiowany do schowka</string>
     <string name="toast_export_failed">Eksport nie powi\u00f3d\u0142 si\u0119: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Na tym telefonie nie ma aplikacji do wybierania plików ani folderów. Włącz aplikację Pliki w ustawieniach Androida, a następnie spróbuj ponownie.</string>
     <string name="error_log_share_restart">Android nadal przechowuje stary wpis dotyczący tej aplikacji, więc nie można udostępnić dziennika debugowania. Uruchom ponownie telefon, a następnie spróbuj jeszcze raz.</string>
     <string name="toast_log_saved">Dziennik zapisany</string>
     <string name="toast_save_failed">Zapisywanie nie powiodło się: %s</string>
     <string name="label_export_logs_chooser">Eksportuj dziennik</string>
 
     <string name="label_language">J\u0119zyk</string>
-    <string name="label_language_auto">Automatycznie (domy\u015blny systemowy)</string>
+    <string name="label_language_auto">Au\u00ADto\u00ADma\u00ADtycz\u00ADnie (domy\u015blny sys\u00ADte\u00ADmo\u00ADwy)</string>
 
     <string name="label_subscription">Subskrypcja</string>
     <string name="label_subscription_none">Synchronizacja jest wyłączona. Bezpłatnie przez 7 dni, potem rozpoczną się opłaty, chyba że anulujesz.</string>
@@ -269,7 +283,7 @@
         <item>6 miesi\u0119cy</item>
         <item>1 rok</item>
         <item>2 lata</item>
-        <item>Niestandardowy (dni)…</item>
+        <item>Nie\u00ADstan\u00ADdar\u00ADdo\u00ADwy (dni)…</item>
     </string-array>
 
     <string-array name="calendar_future_entries">
@@ -277,7 +291,7 @@
         <item>6 miesi\u0119cy</item>
         <item>1 rok</item>
         <item>2 lata</item>
-        <item>Niestandardowy (dni)…</item>
+        <item>Nie\u00ADstan\u00ADdar\u00ADdo\u00ADwy (dni)…</item>
     </string-array>
 
     <string-array name="sync_interval_entries">
@@ -294,6 +308,7 @@
 
     <string name="dialog_hint_display_name">Wyświetlana nazwa</string>
     <string name="toast_display_name_blank">Wyświetlana nazwa nie może być pusta.</string>
+    <string name="error_display_name_colon">Wyświetlana nazwa nie może zawierać dwukropka (:).</string>
     <string name="toast_display_name_taken">Konto o nazwie \"%s\" już istnieje.</string>
     <string name="toast_display_name_renamed">Wyświetlaną nazwę zmieniono na \"%s\".</string>
     <string name="toast_display_name_failed">Nie udało się zaktualizować wyświetlanej nazwy. Spróbuj ponownie.</string>
@@ -301,7 +316,7 @@
     <string name="dialog_message_display_name_recovery">Twoja niestandardowa wyświetlana nazwa dla tego konta mogła zostać nadpisana w poprzedniej aktualizacji. Ustawić ją teraz?</string>
     <string name="btn_set_display_name">Ustaw nazwę</string>
     <string name="btn_skip">Pomiń</string>
-    <string name="dialog_title_sync_failed">Synchronizacja nie powiodła się</string>
+    <string name="dialog_title_sync_failed">Syn\u00ADchro\u00ADni\u00ADza\u00ADcja nie powiodła się</string>
     <string name="dialog_label_sync_last_failure">Ostatni błąd: %s</string>
     <string name="dialog_label_sync_reason">Powód: %s</string>
     <string name="btn_info_dismiss">Rozumiem</string>
@@ -316,7 +331,7 @@
     <string name="info_sync_calendar_body">Po włączeniu Twoje kalendarze Proton synchronizują się z kalendarzem Androida, dzięki czemu wydarzenia pojawiają się w Google Calendar, Samsung Calendar i każdej innej aplikacji kalendarza. Dwukierunkowo: zmiany wprowadzone w telefonie są przesyłane z powrotem do Protona dla każdego kalendarza, który możesz edytować, w tym dla kalendarzy udostępnionych Ci przez innych.</string>
     <string name="info_include_external_calendars_body">Proton może przechowywać subskrybowane kalendarze (np. zewnętrzny kanał ICS) oraz kalendarze świąt. Są one tylko do odczytu po stronie Proton. Po wyłączeniu aplikacja je pomija i synchronizuje tylko Twoje własne edytowalne kalendarze. Włącz, jeśli chcesz, aby te kalendarze tylko do odczytu również były odzwierciedlane w telefonie.</string>
     <string name="info_sync_mode_body">\"Wszystkie wydarzenia\" synchronizuje całą historię kalendarza i wszystkie przyszłe wydarzenia, najlepsze, jeśli chcesz mieć wszystko w telefonie (pierwsza synchronizacja dużego kalendarza może potrwać kilka minut). \"Niestandardowy zakres\" sprawia, że duże kalendarze pozostają szybkie, ponieważ synchronizuje tylko okno dni wokół dzisiaj: ich wydarzenia poza oknem nie są pobierane, a te, które są już na tym telefonie, zostają, chyba że dla ich kalendarza jest włączona opcja \"Usuń starsze wydarzenia z tego telefonu\". Małe kalendarze są zawsze synchronizowane w całości.</string>
-    <string name="label_trim_old_events">Usuń starsze wydarzenia z tego telefonu</string>
+    <string name="label_trim_old_events">Usuń star\u00ADsze wy\u00ADda\u00ADrze\u00ADnia z tego te\u00ADle\u00ADfo\u00ADnu</string>
     <string name="info_trim_old_events_body">W wybranych kalendarzach wydarzenia, które zakończyły się ponad dzień przed początkiem Twojego zakresu, zostaną usunięte z tego telefonu przy następnej synchronizacji, a późniejsze, gdy będą równie stare. Pozostają na Twoim koncie Proton i nic nie jest tam usuwane. Kopie zapasowe Twoich własnych kalendarzy są tworzone z danych w Proton, więc nadal je zawierają; subskrybowane kalendarze i kalendarze świąt nie są uwzględniane w kopiach zapasowych. Wydarzenie cykliczne pozostaje wraz ze wszystkimi wcześniejszymi terminami, dopóki sięga do zakresu lub nie ma daty zakończenia, ponieważ telefon przechowuje wydarzenie cykliczne jako jeden wpis. Pozostają też wydarzenia ze zmianami, które nie zostały jeszcze wysłane do Proton, oraz wydarzenia utworzone lub ostatnio zmienione w ciągu ostatnich 7 dni według wersji na tym telefonie, a nie według tego, kiedy ten telefon ją pobrał. Wybrać można tylko kalendarze zbyt duże, by synchronizować je w całości, a wydarzenia po końcu zakresu nigdy nie są usuwane. Aby odzyskać usunięte wydarzenia, wybierz dłuższy zakres lub \"Wszystkie wydarzenia\".</string>
     <string name="trim_dialog_title">Usuń starsze wydarzenia z tego telefonu</string>
     <string name="trim_dialog_intro">Wybierz kalendarze do uporządkowania. Wydarzenia, które zakończyły się przed %1$s, zostaną usunięte z tego telefonu przy następnej synchronizacji, a późniejsze, gdy będą równie stare. Pozostają na Twoim koncie Proton. Wydarzenie cykliczne, które trwa dalej po tej dacie, pozostaje wraz ze wszystkimi swoimi terminami.</string>
@@ -334,10 +349,10 @@
     <string name="trim_no_large_calendars">Żaden z kalendarzy tego konta nie jest wystarczająco duży. Małe kalendarze są synchronizowane w całości i zachowują wszystkie wydarzenia.</string>
     <string name="trim_external_off_note">Dopóki opcja \"Dołącz kalendarze zewnętrzne\" jest wyłączona, kalendarze świąt i subskrybowane kalendarze nie są synchronizowane, dlatego nie ma ich na liście i nic nie jest z nich usuwane.</string>
     <plurals name="trim_value_on">
-        <item quantity="one">Włączone dla %1$d kalendarza</item>
-        <item quantity="few">Włączone dla %1$d kalendarzy</item>
-        <item quantity="many">Włączone dla %1$d kalendarzy</item>
-        <item quantity="other">Włączone dla %1$d kalendarza</item>
+        <item quantity="one">Włączone dla %1$d ka\u00ADlen\u00ADda\u00ADrza</item>
+        <item quantity="few">Włączone dla %1$d ka\u00ADlen\u00ADda\u00ADrzy</item>
+        <item quantity="many">Włączone dla %1$d ka\u00ADlen\u00ADda\u00ADrzy</item>
+        <item quantity="other">Włączone dla %1$d ka\u00ADlen\u00ADda\u00ADrza</item>
     </plurals>
     <string name="trim_dialog_save">Zapisz</string>
     <string name="trim_read_failed">Nie udało się odczytać kalendarzy na tym telefonie, więc nic nie zostało zmienione.</string>
@@ -349,7 +364,7 @@
     <string name="default_calendar_refused">Proton nie przyjął zmiany, więc nic nie zostało zmienione.</string>
     <string name="default_calendar_none_own">To konto nie ma własnego aktywnego kalendarza, który mógłby być domyślny. Kalendarze udostępnione, subskrybowane i kalendarze świąt nie mogą być domyślne.</string>
     <string name="default_calendar_incomplete">Nie udało się odczytać wszystkich kalendarzy tego konta, więc nie można tutaj zmienić jego domyślnego kalendarza.</string>
-    <string name="notification_new_event_hold_title">Nowe wydarzenie w udostępnionym kalendarzu</string>
+    <string name="notification_new_event_hold_title">Nowe wydarzenie w udo\u00ADstęp\u00ADnio\u00ADnym kalendarzu</string>
     <string name="notification_new_event_hold_body">Aplikacja %1$s dodała wydarzenie „%2$s” do kalendarza %3$s. Zobaczyłyby je inne osoby, z którymi współdzielisz ten kalendarz.</string>
     <string name="notification_new_event_hold_body_unknown_app">Jedna z aplikacji dodała wydarzenie „%1$s” do kalendarza %2$s. Zobaczyłyby je inne osoby, z którymi współdzielisz ten kalendarz.</string>
     <string name="action_new_event_move">Przenieś do: %1$s</string>
@@ -492,7 +507,8 @@
     <string name="backup_run_now">Utwórz kopię teraz</string>
     <string name="backup_running">Tworzenie kopii zapasowej…</string>
     <string name="backup_last_never">Brak kopii zapasowej.</string>
-    <string name="backup_last_run">Ostatnia kopia zapasowa: %1$s, %2$s</string>
+    <string name="backup_last_run">Ostatnia kopia zapasowa: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Ostatnia kopia zapasowa: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Zaplanowana kopia zapasowa pominięta %1$s: automatyczna synchronizacja w Androidzie jest wyłączona</string>
     <string name="backup_decrypt_action">Odszyfruj kopię zapasową…</string>
     <string name="backup_decrypt_body">Wybierz zaszyfrowany plik kopii zapasowej (.gpg) i wprowadź jego hasło. Zawartość zostanie zapisana, w postaci odszyfrowanej, do Twojego folderu kopii zapasowych.</string>
@@ -522,6 +538,16 @@
     </plurals>
     <string name="backup_result_skipped">Pominięto: źródło nie zwróciło żadnych danych, więc zachowano ostatnią prawidłową kopię zapasową.</string>
     <string name="backup_result_failed">Tworzenie kopii zapasowej nie powiodło się: %1$s</string>
+    <string name="backup_result_failed_because">Tworzenie kopii zapasowej nie powiodło się. %1$s</string>
+    <string name="backup_failure_no_accounts">Nie połączono żadnego konta Proton.</string>
+    <string name="backup_failure_nothing_selected">Nie wybrano ani kalendarzy, ani kontaktów.</string>
+    <string name="backup_failure_nothing_read">Nie udało się niczego odczytać z Proton. Sprawdź dziennik synchronizacji, a następnie spróbuj ponownie.</string>
+    <string name="backup_failure_nothing_found">Nie było danych do kopii zapasowej.</string>
+    <string name="backup_failure_nothing_saved">Nie zapisano żadnych kalendarzy ani kontaktów.</string>
+    <string name="backup_failure_no_passphrase">Szyfrowanie jest włączone, ale nie ustawiono hasła.</string>
+    <string name="backup_failure_passphrase_unreadable">Ten telefon nie może już odczytać hasła kopii zapasowej. Ustaw je ponownie.</string>
+    <string name="backup_failure_write_failed">Nie udało się jej zapisać w folderze kopii zapasowych.</string>
+    <string name="backup_failure_timeout">Trwało to zbyt długo.</string>
     <string name="backup_result_folder_lost">Folder kopii zapasowych nie jest już dostępny.</string>
     <string name="backup_notif_success_title">Kopia zapasowa ukończona</string>
     <string name="backup_notif_skipped_title">Kopia zapasowa pominięta</string>
@@ -555,29 +581,29 @@
         <item quantity="many">%1$d wydarzeń kalendarza nie ma już w Proton (%2$s). Aby chronić Twoje dane, NIE zostały jeszcze usunięte z tego telefonu. Usunąć je także tutaj czy zachować w telefonie?</item>
         <item quantity="other">%1$d wydarzenia kalendarza nie ma już w Proton (%2$s). Aby chronić Twoje dane, NIE zostały jeszcze usunięte z tego telefonu. Usunąć je także tutaj czy zachować w telefonie?</item>
     </plurals>
-    <string name="remote_deletion_delete">Usuń z telefonu</string>
-    <string name="remote_deletion_keep">Zachowaj w telefonie</string>
+    <string name="remote_deletion_delete">Usuń z te\u00ADle\u00ADfo\u00ADnu</string>
+    <string name="remote_deletion_keep">Za\u00ADcho\u00ADwaj w te\u00ADle\u00ADfo\u00ADnie</string>
     <!-- Redesigned settings UI: sections, hero, tiles, sign-in, first-run -->
     <string name="sfp_group_account">Konto</string>
     <string name="sfp_group_contacts">Kontakty</string>
     <string name="sfp_group_calendar">Kalendarz</string>
     <string name="sfp_event_loop_subtitle">Jak często sprawdzać zdalne zmiany, gdy automatyczna synchronizacja w Androidzie jest włączona</string>
-    <string name="sfp_show_advanced">Pokaż e-mail i opcje zaawansowane</string>
-    <string name="sfp_hide_advanced">Ukryj e-mail i opcje zaawansowane</string>
+    <string name="sfp_show_advanced">Pokaż e-mail i opcje za\u00ADawan\u00ADso\u00ADwa\u00ADne</string>
+    <string name="sfp_hide_advanced">Ukryj e-mail i opcje za\u00ADawan\u00ADso\u00ADwa\u00ADne</string>
     <string name="sfp_group_email_attendees">E-mail do uczestników</string>
     <string name="sfp_section_accounts">Konta</string>
     <string name="sfp_section_app">Aplikacja i dane</string>
-    <string name="sfp_hero_ok">Wszystko zsynchronizowane</string>
-    <string name="sfp_hero_warn">Synchronizacja wymaga uwagi</string>
+    <string name="sfp_hero_ok">Wszystko zsyn\u00ADchro\u00ADni\u00ADzo\u00ADwa\u00ADne</string>
+    <string name="sfp_hero_warn">Syn\u00ADchro\u00ADni\u00ADza\u00ADcja wymaga uwagi</string>
     <string name="sfp_hero_subtitle_ok">Wszystkie włączone konta są aktualne</string>
     <string name="sfp_hero_subtitle_warn">Co najmniej jedno konto wymaga synchronizacji lub logowania</string>
     <string name="sfp_sync_all_now">Synchronizuj wszystko teraz</string>
     <string name="sfp_auto_sync_off">Automatyczna synchronizacja w Androidzie jest wyłączona: konta są synchronizowane tylko ręcznie</string>
-    <string name="sfp_tile_logs">Dziennik synchronizacji</string>
-    <string name="sfp_tile_backup">Kopia zapasowa</string>
+    <string name="sfp_tile_logs">Dziennik syn\u00ADchro\u00ADni\u00ADza\u00ADcji</string>
+    <string name="sfp_tile_backup">Kopia za\u00ADpa\u00ADso\u00ADwa</string>
     <string name="sfp_tile_battery">Bateria</string>
     <string name="sfp_stat_contacts">kontakty</string>
-    <string name="sfp_stat_events">wydarzenia</string>
+    <string name="sfp_stat_events">wy\u00ADda\u00ADrze\u00ADnia</string>
     <string name="sfp_login_title">Zaloguj się do Proton</string>
     <string name="sfp_login_subtitle">Twoje hasło nigdy nie jest wysyłane do Proton: logowanie korzysta z SRP.</string>
     <string name="sfp_login_reassurance">Własne szyfrowanie Proton · zero śledzenia</string>
@@ -603,6 +629,7 @@
     <string name="notification_contacts_rejected_summary">Nie udało się zapisać tych nowych kontaktów na %1$s w Protonie. Na razie istnieją tylko na tym telefonie:</string>
     <string name="notification_contacts_rejected_unnamed">(bez nazwy)</string>
     <string name="notification_contacts_rejected_local_reason">nie udało się przygotować do wysłania na tym telefonie</string>
+    <string name="notification_events_rejected_date">Proton Calendar przyjmuje tylko wydarzenia, które zaczynają się w latach od 1970 do 2037. To wydarzenie pozostaje na tym telefonie bez zmian; zmień jego datę rozpoczęcia, aby je zsynchronizować.</string>
     <string name="notification_events_rejected_guests_create">gości można zapraszać tylko w kalendarzach, których jesteś właścicielem. Wydarzenie zostało tylko na tym telefonie; usuń gości lub przenieś je do jednego ze swoich kalendarzy, aby je zsynchronizować.</string>
     <string name="notification_events_rejected_guests_update">tylko właściciel tego udostępnionego kalendarza może zmieniać wydarzenia z gośćmi, więc ta zmiana nie została zapisana w Proton.</string>
     <string name="notification_events_rejected_delete">to konto nie może go usunąć w Proton, więc przy następnej synchronizacji wróci na ten telefon.</string>
@@ -615,8 +642,18 @@
     <string name="notification_contacts_too_large_missing">brak na tym telefonie</string>
     <string name="notification_contacts_delete_refused_title">Niektórych kontaktów nie udało się usunąć w Protonie</string>
     <string name="notification_contacts_delete_refused_summary">Te kontakty na %1$s zostały usunięte na tym telefonie, ale Proton odmówił ich usunięcia. Nadal istnieją w Protonie i na Twoich pozostałych urządzeniach:</string>
+    <string name="notification_contacts_remove_failed_title">Niektórych kontaktów nie udało się usunąć z tego telefonu</string>
+    <string name="notification_contacts_remove_failed_summary">Tych kontaktów na %1$s nie ma już w Protonie, ale ten telefon nie mógł ich usunąć:</string>
     <string name="notification_events_delete_refused_title">Niektórych wydarzeń nie udało się usunąć w Protonie</string>
     <string name="notification_events_delete_refused_summary">Te wydarzenia na %1$s zostały usunięte na tym telefonie, ale Proton odmówił ich usunięcia. Nadal istnieją w Protonie i na Twoich pozostałych urządzeniach:</string>
+    <string name="notification_events_download_failed_title">Niektórych wydarzeń nie udało się pobrać</string>
+    <string name="notification_events_download_failed_summary">Niektórych wydarzeń w tych kalendarzach na %1$s nie udało się pobrać, więc brakuje ich na tym telefonie lub są w starszej wersji. Nadal istnieją w Protonie i na Twoich pozostałych urządzeniach:</string>
+    <string name="notification_events_remove_failed_title">Niektórych wydarzeń nie udało się usunąć z tego telefonu</string>
+    <string name="notification_events_remove_failed_summary">Tych wydarzeń na %1$s nie ma już w Protonie, ale ten telefon nie mógł ich usunąć:</string>
+    <string name="notification_contacts_edit_refused_title">Niektórych zmian w kontaktach nie udało się zapisać w Protonie</string>
+    <string name="notification_contacts_edit_refused_summary">Te kontakty na %1$s zostały zmienione na tym telefonie, ale zmian nie udało się zapisać w Protonie, więc Proton i Twoje pozostałe urządzenia nadal mają poprzednią wersję. Ten telefon próbuje ponownie przy każdej synchronizacji:</string>
+    <string name="notification_events_upload_refused_title">Niektórych zmian w wydarzeniach nie udało się zapisać w Protonie</string>
+    <string name="notification_events_upload_refused_summary">Te wydarzenia na %1$s zostały utworzone lub zmienione na tym telefonie, ale zmian nie udało się zapisać w Protonie, więc Proton i Twoje pozostałe urządzenia ich nie mają. Ten telefon próbuje ponownie przy każdej synchronizacji:</string>
     <string name="notification_conflict_title">Wydarzenie zmienione w dwóch miejscach</string>
     <string name="notification_conflict_body">„%1$s“ zostało zmienione na tym telefonie i w Proton Calendar. Którą wersję zachować?</string>
     <string name="notification_conflict_body_shared">„%1$s“ zostało zmienione na tym telefonie oraz przez %2$s w Proton Calendar. Zachowanie Twojej wersji zastąpi jego wersję.</string>
@@ -643,18 +680,18 @@
     <string name="toast_log_too_large_to_copy">Dziennik jest za duży, aby go skopiować. Użyj opcji Udostępnij lub Zapisz.</string>
     <string name="label_log_filter_title">Sync lub Wszystko</string>
     <string name="info_log_filter_body">Określa, które wiersze pojawiają się na tym ekranie. Sync pokazuje, co zrobiła synchronizacja, oraz wszystkie ostrzeżenia i błędy. Wszystko dodaje szczegóły techniczne: klucze, logowanie, sieć i wewnętrzne działanie kalendarza.\n\nZmienia to tylko widok. Aplikacja i tak rejestruje wszystko, a Kopiuj, Zapisz i Udostępnij zawsze wysyłają pełny dziennik debugowania.</string>
-    <string name="label_contact_filters">Które kontakty się synchronizują</string>
+    <string name="label_contact_filters">Które kon\u00ADtak\u00ADty się syn\u00ADchro\u00ADni\u00ADzu\u00ADją</string>
     <string name="title_contact_filters">Filtry kontaktów</string>
     <string name="info_contact_filters_body">Proton tworzy kontakt dla każdej osoby, z którą wymieniasz wiadomości, więc telefon zapełnia się wpisami, których nigdy nie dodawałeś. Reguły decydują, które kontakty trafiają na ten telefon. Są sprawdzane po kolei i decyduje pierwsza pasująca, więc kolejność ma znaczenie. To, czego nie obejmuje żadna reguła, obsługuje ustawienie na końcu listy. Kontakty nigdy nie są usuwane z konta Proton: reguła jedynie wstrzymuje ich kopiowanie tutaj, a przed usunięciem czegokolwiek z telefonu zawsze pojawia się pytanie.</string>
-    <string name="contact_filters_value_all">Wszystkie kontakty</string>
-    <string name="contact_filters_value_filtered">Filtrowane</string>
+    <string name="contact_filters_value_all">Wszyst\u00ADkie kontakty</string>
+    <string name="contact_filters_value_filtered">Fil\u00ADtro\u00ADwa\u00ADne</string>
     <string name="contact_filters_empty_title">Brak reguł</string>
     <string name="contact_filters_empty_body">Każdy kontakt z tego konta Proton synchronizuje się z telefonem. Dodaj regułę, aby to zmienić.</string>
     <string name="contact_filters_add">Dodaj regułę</string>
-    <string name="contact_filters_templates">Użyj szablonu</string>
+    <string name="contact_filters_templates">Użyj sza\u00ADblo\u00ADnu</string>
     <string name="contact_filters_fallthrough">Wszystko pozostałe</string>
-    <string name="contact_filters_action_sync">Synchronizuj</string>
-    <string name="contact_filters_action_exclude">Nie synchronizuj</string>
+    <string name="contact_filters_action_sync">Syn\u00ADchro\u00ADni\u00ADzuj</string>
+    <string name="contact_filters_action_exclude">Nie syn\u00ADchro\u00ADni\u00ADzuj</string>
     <string name="contact_filters_direction_download">Z Protona</string>
     <string name="contact_filters_direction_upload">Do Protona</string>
     <string name="contact_filters_direction_both">W obie strony</string>
@@ -689,7 +726,7 @@
     <string name="contact_filter_match_all">Wszystkie warunki</string>
     <string name="contact_filter_match_any">Dowolny warunek</string>
     <string name="contact_filter_add_condition">Dodaj warunek</string>
-    <string name="contact_filter_preview">Przetestuj reguły</string>
+    <string name="contact_filter_preview">Prze\u00ADtes\u00ADtuj reguły</string>
     <string name="contact_filter_save">Zapisz</string>
     <string name="contact_filter_edit_title_new">Nowa reguła</string>
     <string name="contact_filter_edit_title">Edytuj regułę</string>
@@ -806,14 +843,14 @@
     <string name="filter_op_count_lte">liczba wynosi co najwyżej</string>
     <string name="filter_op_only">są tylko</string>
     <string name="filter_op_exactly">są dokładnie</string>
-    <string name="label_name_mode">Kontakty z samą nazwą wyświetlaną</string>
+    <string name="label_name_mode">Kon\u00ADtak\u00ADty z samą nazwą wy\u00ADświe\u00ADtla\u00ADną</string>
     <string name="name_mode_title">Kontakty z samą nazwą wyświetlaną</string>
     <string name="name_mode_info">Proton tworzy kontakt dla każdej osoby, z którą wymieniasz wiadomości e-mail, a takie kontakty mają tylko nazwę wyświetlaną i nic poza nią. Android nie zapisze nazwy, której nie potrafi uzupełnić, więc wydziela ją z nazwy wyświetlanej: adres taki jak app@example.com staje się imieniem app@example i nazwiskiem com, a telefon pokazuje wtedy app@example com, z kropką zamienioną na spację.
 
 Gdy sam wskażesz pole, Android nie ma już czego wymyślać. Dotyczy to tylko kontaktów, które nie mają w Protonie imienia ani nazwiska, a po stronie Protona nic nigdy się nie zmienia.</string>
-    <string name="name_mode_android">Niech zdecyduje Android</string>
+    <string name="name_mode_android">Niech zde\u00ADcy\u00ADdu\u00ADje Android</string>
     <string name="name_mode_android_desc">Obecne zachowanie. Android dzieli nazwę wyświetlaną i może pokazać ją błędnie.</string>
-    <string name="name_mode_nickname">Pseudonim</string>
+    <string name="name_mode_nickname">Pseu\u00ADdo\u00ADnim</string>
     <string name="name_mode_nickname_desc">Nazwa pokazana poprawnie. Imię i nazwisko pozostają puste, czyli tak, jak jest w Protonie.</string>
     <string name="name_mode_given">Imię</string>
     <string name="name_mode_given_desc">Nazwa pokazana poprawnie, cała nazwa wyświetlana trafia do pola imienia.</string>
@@ -867,18 +904,49 @@ Gdy sam wskażesz pole, Android nie ma już czego wymyślać. Dotyczy to tylko k
     </plurals>
     <string name="remove_synced_keep">Zachowaj</string>
     <string name="remove_synced_remove">Usuń</string>
-    <string name="setup_choose_title">Co ma synchronizować to konto?</string>
+    <string name="setup_choose_title">Co ma syn\u00ADchro\u00ADni\u00ADzo\u00ADwać to konto?</string>
     <string name="setup_choose_body">Oba ustawienia są na początku wyłączone, więc nic nie jest kopiowane na ten telefon, dopóki tego nie zdecydujesz. Możesz to zmienić w dowolnej chwili.</string>
     <string name="setup_choose_save">Rozpocznij synchronizację</string>
     <string name="setup_choose_none">Nie teraz</string>
     <string name="setup_choose_saved_inactive">Zapisano. Synchronizacja rozpocznie się, gdy subskrypcja będzie aktywna.</string>
-    <string name="sfp_hero_nothing_enabled">Nic jeszcze nie jest synchronizowane</string>
+    <string name="sfp_hero_nothing_enabled">Nic jeszcze nie jest syn\u00ADchro\u00ADni\u00ADzo\u00ADwa\u00ADne</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Wybierz kontakty, kalendarz lub oba na koncie poniżej</string>
-    <string name="sfp_hero_awaiting_first_sync">Oczekiwanie na pierwszą synchronizację</string>
+    <string name="sfp_hero_awaiting_first_sync">Ocze\u00ADki\u00ADwa\u00ADnie na pierwszą syn\u00ADchro\u00ADni\u00ADza\u00ADcję</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Nic nie zostało jeszcze skopiowane na ten telefon</string>
-    <string name="sfp_hero_sync_off">Synchronizacja jest wyłączona</string>
+    <string name="sfp_hero_sync_off">Syn\u00ADchro\u00ADni\u00ADza\u00ADcja jest wyłączona</string>
     <string name="sfp_hero_subtitle_sync_off">Synchronizacja pozostaje wyłączona, dopóki nie będzie aktywnej subskrypcji. Szczegóły w sekcji Subskrypcja powyżej.</string>
 
     <string name="toast_resync_skipped">Nie ma czego synchronizować: synchronizacja dla %1$s jest wyłączona</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Syn\u00ADchro\u00ADni\u00ADza\u00ADcja na tym telefonie się zatrzymała</string>
+    <string name="recovery_notification_text">Otwórz aplikację, aby zobaczyć, co możesz zrobić.</string>
+    <string name="recovery_text_lost">Android utracił klucz do danych tej aplikacji. Zdarza się to rzadko, ale może do tego dojść po aktualizacji systemu.</string>
+    <string name="recovery_text_not_answering">Aplikacja nie może teraz otworzyć swoich danych, ponieważ bezpieczny magazyn danych Androida nie odpowiada. Uruchom ponownie telefon, a następnie otwórz aplikację jeszcze raz.</string>
+    <string name="recovery_text_incomplete">Aplikacja nie może otworzyć swoich danych, ponieważ jej instalacja jest niekompletna. Zainstaluj ją ponownie z tego samego źródła co poprzednio, ale wcześniej jej nie odinstalowuj.</string>
+    <string name="recovery_not_affected">Twoje kontakty i wydarzenia pozostały nienaruszone. Nadal są na tym telefonie i na Twoim koncie Proton. Nic się nie zmieni, dopóki nie zdecydujesz, co dalej.</string>
+    <string name="recovery_not_affected_waiting">Twoje kontakty i wydarzenia pozostały nienaruszone. Nadal są na tym telefonie, a synchronizacja znów będzie działać, gdy magazyn zacznie odpowiadać.</string>
+    <string name="recovery_nothing_waiting">Na tym telefonie nie ma zmian czekających na wysłanie do Protona.</string>
+    <string name="recovery_not_on_proton">Zmiany na tym telefonie, których jeszcze nie wysłano do Protona: %1$s.</string>
+    <string name="recovery_cannot_tell">Aplikacja nie może sprawdzić, czy wszystko jest w Protonie.</string>
+    <string name="recovery_only_here">Niektóre kontakty, wydarzenia lub ich szczegóły są tylko na tym telefonie i na nim pozostaną.</string>
+    <string name="recovery_copy_title">Najpierw zapisz kopię</string>
+    <string name="recovery_copy_text">Możesz zapisać kontakty i wydarzenia Proton z tego telefonu jako pliki, które można zaimportować do innych aplikacji i do Protona. Będą Ci potrzebne tylko wtedy, gdy później czegoś zabraknie. Pliki nie są zaszyfrowane.</string>
+    <string name="recovery_copy_contacts">Zapisz kontakty</string>
+    <string name="recovery_copy_events">Zapisz wydarzenia</string>
+    <string name="recovery_saving">Zapisywanie…</string>
+    <string name="recovery_saved">Zapisano: %1$s.</string>
+    <string name="recovery_not_saved">Nie udało się zapisać: %1$s.</string>
+    <string name="recovery_too_large">Ten plik jest za duży, aby zaimportować go do Protona. Możliwe, że inne aplikacje go przyjmą.</string>
+    <string name="recovery_unfinished">Ostatnia kopia nie została dokończona i jej pliku nie można użyć. Zapisz ją ponownie.</string>
+    <string name="recovery_no_permission">Aplikacja potrzebuje uprawnienia do ich odczytu. Możesz je przyznać w ustawieniach Androida dla tej aplikacji.</string>
+    <string name="recovery_setup_title">Zaloguj się ponownie</string>
+    <string name="recovery_setup_text">Gdy się zalogujesz, aplikacja pobierze wszystko z Protona. Twoje kontakty i wydarzenia przez cały czas pozostaną na tym telefonie. Kontakty mogą być przez kilka minut widoczne podwójnie. Ustawienia aplikacji zostaną zachowane.</string>
+    <string name="recovery_setup_button">Zaloguj się ponownie</string>
+    <string name="recovery_setup_question">Zalogować się ponownie?</string>
+    <string name="recovery_setup_uploaded_later">Te zmiany zostaną wysłane, gdy się zalogujesz.</string>
+    <string name="recovery_setup_contact_twice">Kontakt zmieniony na tym telefonie może być potem widoczny podwójnie. Usuń ten, którego nie potrzebujesz. Kontakt usunięty na tym telefonie wróci.</string>
+    <string name="recovery_try_again">Spróbuj ponownie</string>
+
     <string name="plural_rules_language">pl</string>
 </resources>

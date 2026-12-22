@@ -199,6 +199,13 @@ class ContactFilterSession private constructor(
         return action
     }
 
+    /**
+     * Whether the user's rules keep [vCard], a contact's copy as its upload is built, from Proton ([uploadVerdict]), without
+     * counting it: asked of a contact nothing is uploaded of in this run (ContactsSyncAdapter.lookAgain, 2.2.10, R13-CON-3).
+     */
+    fun keepsFromProton(vCard: VCard): Boolean =
+        applies && resolve(evaluator.evaluate(VCardContactView(vCard), RuleDirection.UPLOAD)) == RuleAction.EXCLUDE
+
     /** A verdict still saying "needs the card" once the card has been read means: keep the contact. */
     private fun resolve(verdict: FilterEvaluator.Verdict): RuleAction = when (verdict) {
         is FilterEvaluator.Verdict.Decided -> verdict.action
@@ -253,8 +260,8 @@ class ContactFilterSession private constructor(
      * and the bookkeeping this exposes is the part that decides whether somebody's "keep on phone"
      * survives, so it is worth being able to test on its own.
      */
-    internal fun forTest(keptIds: Set<String>): ContactFilterSession = ContactFilterSession(
-        ruleSet = FilterRuleSet.EMPTY,
+    internal fun forTest(keptIds: Set<String>, ruleSet: FilterRuleSet = FilterRuleSet.EMPTY): ContactFilterSession = ContactFilterSession(
+        ruleSet = ruleSet,
         labelIdToName = emptyMap(),
         probes = emptyList(),
         rulesChanged = false,

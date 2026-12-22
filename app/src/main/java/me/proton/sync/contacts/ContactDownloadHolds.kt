@@ -47,6 +47,14 @@ object ContactDownloadHolds {
     fun skips(hold: Hold?, modifyTime: Long, hasLocalRow: Boolean, localEditPending: Boolean): Boolean =
         hold != null && hold.modifyTime == modifyTime && hold.onPhone == hasLocalRow && !localEditPending
 
+    /**
+     * Whether [hold] is over because the phone holds Proton's version of the contact ([current]: a row whose record is as new
+     * as Proton's copy; 2.2.10). The user edited the older copy the phone had kept and chose "Keep mine", so Proton's too large
+     * version was replaced by the phone's. Through 2.2.9 a hold ended only with a download that wrote the contact, or with the
+     * contact, so the notice went on naming one of which "this phone keeps an older version".
+     */
+    fun isOver(hold: Hold?, current: Boolean): Boolean = hold != null && current
+
     fun all(prefs: SharedPreferences, account: String): Map<String, Hold> =
         parse(prefs.getStringSet(SyncPreferences.contactDownloadTooLargeKey(account), null))
 

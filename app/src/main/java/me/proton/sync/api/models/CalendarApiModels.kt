@@ -15,7 +15,12 @@
  */
 package me.proton.sync.api.models
 
+import com.google.gson.TypeAdapter
+import com.google.gson.annotations.JsonAdapter
 import com.google.gson.annotations.SerializedName
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonWriter
+import me.proton.sync.SecretFields
 
 data class CalendarListResponse(
     @SerializedName("Code") val code: Int,
@@ -31,7 +36,12 @@ data class CalendarInfo(
     @SerializedName("Type") val type: Int,
     @SerializedName("Flags") val flags: Int,
     @SerializedName("Members") val members: List<CalendarMember>?
-)
+) {
+    /** Never the calendar's name or description, which the user chose (2.2.10, B-117); each member hides its own. */
+    override fun toString(): String =
+        "CalendarInfo(id=$id, name=${SecretFields.shown(name)}, description=${SecretFields.shown(description)}, " +
+            "color=$color, display=$display, type=$type, flags=$flags, members=$members)"
+}
 
 data class CalendarMember(
     @SerializedName("ID") val id: String,
@@ -56,11 +66,19 @@ data class CalendarMember(
      * member). Read only as a late fallback of DefaultCalendarChoices.nameOf, which skips a blank one. Null when absent.
      */
     @SerializedName("Name") val name: String? = null
-)
+) {
+    /** Never the member's address or its name for the calendar, only whether they are there (2.2.10, B-117). */
+    override fun toString(): String =
+        "CalendarMember(id=$id, email=${SecretFields.shown(email)}, permissions=$permissions, addressId=$addressId, " +
+            "calendarId=$calendarId, color=$color, display=$display, flags=$flags, priority=$priority, " +
+            "name=${SecretFields.shown(name)})"
+}
 
 data class CalendarEventListResponse(
     @SerializedName("Code") val code: Int,
-    @SerializedName("Events") val events: List<CalendarEventDetail>
+    @SerializedName("Events") val events: List<CalendarEventDetail>,
+    /** 1 when another page follows (2.2.10: a page can be short and still have more, calendar.EventListPaging). */
+    @SerializedName("More") val more: Int? = null
 )
 
 data class CalendarEventDetailResponse(
@@ -127,7 +145,13 @@ data class CalendarEventDetail(
      * The ID the organiser's and every guest's copy of this event share. Invitations carry it
      * (X-PM-SHARED-EVENT-ID), so Proton Mail can link a guest's answer to this event.
      */
-    @SerializedName("SharedEventID") val sharedEventId: String? = null
+    @SerializedName("SharedEventID") val sharedEventId: String? = null,
+    /**
+     * Whether a changed occurrence is one only its organiser has: JSON true or false in both of Proton's clients
+     * (IsPersonalSingleEdit). Any, not Boolean, so that another form of it never keeps an event from being read; asked through
+     * calendar.DeletedSeries.organizersOwn (2.2.10, round 12).
+     */
+    @SerializedName("IsPersonalSingleEdit") val isPersonalSingleEdit: Any? = null
 ) {
     /**
      * The cleartext attendee list, preferring the current field and falling back to the deprecated
@@ -165,7 +189,15 @@ data class EventPart(
     @SerializedName("Signature") val signature: String?,
     @SerializedName("MemberID") val memberId: String?,
     @SerializedName("Author") val author: String?
-)
+) {
+    /**
+     * The part's type and member, the rest only as there or not (2.2.10, B-117): a signed part is the event's iCal in
+     * plain text, its organiser's address included, and [author] is the address of whoever wrote the part.
+     */
+    override fun toString(): String =
+        "EventPart(type=$type, data=${SecretFields.shown(data)}, signature=${SecretFields.shown(signature)}, " +
+            "memberId=$memberId, author=${SecretFields.shown(author)})"
+}
 
 data class EventAttendee(
     @SerializedName("ID") val id: String,
@@ -173,14 +205,22 @@ data class EventAttendee(
     @SerializedName("Status") val status: Int,
     @SerializedName("Permissions") val permissions: Int?,
     /** The note the guest gave with their answer, if any. */
-    @SerializedName("Comment") val comment: AttendeeComment? = null
+    @SerializedName("Comment") val comment: AttendeeComment? = null,
+    /**
+     * When the answer was given, in seconds, as whoever stored it says (WebClients Attendee.UpdateTime); null or 0 without
+     * one. A copy already open elsewhere takes another answer only with a later time (calendar.answerTime, 2.2.10).
+     */
+    @SerializedName("UpdateTime") val updateTime: Long? = null
 )
 
 /** A guest's note with their answer (WebClients AttendeeComment): [type] 0 is cleartext, 1 encrypted and signed. */
 data class AttendeeComment(
     @SerializedName("Message") val message: String,
     @SerializedName("Type") val type: Int
-)
+) {
+    /** Never the guest's note, only whether there is one (2.2.10, B-117). */
+    override fun toString(): String = "AttendeeComment(message=${SecretFields.shown(message)}, type=$type)"
+}
 
 /**
  * Response of `GET calendar/v1/{calendarId}/events/{eventId}/attendees?Page=N`: the guests past the
@@ -203,7 +243,12 @@ data class CalendarKey(
     @SerializedName("PrivateKey") val privateKey: String,
     @SerializedName("PassphraseID") val passphraseId: String,
     @SerializedName("Flags") val flags: Int
-)
+) {
+    /** Never the armored key, only whether there is one (2.2.10, review finding SH-3; as UserKey hides its own). */
+    override fun toString(): String =
+        "CalendarKey(id=$id, calendarId=$calendarId, privateKey=${SecretFields.shown(privateKey)}, " +
+            "passphraseId=$passphraseId, flags=$flags)"
+}
 
 data class CalendarPassphraseResponse(
     @SerializedName("Code") val code: Int,
@@ -265,12 +310,25 @@ data class CalendarEventSyncData(
     @SerializedName("Color") val color: String? = null,
     @SerializedName("AddedProtonAttendees") val addedProtonAttendees: List<ProtonAttendeeKeyPacket>? = null,
     @SerializedName("RemovedAttendeeAddresses") val removedAttendeeAddresses: List<String>? = null
-)
+) {
+    /** The removed guests only as a count, never their addresses (2.2.10, B-117); the parts and guests hide their own. */
+    override fun toString(): String =
+        "CalendarEventSyncData(sharedKeyPacket=$sharedKeyPacket, sharedEventContent=$sharedEventContent, " +
+            "calendarKeyPacket=$calendarKeyPacket, calendarEventContent=$calendarEventContent, " +
+            "attendeesEventContent=$attendeesEventContent, attendees=$attendees, permissions=$permissions, " +
+            "isOrganizer=$isOrganizer, isPersonalSingleEdit=$isPersonalSingleEdit, notifications=$notifications, " +
+            "color=$color, addedProtonAttendees=$addedProtonAttendees, " +
+            "removedAttendeeAddresses=${removedAttendeeAddresses?.size})"
+}
 
 data class ProtonAttendeeKeyPacket(
     @SerializedName("Email") val email: String,
     @SerializedName("AddressKeyPacket") val addressKeyPacket: String
-)
+) {
+    /** Never the guest's address (2.2.10, B-117). */
+    override fun toString(): String =
+        "ProtonAttendeeKeyPacket(email=${SecretFields.shown(email)}, addressKeyPacket=$addressKeyPacket)"
+}
 
 data class SyncAttendee(
     @SerializedName("Token") val token: String,
@@ -335,13 +393,51 @@ data class CalendarSettingsData(
 /**
  * Body for `PUT calendar/v1/{calendarId}/events/{eventId}/personal`.
  *
- * Both fields are this member's own data. Sending null for either means "no per-event value", i.e.
- * fall back to the calendar's defaults.
+ * Both fields are this member's own data. A null [notifications] means "no reminders of its own", i.e. fall back to the
+ * calendar's defaults, and it always goes, null included ([Json], 2.2.10, the second round's review, F2): Proton's web
+ * sends `Notifications: null` for the defaults (getUpdatePersonalEventPayload) and Proton's Android calendar always writes
+ * the field (UpdateEventPersonalPartApiRequest has no default for it), while Gson's default leaves a null field out, and how
+ * Proton reads a body without the field was never measured. A null [color] is left out, as before, so a row without a
+ * colour never clears the one Proton holds.
  */
+@JsonAdapter(UpdateEventPersonalPartRequest.Json::class)
 data class UpdateEventPersonalPartRequest(
     @SerializedName("Notifications") val notifications: List<EventNotification>? = null,
     @SerializedName("Color") val color: String? = null
-)
+) {
+    /**
+     * Writes the body as Proton's clients send it: `Notifications` always (an explicit null for the calendar's defaults,
+     * which the writer's own setting would drop), `Color` only when set. Request body only; never read.
+     */
+    class Json : TypeAdapter<UpdateEventPersonalPartRequest>() {
+        override fun write(out: JsonWriter, value: UpdateEventPersonalPartRequest?) {
+            if (value == null) {
+                out.nullValue()
+                return
+            }
+            out.beginObject()
+            out.name("Notifications")
+            val notifications = value.notifications
+            if (notifications == null) {
+                val serializeNulls = out.serializeNulls
+                out.serializeNulls = true
+                out.nullValue()
+                out.serializeNulls = serializeNulls
+            } else {
+                out.beginArray()
+                for (n in notifications) {
+                    out.beginObject().name("Type").value(n.type.toLong()).name("Trigger").value(n.trigger).endObject()
+                }
+                out.endArray()
+            }
+            value.color?.let { out.name("Color").value(it) }
+            out.endObject()
+        }
+
+        override fun read(reader: JsonReader): UpdateEventPersonalPartRequest =
+            throw UnsupportedOperationException("UpdateEventPersonalPartRequest is a request body only")
+    }
+}
 
 data class EventNotification(
     @SerializedName("Type") val type: Int,  // 0=EMAIL, 1=DEVICE

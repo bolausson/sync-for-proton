@@ -62,10 +62,10 @@ internal class ThirdPartyNotices private constructor(val blocks: List<Block>) {
 
     /**
      * The notice of the direct build, without what only the Google Play build contains: the table rows marked
-     * [PLAY_ONLY] (Google Play Billing and the libraries it brings), and every section whose heading ends with
-     * [PLAY_ONLY_SECTION] (the open-source software inside those libraries and its licence texts), up to the next
-     * heading of the same or a higher level. Everything else stays as written, the paragraph explaining
-     * "play only" included.
+     * [PLAY_ONLY] (Google Play Billing, Play Age Signals and the libraries they bring), and every section whose
+     * heading ends with [PLAY_ONLY_SECTION] (the open-source software inside those libraries and its licence
+     * texts), up to the next heading of the same or a higher level. Everything else stays as written, the
+     * paragraph explaining "play only" included.
      */
     fun withoutPlayOnly(): ThirdPartyNotices {
         val kept = mutableListOf<Block>()

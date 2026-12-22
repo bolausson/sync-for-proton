@@ -11,6 +11,7 @@ import androidx.preference.PreferenceManager
 import me.proton.sync.calendar.BulkDeletionReceiver
 import me.proton.sync.calendar.EventConflictReceiver
 import me.proton.sync.settings.LogViewerActivity
+import me.proton.sync.settings.SoftHyphens
 import me.proton.sync.settings.SyncSettingsActivity
 import me.proton.sync.R
 import java.text.SimpleDateFormat
@@ -29,7 +30,7 @@ object SyncNotificationHelper {
 
     private const val CHANNEL_ID = "sync_failures"
     private const val CHANNEL_ID_PROGRESS = "sync_progress"
-    private const val CHANNEL_ID_ALERTS = "sync_alerts"
+    internal const val CHANNEL_ID_ALERTS = "sync_alerts"
     private const val CHANNEL_ID_BACKUP = "data_backup"
 
     /**
@@ -330,6 +331,70 @@ object SyncNotificationHelper {
     }
 
     /**
+     * Contacts this phone could not remove at three syncs or more although Proton no longer has them (B-018, 2.2.10;
+     * contacts.ContactRemovalFailures): deleted on Proton, or left on the phone with nothing on Proton standing for them.
+     * The phone keeps trying at every sync, but those failures no longer fail a sync, so this notice tells of them
+     * instead: posted when one joins, brought up to date while shown, withdrawn once none is left. Each contact is named
+     * as [notifyContactDeletionsRefused] names it; the names appear in the notification only, never in the log. Same
+     * gating.
+     *
+     * @param names the display name, or null, of each contact.
+     */
+    fun notifyContactRemovalsFailed(context: Context, accountName: String, names: List<String?>) =
+        postContactList(
+            context, accountName, names.map { it to null },
+            notificationKey = "contacts_remove_failed_$accountName",
+            title = context.getString(R.string.notification_contacts_remove_failed_title),
+            summary = context.getString(R.string.notification_contacts_remove_failed_summary, accountName),
+            what = "contact(s) this phone could not remove",
+        )
+
+    /** Whether the failed-removals notification is still on screen (not dismissed by the user). */
+    fun isContactRemovalsFailedShown(context: Context, accountName: String): Boolean = try {
+        val id = ("contacts_remove_failed_$accountName").hashCode()
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Withdraw the failed-removals notification once no such contact is left. */
+    fun cancelContactRemovalsFailed(context: Context, accountName: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(("contacts_remove_failed_$accountName").hashCode())
+    }
+
+    /**
+     * Contacts changed on this phone whose change did not reach Proton at three syncs or more (2.2.10;
+     * contacts.ContactEditRefusals): Proton refused it, or it could not be prepared. Proton and the user's other devices
+     * still have the earlier version; the phone keeps the change and sends it again at every sync, but those failures no
+     * longer fail a sync, so this notice tells of them instead: posted when one joins, brought up to date while shown,
+     * withdrawn once none is left. Each contact is named as [notifyContactsRejected] names it, with Proton's own error
+     * where it gave one; the names appear in the notification only, never in the log. Same gating.
+     *
+     * @param contacts (display name or null, the line's reason or null) per contact.
+     */
+    fun notifyContactEditsRefused(context: Context, accountName: String, contacts: List<Pair<String?, String?>>) =
+        postContactList(
+            context, accountName, contacts,
+            notificationKey = "contacts_edit_refused_$accountName",
+            title = context.getString(R.string.notification_contacts_edit_refused_title),
+            summary = context.getString(R.string.notification_contacts_edit_refused_summary, accountName),
+            what = "contact(s) whose changes could not be saved to Proton",
+        )
+
+    /** Whether the refused-edits notification is still on screen (not dismissed by the user). */
+    fun isContactEditsRefusedShown(context: Context, accountName: String): Boolean = try {
+        val id = ("contacts_edit_refused_$accountName").hashCode()
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Withdraw the refused-edits notification once no such contact is left. */
+    fun cancelContactEditsRefused(context: Context, accountName: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(("contacts_edit_refused_$accountName").hashCode())
+    }
+
+    /**
      * One silent notification listing contacts by name, with a reason each where one is given (a null reason lists the
      * name alone), opening the settings and offering the log. Gated on the per-account contacts failure preference.
      * Logs counts only.
@@ -500,6 +565,260 @@ object SyncNotificationHelper {
     /** Withdraw the refused event deletions notification once no such deletion is left. */
     fun cancelEventDeletionsRefused(context: Context, accountName: String) {
         context.getSystemService(NotificationManager::class.java)?.cancel(("events_delete_refused_$accountName").hashCode())
+    }
+
+    /**
+     * Events this phone could not remove at three syncs or more although Proton no longer has them (2.2.10, B-018 for the
+     * calendar; calendar.EventRemovalFailures): deleted on Proton, removed from the phone at once or confirmed with
+     * "Delete from phone". The phone keeps trying, but those failures no longer fail a sync, so this notice tells of them
+     * instead, until each is removed or no longer to be removed: posted when one joins, brought up to date while shown,
+     * withdrawn once none is left. Built like [notifyEventDeletionsRefused]; each event is named by its title, or the
+     * "(no title)" text, and the titles appear in the notification only, never in the log. Silent, gated on the
+     * per-account calendar failure preference like [notifyEventsRejected].
+     *
+     * @param titles the title each event is shown by.
+     */
+    fun notifyEventRemovalsFailed(context: Context, accountName: String, titles: List<String>) {
+        if (titles.isEmpty()) return
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (!prefs.getBoolean(SyncPreferences.notifySyncFailureKey("calendar", accountName), true)) {
+            SyncLog.w(
+                TAG,
+                "Found " + titles.size + " event(s) this phone could not remove for " + accountName +
+                    ", but failure notifications are switched off for this account, so nothing was shown."
+            )
+            return
+        }
+        ensureChannel(context)
+
+        val nId = ("events_remove_failed_$accountName").hashCode()
+        val summary = context.getString(R.string.notification_events_remove_failed_summary, accountName)
+        val lines = titles.joinToString("\n") { "\u2022 $it" }
+        val settingsIntent = Intent(context, SyncSettingsActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val settingsPending = PendingIntent.getActivity(
+            context, nId, settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val logIntent = Intent(context, LogViewerActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val logPending = PendingIntent.getActivity(
+            context, nId + 1, logIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(context.getString(R.string.notification_events_remove_failed_title))
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$summary\n$lines"))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setContentIntent(settingsPending)
+            .addAction(
+                android.R.drawable.ic_menu_info_details,
+                context.getString(R.string.notification_action_view_details),
+                logPending
+            )
+            .build()
+        // Counts only: event titles are event content, which the log never holds (see notifyEventsRejected).
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm == null) {
+            SyncLog.w(TAG, "Found " + titles.size + " event(s) this phone could not remove for " + accountName +
+                ", but this device returned no NotificationManager, so nothing was shown.")
+            return
+        }
+        try {
+            nm.notify(nId, notification)
+            SyncLog.i(TAG, "Told " + accountName + " about " + titles.size + " event(s) this phone could not remove.")
+        } catch (e: SecurityException) {
+            SyncLog.w(TAG, "Could not show the notification about events this phone could not remove for " + accountName +
+                "; notification permission is not granted, so nothing was shown.", e)
+        }
+    }
+
+    /** Whether the notification of events this phone could not remove is still on screen (not dismissed by the user). */
+    fun isEventRemovalsFailedShown(context: Context, accountName: String): Boolean = try {
+        val id = ("events_remove_failed_$accountName").hashCode()
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Withdraw the notification of events this phone could not remove once no such event is left. */
+    fun cancelEventRemovalsFailed(context: Context, accountName: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(("events_remove_failed_$accountName").hashCode())
+    }
+
+    /**
+     * Events created or changed on this phone whose upload did not reach Proton at three syncs or more (2.2.10;
+     * calendar.EventUploadRefusals): Proton refused it, or it could not be prepared. Proton and the user's other devices
+     * do not have the change; the phone keeps the event as it is and sends it again at every sync, but those failures no
+     * longer fail a sync, so this notice tells of them instead: posted when one joins, brought up to date while shown,
+     * withdrawn once none is left. Built like [notifyEventDeletionsRefused]; each event is named as [notifyEventsRejected]
+     * names it (its title, or the "(no title)" text), with Proton's own error where it gave one, and the titles appear in
+     * the notification only, never in the log. Silent, gated on the per-account calendar failure preference.
+     *
+     * @param events (title, the line's reason or null) per event.
+     */
+    fun notifyEventUploadsRefused(context: Context, accountName: String, events: List<Pair<String, String?>>) {
+        if (events.isEmpty()) return
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (!prefs.getBoolean(SyncPreferences.notifySyncFailureKey("calendar", accountName), true)) {
+            SyncLog.w(
+                TAG,
+                "Found " + events.size + " event(s) whose changes could not be saved to Proton for " + accountName +
+                    ", but failure notifications are switched off for this account, so nothing was shown."
+            )
+            return
+        }
+        ensureChannel(context)
+
+        val nId = ("events_upload_refused_$accountName").hashCode()
+        val summary = context.getString(R.string.notification_events_upload_refused_summary, accountName)
+        val lines = events.joinToString("\n") { (title, reason) ->
+            if (reason == null) "\u2022 $title" else context.getString(R.string.notification_events_rejected_line, title, reason)
+        }
+        val settingsIntent = Intent(context, SyncSettingsActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val settingsPending = PendingIntent.getActivity(
+            context, nId, settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val logIntent = Intent(context, LogViewerActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val logPending = PendingIntent.getActivity(
+            context, nId + 1, logIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(context.getString(R.string.notification_events_upload_refused_title))
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$summary\n$lines"))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setContentIntent(settingsPending)
+            .addAction(
+                android.R.drawable.ic_menu_info_details,
+                context.getString(R.string.notification_action_view_details),
+                logPending
+            )
+            .build()
+        // Counts only: event titles are event content, which the log never holds (see notifyEventsRejected).
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm == null) {
+            SyncLog.w(TAG, "Found " + events.size + " event(s) whose changes could not be saved to Proton for " + accountName +
+                ", but this device returned no NotificationManager, so nothing was shown.")
+            return
+        }
+        try {
+            nm.notify(nId, notification)
+            SyncLog.i(TAG, "Told " + accountName + " about " + events.size + " event(s) whose changes could not be saved to Proton.")
+        } catch (e: SecurityException) {
+            SyncLog.w(TAG, "Could not show the notification about event changes not saved to Proton for " + accountName +
+                "; notification permission is not granted, so nothing was shown.", e)
+        }
+    }
+
+    /** Whether the refused event uploads notification is still on screen (not dismissed by the user). */
+    fun isEventUploadsRefusedShown(context: Context, accountName: String): Boolean = try {
+        val id = ("events_upload_refused_$accountName").hashCode()
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Withdraw the refused event uploads notification once no such upload is left. */
+    fun cancelEventUploadsRefused(context: Context, accountName: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(("events_upload_refused_$accountName").hashCode())
+    }
+
+    /**
+     * Events the calendar download could not bring to this phone three syncs or more (calendar.EventDownloadFailures,
+     * 2.2.10, B-017): their write failed, or Proton refused their GET, so the phone is missing them or shows an older
+     * version, while Proton and the user's other devices have them. Their failures no longer fail a sync, so this notice
+     * tells of them instead, until each comes down or is gone from Proton: posted when one joins, brought up to date while
+     * shown, withdrawn once none is left. Built like [notifyEventDeletionsRefused], but it names the calendars, not the
+     * events: an event that never came down has no title on this phone. Calendar names appear in the notification only;
+     * the log gets counts. Silent, gated on the per-account calendar failure preference like [notifyEventsRejected].
+     *
+     * @param calendars the name each calendar is shown by, once each.
+     */
+    fun notifyEventDownloadsFailed(context: Context, accountName: String, calendars: List<String>) {
+        if (calendars.isEmpty()) return
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (!prefs.getBoolean(SyncPreferences.notifySyncFailureKey("calendar", accountName), true)) {
+            SyncLog.w(
+                TAG,
+                "Found events in " + calendars.size + " calendar(s) that could not be downloaded for " + accountName +
+                    ", but failure notifications are switched off for this account, so nothing was shown."
+            )
+            return
+        }
+        ensureChannel(context)
+
+        val nId = ("events_download_failed_$accountName").hashCode()
+        val summary = context.getString(R.string.notification_events_download_failed_summary, accountName)
+        val lines = calendars.joinToString("\n") { "\u2022 $it" }
+        val settingsIntent = Intent(context, SyncSettingsActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val settingsPending = PendingIntent.getActivity(
+            context, nId, settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val logIntent = Intent(context, LogViewerActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val logPending = PendingIntent.getActivity(
+            context, nId + 1, logIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(context.getString(R.string.notification_events_download_failed_title))
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$summary\n$lines"))
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setContentIntent(settingsPending)
+            .addAction(
+                android.R.drawable.ic_menu_info_details,
+                context.getString(R.string.notification_action_view_details),
+                logPending
+            )
+            .build()
+        // Counts only: the log never holds what the notification names.
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (nm == null) {
+            SyncLog.w(TAG, "Found events in " + calendars.size + " calendar(s) that could not be downloaded for " + accountName +
+                ", but this device returned no NotificationManager, so nothing was shown.")
+            return
+        }
+        try {
+            nm.notify(nId, notification)
+            SyncLog.i(TAG, "Told " + accountName + " about events in " + calendars.size + " calendar(s) that could not be downloaded.")
+        } catch (e: SecurityException) {
+            SyncLog.w(TAG, "Could not show the notification about events that could not be downloaded for " + accountName +
+                "; notification permission is not granted, so nothing was shown.", e)
+        }
+    }
+
+    /** Whether the notification of events that could not be downloaded is still on screen (not dismissed by the user). */
+    fun isEventDownloadsFailedShown(context: Context, accountName: String): Boolean = try {
+        val id = ("events_download_failed_$accountName").hashCode()
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Withdraw the notification of events that could not be downloaded once no such event is left. */
+    fun cancelEventDownloadsFailed(context: Context, accountName: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(("events_download_failed_$accountName").hashCode())
     }
 
     /**
@@ -805,7 +1124,8 @@ object SyncNotificationHelper {
         }
     }
 
-    private fun bulkDeletionNotificationId(accountName: String): Int =
+    /** The bulk-deletion prompt's id; internal for the debug verb bulk-deletion, which presses its buttons (B-020). */
+    internal fun bulkDeletionNotificationId(accountName: String): Int =
         ("bulk_del_$accountName").hashCode()
 
     /**
@@ -870,6 +1190,14 @@ object SyncNotificationHelper {
         nm?.cancel(bulkDeletionNotificationId(accountName))
     }
 
+    /** Whether [accountName]'s bulk-deletion prompt is up, for the debug verb bulk-deletion's show (B-020, 2.2.10). */
+    internal fun isBulkDeletionPromptShowing(context: Context, accountName: String): Boolean = try {
+        val id = bulkDeletionNotificationId(accountName)
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (_: Exception) {
+        false
+    }
+
     // ===================== Server→local deletion confirmation =====================
 
     private fun remoteDeletionNotificationId(type: String, accountName: String): Int =
@@ -920,9 +1248,12 @@ object SyncNotificationHelper {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_ALERTS)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle(
-                context.getString(
-                    if (isFilter) R.string.contact_filter_removal_title
-                    else R.string.remote_deletion_title
+                // Without the soft hyphens the title carries for the app's own views: the shade and other apps draw it.
+                SoftHyphens.strip(
+                    context.getString(
+                        if (isFilter) R.string.contact_filter_removal_title
+                        else R.string.remote_deletion_title
+                    )
                 )
             )
             .setContentText(body)
@@ -932,8 +1263,10 @@ object SyncNotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(tapPending)
-            .addAction(android.R.drawable.ic_menu_delete, context.getString(R.string.remote_deletion_delete), deletePending)
-            .addAction(android.R.drawable.ic_menu_revert, context.getString(R.string.remote_deletion_keep), keepPending)
+            // The labels of the contact filter screen's narrow buttons, whose translations carry soft hyphens (2.2.10,
+            // B-032). The shade draws an action on one line in its own style, where they could only widen the words.
+            .addAction(android.R.drawable.ic_menu_delete, SoftHyphens.strip(context.getString(R.string.remote_deletion_delete)), deletePending)
+            .addAction(android.R.drawable.ic_menu_revert, SoftHyphens.strip(context.getString(R.string.remote_deletion_keep)), keepPending)
             .build()
 
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -994,7 +1327,7 @@ object SyncNotificationHelper {
 
         val entry = prompt.entry
         val nId = newEventHoldNotificationId(accountName, entry.eventId)
-        val title = context.getString(R.string.notification_new_event_hold_title)
+        val title = SoftHyphens.strip(context.getString(R.string.notification_new_event_hold_title))
         val body = me.proton.sync.calendar.NewEventHolds.promptText(context, prompt)
         val target = prompt.moveTarget
 
@@ -1127,7 +1460,7 @@ object SyncNotificationHelper {
         ) return false
 
         val nId = newEventHoldSummaryId(accountName)
-        val title = context.getString(R.string.notification_new_event_hold_title)
+        val title = SoftHyphens.strip(context.getString(R.string.notification_new_event_hold_title))
         val body = Plurals.text(context, R.plurals.notification_new_event_hold_more, count, count)
         val tapIntent = Intent(context, SyncSettingsActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -1322,6 +1655,9 @@ object SyncNotificationHelper {
         // Items left unchanged because they did not decrypt (2.2.9): before the keyword checks, so no word of it is read as
         // another cause.
         if (DecryptionFailures.matches(rawError)) return R.string.error_items_undecryptable
+        // A contact deletion Proton refused inside an answer that succeeded as a request (B-014, 2.2.10): the text of a
+        // refusal by status, which no keyword below picks for it.
+        if (me.proton.sync.contacts.ContactDeletionFailures.refusedInAnswer(rawError)) return R.string.error_request_rejected
         val lower = rawError.lowercase()
         return when {
             lower.contains("unable to resolve host") || lower.contains("unknownhostexception") ->

@@ -22,6 +22,35 @@ class PhoneOnlyRowsTest {
     }
 
     @Test
+    fun `the bulk-deletion restore keeps a guest's own exclusion, though it carries its series' id (review finding CAL-DL-2)`() {
+        // A marked cancelled row of a series this account was invited to: the series' ORIGINAL_SYNC_ID, no _SYNC_ID, no mapping.
+        assertEquals(
+            PhoneOnlyRows.Restore.GUEST_EXCLUSION,
+            PhoneOnlyRows.restoreOf(5, null, "proton-parent", GuestExclusions.MARK, emptySet())
+        )
+        // Even mapped or with a _SYNC_ID (no such row is written, but the mark decides).
+        assertEquals(PhoneOnlyRows.Restore.GUEST_EXCLUSION, PhoneOnlyRows.restoreOf(5, "proton-5", "proton-parent", GuestExclusions.MARK, setOf(5L)))
+        // The download's placeholder of the same series and Proton's rows go; the phone's own stay.
+        assertEquals(PhoneOnlyRows.Restore.DELETE, PhoneOnlyRows.restoreOf(6, null, "proton-parent", null, emptySet()))
+        assertEquals(PhoneOnlyRows.Restore.DELETE, PhoneOnlyRows.restoreOf(7, "proton-7", null, "something else", emptySet()))
+        assertEquals(PhoneOnlyRows.Restore.DELETE, PhoneOnlyRows.restoreOf(8, null, null, null, setOf(8L)))
+        assertEquals(PhoneOnlyRows.Restore.PHONE_ONLY, PhoneOnlyRows.restoreOf(9, null, null, null, emptySet()))
+        // The restore reads the mark and decides by this rule alone.
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace("\r\n", "\n")
+        val delete = adapter.substringAfter("private fun deleteProtonRowsOfCalendar(").substringBefore("\n    }\n").replace(Regex("\\s+"), " ")
+        assertTrue(delete, delete.contains("CalendarContract.Events.ORIGINAL_SYNC_ID, GuestExclusions.MARK_COLUMN ),"))
+        assertTrue(delete, delete.contains(
+            "when (PhoneOnlyRows.restoreOf(id, text(1), text(2), text(3), mappedIds)) { PhoneOnlyRows.Restore.DELETE -> fromProton.add(id) " +
+                "PhoneOnlyRows.Restore.PHONE_ONLY -> stayed++ PhoneOnlyRows.Restore.GUEST_EXCLUSION -> { keptOwn++ " +
+                "text(2)?.takeIf { it.isNotBlank() }?.let { awaited.add(it) } } }"
+        ))
+        assertTrue(delete, delete.contains("Triple(removed, stayed, keptOwn)"))
+        val restore = adapter.substringAfter("private suspend fun applyBulkDeletionRestore(").substringBefore("\n    }\n")
+        assertTrue(restore, restore.contains("?.let { (removed, stayed, keptOwn) ->"))
+        assertTrue(restore, restore.contains("occurrence(s) this account deleted"))
+    }
+
+    @Test
     fun `a removed calendar stays while it holds rows of its own, or their number is unknown`() {
         assertFalse(PhoneOnlyRows.keepRemovedCalendarRow(0))
         assertTrue(PhoneOnlyRows.keepRemovedCalendarRow(1))

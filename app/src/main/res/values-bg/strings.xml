@@ -43,6 +43,9 @@
     <string name="exclude_external_calendars_title">Изключване на външни календари</string>
     <string name="exclude_external_calendars_summary">Пропускане на абонирани/импортирани календари (напр. от Google)</string>
     <string name="label_expand">Разгъване</string>
+    <string name="label_collapse">Свиване</string>
+    <string name="label_state_expanded">Разгънато</string>
+    <string name="label_state_collapsed">Свито</string>
     <string name="label_display_name">Показвано име</string>
     <string name="label_fallback_full_sync">Резервна пълна синхронизация</string>
     <string name="label_notify_on_failure">Уведомяване при грешка</string>
@@ -95,7 +98,6 @@
     <string name="label_sync_disabled">Синхронизацията е деактивирана</string>
     <string name="label_never">Никога</string>
     <string name="label_off">Изкл.</string>
-    <string name="label_all">Всички</string>
     <string name="label_manual_only">Само ръчно</string>
     <string name="label_sync_mode_all">Всички събития</string>
     <string name="label_sync_mode_custom">Персонализиран период</string>
@@ -113,9 +115,8 @@
     <string name="btn_local_to_remote">Локален → Отдалечен</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Отказ</string>
-    <string name="dialog_message_enter_value">Въведете стойност в %s:</string>
-    <string name="label_days">дни</string>
-    <string name="label_minutes">минути</string>
+    <string name="dialog_message_enter_days">Въведете броя на дните:</string>
+    <string name="hint_custom_days">напр. %1$d</string>
     <string name="toast_contacts_sync_started">Синхронизацията на контакти е започната</string>
     <string name="toast_calendar_sync_started">Синхронизацията на календара е започната</string>
     <string name="toast_sync_started">Синхронизацията е започната</string>
@@ -140,6 +141,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d минута</item>
         <item quantity="other">%d минути</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d час</item>
+        <item quantity="other">%d часа</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Грешки при синхронизация</string>
@@ -199,6 +204,8 @@
     <string name="error_captcha_cancelled">Проверката е отменена</string>
     <string name="toast_logs_copied">Логовете са копирани в клипборда</string>
     <string name="toast_export_failed">Експортирането е неуспешно: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">На този телефон няма приложение за избор на файл или папка. Активирайте приложението „Файлове“ в настройките на Android и след това опитайте отново.</string>
     <string name="error_log_share_restart">Android все още пази стар запис за това приложение, затова споделянето на дневника за отстраняване на грешки не е възможно. Рестартирайте телефона и след това опитайте отново.</string>
     <string name="toast_log_saved">Дневникът е запазен</string>
     <string name="toast_save_failed">Запазването е неуспешно: %s</string>
@@ -271,6 +278,7 @@
 
     <string name="dialog_hint_display_name">Показвано име</string>
     <string name="toast_display_name_blank">Показваното име не може да е празно.</string>
+    <string name="error_display_name_colon">Показваното име не може да съдържа двоеточие (:).</string>
     <string name="toast_display_name_taken">Вече съществува акаунт с име \"%s\".</string>
     <string name="toast_display_name_renamed">Показваното име е променено на \"%s\".</string>
     <string name="toast_display_name_failed">Неуспешна промяна на показваното име. Опитайте отново.</string>
@@ -455,7 +463,8 @@
     <string name="backup_run_now">Архивиране сега</string>
     <string name="backup_running">Архивиране…</string>
     <string name="backup_last_never">Все още няма резервно копие.</string>
-    <string name="backup_last_run">Последно резервно копие: %1$s, %2$s</string>
+    <string name="backup_last_run">Последно резервно копие: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Последно резервно копие: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Планираното архивиране е пропуснато на %1$s: автоматичното синхронизиране на Android е изключено</string>
     <string name="backup_decrypt_action">Дешифроване на резервно копие…</string>
     <string name="backup_decrypt_body">Изберете шифрован файл с резервно копие (.gpg) и въведете паролата му. Съдържанието ще бъде запазено дешифровано във вашата папка за резервни копия.</string>
@@ -479,6 +488,16 @@
     </plurals>
     <string name="backup_result_skipped">Пропуснато: източникът не върна данни, затова последното успешно резервно копие беше запазено.</string>
     <string name="backup_result_failed">Архивирането е неуспешно: %1$s</string>
+    <string name="backup_result_failed_because">Архивирането е неуспешно. %1$s</string>
+    <string name="backup_failure_no_accounts">Няма свързан Proton акаунт.</string>
+    <string name="backup_failure_nothing_selected">Не са избрани нито календари, нито контакти.</string>
+    <string name="backup_failure_nothing_read">Нищо не можа да бъде прочетено от Proton. Проверете логовете за синхронизация и опитайте отново.</string>
+    <string name="backup_failure_nothing_found">Нямаше нищо за архивиране.</string>
+    <string name="backup_failure_nothing_saved">Не бяха запазени нито календари, нито контакти.</string>
+    <string name="backup_failure_no_passphrase">Шифроването е включено, но не е зададена парола.</string>
+    <string name="backup_failure_passphrase_unreadable">Този телефон вече не може да прочете паролата ви за резервни копия. Задайте я отново.</string>
+    <string name="backup_failure_write_failed">Не можа да бъде записано в папката за резервни копия.</string>
+    <string name="backup_failure_timeout">Отне твърде много време.</string>
     <string name="backup_result_folder_lost">Папката за резервни копия вече не е достъпна.</string>
     <string name="backup_notif_success_title">Архивирането завърши</string>
     <string name="backup_notif_skipped_title">Архивирането е пропуснато</string>
@@ -555,6 +574,7 @@
     <string name="notification_contacts_rejected_summary">Тези нови контакти в %1$s не можаха да бъдат запазени в Proton. Засега съществуват само на този телефон:</string>
     <string name="notification_contacts_rejected_unnamed">(без име)</string>
     <string name="notification_contacts_rejected_local_reason">не можа да бъде подготвен за качване на този телефон</string>
+    <string name="notification_events_rejected_date">Proton Calendar приема само събития, които започват между 1970 и 2037 г. Това събитие остава на този телефон без промяна; променете началната му дата, за да се синхронизира.</string>
     <string name="notification_events_rejected_guests_create">гости могат да се канят само в календари, които притежавате. Събитието остана само на този телефон; премахнете гостите или го преместете в един от своите календари, за да се синхронизира.</string>
     <string name="notification_events_rejected_guests_update">само собственикът на този споделен календар може да променя събития с гости, затова тази промяна не е запазена в Proton.</string>
     <string name="notification_events_rejected_delete">този акаунт не може да го изтрие в Proton, затова то ще се върне на този телефон при следващата синхронизация.</string>
@@ -567,8 +587,18 @@
     <string name="notification_contacts_too_large_missing">не е на този телефон</string>
     <string name="notification_contacts_delete_refused_title">Някои контакти не можаха да бъдат изтрити в Proton</string>
     <string name="notification_contacts_delete_refused_summary">Тези контакти в %1$s бяха изтрити от този телефон, но Proton отказа да ги изтрие. Те все още съществуват в Proton и на другите ви устройства:</string>
+    <string name="notification_contacts_remove_failed_title">Някои контакти не можаха да бъдат премахнати от този телефон</string>
+    <string name="notification_contacts_remove_failed_summary">Тези контакти в %1$s вече не са в Proton, но този телефон не успя да ги премахне:</string>
     <string name="notification_events_delete_refused_title">Някои събития не можаха да бъдат изтрити в Proton</string>
     <string name="notification_events_delete_refused_summary">Тези събития в %1$s бяха изтрити от този телефон, но Proton отказа да ги изтрие. Те все още съществуват в Proton и на другите ви устройства:</string>
+    <string name="notification_events_download_failed_title">Някои събития не можаха да бъдат изтеглени</string>
+    <string name="notification_events_download_failed_summary">Някои събития в тези календари в %1$s не можаха да бъдат изтеглени, затова на този телефон те липсват или са в по-стара версия. Те все още съществуват в Proton и на другите ви устройства:</string>
+    <string name="notification_events_remove_failed_title">Някои събития не можаха да бъдат премахнати от този телефон</string>
+    <string name="notification_events_remove_failed_summary">Тези събития в %1$s вече не са в Proton, но този телефон не успя да ги премахне:</string>
+    <string name="notification_contacts_edit_refused_title">Някои промени в контакти не можаха да бъдат запазени в Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Тези контакти в %1$s бяха променени на този телефон, но промените не можаха да бъдат запазени в Proton, затова в Proton и на другите ви устройства все още е предишната версия. Този телефон опитва отново при всяка синхронизация:</string>
+    <string name="notification_events_upload_refused_title">Някои промени в събития не можаха да бъдат запазени в Proton</string>
+    <string name="notification_events_upload_refused_summary">Тези събития в %1$s бяха създадени или променени на този телефон, но промените не можаха да бъдат запазени в Proton, затова ги няма в Proton и на другите ви устройства. Този телефон опитва отново при всяка синхронизация:</string>
     <string name="notification_conflict_title">Събитието е променено на две места</string>
     <string name="notification_conflict_body">„%1$s“ е редактирано на този телефон и в Proton Calendar. Коя версия да се запази?</string>
     <string name="notification_conflict_body_shared">„%1$s“ е редактирано на този телефон и от %2$s в Proton Calendar. Запазването на вашата версия ще замени неговата.</string>
@@ -805,5 +835,36 @@
     <string name="sfp_hero_subtitle_sync_off">Синхронизацията остава изключена, докато няма активен абонамент. Вижте раздела Абонамент по-горе.</string>
 
     <string name="toast_resync_skipped">Няма какво да се синхронизира: синхронизирането за %1$s е изключено</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Синхронизацията на този телефон е спряла</string>
+    <string name="recovery_notification_text">Отворете приложението, за да видите какво можете да направите.</string>
+    <string name="recovery_text_lost">Android е загубил ключа за данните на това приложение. Това се случва рядко, но е възможно след системна актуализация.</string>
+    <string name="recovery_text_not_answering">В момента приложението не може да отвори данните си, защото защитеното хранилище на Android не отговаря. Рестартирайте телефона и след това отворете приложението отново.</string>
+    <string name="recovery_text_incomplete">Приложението не може да отвори данните си, защото инсталацията му е непълна. Инсталирайте го отново от същия източник както миналия път, без да го деинсталирате преди това.</string>
+    <string name="recovery_not_affected">Контактите и събитията ви не са засегнати. Те все още са на този телефон и в акаунта ви в Proton. Нищо няма да се промени, докато не решите.</string>
+    <string name="recovery_not_affected_waiting">Контактите и събитията ви не са засегнати. Те все още са на този телефон, а синхронизацията ще заработи отново, щом хранилището отговори.</string>
+    <string name="recovery_nothing_waiting">На този телефон няма промени, които чакат да бъдат изпратени до Proton.</string>
+    <string name="recovery_not_on_proton">Променено на този телефон, но все още неизпратено до Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Приложението не може да установи дали всичко е в Proton.</string>
+    <string name="recovery_only_here">Някои контакти, събития или подробности за тях са само на този телефон и остават на него.</string>
+    <string name="recovery_copy_title">Първо запазете копие</string>
+    <string name="recovery_copy_text">Можете да запазите контактите и събитията от Proton, които са на този телефон, като файлове за импортиране в други приложения и в Proton. Ще ви трябват само ако по-късно нещо липсва. Файловете не са шифровани.</string>
+    <string name="recovery_copy_contacts">Запазване на контактите</string>
+    <string name="recovery_copy_events">Запазване на събитията</string>
+    <string name="recovery_saving">Запазване…</string>
+    <string name="recovery_saved">Запазено: %1$s.</string>
+    <string name="recovery_not_saved">Неуспешно запазване: %1$s.</string>
+    <string name="recovery_too_large">Този файл е твърде голям за импортиране в Proton. Възможно е други приложения да го приемат.</string>
+    <string name="recovery_unfinished">Последното копие не беше завършено и файлът му не може да се използва. Запазете го отново.</string>
+    <string name="recovery_no_permission">Приложението се нуждае от разрешение, за да ги прочете. Можете да го дадете в настройките на Android за това приложение.</string>
+    <string name="recovery_setup_title">Влезте отново</string>
+    <string name="recovery_setup_text">След като влезете, приложението ще изтегли всичко от Proton. Междувременно контактите и събитията ви остават на този телефон. Няколко минути контактите може да се показват два пъти. Настройките на приложението се запазват.</string>
+    <string name="recovery_setup_button">Повторно влизане</string>
+    <string name="recovery_setup_question">Искате ли да влезете отново?</string>
+    <string name="recovery_setup_uploaded_later">Тези промени ще бъдат изпратени, след като влезете отново.</string>
+    <string name="recovery_setup_contact_twice">Контакт, който сте променили на този телефон, след това може да се показва два пъти. Изтрийте този, който не ви трябва. Контакт, който сте изтрили на този телефон, ще се върне.</string>
+    <string name="recovery_try_again">Опитай отново</string>
+
     <string name="plural_rules_language">bg</string>
 </resources>

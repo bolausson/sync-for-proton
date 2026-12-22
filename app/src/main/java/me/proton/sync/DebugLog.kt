@@ -139,11 +139,25 @@ object DebugLog {
         )
         val text = process.inputStream.bufferedReader().use { it.readText() }
         process.waitFor()
-        val lines = text.lines().filter { it.isNotBlank() && !it.trimStart().startsWith("---------") }
-        LogRedaction.redact(lines.takeLast(MAX_SYSTEM_LINES).joinToString("\n"))
+        LogRedaction.redact(systemLines(text).takeLast(MAX_SYSTEM_LINES).joinToString("\n"))
     } catch (_: Exception) {
         ""
     }
+
+    /**
+     * The lines of [logcat] (`-v time`) the section shows: no blank ones, none of logcat's dividers, and none of Google's
+     * Play Core logger (2.2.10, B-002). Only the Play version has that logger, in the library it asks for the age signal
+     * with, and it names each call Google answers. The one that fetches the signal is made only when an age range was
+     * shared, so its line would tell that, which no log of this app may (agesignal.AgeSignalRequester). A report loses
+     * nothing: under AgeSignal the app logs that it asked, or which error came back.
+     */
+    internal fun systemLines(logcat: String): List<String> = logcat.lines().filter {
+        it.isNotBlank() && !it.trimStart().startsWith("---------") && logcatTag(it) != "PlayCore"
+    }
+
+    /** The tag of a `logcat -v time` line: "12-21 09:12:33.456 I/PlayCore( 1234): ...", its padding taken off. */
+    private fun logcatTag(line: String): String? =
+        line.split(' ', limit = 3).getOrNull(2)?.substringAfter('/')?.substringBefore('(')?.trim()
 
     // --- delivery -------------------------------------------------------------------
 

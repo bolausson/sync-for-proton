@@ -26,8 +26,8 @@ android {
         applicationId = "me.proton.sync"
         minSdk = 29
         targetSdk = 36
-        versionCode = 202009
-        versionName = "2.2.9"
+        versionCode = 202010
+        versionName = "2.2.10"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no
@@ -41,6 +41,18 @@ android {
             "en", "de", "fr", "es", "it", "pt", "nl", "pl", "cs", "ro", "hu",
             "sv", "da", "nb", "fi", "el", "bg", "hr", "sk", "sl", "et", "lv", "lt", "ga", "mt"
         )
+    }
+
+    // The Play bundle keeps every language in its base APK (2.2.10, B-034). With Play's default language splits a Play
+    // install gets only the languages of the phone's own list, so a language picked in the app's Language row (any of
+    // the 25 above, phone list or not) could show in English there; the direct APK always held all of them. Density
+    // and ABI splits stay. The cost is the other languages' strings on every Play install, kept to the 25 above by
+    // localeFilters. Nothing else in the build reads language splits: no on-demand language install (of Play Core the
+    // Play version has only core-common, which its age signals library brings: no split install).
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     buildTypes {
@@ -206,6 +218,19 @@ tasks.withType<Test>().configureEach {
     inputs.files("src/main/AndroidManifest.xml")
         .withPropertyName("mainManifest")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // PlayBundleLanguagesTest (2.2.10, B-034) reads this build file (the bundle's language splits, localeFilters) and
+    // locale_config.xml, neither of which changes a compiled class.
+    inputs.files("build.gradle.kts", "src/main/res/xml/locale_config.xml")
+        .withPropertyName("buildFileAndLocaleConfig")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // NewPhoneTest (2.2.10) reads the backup rules and every source set's manifest, XmlResourcesUsedTest the names of all
+    // of res/xml: none of it changes a compiled class.
+    inputs.files(
+        fileTree("src/main/res/xml") { include("*.xml") },
+        fileTree("src") { include("*/AndroidManifest.xml") },
+    )
+        .withPropertyName("xmlResourcesAndManifests")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // SettingsViewStateTest and LogAndBackupViewStateTest read two layouts, where moving a control changes no compiled
     // class, and the debug script, which the public source leaves out (files() allows a missing file; the test then
     // skips that check).
@@ -215,6 +240,15 @@ tasks.withType<Test>().configureEach {
     inputs.files(rootProject.layout.projectDirectory.file("tools/debug/sync-debug.sh"))
         .withPropertyName("debugScript")
         .withPathSensitivity(PathSensitivity.NONE)
+    // DocsDashesTest (2.2.10) reads our own documents, which change no compiled class. The public source has neither
+    // (an empty tree and a missing file are allowed here; the test then skips), but it has the bridge's README.
+    inputs.files(
+        fileTree(rootProject.layout.projectDirectory.dir("docs")) { include("*.md") },
+        rootProject.layout.projectDirectory.file("PRIVACY_POLICY.md"),
+        rootProject.layout.projectDirectory.file("native/gopenpgp-bridge/README.md"),
+    )
+        .withPropertyName("ownDocuments")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // ButtonHyphenationTest and RuleEditorChoicesTest read the app's styles and layouts, where a changed attribute
     // changes no compiled class; ButtonHyphenationTest walks every layout for button toggle groups.
     inputs.files(
@@ -326,8 +360,18 @@ dependencies {
     // which would cascade into a KSP/Hilt/Room toolchain bump — do that separately).
     "playImplementation"("com.android.billingclient:billing-ktx:8.3.0")
 
+    // Google Play Age Signals (2.2.10, B-002): the Play version asks Google Play once for the user's age signal where a
+    // law makes every app ask its store (California from January 2027), and uses the answer for nothing (AgeSignalCheck).
+    // play flavor only, like Billing: Google gives the signal only to apps it updates, and the direct build carries no
+    // Google proprietary code. 0.0.6 is the newest there is (2026-12-21; Google has only 0.0.x versions so far). It
+    // ships no R8 rules and needs none: it looks nothing up by name, its two activities are in its manifests (which
+    // keeps them), and the Play Store finds its binder by a string.
+    "playImplementation"("com.google.android.play:age-signals:0.0.6")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in plain JVM tests; the real one lets the backup model be tested.
     testImplementation("org.json:json:20240303")
+    // A real SQLite for the database migrations' tests (SyncDatabase), the version Room 2.6.1's compiler already uses.
+    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
 }

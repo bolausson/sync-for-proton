@@ -2,6 +2,7 @@ package me.proton.sync.backup
 
 import ezvcard.VCard
 import ezvcard.property.RawProperty
+import me.proton.sync.contacts.VCardText
 
 /**
  * Makes a parsed vCard writable again.
@@ -17,6 +18,32 @@ import ezvcard.property.RawProperty
  * rather than reasoned about.
  */
 object VCardRepair {
+
+    /**
+     * One contact's vCard as a file of contacts gets it ([write]): its [text], null when it cannot be written at all;
+     * the [repairs] it took ([repair]); and the [refusal], what ez-vcard threw at the card as it was, or at the repaired
+     * one where there is no text. Null for a card that needed nothing.
+     */
+    internal class Card(val text: String?, val repairs: Int, val refusal: Exception?)
+
+    /**
+     * [card] as text, on its own, so that a card ez-vcard refuses costs no other contact (the backup, and the phone's
+     * copy, PhoneCopyWriter, 2.2.10). Refused as it is, it gets a second chance repaired: dropping the card would lose a
+     * name, a number and an address to save a property nobody can read anyway. Logs nothing: the caller knows the id.
+     */
+    internal fun write(card: VCard): Card {
+        val refusal = try {
+            return Card(VCardText.of(card), 0, null)
+        } catch (e: Exception) {
+            e
+        }
+        val repairs = repair(card)
+        return try {
+            Card(VCardText.of(card), repairs, refusal)
+        } catch (e: Exception) {
+            Card(null, repairs, e)
+        }
+    }
 
     /**
      * Repairs exactly what the writer refuses, and nothing else.

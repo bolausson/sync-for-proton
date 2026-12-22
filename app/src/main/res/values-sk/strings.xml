@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton Kalendár</string>
     <string name="account_title_address_book">Proton Kontakty</string>
@@ -7,7 +12,7 @@
     <string name="hint_username">E-mail alebo používateľské meno</string>
     <string name="hint_password">Heslo</string>
     <string name="btn_sign_in">Prihlásiť sa</string>
-    <string name="sync_interval_title">Interval synchronizácie</string>
+    <string name="sync_interval_title">Interval syn\u00ADchro\u00ADni\u00ADzá\u00ADcie</string>
     <string name="settings_title">Nastavenia</string>
     <string name="error_login_failed">Prihlásenie zlyhalo. Skontrolujte svoje prihlasovacie údaje.</string>
     <string name="error_empty_credentials">Zadajte používateľské meno a heslo.</string>
@@ -37,37 +42,40 @@
     <string name="error_login_unexpected">Prihlásenie zlyhalo pre neočakávanú chybu (%1$s). Skúste to znova.</string>
     <string name="sync_contacts">Kontakty</string>
     <string name="sync_calendar">Kalendár</string>
-    <string name="calendar_timeframe_title">Rozsah synchronizácie kalendára</string>
-    <string name="calendar_timeframe_past_title">Minulé udalosti</string>
-    <string name="calendar_timeframe_future_title">Budúce udalosti</string>
+    <string name="calendar_timeframe_title">Rozsah syn\u00ADchro\u00ADni\u00ADzá\u00ADcie kalendára</string>
+    <string name="calendar_timeframe_past_title">Minulé uda\u00ADlos\u00ADti</string>
+    <string name="calendar_timeframe_future_title">Bu\u00ADdú\u00ADce uda\u00ADlos\u00ADti</string>
     <string name="exclude_external_calendars_title">Vylúčiť externé kalendáre</string>
     <string name="exclude_external_calendars_summary">Preskočiť odoberané/importované kalendáre (napr. z Google)</string>
     <string name="label_expand">Rozbaliť</string>
-    <string name="label_display_name">Zobrazované meno</string>
+    <string name="label_collapse">Zbaliť</string>
+    <string name="label_state_expanded">Rozbalené</string>
+    <string name="label_state_collapsed">Zbalené</string>
+    <string name="label_display_name">Zo\u00ADbra\u00ADzo\u00ADva\u00ADné meno</string>
     <string name="label_fallback_full_sync">Záložná úplná synchronizácia</string>
     <string name="label_notify_on_failure">Upozorniť pri zlyhaní</string>
-    <string name="label_notify_in_progress">Zobraziť upozornenie počas synchronizácie</string>
-    <string name="btn_sync_contacts">Synchronizovať kontakty</string>
+    <string name="label_notify_in_progress">Zobraziť upozornenie počas syn\u00ADchro\u00ADni\u00ADzá\u00ADcie</string>
+    <string name="btn_sync_contacts">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať kontakty</string>
     <string name="label_include_external_calendars">Zahrnúť externé kalendáre</string>
     <string name="label_poll_attendee_status">Kontrola stavu účastníkov</string>
     <string name="label_send_email_invites">Odosielanie e-mailových pozvánok</string>
     <string name="label_send_email_updates">Odosielať aktualizácie e-mailom</string>
     <string name="label_send_email_cancellations">Odosielať zrušenia e-mailom</string>
     <string name="label_invite_subject_include_title">Zahrnúť názov udalosti do predmetu pozvánky</string>
-    <string name="btn_sync_calendar">Synchronizovať kalendár</string>
-    <string name="btn_sync_all_now">Synchronizovať všetko teraz</string>
+    <string name="btn_sync_calendar">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať kalendár</string>
+    <string name="btn_sync_all_now">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať všetko teraz</string>
     <string name="label_long_press_hint">Dlhým stlačením tlačidla synchronizácie vynútite úplnú opätovnú synchronizáciu</string>
     <string name="btn_reauthenticate">Znovu overiť</string>
     <string name="btn_remove">Odstrániť</string>
     <string name="btn_add_another_account">Pridať ďalší Proton účet</string>
-    <string name="btn_sync_all_accounts">Synchronizovať všetky účty</string>
-    <string name="btn_sync_now">Synchronizovať</string>
+    <string name="btn_sync_all_accounts">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať všetky účty</string>
+    <string name="btn_sync_now">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať</string>
     <string name="label_sync_all_long_press_hint">Dlhým stlačením vynútite úplnú opätovnú synchronizáciu</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Úplná opätovná synchronizácia (%1$d účet)</item>
-        <item quantity="few">Úplná opätovná synchronizácia (%1$d účty)</item>
-        <item quantity="many">Úplná opätovná synchronizácia (%1$d účtu)</item>
-        <item quantity="other">Úplná opätovná synchronizácia (%1$d účtov)</item>
+        <item quantity="one">Úplná opätovná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia (%1$d účet)</item>
+        <item quantity="few">Úplná opätovná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia (%1$d účty)</item>
+        <item quantity="many">Úplná opätovná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia (%1$d účtu)</item>
+        <item quantity="other">Úplná opätovná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia (%1$d účtov)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Vyberte smer synchronizácie pre všetky účty:\n\nVzdialený → Lokálny: Vymazať lokálne údaje a znovu stiahnuť z Proton.\n\nLokálny → Vzdialený: Nahrať všetky lokálne údaje do Proton (prepíše vzdialené).</string>
     <plurals name="toast_sync_all_started">
@@ -76,10 +84,10 @@
         <item quantity="many">Synchronizácia spustená pre %d účtu</item>
         <item quantity="other">Synchronizácia spustená pre %d účtov</item>
     </plurals>
-    <string name="label_background_sync_title">Synchronizácia na pozadí nefunguje?</string>
+    <string name="label_background_sync_title">Syn\u00ADchro\u00ADni\u00ADzá\u00ADcia na pozadí nefunguje?</string>
     <string name="btn_open_battery_settings">Nastavenia batérie</string>
-    <string name="btn_view_sync_logs">Zobraziť záznamy synchronizácie</string>
-    <string name="label_verbose_logging_title">Podrobné zaznamenávanie</string>
+    <string name="btn_view_sync_logs">Zobraziť záznamy syn\u00ADchro\u00ADni\u00ADzá\u00ADcie</string>
+    <string name="label_verbose_logging_title">Podrobné za\u00ADzna\u00ADme\u00ADná\u00ADva\u00ADnie</string>
     <string name="label_file_logging_title">Uložiť záznamy do súboru</string>
     <string name="label_timezone_updates_title">Aktualizovať časové pásma online</string>
     <string name="sfp_timezone_updates_summary">Keď je zapnuté, aktuálne pravidlá časových pásiem pochádzajú z www.tzurl.org, ktorý vidí vašu IP adresu a časové pásma vašich udalostí. Keď je vypnuté, používajú sa údaje o časových pásmach telefónu.</string>
@@ -91,15 +99,14 @@
     <string name="send_report_body_template">Verzia aplikácie: %1$s\nPodrobné zaznamenávanie: %2$s\nZariadenie: %3$s %4$s (Android %5$s)\n\nČo ste robili, keď sa to stalo? (prosím stručne opíšte)\n\n\nZáznamy sú priložené.</string>
     <string name="send_report_chooser_title">Odoslať hlásenie</string>
     <string name="toast_send_report_failed">Nedá sa otvoriť poštová aplikácia: %s</string>
-    <string name="title_sync_logs">Záznamy synchronizácie</string>
-    <string name="btn_auto_scroll">Automatické posúvanie</string>
+    <string name="title_sync_logs">Záznamy syn\u00ADchro\u00ADni\u00ADzá\u00ADcie</string>
+    <string name="btn_auto_scroll">Au\u00ADto\u00ADma\u00ADtic\u00ADké po\u00ADsú\u00ADva\u00ADnie</string>
     <string name="btn_sign_in_with_proton">Prihlásiť sa cez Proton</string>
     <string name="label_authentication_required">Vyžaduje sa overenie</string>
     <string name="label_syncing_status">Synchronizácia: %s</string>
     <string name="label_sync_disabled">Synchronizácia vypnutá</string>
     <string name="label_never">Nikdy</string>
     <string name="label_off">Vyp.</string>
-    <string name="label_all">Všetko</string>
     <string name="label_manual_only">Iba ručne</string>
     <string name="label_sync_mode_all">Všetky udalosti</string>
     <string name="label_sync_mode_custom">Vlastný rozsah</string>
@@ -107,19 +114,18 @@
     <string name="dialog_message_display_name">Zvoľte nové zobrazované meno pre tento účet. Používa sa v Nastaveniach → Spravovať účty a ako podtitul \"Účet\" v kontaktoch.</string>
     <string name="dialog_title_past_events">Minulé udalosti</string>
     <string name="dialog_title_future_events">Budúce udalosti</string>
-    <string name="dialog_title_contacts_fallback">Záložná úplná synchronizácia kontaktov</string>
-    <string name="dialog_title_calendar_fallback">Záložná úplná synchronizácia kalendára</string>
+    <string name="dialog_title_contacts_fallback">Záložná úplná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia kon\u00ADtak\u00ADtov</string>
+    <string name="dialog_title_calendar_fallback">Záložná úplná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia ka\u00ADlen\u00ADdá\u00ADra</string>
     <string name="dialog_title_remove_account">Odstrániť účet</string>
     <string name="dialog_message_remove_account">Odstrániť %s?\n\nVšetky synchronizované kontakty a udalosti kalendára budú z tohto zariadenia vymazané.</string>
-    <string name="dialog_title_full_resync">Úplná opätovná synchronizácia (%s)</string>
+    <string name="dialog_title_full_resync">Úplná opätovná syn\u00ADchro\u00ADni\u00ADzá\u00ADcia (%s)</string>
     <string name="dialog_message_full_resync">Vyberte smer synchronizácie:\n\nVzdialený → Lokálny: Vymazať lokálne %1$s a znovu stiahnuť z Proton.\n\nLokálny → Vzdialený: Nahrať všetky lokálne %2$s do Proton (prepíše vzdialené).</string>
     <string name="btn_remote_to_local">Vzdialený → Lokálny</string>
     <string name="btn_local_to_remote">Lokálny → Vzdialený</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Zrušiť</string>
-    <string name="dialog_message_enter_value">Zadajte hodnotu v %s:</string>
-    <string name="label_days">dní</string>
-    <string name="label_minutes">minút</string>
+    <string name="dialog_message_enter_days">Zadajte počet dní:</string>
+    <string name="hint_custom_days">napr. %1$d</string>
     <string name="toast_contacts_sync_started">Synchronizácia kontaktov bola spustená</string>
     <string name="toast_calendar_sync_started">Synchronizácia kalendára bola spustená</string>
     <string name="toast_sync_started">Synchronizácia bola spustená</string>
@@ -148,6 +154,12 @@
         <item quantity="few">%d minúty</item>
         <item quantity="many">%d minúty</item>
         <item quantity="other">%d minút</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d hodina</item>
+        <item quantity="few">%d hodiny</item>
+        <item quantity="many">%d hodiny</item>
+        <item quantity="other">%d hodín</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Zlyhania synchronizácie</string>
@@ -207,12 +219,14 @@
     <string name="error_captcha_cancelled">Overenie bolo zrušené</string>
     <string name="toast_logs_copied">Záznamy skopírované do schránky</string>
     <string name="toast_export_failed">Export zlyhal: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">V tomto telefóne nie je žiadna aplikácia na výber súboru alebo priečinka. V nastaveniach Androidu aktivujte aplikáciu Súbory a potom to skúste znova.</string>
     <string name="error_log_share_restart">Android stále uchováva starý záznam o tejto aplikácii, takže ladiaci denník nemožno zdieľať. Reštartujte telefón a potom to skúste znova.</string>
     <string name="toast_log_saved">Denník uložený</string>
     <string name="toast_save_failed">Uloženie zlyhalo: %s</string>
     <string name="label_export_logs_chooser">Exportovať záznamy</string>
     <string name="label_language">Jazyk</string>
-    <string name="label_language_auto">Automaticky (predvolené systému)</string>
+    <string name="label_language_auto">Au\u00ADto\u00ADma\u00ADtic\u00ADky (pred\u00ADvo\u00ADle\u00ADné systému)</string>
 
     <string name="label_subscription">Predplatné</string>
     <string name="label_subscription_none">Synchronizácia je vypnutá. Bezplatne 7 dní, potom sa začne fakturácia, pokiaľ nezrušíte.</string>
@@ -281,6 +295,7 @@
     </string-array>
     <string name="dialog_hint_display_name">Zobrazované meno</string>
     <string name="toast_display_name_blank">Zobrazované meno nemôže byť prázdne.</string>
+    <string name="error_display_name_colon">Zobrazované meno nemôže obsahovať dvojbodku (:).</string>
     <string name="toast_display_name_taken">Účet s názvom \"%s\" už existuje.</string>
     <string name="toast_display_name_renamed">Zobrazované meno bolo zmenené na \"%s\".</string>
     <string name="toast_display_name_failed">Zobrazované meno sa nepodarilo aktualizovať. Skúste to znova.</string>
@@ -288,7 +303,7 @@
     <string name="dialog_message_display_name_recovery">Vaše vlastné zobrazované meno pre tento účet mohlo byť prepísané pri predchádzajúcej aktualizácii. Nastaviť ho teraz?</string>
     <string name="btn_set_display_name">Nastaviť meno</string>
     <string name="btn_skip">Preskočiť</string>
-    <string name="dialog_title_sync_failed">Synchronizácia zlyhala</string>
+    <string name="dialog_title_sync_failed">Syn\u00ADchro\u00ADni\u00ADzá\u00ADcia zlyhala</string>
     <string name="dialog_label_sync_last_failure">Posledné zlyhanie: %s</string>
     <string name="dialog_label_sync_reason">Dôvod: %s</string>
     <string name="btn_info_dismiss">Rozumiem</string>
@@ -303,7 +318,7 @@
     <string name="info_sync_calendar_body">Keď je zapnuté, vaše kalendáre Proton sa synchronizujú do kalendára Androidu, takže udalosti sa zobrazujú v Google Calendar, Samsung Calendar a akejkoľvek inej kalendárovej aplikácii. Obojsmerne: úpravy, ktoré vykonáte v telefóne, sa nahrajú späť do Protonu pre každý kalendár, ktorý môžete upravovať, vrátane kalendárov, ktoré s vami zdieľajú iní.</string>
     <string name="info_include_external_calendars_body">Proton môže obsahovať odoberané kalendáre (napr. externý ICS kanál) a sviatkové kalendáre. Tie sú na strane Proton iba na čítanie. Keď je vypnuté, aplikácia ich preskočí a synchronizuje iba vaše vlastné upraviteľné kalendáre. Zapnite, ak chcete, aby sa tieto kalendáre iba na čítanie zrkadlili aj do vášho telefónu.</string>
     <string name="info_sync_mode_body">„Všetky udalosti“ synchronizuje celú históriu vášho kalendára a všetky budúce udalosti, najlepšie, ak chcete mať všetko v telefóne (prvá synchronizácia veľkého kalendára môže trvať niekoľko minút). „Vlastný rozsah“ udržiava veľké kalendáre rýchle tým, že synchronizuje iba okno dní okolo dnešného dňa: ich udalosti mimo okna sa nesťahujú a tie, ktoré sú už v tomto telefóne, ostávajú, pokiaľ pre ich kalendár nie je zapnutá možnosť „Odstrániť staršie udalosti z tohto telefónu“. Malé kalendáre sa vždy synchronizujú celé.</string>
-    <string name="label_trim_old_events">Odstrániť staršie udalosti z tohto telefónu</string>
+    <string name="label_trim_old_events">Od\u00ADstrá\u00ADniť staršie uda\u00ADlos\u00ADti z tohto te\u00ADle\u00ADfó\u00ADnu</string>
     <string name="info_trim_old_events_body">Vo vybraných kalendároch sa udalosti, ktoré sa skončili viac ako deň pred začiatkom vášho rozsahu, z tohto telefónu odstránia pri najbližšej synchronizácii a neskoršie, keď budú rovnako staré. Vo vašom účte Proton zostávajú a nič sa tam nemaže. Zálohy vašich vlastných kalendárov sa vytvárajú z Protonu, takže ich stále obsahujú; odoberané a sviatkové kalendáre sa nezálohujú. Opakujúca sa udalosť zostáva so všetkými svojimi skoršími termínmi, kým zasahuje do rozsahu alebo nemá dátum ukončenia, pretože telefón uchováva opakujúcu sa udalosť ako jeden záznam. Zostávajú aj udalosti so zmenami, ktoré ešte neboli odoslané do Protonu, a udalosti vytvorené alebo naposledy zmenené za posledných 7 dní podľa verzie v tomto telefóne, nie podľa toho, kedy ju tento telefón stiahol. Vybrať možno iba kalendáre, ktoré sú príliš veľké na to, aby sa synchronizovali celé, a udalosti po skončení rozsahu sa nikdy neodstraňujú. Ak chcete odstránené udalosti získať späť, zvoľte dlhší rozsah alebo „Všetky udalosti“.</string>
     <string name="trim_dialog_title">Odstrániť staršie udalosti z tohto telefónu</string>
     <string name="trim_dialog_intro">Vyberte kalendáre, ktoré chcete prečistiť. Udalosti, ktoré sa skončili pred %1$s, sa z tohto telefónu odstránia pri najbližšej synchronizácii a neskoršie, keď budú rovnako staré. Vo vašom účte Proton zostanú. Opakujúca sa udalosť, ktorá pokračuje aj po tomto dátume, zostane so všetkými svojimi termínmi.</string>
@@ -324,7 +339,7 @@
         <item quantity="one">Zapnuté pre %1$d kalendár</item>
         <item quantity="few">Zapnuté pre %1$d kalendáre</item>
         <item quantity="many">Zapnuté pre %1$d kalendára</item>
-        <item quantity="other">Zapnuté pre %1$d kalendárov</item>
+        <item quantity="other">Zapnuté pre %1$d ka\u00ADlen\u00ADdá\u00ADrov</item>
     </plurals>
     <string name="trim_dialog_save">Uložiť</string>
     <string name="trim_read_failed">Kalendáre v tomto telefóne sa nepodarilo načítať, takže sa nič nezmenilo.</string>
@@ -479,7 +494,8 @@
     <string name="backup_run_now">Zálohovať teraz</string>
     <string name="backup_running">Zálohovanie…</string>
     <string name="backup_last_never">Zatiaľ žiadna záloha.</string>
-    <string name="backup_last_run">Posledná záloha: %1$s, %2$s</string>
+    <string name="backup_last_run">Posledná záloha: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Posledná záloha: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Plánovaná záloha preskočená %1$s: automatická synchronizácia v Androide je vypnutá</string>
     <string name="backup_decrypt_action">Dešifrovať zálohu…</string>
     <string name="backup_decrypt_body">Vyberte šifrovaný súbor zálohy (.gpg) a zadajte jeho heslo. Obsah sa dešifrovaný uloží do vášho priečinka záloh.</string>
@@ -509,6 +525,16 @@
     </plurals>
     <string name="backup_result_skipped">Preskočené: zdroj nevrátil žiadne údaje, takže sa zachovala posledná platná záloha.</string>
     <string name="backup_result_failed">Zálohovanie zlyhalo: %1$s</string>
+    <string name="backup_result_failed_because">Zálohovanie zlyhalo. %1$s</string>
+    <string name="backup_failure_no_accounts">Nie je pripojený žiadny účet Proton.</string>
+    <string name="backup_failure_nothing_selected">Nie sú vybraté kalendáre ani kontakty.</string>
+    <string name="backup_failure_nothing_read">Z Protonu sa nepodarilo nič načítať. Skontrolujte záznamy synchronizácie a skúste to znova.</string>
+    <string name="backup_failure_nothing_found">Nebolo čo zálohovať.</string>
+    <string name="backup_failure_nothing_saved">Neuložili sa žiadne kalendáre ani kontakty.</string>
+    <string name="backup_failure_no_passphrase">Šifrovanie je zapnuté, ale nie je nastavené žiadne heslo.</string>
+    <string name="backup_failure_passphrase_unreadable">Tento telefón už nedokáže prečítať vaše heslo zálohy. Nastavte ho znova.</string>
+    <string name="backup_failure_write_failed">Nepodarilo sa ju uložiť do priečinka záloh.</string>
+    <string name="backup_failure_timeout">Trvalo to príliš dlho.</string>
     <string name="backup_result_folder_lost">Priečinok záloh už nie je prístupný.</string>
     <string name="backup_notif_success_title">Zálohovanie dokončené</string>
     <string name="backup_notif_skipped_title">Zálohovanie preskočené</string>
@@ -542,8 +568,8 @@
         <item quantity="many">%1$d udalosti kalendára už nie je v Protone (%2$s). Na ochranu vašich údajov zatiaľ NEBOLI z tohto telefónu odstránené. Odstrániť ich aj tu, alebo ponechať v telefóne?</item>
         <item quantity="other">%1$d udalostí kalendára už nie je v Protone (%2$s). Na ochranu vašich údajov zatiaľ NEBOLI z tohto telefónu odstránené. Odstrániť ich aj tu, alebo ponechať v telefóne?</item>
     </plurals>
-    <string name="remote_deletion_delete">Odstrániť z telefónu</string>
-    <string name="remote_deletion_keep">Ponechať v telefóne</string>
+    <string name="remote_deletion_delete">Od\u00ADstrá\u00ADniť z te\u00ADle\u00ADfó\u00ADnu</string>
+    <string name="remote_deletion_keep">Po\u00ADne\u00ADchať v te\u00ADle\u00ADfó\u00ADne</string>
     <!-- Redesigned settings UI: sections, status hero, quick-tool tiles, sign-in, first-run/empty -->
     <string name="sfp_group_account">Účet</string>
     <string name="sfp_group_contacts">Kontakty</string>
@@ -554,13 +580,13 @@
     <string name="sfp_group_email_attendees">E-mail účastníkom</string>
     <string name="sfp_section_accounts">Účty</string>
     <string name="sfp_section_app">Aplikácia a údaje</string>
-    <string name="sfp_hero_ok">Všetko je synchronizované</string>
-    <string name="sfp_hero_warn">Synchronizácia vyžaduje pozornosť</string>
+    <string name="sfp_hero_ok">Všetko je syn\u00ADchro\u00ADni\u00ADzo\u00ADva\u00ADné</string>
+    <string name="sfp_hero_warn">Syn\u00ADchro\u00ADni\u00ADzá\u00ADcia vyžaduje pozornosť</string>
     <string name="sfp_hero_subtitle_ok">Všetky zapnuté účty sú aktuálne</string>
     <string name="sfp_hero_subtitle_warn">Jeden alebo viac účtov vyžaduje synchronizáciu alebo prihlásenie</string>
-    <string name="sfp_sync_all_now">Synchronizovať všetko teraz</string>
+    <string name="sfp_sync_all_now">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať všetko teraz</string>
     <string name="sfp_auto_sync_off">Automatická synchronizácia v Androide je vypnutá: účty sa synchronizujú iba manuálne</string>
-    <string name="sfp_tile_logs">Záznam synchronizácie</string>
+    <string name="sfp_tile_logs">Záznam syn\u00ADchro\u00ADni\u00ADzá\u00ADcie</string>
     <string name="sfp_tile_backup">Záloha</string>
     <string name="sfp_tile_battery">Batéria</string>
     <string name="sfp_stat_contacts">kontakty</string>
@@ -590,6 +616,7 @@
     <string name="notification_contacts_rejected_summary">Tieto nové kontakty v %1$s sa nepodarilo uložiť do Protonu. Zatiaľ existujú iba v tomto telefóne:</string>
     <string name="notification_contacts_rejected_unnamed">(bez mena)</string>
     <string name="notification_contacts_rejected_local_reason">nepodarilo sa pripraviť na nahranie v tomto telefóne</string>
+    <string name="notification_events_rejected_date">Proton Calendar prijíma len udalosti, ktoré sa začínajú v rokoch 1970 až 2037. Táto udalosť zostáva v tomto telefóne bez zmeny; zmeňte jej dátum začiatku, aby sa synchronizovala.</string>
     <string name="notification_events_rejected_guests_create">hostí môžete pozývať len v kalendároch, ktoré vlastníte. Udalosť zostala len v tomto telefóne; odstráňte hostí alebo ju presuňte do niektorého zo svojich kalendárov, aby sa synchronizovala.</string>
     <string name="notification_events_rejected_guests_update">udalosti s hosťami môže meniť len vlastník tohto zdieľaného kalendára, preto táto zmena nebola uložená do Protonu.</string>
     <string name="notification_events_rejected_delete">tento účet ju v Protone nemôže odstrániť, preto sa pri ďalšej synchronizácii do tohto telefónu vráti.</string>
@@ -602,8 +629,18 @@
     <string name="notification_contacts_too_large_missing">nie je v tomto telefóne</string>
     <string name="notification_contacts_delete_refused_title">Niektoré kontakty sa nepodarilo odstrániť v Protone</string>
     <string name="notification_contacts_delete_refused_summary">Tieto kontakty v %1$s boli odstránené v tomto telefóne, ale Proton ich odmietol odstrániť. Stále existujú v Protone a vo vašich ďalších zariadeniach:</string>
+    <string name="notification_contacts_remove_failed_title">Niektoré kontakty sa nepodarilo odstrániť z tohto telefónu</string>
+    <string name="notification_contacts_remove_failed_summary">Tieto kontakty v %1$s už nie sú v Protone, ale tento telefón ich nedokázal odstrániť:</string>
     <string name="notification_events_delete_refused_title">Niektoré udalosti sa nepodarilo odstrániť v Protone</string>
     <string name="notification_events_delete_refused_summary">Tieto udalosti v %1$s boli odstránené v tomto telefóne, ale Proton ich odmietol odstrániť. Stále existujú v Protone a vo vašich ďalších zariadeniach:</string>
+    <string name="notification_events_download_failed_title">Niektoré udalosti sa nepodarilo stiahnuť</string>
+    <string name="notification_events_download_failed_summary">Niektoré udalosti v týchto kalendároch v %1$s sa nepodarilo stiahnuť, takže v tomto telefóne chýbajú alebo sú v staršej verzii. Stále existujú v Protone a vo vašich ďalších zariadeniach:</string>
+    <string name="notification_events_remove_failed_title">Niektoré udalosti sa nepodarilo odstrániť z tohto telefónu</string>
+    <string name="notification_events_remove_failed_summary">Tieto udalosti v %1$s už nie sú v Protone, ale tento telefón ich nedokázal odstrániť:</string>
+    <string name="notification_contacts_edit_refused_title">Niektoré zmeny kontaktov sa nepodarilo uložiť do Protonu</string>
+    <string name="notification_contacts_edit_refused_summary">Tieto kontakty v %1$s boli zmenené v tomto telefóne, ale zmeny sa nepodarilo uložiť do Protonu, takže Proton a vaše ďalšie zariadenia majú stále predchádzajúcu verziu. Tento telefón to skúša znova pri každej synchronizácii:</string>
+    <string name="notification_events_upload_refused_title">Niektoré zmeny udalostí sa nepodarilo uložiť do Protonu</string>
+    <string name="notification_events_upload_refused_summary">Tieto udalosti v %1$s boli vytvorené alebo zmenené v tomto telefóne, ale zmeny sa nepodarilo uložiť do Protonu, takže ich Proton a vaše ďalšie zariadenia nemajú. Tento telefón to skúša znova pri každej synchronizácii:</string>
     <string name="notification_conflict_title">Udalosť zmenená na dvoch miestach</string>
     <string name="notification_conflict_body">„%1$s“ bola upravená v tomto telefóne aj v Proton Calendar. Ktorú verziu chcete zachovať?</string>
     <string name="notification_conflict_body_shared">„%1$s“ bola upravená v tomto telefóne a používateľom %2$s v Proton Calendar. Zachovaním vašej verzie nahradíte jeho verziu.</string>
@@ -630,18 +667,18 @@
     <string name="toast_log_too_large_to_copy">Denník je príliš veľký na kopírovanie. Použite Zdieľať alebo Uložiť.</string>
     <string name="label_log_filter_title">Sync alebo Všetko</string>
     <string name="info_log_filter_body">Určuje, ktoré riadky sa na tejto obrazovke zobrazia. Sync ukazuje, čo synchronizácia urobila, a všetky upozornenia a chyby. Všetko pridáva technické podrobnosti: kľúče, prihlásenie, sieť a vnútorný chod kalendára.\n\nMení to iba zobrazenie. Aplikácia tak či tak zaznamenáva všetko a Kopírovať, Uložiť a Zdieľať vždy odošlú úplný ladiaci denník.</string>
-    <string name="label_contact_filters">Ktoré kontakty sa synchronizujú</string>
+    <string name="label_contact_filters">Ktoré kon\u00ADtak\u00ADty sa syn\u00ADchro\u00ADni\u00ADzu\u00ADjú</string>
     <string name="title_contact_filters">Filtre kontaktov</string>
     <string name="info_contact_filters_body">Proton vytvorí kontakt pre každého, s kým si vymeníte e-mail, takže sa telefón zaplní záznamami, ktoré ste nikdy nepridali. Pravidlá určujú, ktoré kontakty sa dostanú do tohto telefónu. Kontrolujú sa postupne a rozhodne prvé, ktoré vyhovuje, na poradí teda záleží. To, čo nezachytí žiadne pravidlo, rieši nastavenie na konci zoznamu. Kontakty sa z účtu Proton nikdy nemažú: pravidlo len zabráni ich skopírovaniu sem a pred odstránením čohokoľvek z telefónu sa vždy spýtame.</string>
     <string name="contact_filters_value_all">Všetky kontakty</string>
     <string name="contact_filters_value_filtered">Filtrované</string>
     <string name="contact_filters_empty_title">Zatiaľ žiadne pravidlá</string>
     <string name="contact_filters_empty_body">Každý kontakt z tohto účtu Proton sa synchronizuje do telefónu. Pridajte pravidlo, ak to chcete zmeniť.</string>
-    <string name="contact_filters_add">Pridať pravidlo</string>
-    <string name="contact_filters_templates">Použiť šablónu</string>
+    <string name="contact_filters_add">Pridať pra\u00ADvid\u00ADlo</string>
+    <string name="contact_filters_templates">Použiť ša\u00ADbló\u00ADnu</string>
     <string name="contact_filters_fallthrough">Všetko ostatné</string>
-    <string name="contact_filters_action_sync">Synchronizovať</string>
-    <string name="contact_filters_action_exclude">Nesynchronizovať</string>
+    <string name="contact_filters_action_sync">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať</string>
+    <string name="contact_filters_action_exclude">Ne\u00ADsyn\u00ADchro\u00ADni\u00ADzo\u00ADvať</string>
     <string name="contact_filters_direction_download">Z Protonu</string>
     <string name="contact_filters_direction_upload">Do Protonu</string>
     <string name="contact_filters_direction_both">Oboma smermi</string>
@@ -667,7 +704,7 @@
     <string name="contact_filter_tpl_only_email_desc">Vylúči kontakty, ktoré nemajú nič okrem e-mailovej adresy, ani meno.</string>
     <string name="contact_filter_tpl_name_and_email">Kontakty len s menom a e-mailom</string>
     <string name="contact_filter_tpl_name_and_email_desc">Vylúči kontakty bez telefónneho čísla, adresy či ďalších údajov. Zasiahne to aj kontakty, ktoré ste zadali sami, skontrolujte preto náhľad.</string>
-    <string name="contact_filter_tpl_in_any_group">Synchronizovať len kontakty, ktoré sú v skupine</string>
+    <string name="contact_filter_tpl_in_any_group">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvať len kontakty, ktoré sú v skupine</string>
     <string name="contact_filter_tpl_in_any_group_desc">Synchronizuje kontakty patriace aspoň do jednej skupiny Proton a všetko ostatné nastaví na nesynchronizovať.</string>
     <string name="contact_filter_edit_name">Názov pravidla</string>
     <string name="contact_filter_edit_action">Toto pravidlo</string>
@@ -676,7 +713,7 @@
     <string name="contact_filter_match_all">Všetky podmienky</string>
     <string name="contact_filter_match_any">Ktorákoľvek podmienka</string>
     <string name="contact_filter_add_condition">Pridať podmienku</string>
-    <string name="contact_filter_preview">Otestovať pravidlá</string>
+    <string name="contact_filter_preview">Otes\u00ADto\u00ADvať pra\u00ADvid\u00ADlá</string>
     <string name="contact_filter_save">Uložiť</string>
     <string name="contact_filter_edit_title_new">Nové pravidlo</string>
     <string name="contact_filter_edit_title">Upraviť pravidlo</string>
@@ -793,16 +830,16 @@
     <string name="filter_op_count_lte">počet je najviac</string>
     <string name="filter_op_only">sú len</string>
     <string name="filter_op_exactly">sú presne</string>
-    <string name="label_name_mode">Kontakty iba so zobrazovaným menom</string>
+    <string name="label_name_mode">Kon\u00ADtak\u00ADty iba so zo\u00ADbra\u00ADzo\u00ADva\u00ADným menom</string>
     <string name="name_mode_title">Kontakty iba so zobrazovaným menom</string>
     <string name="name_mode_info">Proton vytvára kontakt pre každého, s kým si vymieňate e-maily, a tie majú iba zobrazované meno a nič iné. Android neuloží meno, ktoré nedokáže doplniť, preto si ho rozdelí zo zobrazovaného mena: z adresy ako app@example.com sa stane meno app@example a priezvisko com, a telefón potom zobrazí app@example com, pričom bodka sa zmení na medzeru.\n\nAk pole vyberiete sami, Android nemá čo vymýšľať. Týka sa to iba kontaktov, ktoré v službe Proton nemajú meno ani priezvisko, a v službe Proton sa nikdy nič nemení.</string>
-    <string name="name_mode_android">Nechať rozhodnúť Android</string>
+    <string name="name_mode_android">Nechať roz\u00ADhod\u00ADnúť Android</string>
     <string name="name_mode_android_desc">Súčasné správanie. Android rozdelí zobrazované meno a môže ho zobraziť nesprávne.</string>
     <string name="name_mode_nickname">Prezývka</string>
     <string name="name_mode_nickname_desc">Meno sa zobrazí správne. Meno a priezvisko zostanú prázdne, čo zodpovedá tomu, čo je uložené v službe Proton.</string>
     <string name="name_mode_given">Meno</string>
     <string name="name_mode_given_desc">Meno sa zobrazí správne, celé zobrazované meno bude v poli Meno.</string>
-    <string name="name_mode_family">Priezvisko</string>
+    <string name="name_mode_family">Priez\u00ADvis\u00ADko</string>
     <string name="name_mode_family_desc">Meno sa zobrazí správne, celé zobrazované meno bude v poli Priezvisko.</string>
     <string name="name_mode_changed">Zmenené. Vaše kontakty sa aktualizujú pri ďalšej synchronizácii.</string>
     <string name="label_name_repair">Skontrolovať vymyslené mená</string>
@@ -853,18 +890,49 @@
     </plurals>
     <string name="remove_synced_keep">Ponechať ich</string>
     <string name="remove_synced_remove">Odstrániť</string>
-    <string name="setup_choose_title">Čo má tento účet synchronizovať?</string>
+    <string name="setup_choose_title">Čo má tento účet syn\u00ADchro\u00ADni\u00ADzo\u00ADvať?</string>
     <string name="setup_choose_body">Obe možnosti sú na začiatku vypnuté, takže sa do tohto telefónu nič neskopíruje, kým sa nerozhodnete. Kedykoľvek to môžete zmeniť.</string>
     <string name="setup_choose_save">Spustiť synchronizáciu</string>
     <string name="setup_choose_none">Teraz nie</string>
     <string name="setup_choose_saved_inactive">Uložené. Synchronizácia sa spustí, keď bude predplatné aktívne.</string>
-    <string name="sfp_hero_nothing_enabled">Zatiaľ sa nič nesynchronizuje</string>
+    <string name="sfp_hero_nothing_enabled">Zatiaľ sa nič ne\u00ADsyn\u00ADchro\u00ADni\u00ADzu\u00ADje</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Vyberte kontakty, kalendár alebo oboje v účte nižšie</string>
-    <string name="sfp_hero_awaiting_first_sync">Čaká sa na prvú synchronizáciu</string>
+    <string name="sfp_hero_awaiting_first_sync">Čaká sa na prvú syn\u00ADchro\u00ADni\u00ADzá\u00ADciu</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Zatiaľ sa nič neskopírovalo do tohto telefónu</string>
-    <string name="sfp_hero_sync_off">Synchronizácia je vypnutá</string>
+    <string name="sfp_hero_sync_off">Syn\u00ADchro\u00ADni\u00ADzá\u00ADcia je vypnutá</string>
     <string name="sfp_hero_subtitle_sync_off">Synchronizácia zostane vypnutá, kým nebude aktívne predplatné. Podrobnosti nájdete v časti Predplatné vyššie.</string>
 
     <string name="toast_resync_skipped">Niet čo synchronizovať: synchronizácia pre %1$s je vypnutá</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Syn\u00ADchro\u00ADni\u00ADzá\u00ADcia sa v tomto telefóne zastavila</string>
+    <string name="recovery_notification_text">Otvorte aplikáciu a pozrite sa, čo môžete urobiť.</string>
+    <string name="recovery_text_lost">Android stratil kľúč k údajom tejto aplikácie. Stáva sa to zriedka, ale môže k tomu dôjsť po aktualizácii systému.</string>
+    <string name="recovery_text_not_answering">Aplikácia teraz nemôže otvoriť svoje údaje, pretože zabezpečené úložisko Androidu neodpovedá. Reštartujte telefón a potom aplikáciu znova otvorte.</string>
+    <string name="recovery_text_incomplete">Aplikácia nemôže otvoriť svoje údaje, pretože jej inštalácia je neúplná. Nainštalujte ju znova z toho istého zdroja ako minule, ale predtým ju neodinštalujte.</string>
+    <string name="recovery_not_affected">Vašich kontaktov a udalostí sa to nedotklo. Stále sú v tomto telefóne aj vo vašom účte Proton a nič sa nezmení, kým sa nerozhodnete.</string>
+    <string name="recovery_not_affected_waiting">Vašich kontaktov a udalostí sa to nedotklo. Stále sú v tomto telefóne a synchronizácia bude znova fungovať, hneď ako úložisko odpovie.</string>
+    <string name="recovery_nothing_waiting">V tomto telefóne nie sú žiadne zmeny, ktoré by čakali na odoslanie do Protonu.</string>
+    <string name="recovery_not_on_proton">Zmenené v tomto telefóne a zatiaľ neodoslané do Protonu: %1$s.</string>
+    <string name="recovery_cannot_tell">Aplikácia nedokáže zistiť, či je všetko v Protone.</string>
+    <string name="recovery_only_here">Niektoré kontakty, udalosti alebo ich podrobnosti sú len v tomto telefóne a zostanú v ňom.</string>
+    <string name="recovery_copy_title">Najprv si uložte kópiu</string>
+    <string name="recovery_copy_text">Kontakty a udalosti Proton z tohto telefónu si môžete uložiť ako súbory, ktoré možno importovať do iných aplikácií aj do Protonu. Budete ich potrebovať, len keby neskôr niečo chýbalo. Súbory nie sú šifrované.</string>
+    <string name="recovery_copy_contacts">Uložiť kontakty</string>
+    <string name="recovery_copy_events">Uložiť udalosti</string>
+    <string name="recovery_saving">Ukladá sa…</string>
+    <string name="recovery_saved">Uložené: %1$s.</string>
+    <string name="recovery_not_saved">Nepodarilo sa uložiť: %1$s.</string>
+    <string name="recovery_too_large">Tento súbor je na import do Protonu príliš veľký. Iné aplikácie ho možno prijmú.</string>
+    <string name="recovery_unfinished">Posledná kópia nebola dokončená a jej súbor sa nedá použiť. Uložte ju znova.</string>
+    <string name="recovery_no_permission">Aplikácia potrebuje povolenie na ich čítanie. Udeliť ho môžete v nastaveniach Androidu pre túto aplikáciu.</string>
+    <string name="recovery_setup_title">Prihláste sa znova</string>
+    <string name="recovery_setup_text">Keď sa prihlásite, aplikácia stiahne všetko z Protonu. Vaše kontakty a udalosti medzitým zostanú v tomto telefóne. Kontakty sa môžu niekoľko minút zobrazovať dvakrát. Nastavenia aplikácie zostanú zachované.</string>
+    <string name="recovery_setup_button">Prihlásiť sa znova</string>
+    <string name="recovery_setup_question">Prihlásiť sa znova?</string>
+    <string name="recovery_setup_uploaded_later">Tieto zmeny sa odošlú, keď sa prihlásite.</string>
+    <string name="recovery_setup_contact_twice">Kontakt, ktorý ste v tomto telefóne zmenili, sa potom môže zobrazovať dvakrát. Ten, ktorý nepotrebujete, odstráňte. Kontakt, ktorý ste v tomto telefóne odstránili, sa vráti.</string>
+    <string name="recovery_try_again">Skúsiť znova</string>
+
     <string name="plural_rules_language">sk</string>
 </resources>

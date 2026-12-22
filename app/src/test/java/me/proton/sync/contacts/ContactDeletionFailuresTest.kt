@@ -94,6 +94,20 @@ class ContactDeletionFailuresTest {
     }
 
     @Test
+    fun `a human verification is the session's, never a refusal of the deletion (2_2_10)`() {
+        // Proton can ask every request of an account for a verification; its 422 with Code 9001 says nothing about this
+        // contact. Through 2.2.9 it counted a strike, three of which named the deletion as refused for good.
+        assertFalse(ContactDeletionFailures.isRefusal(422, 9001))
+        for (refusals in listOf(0, 1, 3, 4)) assertTrue(ContactDeletionFailures.failsRun(422, null, refusals, 9001))
+        // Its Code read, any other 422 is still a refusal; without the Code, as before.
+        assertTrue(ContactDeletionFailures.isRefusal(422, 2001))
+        assertTrue(ContactDeletionFailures.isRefusal(422))
+        assertFalse(ContactDeletionFailures.failsRun(422, null, 4, 2001))
+        // A refusal inside a 200 (B-014) is never a verification, whatever its Code.
+        assertTrue(ContactDeletionFailures.isRefusal(200, 9001))
+    }
+
+    @Test
     fun `a refusal fails its first three syncs only`() {
         assertEquals(3, ContactDeletionFailures.MAX_REPORTED_REFUSALS)
         for (code in REFUSING) {
@@ -143,9 +157,79 @@ class ContactDeletionFailuresTest {
     // ---- The text shown -----------------------------------------------------------------------------------------------
 
     @Test
+    fun `a path that takes the contacts off the phone drops every count and noticed id of its account`() {
+        // Review finding R2-CNP-4 of the round-2 merge (RemoteDeletionGuard.forgetHolds): every deletion counted is that of
+        // a contact Proton has, whose tombstone those paths remove; kept, the notice named deletions no longer waiting.
+        val prefs = FakePrefs()
+        repeat(3) { ContactDeletionFailures.recordRefusal(prefs, account, 5) }
+        ContactDeletionFailures.rememberNoticed(prefs, account, setOf(5L))
+        ContactDeletionFailures.recordRefusal(prefs, "other@example.test", 5)
+        ContactDeletionFailures.forgetAll(prefs, account)
+        assertFalse(prefs.values.containsKey(SyncPreferences.contactDeleteStrikesKey(account)))
+        assertFalse(prefs.values.containsKey(SyncPreferences.contactDeleteNoticedKey(account)))
+        assertTrue(prefs.values.containsKey(SyncPreferences.contactDeleteStrikesKey("other@example.test")))
+    }
+
+    @Test
     fun `the reason names no contact and carries Proton's status`() {
         assertEquals("Could not send a deleted contact to Proton", ContactDeletionFailures.reason(null))
         assertEquals("Proton did not delete a contact deleted on this phone: HTTP 503", ContactDeletionFailures.reason(503))
+        // A refusal inside an answer that succeeded as a request (B-014) carries the contact's Code instead, if it gave one.
+        assertEquals("Proton refused to delete a contact deleted on this phone: Code 2061", ContactDeletionFailures.reason(200, 2061))
+        assertEquals("Proton refused to delete a contact deleted on this phone", ContactDeletionFailures.reason(200))
+        assertTrue(ContactDeletionFailures.reason(200, 2061).startsWith(ContactDeletionFailures.REFUSED_IN_ANSWER))
+        // A refusal by status is not one of these.
+        for (code in REFUSING + PASSING) assertFalse("$code", ContactDeletionFailures.refusedInAnswer(ContactDeletionFailures.reason(code)))
+        assertFalse(ContactDeletionFailures.refusedInAnswer(ContactDeletionFailures.reason(null)))
+    }
+
+    // ---- Proton's answer for each contact (B-014, 2.2.10) -----------------------------------------------------------------
+
+    private fun answer(code: Number?, id: String? = "c1", error: String? = null, top: Int = 1001): Map<String, Any?> = mapOf(
+        "Code" to top,
+        "Responses" to listOf(
+            mapOf("ID" to id, "Response" to listOfNotNull(code?.let { "Code" to it }, error?.let { "Error" to it }).toMap())
+        )
+    )
+
+    @Test
+    fun `a contact Proton refused inside a 200 is a refusal, as Proton web counts it`() {
+        // Gson reads numbers as Doubles.
+        assertEquals(ContactDeletionFailures.Verdict.DELETED, ContactDeletionFailures.answerOf(answer(1000.0), "c1").verdict)
+        val refused = ContactDeletionFailures.answerOf(answer(2061.0, error = "Invalid ID"), "c1")
+        assertEquals(ContactDeletionFailures.Verdict.REFUSED, refused.verdict)
+        assertEquals(2061, refused.code)
+        assertEquals("Invalid ID", refused.error)
+        assertEquals(ContactDeletionFailures.Verdict.REFUSED, ContactDeletionFailures.answerOf(answer(2011), "c1").verdict)
+        // Gone already: deleted elsewhere, which is what the phone asked for (as the calendar's deletes read 2501).
+        assertEquals(ContactDeletionFailures.Verdict.ALREADY_GONE, ContactDeletionFailures.answerOf(answer(2501.0), "c1").verdict)
+        // A refusal counts a strike: it fails its first three syncs, then the lasting notice names the contact.
+        assertTrue(ContactDeletionFailures.isRefusal(200))
+        assertEquals(listOf(true, true, true, false), (1..4).map { ContactDeletionFailures.failsRun(200, null, it) })
+    }
+
+    @Test
+    fun `the entry is the contact's own, else the only one, and an answer without entries reads as before`() {
+        val two = mapOf(
+            "Code" to 1001.0,
+            "Responses" to listOf(
+                mapOf("ID" to "other", "Response" to mapOf("Code" to 1000.0)),
+                mapOf("ID" to "c1", "Response" to mapOf("Code" to 2001.0)),
+            )
+        )
+        assertEquals(ContactDeletionFailures.Verdict.REFUSED, ContactDeletionFailures.answerOf(two, "c1").verdict)
+        assertEquals(ContactDeletionFailures.Verdict.DELETED, ContactDeletionFailures.answerOf(two, "other").verdict)
+        // No ID in the entry: the only one is the contact's (one contact per request).
+        assertEquals(ContactDeletionFailures.Verdict.REFUSED, ContactDeletionFailures.answerOf(answer(2001, id = null), "c1").verdict)
+        // Several entries, none the contact's: not taken as deleted.
+        val strangers = mapOf("Responses" to listOf(mapOf("ID" to "a"), mapOf("ID" to "b")))
+        assertEquals(ContactDeletionFailures.Verdict.REFUSED, ContactDeletionFailures.answerOf(strangers, "c1").verdict)
+        // No Responses at all, or no body: deleted, as through 2.2.9.
+        assertEquals(ContactDeletionFailures.Verdict.DELETED, ContactDeletionFailures.answerOf(mapOf("Code" to 1000.0), "c1").verdict)
+        assertEquals(ContactDeletionFailures.Verdict.DELETED, ContactDeletionFailures.answerOf(null, "c1").verdict)
+        // An entry with neither a Code nor an Error reads as done; an Error without a Code as refused.
+        assertEquals(ContactDeletionFailures.Verdict.DELETED, ContactDeletionFailures.answerOf(answer(null), "c1").verdict)
+        assertEquals(ContactDeletionFailures.Verdict.REFUSED, ContactDeletionFailures.answerOf(answer(null, error = "No"), "c1").verdict)
     }
 
     @Test
@@ -167,6 +251,14 @@ class ContactDeletionFailuresTest {
                     val retries = SyncScheduling.userSyncRetries(masterSyncOn = masterSyncOn, manualOnly = manualOnly)
                     assertEquals("$code $cause retries=$retries", if (retries) pair.first else pair.second, shown(code, cause, retries))
                 }
+            }
+        }
+        // A deletion Proton refused for the one contact inside a 200 (B-014) is a refusal as one by status is: the
+        // rejected text, never the unexpected error its Code alone gave (review F3), with or without that Code.
+        for (protonCode in listOf(2061, 2001, 2011, null)) {
+            for (retries in listOf(true, false)) {
+                val raw = NetworkCause.describe(ContactDeletionFailures.reason(200, protonCode), null)!!
+                assertEquals("$protonCode retries=$retries", R.string.error_request_rejected, SyncNotificationHelper.friendlyMessageRes(raw, retries))
             }
         }
     }
@@ -198,19 +290,48 @@ class ContactDeletionFailuresTest {
     @Test
     fun `a deletion Proton refused or did not get is reported, and one it took is forgotten`() {
         val deletion = squash(code(body("private suspend fun uploadLocalDeletion(")))
-        val forgotten = deletion.indexOf(
-            "if (response.isSuccessful) { ContactDeletionFailures.forget( androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, rawContactId )"
+        // Proton's answer for the contact decides, not the status alone (B-014, 2.2.10).
+        val read = deletion.indexOf(
+            "val answer = if (response.isSuccessful) ContactDeletionFailures.answerOf(response.body(), mapping.protonContactId) else null"
         )
+        val refused = deletion.indexOf(
+            "if (answer != null && answer.verdict == ContactDeletionFailures.Verdict.REFUSED) {"
+        )
+        assertTrue(deletion, read >= 0 && refused > read)
+        assertTrue(deletion, deletion.contains(
+            "reportDeletionNotSent(parentAccountName, syncResult, rawContactId, response.code(), null, answer.code) } else if (answer != null) {"
+        ))
+        val forgotten = deletion.indexOf(
+            "ContactDeletionFailures.forget( androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, rawContactId )"
+        )
+        assertTrue(deletion, forgotten > deletion.indexOf("} else if (answer != null) {"))
         assertTrue(deletion, forgotten >= 0 && forgotten < deletion.indexOf("contactSyncDao.deleteByProtonId(parentAccountName, mapping.protonContactId)"))
-        assertTrue(deletion, deletion.contains("it stays pending\" ) reportDeletionNotSent(parentAccountName, syncResult, rawContactId, response.code(), null) }"))
-        // The tombstone is still removed only once Proton took the deletion.
-        assertEquals(deletion, 1, Regex(Regex.escape("provider.delete(")).findAll(deletion).count())
+        // An answer that failed as a request: read once, off the suspend function, with its Code (2.2.10).
+        assertTrue(deletion, deletion.contains(
+            "} else { deletionNotTaken(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response) }"
+        ))
+        val notTaken = squash(code(body("private fun deletionNotTaken(")))
+        assertTrue(notTaken, notTaken.contains("val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }"))
+        assertTrue(notTaken, notTaken.trimEnd().endsWith(
+            "reportDeletionNotSent( parentAccountName, syncResult, rawContactId, response.code(), null, " +
+                "errorCode = me.proton.sync.api.ProtonApiError.parse(errorBody)?.first )"
+        ))
+        // The tombstone is still removed only once Proton took the deletion (a failure of that removal is the phone's, after
+        // the deletion went: logged, and the next upload removes the row with the other unmapped tombstones).
+        assertEquals(deletion, 1, Regex(Regex.escape("removeSentTombstone(account, provider, rawContactId)")).findAll(deletion).count())
+        assertTrue(deletion, deletion.indexOf("removeSentTombstone(") > deletion.indexOf("contactSyncDao.deleteByProtonId(parentAccountName, mapping.protonContactId)"))
+        val tombstone = squash(code(body("private fun removeSentTombstone(")))
+        assertEquals(tombstone, 1, Regex(Regex.escape("provider.delete(")).findAll(tombstone).count())
         assertFalse(deletion, deletion.contains("clearContactDirtyFlag"))
 
         val loop = squash(code(body("private suspend fun uploadDirtyContacts(")))
-        assertTrue(loop, loop.contains(
+        // A deletion that threw is settled off the loop since 2.2.10 (contactUploadThrew, the ART limits), its own branch
+        // first; the next one (the connection or the device for a new contact or an edit) never takes a deletion.
+        assertTrue(loop, loop.contains("} catch (e: Exception) { contactUploadThrew(e, account, parentAccountName, provider, syncResult, rawContactId, deleted,"))
+        val threw = squash(code(body("private fun contactUploadThrew(")))
+        assertTrue(threw, threw.trimStart().contains(
             "if (deleted == 1) { SyncLog.e(TAG, \"Failed to send the deletion of contact \$rawContactId; retrying next sync\", e) " +
-                "reportDeletionNotSent(parentAccountName, syncResult, rawContactId, null, e) } else if (mapping == null) {"
+                "reportDeletionNotSent(parentAccountName, syncResult, rawContactId, null, e) } else if (ContactUploadRefusals.isPassingThrow(e)) {"
         ))
         // After the loop, the counts of deletions no longer pending go.
         assertTrue(loop, loop.contains("deleteUnmappedTombstones(account, provider, orphanedDeletedIds) pruneDeletionRefusals(parentAccountName, dirtyContacts)"))
@@ -220,11 +341,11 @@ class ContactDeletionFailuresTest {
     fun `the run fails exactly where the rule says, with the reason and its cause`() {
         val report = squash(code(body("private fun reportDeletionNotSent(")))
         assertTrue(report, report.contains(
-            "val refusals = if (httpCode != null && ContactDeletionFailures.isRefusal(httpCode)) { ContactDeletionFailures.recordRefusal("
+            "val refusals = if (httpCode != null && ContactDeletionFailures.isRefusal(httpCode, errorCode)) { ContactDeletionFailures.recordRefusal("
         ))
         assertTrue(report, report.contains(
-            "if (ContactDeletionFailures.failsRun(httpCode, cause, refusals)) { syncResult.stats.numIoExceptions++ " +
-                "SyncUtils.recordSwallowedFailure(\"contacts\", parentAccountName, ContactDeletionFailures.reason(httpCode), cause) }"
+            "if (ContactDeletionFailures.failsRun(httpCode, cause, refusals, errorCode)) { syncResult.stats.numIoExceptions++ " +
+                "SyncUtils.recordSwallowedFailure(\"contacts\", parentAccountName, ContactDeletionFailures.reason(httpCode, protonCode), cause) }"
         ))
         assertEquals(report, 1, Regex(Regex.escape("numIoExceptions++")).findAll(report).count())
         val prune = squash(code(body("private fun pruneDeletionRefusals(")))

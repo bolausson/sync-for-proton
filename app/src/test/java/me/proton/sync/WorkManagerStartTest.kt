@@ -105,15 +105,16 @@ class WorkManagerStartTest {
         assertTrue(toCacheFile.contains("} catch (e: IllegalArgumentException) {"))
         assertTrue(toCacheFile.contains("if (unregisteredAppProviders(context).isNullOrEmpty()) throw e"))
         assertTrue(toCacheFile.contains("throw NeedsPhoneRestart(e)"))
-        // The log viewer's share button, and Send report to developer in settings: the restart's own catch comes before
-        // the one that shows the error's text, and its answer goes through the same helper (MessageDialogRuleTest).
+        // The log viewer's share button, and Send report to developer in settings and, since 2.2.10, on the recovery
+        // screen: the restart's own catch comes before the one that shows the error's text, and its answer goes through
+        // the same helper (MessageDialogRuleTest).
         for ((path, post) in listOf(
-            "settings/LogViewerActivity.kt" to "handler.post {",
-            "settings/SyncSettingsActivity.kt" to "runOnUiThread {",
+            "settings/LogViewerActivity.kt" to "handler.post { AppDialogBuilder.showMessage(this",
+            "settings/SendReport.kt" to "activity.runOnUiThread { AppDialogBuilder.showMessage(activity",
         )) {
             val text = squash(source(path))
             val restart = text.indexOf("} catch (_: me.proton.sync.DebugLog.NeedsPhoneRestart) {")
-            val shown = text.indexOf("$post AppDialogBuilder.showMessage(this, R.string.error_log_share_restart) }", restart)
+            val shown = text.indexOf("$post, R.string.error_log_share_restart) }", restart)
             val general = text.indexOf("} catch (e: Exception) {", restart)
             assertTrue(path, restart >= 0 && shown > restart && general > shown)
         }

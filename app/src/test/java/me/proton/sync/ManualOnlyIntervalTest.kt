@@ -89,6 +89,37 @@ class ManualOnlyIntervalTest {
     private fun armsOnStartup(storedSeconds: Long, enabled: Boolean): Boolean =
         SyncUtils.periodicSyncWanted(enabled, storedSeconds, syncAllowed = true)
 
+    /**
+     * One rule for Manual only (2.2.10, SyncPreferences.isManualOnlyInterval): -1 and any period of 0 or below. Until
+     * then a stored 0 (only a hand-edited backup can hold one) armed no periodic sync and the card said Manual only,
+     * while the rest of the app read only a negative value so: Android's own runs went ahead (endsUnaskedRun), the
+     * settings syncs were sent (requestBackgroundSync), the failure texts promised a retry (userSyncRetriesFor) and the
+     * catch-up asked for an ordinary, retried sync (requestCatchUpSyncs).
+     */
+    @Test
+    fun `a period of 0 is Manual only for every reader`() {
+        assertTrue("0 must not arm", !armsOnStartup(0L, enabled = true))
+        assertTrue(!SyncUtils.periodicSyncWanted(enabled = true, seconds = -5L, syncAllowed = true))
+        // The catch-up: a first sync the gate dropped is owed, nothing else; as for -1.
+        for (master in listOf(true, false)) {
+            assertEquals(SyncScheduling.CatchUp.MANUAL, SyncScheduling.catchUpRequest(0L, true, masterSyncOn = master, everSynced = false, paused = false))
+            assertEquals(SyncScheduling.CatchUp.NONE, SyncScheduling.catchUpRequest(0L, true, masterSyncOn = master, everSynced = true, paused = false))
+        }
+        // Every reader asks the rule; none compares the stored interval itself any more.
+        fun src(path: String) = java.io.File("src/main/java/me/proton/sync/$path").readText().replace("\r\n", "\n")
+        val scheduling = src("SyncScheduling.kt")
+        val isManualOnly = scheduling.substringAfter("private fun isManualOnly(").substringBefore("\n\n")
+        assertTrue(isManualOnly, isManualOnly.contains("SyncPreferences.isManualOnlyInterval("))
+        val catchUp = scheduling.substringAfter("internal fun catchUpRequest(").substringBefore("\n    }\n")
+        assertTrue(catchUp, catchUp.contains("SyncPreferences.isManualOnlyInterval(storedIntervalSeconds) ->"))
+        for (old in listOf("interval < 0", "storedIntervalSeconds < 0", ") < 0\n")) assertTrue(old, !scheduling.contains(old))
+        assertTrue(scheduling.contains("SyncPreferences.isManualOnlyInterval(interval) -> \"manual (${'$'}{interval}s)\""))
+        assertTrue(src("SyncUtils.kt").contains("syncAllowed && enabled && !SyncPreferences.isManualOnlyInterval(seconds)"))
+        assertTrue(src("settings/CardValueLabels.kt").contains("if (SyncPreferences.isManualOnlyInterval(seconds)) {"))
+        val apply = src("settings/SyncSettingsActivity.kt").substringAfter("private fun applySyncInterval(").substringBefore("\n    }\n")
+        assertTrue(apply, apply.contains("SyncPreferences.isManualOnlyInterval(seconds) -> \"set to Manual only"))
+    }
+
     /** And the half that must keep working: every real interval still schedules, unchanged. */
     @Test
     fun `real intervals are unaffected`() {
@@ -98,5 +129,23 @@ class ManualOnlyIntervalTest {
         for (seconds in listOf(900L, 1800L, 3600L, 7200L, 14400L, 21600L, 43200L, 86400L)) {
             assertTrue("$seconds must still schedule", schedules(toMinutes(seconds)))
         }
+    }
+
+    /**
+     * Every caller converts through the shipped function, as its comment promises: until 2.2.10 the Fallback full sync
+     * pickers still divided inline (harmless there, the -1 being handled first), so the promise was not yet true. Both
+     * pickers share one handler since 2.2.10 (SyncSettingsActivity.bindFallbackRow): its Off and its period.
+     */
+    @Test
+    fun `no caller converts stored seconds to the schedulers' minutes inline`() {
+        val sources = listOf("main", "direct", "play", "debug").flatMap { set ->
+            java.io.File("src/$set/java").walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        }
+        val calls = sources.flatMap { f ->
+            Regex("SyncWorker\\.scheduleForAccount\\(([^\\n]*)\\)").findAll(f.readText()).map { f.name to it.groupValues[1] }.toList()
+        }
+        assertTrue(calls.toString(), calls.size >= 2)
+        assertTrue(calls.toString(), calls.contains("SyncSettingsActivity.kt" to "this, account.name, type, SyncWorker.intervalMinutesFor(seconds)"))
+        assertEquals(emptyList<Pair<String, String>>(), calls.filter { (_, args) -> args.contains("/ 60") || args.contains("/60") })
     }
 }

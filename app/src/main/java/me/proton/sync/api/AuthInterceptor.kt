@@ -47,6 +47,8 @@ class AuthInterceptor internal constructor(
         if (accountName != null) {
             requestBuilder.protonAccountName(accountName)
         }
+        // And with the mark that tells an attempt without an answer, should OkHttp repeat this call by itself. A tag too.
+        UnansweredAttempt.watch(requestBuilder, originalRequest)
 
         // The sign-in screen this request belongs to (a Retrofit tag of its own type, never sent): set on every call
         // of a sign-in, null on everything else.
@@ -87,7 +89,9 @@ class AuthInterceptor internal constructor(
         // to avoid thundering-herd resumption when many parallel callers retry together.
         var response = debugSignIn(originalRequest, isAuthEndpoint, requestBuilder)
             ?: debugVerificationRequired(originalRequest, isAuthEndpoint, accountName, signInOwner)
-            ?: chain.proceed(requestBuilder.build())
+            ?: debugSessionEnded(chain, requestBuilder.build(), isAuthEndpoint || carriesOwnAuth || signInOwner != null)
+            ?: debugRefusal(originalRequest, isAuthEndpoint, accountName, signInOwner)
+            ?: chain.proceed(requestBuilder.build()).also { debugLoseAnswer(it, originalRequest, isAuthEndpoint, accountName, signInOwner) }
         var attempt = 0
         while (response.code == 429 && attempt < MAX_429_RETRIES) {
             val serverHint = response.header("Retry-After")?.toLongOrNull()
@@ -155,6 +159,92 @@ class AuthInterceptor internal constructor(
             .message("Unprocessable Entity")
             .body(DEBUG_VERIFICATION_BODY.toResponseBody("application/json".toMediaType()))
             .build()
+    }
+
+    /**
+     * The debug build's refusal fixture (B-030, 2.2.10; RefusalFixture): Proton's refusal for the upload or the deletion
+     * of the one event or contact armed for [accountName], answered here without the network, and logged with what it
+     * answered (ids only). Never for a sign-in's call or one without an account. Null unless that debug-only fixture
+     * armed a target for the account; release builds have no code that arms one. The body is read only for a request
+     * whose method and path can be one of the target's.
+     */
+    private fun debugRefusal(
+        request: Request,
+        isAuthEndpoint: Boolean,
+        accountName: String?,
+        signInOwner: HumanVerification.SignInOwner?,
+    ): Response? {
+        if (isAuthEndpoint || accountName == null || signInOwner != null) return null
+        val target = RefusalFixture.targetOf(accountName) ?: return null
+        val answer = RefusalFixture.answerFor(target, request.method, request.url.pathSegments) { bodyText(request) }
+            ?: return null
+        warn("refusal-fixture answered ${answer.what} of $accountName: HTTP ${answer.code} (${target.mode.word})")
+        return Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(answer.code)
+            .message(
+                when (answer.code) {
+                    200 -> "OK"
+                    400 -> "Bad Request"
+                    else -> "Unprocessable Entity"
+                }
+            )
+            .body(answer.body.toResponseBody("application/json".toMediaType()))
+            .build()
+    }
+
+    /**
+     * The refusal fixture's lost mode (RefusalFixture.Mode.LOST, 2.2.10, round 11): Proton's answer ([response]) to the upload
+     * or the deletion of the one event or contact armed for [accountName] is dropped and the call ends as a read timeout does,
+     * as when the connection is cut after Proton took the request. Logged with what it was (ids only) and the status it had.
+     * Does nothing for any other request, and unless that debug-only fixture armed a target, as [debugRefusal].
+     */
+    private fun debugLoseAnswer(
+        response: Response,
+        request: Request,
+        isAuthEndpoint: Boolean,
+        accountName: String?,
+        signInOwner: HumanVerification.SignInOwner?,
+    ) {
+        if (isAuthEndpoint || accountName == null || signInOwner != null) return
+        val target = RefusalFixture.targetOf(accountName) ?: return
+        val what = RefusalFixture.losesAnswer(target, request.method, request.url.pathSegments) { bodyText(request) } ?: return
+        warn("refusal-fixture lost Proton's answer to $what of $accountName: HTTP ${response.code} (${target.mode.word})")
+        response.close()
+        throw java.net.SocketTimeoutException("timeout (refusal fixture, debug build)")
+    }
+
+    /** The request's body as text, for [debugRefusal]: Retrofit's bodies can be written more than once. */
+    private fun bodyText(request: Request): String? = try {
+        val buffer = okio.Buffer()
+        request.body?.writeTo(buffer)
+        buffer.readUtf8()
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * The debug build's session-refusal fixture (B-023, 2.2.10; SessionRefusals.debugEndedSession): a request that goes out
+     * with the fixture's session gets the 401 of a session Proton ended, without the network. OkHttp hands a 401 to
+     * TokenRefreshAuthenticator only below this interceptor, so it is handed over here, as OkHttp would: its refresh of that
+     * session is answered as refused (HTTP 422, Code 10013), also without the network, which ends the session as a real
+     * refusal does. A retry it builds (a session a new sign-in stored meanwhile) goes out for real. Never for an auth
+     * endpoint, a sign-in's own call or a request with its own credentials ([exempt]: ending a session the app no longer
+     * uses goes to Proton). Null unless that debug-only fixture is armed; release builds have no code that arms it.
+     */
+    private fun debugSessionEnded(chain: Interceptor.Chain, request: Request, exempt: Boolean): Response? {
+        val ended = SessionRefusals.debugEndedSession ?: return null
+        if (exempt || request.header("x-pm-uid") != ended.uid) return null
+        val unauthorized = Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(401)
+            .message("Unauthorized")
+            .body(SessionRefusals.DEBUG_UNAUTHORIZED_BODY.toResponseBody("application/json".toMediaType()))
+            .build()
+        val retry = ended.onUnauthorized(unauthorized) ?: return unauthorized
+        return chain.proceed(retry)
     }
 
     /**

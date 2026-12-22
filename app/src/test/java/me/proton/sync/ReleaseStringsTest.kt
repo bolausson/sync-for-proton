@@ -24,6 +24,15 @@ class ReleaseStringsTest {
     }
 
     private val mainKeys = listOf(
+        // 2.2.10: the recovery screen and its notification (RecoveryActivity, RecoveryNotice).
+        "recovery_title", "recovery_notification_text", "recovery_text_lost", "recovery_text_not_answering",
+        "recovery_text_incomplete", "recovery_not_affected", "recovery_not_affected_waiting", "recovery_nothing_waiting",
+        "recovery_not_on_proton", "recovery_cannot_tell", "recovery_only_here", "recovery_copy_title", "recovery_copy_text",
+        "recovery_copy_contacts", "recovery_copy_events", "recovery_saving", "recovery_saved", "recovery_not_saved",
+        "recovery_too_large", "recovery_unfinished", "recovery_no_permission", "recovery_setup_title", "recovery_setup_text", "recovery_setup_button", "recovery_setup_question",
+        "recovery_setup_uploaded_later", "recovery_setup_contact_twice", "recovery_try_again",
+        // 2.2.10: why a birthday entered with its birth year 1958 does not go up (ProtonDates).
+        "notification_events_rejected_date",
         // B-031: "(no title)" of its own for the rejection notices and the new-event prompt
         "notification_events_rejected_untitled",
         "notification_new_event_hold_untitled",
@@ -106,6 +115,40 @@ class ReleaseStringsTest {
         "info_2fa_after_captcha",
         // B-096: the debug log cannot be shared until the phone restarts.
         "error_log_share_restart",
+        // 2.2.10: the lasting notices of contact edits and event uploads that could not be saved to Proton at three syncs.
+        "notification_contacts_edit_refused_title",
+        "notification_contacts_edit_refused_summary",
+        "notification_events_upload_refused_title",
+        "notification_events_upload_refused_summary",
+        // 2.2.10 (B-115): the last-backup line gives the date and the result their own sentences, and a failure the app
+        // knows reads as a sentence instead of its code; a run that wrote nothing says why (nothing selected, nothing
+        // read, nothing found), and 2.2.9's record of one, which did not, says only that nothing was saved.
+        "backup_last_run",
+        "backup_last_run_date",
+        "backup_result_failed_because",
+        "backup_failure_no_accounts",
+        "backup_failure_nothing_selected",
+        "backup_failure_nothing_read",
+        "backup_failure_nothing_found",
+        "backup_failure_nothing_saved",
+        "backup_failure_no_passphrase",
+        "backup_failure_passphrase_unreadable",
+        "backup_failure_write_failed",
+        "backup_failure_timeout",
+        // 2.2.10 (B-122): an interval in whole hours the picker does not offer, and the hint of the custom day count,
+        // English in every language until then; the custom day count's message, one sentence of its own (it was
+        // dialog_message_enter_value around label_days, wrong in ten languages).
+        "label_hours_format",
+        "hint_custom_days",
+        "dialog_message_enter_days",
+        // 2.2.10: the account card's header tells TalkBack whether it is open and what a double-tap does (the arrow
+        // was named "Expand" in both states).
+        "label_collapse",
+        "label_state_expanded",
+        "label_state_collapsed",
+        // 2.2.10: no colon in a new account's name, at the alias prompt or in the Display name rename (KeyManager keeps an
+        // account's rings under "<name>:...", AccountIdentity.hasKeySeparator).
+        "error_display_name_colon",
     )
 
     private val directKeys = listOf(
@@ -146,6 +189,10 @@ class ReleaseStringsTest {
         // 2.2.0, before release: a skipped scheduled backup has a line of its own (backup_last_skipped_auto_sync_off)
         // instead of a result that took the last backup's place.
         "backup_result_skipped_auto_sync_off",
+        // 2.2.10 (B-122): a day count of 0 reads as 1 day (SyncPreferences.calendarRangeDays), no longer "All"; and the
+        // custom value dialog takes days only, no interval list offering a custom one. Its message is one sentence of
+        // its own, dialog_message_enter_days: "Enter value in %s:" around the word "days" read wrong in ten languages.
+        "label_all", "label_minutes", "dialog_message_enter_value", "label_days",
     )
 
     /** values plus every values-xx that has a strings.xml: English and the 24 translations. */

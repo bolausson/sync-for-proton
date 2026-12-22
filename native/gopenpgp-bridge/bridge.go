@@ -43,6 +43,7 @@ package bridge
 
 import (
 	"errors"
+	"sync"
 
 	"github.com/ProtonMail/gopenpgp/v3/constants"
 	"github.com/ProtonMail/gopenpgp/v3/crypto"
@@ -108,8 +109,95 @@ func KeyVersion(armoredKey string) int {
 // thousands of items per run (measured: over 1000 calendar events on one account), and re-parsing
 // and re-unlocking a key for each would be pointlessly slow. KeyManager caches its rings per account
 // for the same reason.
+//
+// Safe for concurrent use, Close included (2.2.10, B-113). KeyManager shares one ring between the contacts and the
+// calendar sync of an account, adds keys to it while they run, and closes rings a sync may be using: at account
+// removal, at a backup import that replaces an account, and when a calendar's encryption key is replaced. Every
+// method therefore reaches the keys only between use and done, which count it as running; Close wipes the keys at once
+// when nothing runs, else the last running operation wipes them as it ends. The wipe zeroes key memory in place, and
+// under a running operation it crashed the app (a nil pointer in circl's ML-KEM key) or let a signature made with
+// half-zeroed keys pass as valid. Calls that start after Close fail with "key ring is closed", as before.
 type KeyRing struct {
+	// mu guards the fields below, held only for a moment and never during an operation, so Close never waits for one.
+	mu sync.Mutex
 	kr *crypto.KeyRing
+	// inUse counts the operations running on kr; closed is set by Close. The keys are wiped once both allow it.
+	inUse  int
+	closed bool
+}
+
+var errRingClosed = errors.New("key ring is closed")
+
+// use hands an operation the ring's keys and counts it as running until it calls done. Nil once the ring is closed
+// (also for a nil ring, or one Java made with the bound no-argument constructor), and then the operation must not run.
+func (k *KeyRing) use() *crypto.KeyRing {
+	if k == nil {
+		return nil
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.closed || k.kr == nil {
+		return nil
+	}
+	k.inUse++
+	return k.kr
+}
+
+// done ends an operation use let start. The last one to end after Close wipes the keys.
+func (k *KeyRing) done() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.inUse--
+	if k.closed && k.inUse == 0 {
+		k.wipe()
+	}
+}
+
+// isOpen reports whether Close has not been called yet, for a cheap check before work that takes a while.
+func (k *KeyRing) isOpen() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return !k.closed && k.kr != nil
+}
+
+// wipe zeroes every private key of the ring and drops it. Only with mu held and no operation running.
+func (k *KeyRing) wipe() {
+	if k.kr == nil {
+		return
+	}
+	wipePostQuantumKeys(k.kr)
+	k.kr.ClearPrivateParams()
+	k.kr = nil
+}
+
+// add puts the key open makes into the ring (2.2.10, B-113). The key is opened outside the lock, since unlocking takes
+// a while, and goes in copy on write: the grown list is a new crypto.KeyRing holding the same key objects, so an
+// operation still reading the old list never sees it change under it (gopenpgp's AddKey appends in place). Every key
+// of an older list is in the newest one, which is the one the wipe goes through. A ring closed meanwhile refuses the
+// key and wipes it, so it does not wait for the garbage collector either.
+func (k *KeyRing) add(open func() (*crypto.Key, error)) error {
+	if !k.isOpen() {
+		return errRingClosed
+	}
+	key, err := open()
+	if err != nil {
+		return err
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.closed || k.kr == nil {
+		wipeKey(key)
+		return errRingClosed
+	}
+	grown := &crypto.KeyRing{FirstKeyID: k.kr.FirstKeyID}
+	for _, held := range append(k.kr.GetKeys(), key) {
+		if err := grown.AddKey(held); err != nil {
+			wipeKey(key)
+			return err
+		}
+	}
+	k.kr = grown
+	return nil
 }
 
 // NewKeyRing unlocks an armored private key with the given passphrase and returns a handle.
@@ -154,43 +242,37 @@ func NewEmptyKeyRing() *KeyRing {
 // TWO primary user keys (a v4 and a v6) — Proton's own clients pass the whole set when decrypting
 // rather than choosing one. Supporting that is the point of this method.
 func (k *KeyRing) AddKey(armoredPrivateKey string, passphrase string) error {
-	if k.kr == nil {
-		return errors.New("key ring is closed")
-	}
-	key, err := crypto.NewPrivateKeyFromArmored(armoredPrivateKey, []byte(passphrase))
-	if err != nil {
-		return err
-	}
-	return k.kr.AddKey(key)
+	return k.add(func() (*crypto.Key, error) {
+		return crypto.NewPrivateKeyFromArmored(armoredPrivateKey, []byte(passphrase))
+	})
 }
 
 // AddPublicKey adds an armored public key to this ring.
 func (k *KeyRing) AddPublicKey(armoredPublicKey string) error {
-	if k.kr == nil {
-		return errors.New("key ring is closed")
-	}
-	key, err := crypto.NewKeyFromArmored(armoredPublicKey)
-	if err != nil {
-		return err
-	}
-	return k.kr.AddKey(key)
+	return k.add(func() (*crypto.Key, error) {
+		return crypto.NewKeyFromArmored(armoredPublicKey)
+	})
 }
 
 // CountKeys reports how many keys are in the ring, so the Kotlin side can log what it built.
 func (k *KeyRing) CountKeys() int {
-	if k.kr == nil {
+	kr := k.use()
+	if kr == nil {
 		return 0
 	}
-	return k.kr.CountEntities()
+	defer k.done()
+	return kr.CountEntities()
 }
 
 // ArmoredPublicKey exports this ring's first key as an armored public key. Proton needs the
 // public half when registering a calendar or addressing an attendee.
 func (k *KeyRing) ArmoredPublicKey() (string, error) {
-	if k.kr == nil {
-		return "", errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return "", errRingClosed
 	}
-	keys := k.kr.GetKeys()
+	defer k.done()
+	keys := kr.GetKeys()
 	if len(keys) == 0 {
 		return "", errors.New("key ring is empty")
 	}
@@ -199,10 +281,21 @@ func (k *KeyRing) ArmoredPublicKey() (string, error) {
 
 // Close releases the underlying key material. gomobile objects are garbage collected, but private
 // keys should not wait for a finalizer.
+//
+// The post-quantum keys are zeroed first (2.2.10, B-113): gopenpgp's ClearPrivateParams has no case for them and
+// returned without touching a v6 key's secrets. See pqc_wipe.go for what is reached and what cannot be.
+//
+// Never under a running operation (2.2.10, B-113): with one running, Close only marks the ring closed and returns, and
+// the operation wipes the keys as it ends (see KeyRing). Calling it again does nothing.
 func (k *KeyRing) Close() {
-	if k.kr != nil {
-		k.kr.ClearPrivateParams()
-		k.kr = nil
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.closed {
+		return
+	}
+	k.closed = true
+	if k.inUse == 0 {
+		k.wipe()
 	}
 }
 
@@ -216,10 +309,12 @@ func (k *KeyRing) Close() {
 // signatures against separate address keys at a higher level, and conflating the two would change
 // behaviour during a migration whose whole purpose is to change nothing observable.
 func (k *KeyRing) DecryptArmored(armoredMessage string) (string, error) {
-	if k.kr == nil {
-		return "", errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return "", errRingClosed
 	}
-	handle, err := crypto.PGP().Decryption().DecryptionKeys(k.kr).New()
+	defer k.done()
+	handle, err := crypto.PGP().Decryption().DecryptionKeys(kr).New()
 	if err != nil {
 		return "", err
 	}
@@ -236,10 +331,12 @@ func (k *KeyRing) DecryptArmored(armoredMessage string) (string, error) {
 // them before calling this. Kotlin's KeyManager.decryptBinary and decryptBinaryWithAllKeys pass the
 // concatenated packets straight through to it.
 func (k *KeyRing) DecryptBinary(combined []byte) (string, error) {
-	if k.kr == nil {
-		return "", errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return "", errRingClosed
 	}
-	handle, err := crypto.PGP().Decryption().DecryptionKeys(k.kr).New()
+	defer k.done()
+	handle, err := crypto.PGP().Decryption().DecryptionKeys(kr).New()
 	if err != nil {
 		return "", err
 	}
@@ -318,10 +415,12 @@ func (s *SessionKey) AlgorithmID() (int, error) {
 // DecryptSessionKey recovers the session key from a Proton SharedKeyPacket (a PKESK), trying every
 // key in the ring. This replaces a hand-written packet parser plus RFC 6637/3394 implementation.
 func (k *KeyRing) DecryptSessionKey(keyPacket []byte) (*SessionKey, error) {
-	if k.kr == nil {
-		return nil, errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return nil, errRingClosed
 	}
-	handle, err := crypto.PGP().Decryption().DecryptionKeys(k.kr).New()
+	defer k.done()
+	handle, err := crypto.PGP().Decryption().DecryptionKeys(kr).New()
 	if err != nil {
 		return nil, err
 	}
@@ -338,13 +437,15 @@ func (k *KeyRing) DecryptSessionKey(keyPacket []byte) (*SessionKey, error) {
 // wrapped once per attendee. Caching the POST-rewrap key packet rather than the pre-rewrap one
 // matters — see KeyManager, which learned that the hard way.
 func (k *KeyRing) EncryptSessionKey(sessionKey *SessionKey) ([]byte, error) {
-	if k.kr == nil {
-		return nil, errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return nil, errRingClosed
 	}
+	defer k.done()
 	if sessionKey == nil || sessionKey.sk == nil {
 		return nil, errors.New("session key is empty")
 	}
-	handle, err := crypto.PGP().Encryption().Recipients(k.kr).New()
+	handle, err := crypto.PGP().Encryption().Recipients(kr).New()
 	if err != nil {
 		return nil, err
 	}
@@ -360,10 +461,12 @@ func EncryptDataWithSessionKey(sessionKey *SessionKey, plaintext string) ([]byte
 // EncryptDataWithSessionKeyAndSign is EncryptDataWithSessionKey with an inline signature from the
 // signing ring, for the flows where Proton requires the body to be signed inside the ciphertext.
 func EncryptDataWithSessionKeyAndSign(sessionKey *SessionKey, plaintext string, signingRing *KeyRing) ([]byte, error) {
-	if signingRing == nil || signingRing.kr == nil {
+	signer := signingRing.use()
+	if signer == nil {
 		return nil, errors.New("signing key ring is closed")
 	}
-	return encryptWithSessionKey(sessionKey, plaintext, signingRing.kr)
+	defer signingRing.done()
+	return encryptWithSessionKey(sessionKey, plaintext, signer)
 }
 
 func encryptWithSessionKey(sessionKey *SessionKey, plaintext string, signer *crypto.KeyRing) ([]byte, error) {
@@ -457,17 +560,21 @@ func (k *KeyRing) Encrypt(plaintext string) (*EncryptedMessage, error) {
 
 // EncryptAndSign encrypts plaintext to this ring's keys and signs it with the signing ring.
 func (k *KeyRing) EncryptAndSign(plaintext string, signingRing *KeyRing) (*EncryptedMessage, error) {
-	if signingRing == nil || signingRing.kr == nil {
+	signer := signingRing.use()
+	if signer == nil {
 		return nil, errors.New("signing key ring is closed")
 	}
-	return k.encrypt(plaintext, signingRing.kr)
+	defer signingRing.done()
+	return k.encrypt(plaintext, signer)
 }
 
 func (k *KeyRing) encrypt(plaintext string, signer *crypto.KeyRing) (*EncryptedMessage, error) {
-	if k.kr == nil {
-		return nil, errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return nil, errRingClosed
 	}
-	builder := crypto.PGP().Encryption().Recipients(k.kr)
+	defer k.done()
+	builder := crypto.PGP().Encryption().Recipients(kr)
 	if signer != nil {
 		builder = builder.SigningKeys(signer)
 	}
@@ -554,10 +661,12 @@ func (k *KeyRing) SignDetachedRaw(data []byte) ([]byte, error) {
 }
 
 func (k *KeyRing) signDetached(data []byte, encoding int8) ([]byte, error) {
-	if k.kr == nil {
-		return nil, errors.New("key ring is closed")
+	kr := k.use()
+	if kr == nil {
+		return nil, errRingClosed
 	}
-	handle, err := crypto.PGP().Sign().SigningKeys(k.kr).Detached().New()
+	defer k.done()
+	handle, err := crypto.PGP().Sign().SigningKeys(kr).Detached().New()
 	if err != nil {
 		return nil, err
 	}
@@ -571,10 +680,12 @@ func (k *KeyRing) signDetached(data []byte, encoding int8) ([]byte, error) {
 // signature as "unverified" and carries on, rather than aborting the sync — a stricter contract
 // here would change behaviour that field use has already settled.
 func (k *KeyRing) VerifyDetachedArmored(data string, armoredSignature string) bool {
-	if k.kr == nil {
+	kr := k.use()
+	if kr == nil {
 		return false
 	}
-	handle, err := crypto.PGP().Verify().VerificationKeys(k.kr).New()
+	defer k.done()
+	handle, err := crypto.PGP().Verify().VerificationKeys(kr).New()
 	if err != nil {
 		return false
 	}

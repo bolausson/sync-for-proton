@@ -24,6 +24,9 @@ import androidx.appcompat.widget.LinearLayoutCompat
  * The buttons: the dialog theme (Material's TextButton.Dialog) gives them one line with "...", even when the button bar
  * stacks them, which cut long labels (Bulgarian "Don't remind me", Greek name repair, "Move to <calendar>"). Here a
  * label that does not fit wraps, still in capitals.
+ *
+ * Title and buttons hyphenate (2.2.10, B-032): a word wider than its line breaks at a syllable with a hyphen instead of
+ * between two letters with no mark.
  */
 class AppDialogBuilder(context: Context) : AlertDialog.Builder(context) {
 
@@ -34,8 +37,12 @@ class AppDialogBuilder(context: Context) : AlertDialog.Builder(context) {
         // create() would miss the views installed here, so the app sets none ([DialogBuilderSourceTest]): its one later
         // change is the text of a message that exists from the start.
         dialog.create()
-        dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.let(::showWholeTitle)
-        for (which in BUTTONS) dialog.getButton(which)?.let(::wrapLabel)
+        // A word of the title wider than its line breaks at a syllable, with a hyphen, not between two letters (2.2.10,
+        // B-032: LabelHyphenation). One cut with "..." is never drawn (showWholeTitle), so no hyphen can follow one.
+        dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.let { LabelHyphenation.set(it); showWholeTitle(it) }
+        // Material's dialog buttons space their letters, so a label's soft hyphens wait until a word needs them (2.2.10,
+        // B-032: SoftHyphenViews).
+        for (which in BUTTONS) dialog.getButton(which)?.let { wrapLabel(it); SoftHyphenViews.showWhenNeeded(it) }
         letMessageGiveWay(dialog)
         return dialog
     }

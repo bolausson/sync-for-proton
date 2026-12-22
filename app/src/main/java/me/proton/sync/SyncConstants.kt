@@ -57,6 +57,13 @@ object SyncConstants {
     const val EXTRA_REQUEST_ID = "requestId"
 
     /**
+     * Set only by SyncScheduling.requestFollowUpSync, on the one more calendar sync a run asks for when a change on the phone
+     * waits for Proton's version of its event, which that run did not download: a run asked for this way never asks for
+     * another, so the two cannot keep each other going (2.2.10, review finding R11FIX-REV-3). Read by nothing else.
+     */
+    const val EXTRA_FOLLOW_UP = "followUp"
+
+    /**
      * Set on every sync request this app makes, put where SyncScheduling builds them (manualExtras for the user's syncs
      * and the full re-syncs, requestBackgroundSync, catchUpExtras), so that a run can tell the app's own request from
      * one Android starts by itself: when its automatic sync or a type's switch is turned on, or from a periodic sync
@@ -194,8 +201,8 @@ object SyncConstants {
 
     /**
      * The schedule of an account whose interval was never chosen (event_loop_interval_<account> unset),
-     * as SyncUtils.applyPeriodicSync and SyncScheduling (the catch-up sync, the Manual only check) read it.
-     * Never armed directly.
+     * as SyncUtils.applyPeriodicSync and SyncScheduling (the catch-up sync, the Manual only check) read it,
+     * and the account card's Sync interval row shows it (settings.CardValueLabels). Never armed directly.
      */
     const val DEFAULT_INITIAL_PERIODIC_SYNC_SECONDS = 3600L
 

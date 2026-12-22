@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Contacts too large for the phone's contacts storage, and the rule that decides when the download
@@ -44,6 +45,31 @@ class ContactDownloadHoldsTest {
         val new = ContactDownloadHolds.Hold("p", 100, onPhone = false)
         assertTrue(ContactDownloadHolds.skips(new, 100, hasLocalRow = false, localEditPending = false))
         assertFalse(ContactDownloadHolds.skips(null, 100, hasLocalRow = false, localEditPending = false))
+    }
+
+    @Test
+    fun `over once the phone's version is Proton's, and the notice is brought up to date in that sync`() {
+        // Held at 100 with an older copy on the phone, which the user edited and kept ("Keep mine"): Proton has it since 150.
+        val prefs = FakePrefs()
+        ContactDownloadHolds.hold(prefs, account, ContactDownloadHolds.Hold("kept", 100, onPhone = true))
+        ContactDownloadHolds.hold(prefs, account, ContactDownloadHolds.Hold("other", 120, onPhone = true))
+        val atStart = ContactDownloadHolds.all(prefs, account)
+        for ((id, current) in mapOf("kept" to true, "other" to false, "never held" to true)) {
+            if (ContactDownloadHolds.isOver(atStart[id], current)) ContactDownloadHolds.release(prefs, account, id)
+        }
+        val now = ContactDownloadHolds.all(prefs, account).keys
+        assertEquals(setOf("other"), now)
+        assertEquals(
+            ContactDeletionFailures.Notice.POST,
+            ContactNoticeReposts.tooLarge(now.isNotEmpty(), newlyHeld = false, changed = now != atStart.keys, repost = false) { true }
+        )
+
+        // The header pass decides it by the record, ahead of the report on what is still held.
+        val adapter = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        val route = adapter.substringAfter("private fun routeHeader(").substringBefore("private fun decodeFetchedCard(")
+        assertTrue(route.contains("if (ContactDownloadHolds.isOver(downloadHolds[contactMeta.id], serverUnchanged && !missingLocally)) { ContactDownloadHolds.release("))
+        val perform = adapter.substringAfter("private suspend fun performContactsSync(").substringBefore("private suspend fun resignLegacyCards(")
+        assertTrue(perform.indexOf("planHeaders(") in 0 until perform.indexOf("reportTooLargeContacts("))
     }
 
     @Test

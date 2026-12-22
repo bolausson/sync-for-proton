@@ -31,10 +31,11 @@ class MessageDialogRuleTest {
         "setup_choose_saved_inactive", "backup_toast_set_passphrase_first", "backup_passphrase_not_set",
         "contact_filter_preview_failed", "contact_filter_needs_condition", "contact_filter_needs_name",
         "contact_filters_saved", "error_session_expired", "default_calendar_unreachable", "default_calendar_refused",
-        "toast_log_too_large_to_copy", "toast_export_failed", "trim_read_failed", "name_repair_failed",
+        "toast_log_too_large_to_copy", "toast_export_failed", "error_no_files_app", "trim_read_failed", "name_repair_failed",
         "name_repair_partial", "name_mode_changed", "toast_resync_in_flight", "sync_disabled_no_subscription",
         "toast_resync_skipped", "toast_sync_nothing_enabled", "toast_display_name_blank", "toast_display_name_taken",
-        "toast_display_name_renamed", "toast_display_name_failed", "toast_resync_failed", "toast_send_report_failed",
+        "toast_display_name_renamed", "toast_display_name_failed", "error_display_name_colon", "toast_resync_failed",
+        "toast_send_report_failed",
         "spp_manage_error", "spp_manage_unavailable", "spp_manage_no_connection", "spp_no_browser",
         "error_billing_unavailable",
     )
@@ -101,9 +102,16 @@ class MessageDialogRuleTest {
             viewer.contains("handler.post { AppDialogBuilder.showMessage(this, getString(R.string.toast_export_failed, e.message ?: \"\")) }")
         )
         val activity = code("main/java/me/proton/sync/settings/SyncSettingsActivity.kt")
+        // Send report to developer, on the settings screen and the recovery screen (2.2.10).
+        val report = code("main/java/me/proton/sync/settings/SendReport.kt")
         assertTrue(
-            activity.contains("runOnUiThread { AppDialogBuilder.showMessage(this, getString(R.string.toast_send_report_failed, e.message ?: \"\")) }")
+            report,
+            report.contains(
+                "activity.runOnUiThread { AppDialogBuilder.showMessage(activity, " +
+                    "activity.getString(R.string.toast_send_report_failed, e.message ?: \"\")) }"
+            )
         )
+        assertTrue(activity.contains("private fun sendReport() = SendReport.start(this)"))
         // Both re-sync directions, from a job that outlives the screen.
         val failed = "withContext(Dispatchers.Main) { " +
             "AppDialogBuilder.showMessage(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: \"\")) }"

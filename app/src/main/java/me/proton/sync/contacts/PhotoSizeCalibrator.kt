@@ -139,8 +139,7 @@ class PhotoSizeCalibrator @Inject constructor(
         // After app restart they may not be in KeyManager's in-memory cache yet.
         try {
             val account = Account(accountName, ProtonSyncApp.ACCOUNT_TYPE)
-            val session = sessionManager.getSession(account)
-            SyncUtils.ensureKeysUnlocked(account, session, keyManager, apiClient, TAG)
+            SyncUtils.ensureKeysUnlocked(account, sessionManager::signedInSession, keyManager, apiClient, TAG)
         } catch (e: Exception) {
             SyncLog.e(TAG, "Could not unlock keys for calibration: ${e.message}", e)
             throw e

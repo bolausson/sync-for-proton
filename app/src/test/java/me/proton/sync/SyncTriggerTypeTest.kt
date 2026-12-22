@@ -49,6 +49,19 @@ class SyncTriggerTypeTest {
         assertEquals(SyncTriggerType.ScheduledSync, of("scheduledByWorker"))
         assertEquals(SyncTriggerType.ManualSync, of("force"))
         assertEquals(SyncTriggerType.ScheduledSync, of())
-        assertEquals("a manual upload is the Local to Remote re-sync", SyncTriggerType.ManualForceLocalToRemote, of("force", "upload"))
+    }
+
+    @Test
+    fun `a manual upload request is an ordinary manual sync, never a Local to Remote re-sync`() {
+        // B-092 (2.2.10): through 2.2.9 Android's manual and upload flags together (which no part of the app sends) made a
+        // "Manual forced Local to Remote" run, which went up with every invitation email off and no re-sync at all.
+        assertEquals(SyncTriggerType.ManualSync, of("force", "upload"))
+        assertEquals(SyncTriggerType.UserSyncNow, of("force", "upload", "userSyncNow"))
+        assertEquals(SyncTriggerType.ScheduledSync, of("upload"))
+        // The re-sync's own requests keep their labels: the force flags still win over everything but initialize.
+        assertEquals(SyncTriggerType.ManualForceLocalToRemote, of("force", "upload", "forceLocalToRemote"))
+        assertEquals(SyncTriggerType.ManualForceRemoteToLocal, of("force", "forceRemoteToLocal"))
+        assertEquals("forceRemoteToLocal", SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL)
+        assertEquals("forceLocalToRemote", SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE)
     }
 }

@@ -29,6 +29,7 @@ import me.proton.sync.R
 import me.proton.sync.SyncLog
 import me.proton.sync.api.CaptchaHostPolicy
 import me.proton.sync.api.VerificationMethods
+import me.proton.sync.recovery.DataRecovery
 import java.io.ByteArrayInputStream
 
 /**
@@ -129,6 +130,7 @@ class CaptchaActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
 
         val verifyUrl = intent.getStringExtra(EXTRA_VERIFY_URL)
         val token = intent.getStringExtra(EXTRA_TOKEN)

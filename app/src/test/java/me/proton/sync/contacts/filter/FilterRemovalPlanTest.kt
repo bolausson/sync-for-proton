@@ -15,7 +15,7 @@ class FilterRemovalPlanTest {
             pending = emptySet(),
             stillExcluded = setOf("rescued", "fresh"),
             toAsk = setOf("fresh"),
-            approved = false
+            confirmed = emptySet()
         )
         assertEquals(setOf("fresh"), plan.ask)
         assertFalse("rescued" in plan.ask)
@@ -24,29 +24,47 @@ class FilterRemovalPlanTest {
     }
 
     @Test
-    fun `a rescued contact is never deleted, even when an approval is standing`() {
-        // The data-loss shape: the id is in the pending set from before the fix, and the user approves a
+    fun `a rescued contact is never deleted, even when a confirmation names it`() {
+        // The data-loss shape: the id is in a confirmed set from before the fix, and the user confirms a
         // removal. It must still not be deleted, because it is not something we may ask about.
         val plan = planFilterRemovals(
-            pending = setOf("rescued", "fresh"),
+            pending = emptySet(),
             stillExcluded = setOf("rescued", "fresh"),
             toAsk = setOf("fresh"),
-            approved = true
+            confirmed = setOf("rescued", "fresh")
         )
         assertEquals(setOf("fresh"), plan.delete)
         assertFalse("rescued" in plan.delete)
     }
 
     @Test
-    fun `an approval cannot be widened by a rule edited after the prompt`() {
-        // "newly excluded" was never in the prompt the user answered, so it is held, not deleted.
+    fun `a confirmation cannot be widened by a rule edited after the prompt`() {
+        // "newly excluded" was never in the prompt the user answered, so it is asked about, not deleted. Since 2.2.10 in
+        // the same sync: until then nothing was asked while an answer stood.
         val plan = planFilterRemovals(
-            pending = setOf("asked"),
+            pending = emptySet(),
             stillExcluded = setOf("asked", "newly excluded"),
             toAsk = setOf("asked", "newly excluded"),
-            approved = true
+            confirmed = setOf("asked")
         )
         assertEquals(setOf("asked"), plan.delete)
+        assertEquals(setOf("newly excluded"), plan.ask)
+        assertFalse(plan.clear)
+    }
+
+    @Test
+    fun `a confirmed removal is carried out and nothing is left to ask`() {
+        // The answer covered everything excluded: the question goes, whatever the removal does (a failed one stays
+        // confirmed, FilterRemovalFailures, and is tried again at the next sync without asking).
+        val plan = planFilterRemovals(
+            pending = emptySet(),
+            stillExcluded = setOf("a", "b"),
+            toAsk = setOf("a", "b"),
+            confirmed = setOf("a", "b", "released")
+        )
+        assertEquals(setOf("a", "b"), plan.delete)
+        assertEquals(emptySet<String>(), plan.ask)
+        assertTrue(plan.clear)
     }
 
     @Test
@@ -55,7 +73,7 @@ class FilterRemovalPlanTest {
             pending = setOf("released", "still"),
             stillExcluded = setOf("still"),
             toAsk = setOf("still"),
-            approved = false
+            confirmed = emptySet()
         )
         assertEquals(setOf("released"), plan.prune)
         assertEquals(setOf("still"), plan.ask)
@@ -69,7 +87,7 @@ class FilterRemovalPlanTest {
             pending = setOf("rescued"),
             stillExcluded = setOf("rescued"),
             toAsk = emptySet(),
-            approved = false
+            confirmed = emptySet()
         )
         assertTrue(plan.clear)
         assertEquals(emptySet<String>(), plan.ask)
@@ -80,7 +98,7 @@ class FilterRemovalPlanTest {
 
     @Test
     fun `an inactive filter with nothing excluded clears and asks nothing`() {
-        val plan = planFilterRemovals(emptySet(), emptySet(), emptySet(), approved = false)
+        val plan = planFilterRemovals(emptySet(), emptySet(), emptySet(), confirmed = emptySet())
         assertTrue(plan.clear)
         assertEquals(emptySet<String>(), plan.prune)
         assertEquals(emptySet<String>(), plan.ask)
@@ -92,13 +110,15 @@ class FilterRemovalPlanTest {
         val pending = setOf("a", "b", "c")
         val stillExcluded = setOf("b", "c", "d")
         val toAsk = setOf("c", "d")
-        for (approved in listOf(true, false)) {
-            val plan = planFilterRemovals(pending, stillExcluded, toAsk, approved)
+        for (confirmed in listOf(pending, setOf("d", "x"), emptySet())) {
+            val plan = planFilterRemovals(pending, stillExcluded, toAsk, confirmed)
             assertTrue(plan.prune.all { it in pending })
             assertTrue(plan.ask.all { it in toAsk })
-            assertTrue(plan.delete.all { it in toAsk && it in pending })
+            assertTrue(plan.delete.all { it in toAsk && it in confirmed })
             assertTrue(plan.ask.intersect(plan.delete).isEmpty())
             assertTrue(plan.prune.intersect(plan.ask).isEmpty())
+            assertEquals(toAsk, plan.ask + plan.delete)
+            assertEquals(plan.ask.isEmpty(), plan.clear)
         }
     }
 }

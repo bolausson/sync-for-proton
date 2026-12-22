@@ -38,6 +38,8 @@ class PluralFormsTest {
         "label_new_event_holds", "label_new_event_kept",
         // 2.2.0: the summary notification for the held events past the five that get one of their own.
         "notification_new_event_hold_more",
+        // 2.2.10 (B-122): an interval in whole hours the picker does not offer, as the account card shows it.
+        "label_hours_format",
     )
     private val removed = listOf("backup_result_success", "backup_result_incomplete")
 

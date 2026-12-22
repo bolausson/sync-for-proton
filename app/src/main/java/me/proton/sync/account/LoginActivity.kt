@@ -34,6 +34,7 @@ import me.proton.sync.R
 import me.proton.sync.api.HumanVerification
 import me.proton.sync.api.VerificationMethods
 import me.proton.sync.api.ProtonApiError
+import me.proton.sync.recovery.DataRecovery
 import me.proton.sync.settings.AppDialogBuilder
 import me.proton.sync.settings.SyncSettingsActivity
 import javax.inject.Inject
@@ -122,8 +123,9 @@ class LoginActivity : AppCompatActivity() {
         // applies it in openSettings instead.
         if (!forwardToSettings) ImportManager.applyPendingLanguage(this)
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
         // The Proton sessions this screen's sign-in creates and replaces (SignInSessions), over the app's singletons.
-        steps.attach(applicationContext, apiClient)
+        steps.attach(applicationContext, apiClient, keyManager)
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // The root takes the system bars and the keyboard as padding, as every screen does. Its one child,
@@ -173,10 +175,10 @@ class LoginActivity : AppCompatActivity() {
                 }
             },
         )
-        binding.btnImportSettings.setOnClickListener { importBackupLauncher.launch(arrayOf("*/*")) }
+        binding.btnImportSettings.setOnClickListener { me.proton.sync.settings.FileDialogs.open(this, importBackupLauncher, arrayOf("*/*")) }
         binding.importRow.visibility = if (allowImport) View.VISIBLE else View.GONE
         // Not gated on anything: the whole point is that it works when login does not.
-        // LogViewerActivity reads logcat directly and needs no account.
+        // LogViewerActivity draws what the app has logged since it started (LogBuffer) and needs no account.
         binding.btnViewLogs.setOnClickListener {
             startActivity(Intent(this, me.proton.sync.settings.LogViewerActivity::class.java))
         }
@@ -467,6 +469,10 @@ class LoginActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 // A recreation cancelled this read (dark mode, font size, language): the recreated screen goes on with the
                 // shared step, and nothing here may reset it (a late reset ended the newer attempt that screen held).
+                // A screen closed meanwhile let the attempt go (LoginStepState.onCleared) while its keys were still being
+                // unlocked, which cannot be stopped: what the read put under the typed name after that is dropped now that
+                // it has ended (2.2.10, review finding R6-1). Not while the attempt is held (a recreation).
+                SignInKeyCopies.dropAfterCancelledReads(applicationContext, keyManager, steps.signInOwner.session, loginResult.session)
                 throw e
             } catch (e: Exception) {
                 // Before either reset: after 2FA or the mailbox password, nothing else re-enables the
@@ -689,10 +695,10 @@ class LoginActivity : AppCompatActivity() {
     }
 
     /**
-     * Asks what to call the new account. [prefill] and [takenName] are set when the previous answer
-     * was refused because another account already has that name.
+     * Asks what to call the new account. [prefill] and [refusal] are set when the previous answer was refused: another
+     * account already has that name, or it holds a colon (AccountIdentity.hasKeySeparator, 2.2.10).
      */
-    private fun showAliasDialog(session: AccountSession, prefill: String? = null, takenName: String? = null) {
+    private fun showAliasDialog(session: AccountSession, prefill: String? = null, refusal: String? = null) {
         val defaultName = if (session.accountName.contains("@")) {
             session.accountName
         } else {
@@ -714,19 +720,22 @@ class LoginActivity : AppCompatActivity() {
         val message = getString(R.string.dialog_message_account_name)
         AppDialogBuilder(this)
             .setTitle(getString(R.string.dialog_title_account_name))
-            .setMessage(
-                if (takenName == null) message
-                else getString(R.string.error_account_name_taken, takenName) + "\n\n" + message
-            )
+            .setMessage(if (refusal == null) message else refusal + "\n\n" + message)
             .setView(container)
             .setCancelable(false)
             .setPositiveButton(getString(R.string.btn_continue)) { _, _ ->
                 val chosenName = input.text.toString().trim().ifEmpty { defaultName }
+                // No colon in a new account's name (2.2.10): KeyManager keeps an account's rings under "<name>:...", where
+                // a name with a colon reads as another account's (AccountIdentity.hasKeySeparator). Ask again.
+                if (AccountIdentity.hasKeySeparator(chosenName)) {
+                    showAliasDialog(session, prefill = chosenName, refusal = getString(R.string.error_display_name_colon))
+                    return@setPositiveButton
+                }
                 // This dialog is only reached when no account on the phone is this sign-in
                 // (resolveExistingAccount), so an account already called chosenName belongs to
                 // another one, and onLoginComplete would provision this session over it. Ask again.
                 if (AccountIdentity.takenByOtherSignIn(storedUsernames(), chosenName, session.accountName)) {
-                    showAliasDialog(session, prefill = chosenName, takenName = chosenName)
+                    showAliasDialog(session, prefill = chosenName, refusal = getString(R.string.error_account_name_taken, chosenName))
                     return@setPositiveButton
                 }
                 // Mark the name as user-chosen so the v1.3.97+ recovery prompt
@@ -766,6 +775,11 @@ class LoginActivity : AppCompatActivity() {
         // has none.
         val previous = if (isNewAccount) null else sessionManager.getPersistedSession(displayName)
         val previousRecord = steps.signInSessions?.recordReplaced(previous)
+        // A new account's name starts with no keys in memory, as a renamed account's new name does
+        // (ProtonSyncApp.renameParentAccount): no account has it, so keys held under it belong to none (a sign-in typed
+        // with that name and abandoned, before the accounts listener's sweep came), and the account would start with them
+        // in its ring. Never the typed name's, this sign-in's own (2.2.10, review finding R6-1; SignInKeyCopies).
+        if (isNewAccount) SignInKeyCopies.dropUnderNewName(this, keyManager, displayName, protonUsername)
 
         // Provision the parent + address-book accounts, persist the session, enable sync,
         // and fire an immediate sync. Shared verbatim with backup import so the two paths
@@ -784,6 +798,9 @@ class LoginActivity : AppCompatActivity() {
             requestInitialSync = !isNewAccount,
             enableSync = false,
         )
+        // The keys this sign-in unlocked under the name it was typed with, now that the account (called otherwise) has its
+        // session: its syncs unlock their own from it. Unless an account here has that name (SignInKeyCopies).
+        SignInKeyCopies.drop(this, keyManager, protonUsername, displayName, "sign-in finished")
         steps.signInSessions?.finish(displaySession, previous, previousRecord)
 
         val result = Bundle().apply {
@@ -905,11 +922,18 @@ class LoginActivity : AppCompatActivity() {
         val previous = sessionManager.getPersistedSession(existingAccountName)
         val previousRecord = steps.signInSessions?.recordReplaced(previous)
         sessionManager.storeSession(account, updatedSession)
+        // The keys this sign-in unlocked under the name it was typed with, typed other than the account's name (a bare
+        // username for its address): the account's syncs unlock their own from the session just stored. Unless an account
+        // here has that name (SignInKeyCopies); a re-authentication changes no account, so the accounts listener's sweep
+        // never came for them.
+        SignInKeyCopies.drop(this, keyManager, session.accountName, existingAccountName, "re-authentication finished")
         // Only now, with the new session stored: a sync of the old one that failed meanwhile and paused the account or
         // asked it to sign in again is answered here, and one that fails later sees the old session replaced and stays
         // quiet (SyncUtils.savePostSyncResult). Cleared before the store, such a failure put both back after the sign-in.
         SyncUtils.clearSyncPause(this, existingAccountName)
         HumanVerification.clear(existingAccountName)
+        // And the refusal of the old session's refresh token (B-023, 2.2.10): the new session has its own.
+        me.proton.sync.api.SessionRefusals.clear(existingAccountName)
         // A "sign in again" notification of this account (session expired, keys locked, verification required) is
         // answered now, whichever way the user came here: the card's Re-authenticate leaves it up otherwise.
         SyncUtils.clearVerificationFailures(this, existingAccountName)

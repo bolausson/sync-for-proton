@@ -109,7 +109,7 @@ class EventListingFailureTest {
         val flat = squash(code(body("private suspend fun fetchEventsFlat(")))
         assertEquals(flat, 2, Regex(Regex.escape("return null")).findAll(flat).count())
         assertTrue(flat, flat.contains(
-            "} catch (e: Exception) { SyncLog.e(TAG, \"Failed to fetch event IDs for '\$calDisplayName': \${e.message}, aborting sync\") " +
+            "} catch (e: Exception) { SyncLog.e(TAG, \"Failed to fetch event IDs for \$calLogName: \${e.message}, aborting sync\") " +
                 "recordEventListingFailed(account, calInfo, null, e) return null }"
         ))
         assertTrue(flat, flat.contains("aborting sync\") recordEventListingFailed(account, calInfo, resp.code(), null) return null }"))
@@ -146,14 +146,15 @@ class EventListingFailureTest {
         assertFalse(allEvents, allEvents.contains("catch"))
         val perform = squash(code(body("private suspend fun performCalendarSync(")))
         assertTrue(perform, perform.contains(
-            "triggerType, trimSeeds) } catch (e: Exception) { SyncLog.e(TAG, \"Failed to sync calendar '\${job.displayName}': \${e.message}\", e)"
+            "triggerType, trimSeeds) } catch (e: Exception) { SyncLog.e(TAG, \"Failed to sync \${job.logName}: \${e.message}\", e)"
         ))
     }
 
     @Test
     fun `a failed listing fails the run, and nothing of the calendar is written`() {
         val sync = squash(code(body("private suspend fun syncCalendarEvents(")))
-        val stop = "fetchEventsDense(account, calInfo, calDisplayName, plan, existingEventMappings) } ?: run { countFailedEventListing(syncResult) return }"
+        val stop = "fetchEventsDense(account, provider, calInfo, androidCalId, calLogName, plan, existingEventMappings) } " +
+            "?: run { countFailedEventListing(syncResult) return }"
         val at = sync.indexOf(stop)
         assertTrue(sync, at >= 0)
         // Before anything is written: the events, the deletions, the cursor.

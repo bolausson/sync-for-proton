@@ -121,6 +121,11 @@
 -keep class com.android.billingclient.** { *; }
 -dontwarn com.android.billingclient.**
 
+# Google Play Age Signals (Play build only, 2.2.10): no rule on purpose. The 0.0.6 AAR ships none, nor does the Play Core
+# library it brings, and neither uses reflection or refers to a class the build lacks: their two activities are kept by the
+# manifest, and the Play Store finds their binders by strings, which R8 leaves alone. Checked with a run of R8 over the
+# library, its caller and the rules above. A blanket keep would only bring the library's own test fake into the release.
+
 # Room
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *

@@ -37,6 +37,18 @@ class AuthenticatorTokenGuardTest {
     }
 
     @Test
+    fun `the removal answer carries the verdict only, and the session is ended elsewhere`() {
+        // 2.2.10 (B-022): getAccountRemovalAllowed ends the account's session on Proton before Android removes it. It reads
+        // nothing of the session itself (the guard above still holds for the whole file): RemovedAccountSession does, and
+        // the answer Android gets is "allowed" and nothing else.
+        val src = code("account/ProtonAccountAuthenticator.kt")
+        assertTrue(src.contains("private fun removalAllowed() = Bundle().apply { putBoolean(AccountManager.KEY_BOOLEAN_RESULT, true) }"))
+        assertTrue(src.contains("RemovedAccountSession.end(context, account.name) { outcome ->"))
+        // Never "not allowed": the one false answer is hasFeatures'.
+        assertEquals(1, Regex(Regex.escape("KEY_BOOLEAN_RESULT, false")).findAll(src).count())
+    }
+
+    @Test
     fun `the address book authenticator returns no token either`() {
         val src = code("account/AddressBookAuthenticatorService.kt")
         assertFalse(src.contains("KEY_AUTHTOKEN"))

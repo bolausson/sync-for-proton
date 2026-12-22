@@ -13,8 +13,8 @@ import java.time.MonthDay
  * this app wrote "19900215" back for every full date it had uploaded itself (the upload stores a full date as text
  * without dashes, and the download passed text through), so from 2.2.1 the phone gets the extended spelling.
  *
- * Proton keeps what it has: the upload still strips the dashes (ContactsSyncAdapter.buildVCardFromAndroid), so a
- * full date goes up as the very text Proton already stores.
+ * Proton keeps what it has: a date the phone left goes up as Proton holds it (ProtonFieldForms.keep, 2.2.10), and one
+ * entered there as the same day ([day]).
  */
 internal object ContactDates {
 
@@ -60,6 +60,23 @@ internal object ContactDates {
             return if (isRealMonthDay(month.toInt(), day.toInt())) "--$month-$day" else null
         }
         return null
+    }
+
+    /**
+     * How a full date goes to Proton, from the [text] the phone holds ("1990-02-15", "1990/02/15", "19900215", one with a
+     * time after it): its day without dashes, as [day], where it names a real one. Sent as a date then, as Proton's web
+     * writes one (`BDAY:19900215`): web shows what this app sent through 2.2.9, the same digits as text, as those digits,
+     * and its editor opens on today instead (ContactViewBdy.tsx, property.ts getDateFromVCardProperty). Anything else goes
+     * up as text, as [digits] gives it: web has no form for a date without a year.
+     */
+    fun day(text: String): LocalDate? = COMPACT.matchEntire(digits(text))?.destructured?.let { (year, month, day) ->
+        if (isRealDate(year.toInt(), month.toInt(), day.toInt())) LocalDate.of(year.toInt(), month.toInt(), day.toInt()) else null
+    }
+
+    /** [text] without its dashes and slashes where that leaves eight digits first, else as it is. */
+    fun digits(text: String): String {
+        val normalized = text.replace("-", "").replace("/", "").take(8)
+        return if (normalized.length == 8 && normalized.all { it.isDigit() }) normalized else text
     }
 
     private fun isRealDate(year: Int, month: Int, day: Int): Boolean =

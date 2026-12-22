@@ -3,6 +3,7 @@ package me.proton.sync.db.entities
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
+import me.proton.sync.SecretFields
 
 @Entity(
     tableName = "calendar_sync",
@@ -19,4 +20,13 @@ data class CalendarSyncEntity(
     @ColumnInfo(name = "display_name") val displayName: String = "",
     @ColumnInfo(name = "color") val color: Int = 0,
     @ColumnInfo(name = "last_model_event_id", defaultValue = "") val lastModelEventId: String? = null
-)
+) {
+    /**
+     * Never the calendar's name, which the user chose (2.2.10, B-117): the log names a calendar by its id, its name only
+     * with Verbose logging (LogNames).
+     */
+    override fun toString(): String =
+        "CalendarSyncEntity(accountName=$accountName, protonCalendarId=$protonCalendarId, " +
+            "androidCalendarId=$androidCalendarId, displayName=${SecretFields.shown(displayName)}, color=$color, " +
+            "lastModelEventId=$lastModelEventId)"
+}

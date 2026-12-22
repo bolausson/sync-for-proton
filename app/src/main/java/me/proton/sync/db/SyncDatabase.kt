@@ -17,7 +17,7 @@ import me.proton.sync.db.entities.ContactSyncEntity
         CalendarSyncEntity::class,
         CalendarEventSyncEntity::class
     ],
-    version = 14,
+    version = 18,
     exportSchema = false
 )
 abstract class SyncDatabase : RoomDatabase() {
@@ -189,6 +189,66 @@ abstract class SyncDatabase : RoomDatabase() {
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE contact_sync ADD COLUMN server_labels TEXT")
+            }
+        }
+
+        /**
+         * 2.2.10 (B-011): the properties of Proton's stored parts the upload does not write itself, per part
+         * (calendar_event_sync.cached_signed_extras and cached_encrypted_extras), so an update carries a video meeting
+         * and the rest over instead of dropping them. Null on existing rows ("not known"): their next update reads the
+         * event from Proton once instead of using the cache.
+         */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_signed_extras TEXT")
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN cached_encrypted_extras TEXT")
+            }
+        }
+
+        /**
+         * 2.2.10: three per-event records of the collision guard and this member's own reminders and colour.
+         *  - guest_fingerprint (calendar.GuestBaseline): an organiser's guests as the last sync left them, so a guest added or
+         *    removed on the phone is no longer taken for a reminder or colour change when Proton changed the event too (the
+         *    download wrote Proton's guest list over it). A column of its own, not part of shared_fingerprint: a changed
+         *    fingerprint would have turned every stored baseline into a false collision. Null on existing rows ("not
+         *    known"): they behave as before until their next sync write records it.
+         *  - reminders_cleared (calendar.ClearedReminders, B-035): this member sent "no reminders" for the event and Proton
+         *    has reported no list of its own since, so the download does not put the calendar's defaults back. 0 on
+         *    existing rows.
+         *  - personal_baseline (calendar.PersonalBaseline, from the review of the invitation's personal part): this member's
+         *    reminders and colour as the phone and Proton last agreed on them, so an invitation's upload sends them only for
+         *    a change made on the phone and the download brings Proton's changes of them down. Null on existing rows ("not
+         *    known"): an answer goes alone, as before, until the next sync records it.
+         */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN guest_fingerprint TEXT")
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN reminders_cleared INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN personal_baseline TEXT")
+            }
+        }
+
+        /**
+         * 2.2.10: what the app last sent Proton of a contact, while no answer to it has come (contact_sync.sent_cards,
+         * contacts.SentCards), so that an update whose answer got lost is no longer taken for a change on both sides. Null on
+         * existing rows, "nothing out".
+         */
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE contact_sync ADD COLUMN sent_cards TEXT")
+            }
+        }
+
+        /**
+         * 2.2.10, round 11: the updates of an event that went to Proton and whose answer has not come back, as digests
+         * (calendar_event_sync.update_sent, calendar.SentUpdate), so the next sync recognises Proton's copy as this phone's own
+         * update instead of asking which version to keep. A step of its own, not part of 15 to 16 or of 16 to 17: builds of
+         * 2.2.10 with version 16 are on test phones, and the contacts' round 10, which was made beside this one, took 17
+         * (review finding R11-REV-6). Null on existing rows: none is waited for.
+         */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE calendar_event_sync ADD COLUMN update_sent TEXT")
             }
         }
     }

@@ -18,7 +18,8 @@ import java.time.format.DateTimeFormatter
  * mistyped entry shows up without being printed.
  *
  * "State saved" is when the state was last written: on a change in the direct version, on every
- * successful check in the play version. Times are in UTC, with the zone written out.
+ * successful check in the play version. The direct version adds "last checked", its last licence check whatever the
+ * answer (2.2.10). Times are in UTC, with the zone written out.
  */
 object LicenceSummary {
 
@@ -58,6 +59,9 @@ object LicenceSummary {
                 append("; ").append(idPart(prefs))
                 val firstFailed = prefs.getLong(SyncPreferences.KEY_LICENSE_FIRST_FAILED, 0L)
                 if (firstFailed > 0L) append("; checks failing since ").append(minute(firstFailed))
+                // When the stored id was last checked (2.2.10, B-010): an app start checks again about an hour after it.
+                val lastCheck = prefs.getLong(SyncPreferences.KEY_LICENSE_LAST_CHECK, 0L)
+                if (lastCheck > 0L) append("; last checked ").append(minute(lastCheck))
             }
             val saved = prefs.getLong(SyncPreferences.KEY_SUBSCRIPTION_LAST_CHECK, 0L)
             if (saved > 0L) append("; state saved ").append(minute(saved))

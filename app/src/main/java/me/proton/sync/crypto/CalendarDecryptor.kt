@@ -2,6 +2,7 @@ package me.proton.sync.crypto
 
 import android.util.Base64
 import me.proton.sync.SyncLog
+import me.proton.sync.calendar.ClearedFields
 import me.proton.sync.calendar.ICalUtils
 import me.proton.sync.api.models.CalendarEventDetail
 import me.proton.sync.api.models.CalendarKey
@@ -29,49 +30,64 @@ class CalendarDecryptor @Inject constructor(
 ) {
     /**
      * Decrypt all event parts and merge into a single iCal string.
+     *
+     * [sharedParts], when given, receives each SharedEvents part that decrypted as (Type, text), so the download can keep
+     * what the upload must carry over from them (calendar.EventCarryOver, B-011, 2.2.10) without decrypting again.
+     *
+     * [readout], when given, receives every part, of every list, with whether it gave text and that text's property names,
+     * so the download knows what Proton's copy proves gone and may empty on the phone (calendar.ClearedFields, B-036,
+     * 2.2.10). The merged text alone cannot tell: a part that did not decrypt leaves a copy that parses just as well.
+     * Internal since then, as that type is.
      */
-    fun decryptEvent(
+    internal fun decryptEvent(
         accountName: String,
         event: CalendarEventDetail,
         calendarKeys: List<CalendarKey>,
-        calendarPassphrases: List<CalendarPassphrase>
+        calendarPassphrases: List<CalendarPassphrase>,
+        sharedParts: MutableList<Pair<Int, String>>? = null,
+        readout: ClearedFields.Readout? = null
     ): String {
         // Unlock ALL calendar keys (not just the first) to handle key rotation
         val allCalendarKeys = tryUnlockAllCalendarKeys(accountName, calendarKeys, calendarPassphrases)
 
         val iCalParts = mutableListOf<String>()
+        // Whose signatures each part's check can judge (EventPartSignature, 2.2.10): this account's addresses, once an event.
+        val origin = partOrigin(accountName, event)
         // Encrypted parts (types 1 and 3) seen and not decrypted: an event missing one is never handed back (2.2.9).
         var encryptedParts = 0
         var undecrypted = 0
-        fun take(part: EventPart, data: String?) {
+        fun take(list: ClearedFields.PartList, part: EventPart, data: String?) {
             if ((part.type and 1) == 1) {
                 encryptedParts++
                 if (data == null) undecrypted++
             }
             if (data != null) iCalParts.add(data)
+            readout?.add(list, part.type, data)
         }
 
         // SharedEvents use AddressKeyPacket (if present) or SharedKeyPacket for the session key.
         // Proton source: readSessionKey(calendarEvent.AddressKeyPacket || calendarEvent.SharedKeyPacket, privateKeys)
         val sharedKeyPacket = event.addressKeyPacket ?: event.sharedKeyPacket
         for (part in event.sharedEvents) {
-            take(part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys))
+            val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys, origin)
+            take(ClearedFields.PartList.SHARED, part, data)
+            if (data != null) sharedParts?.add(part.type to data)
         }
 
         // CalendarEvents use CalendarKeyPacket for the asymmetric key wrapper
         val calendarKeyPacket = event.calendarKeyPacket
         for (part in event.calendarEvents) {
-            take(part, decryptEventPartWithMultipleKeys(accountName, part, calendarKeyPacket, allCalendarKeys))
+            take(ClearedFields.PartList.CALENDAR, part, decryptEventPartWithMultipleKeys(accountName, part, calendarKeyPacket, allCalendarKeys, origin))
         }
 
         // PersonalEvents also use SharedKeyPacket
         event.personalEvents?.forEach { part ->
-            take(part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys))
+            take(ClearedFields.PartList.PERSONAL, part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys, origin))
         }
 
         // AttendeesEvents contain encrypted ATTENDEE properties
         event.attendeesEvents?.forEach { part ->
-            take(part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys))
+            take(ClearedFields.PartList.ATTENDEES, part, decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys, origin))
         }
 
         // An event is all or nothing (2.2.9). Its encrypted parts hold the title, description, location and guests, and
@@ -94,6 +110,26 @@ class CalendarDecryptor @Inject constructor(
         }
         return mergeICalParts(iCalParts, event)
     }
+
+    /**
+     * The event's SharedEvents parts as (Type, text), the encrypted ones decrypted with the keys the account's ring holds
+     * already, or null when one of them did not decrypt. For an update that read the event from Proton instead of using
+     * its cache (calendar.EventCarryOver, B-011, 2.2.10): the upload context has unlocked the calendar's keys by then.
+     */
+    fun decryptSharedParts(accountName: String, event: CalendarEventDetail): List<Pair<Int, String>>? {
+        val sharedKeyPacket = event.addressKeyPacket ?: event.sharedKeyPacket
+        val origin = partOrigin(accountName, event)
+        return event.sharedEvents.map { part ->
+            val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, 0, origin) ?: return null
+            part.type to data
+        }
+    }
+
+    /** The event a part belongs to, for its signature's log line, and this account's address forms its Author is compared in. */
+    private class PartOrigin(val eventId: String, val calendarId: String, val ownForms: Set<String>)
+
+    private fun partOrigin(accountName: String, event: CalendarEventDetail): PartOrigin =
+        PartOrigin(event.id, event.calendarId, EventPartSignature.ownForms(keyManager.getAddressEmails(accountName)))
 
     /**
      * Unlock ALL calendar private keys by finding matching passphrases.
@@ -125,6 +161,7 @@ class CalendarDecryptor @Inject constructor(
                         calendarId = calKey.calendarId,
                         isPrimary = isPrimaryCalendarKey(calKey.flags),
                         encryptedPassphrase = memberPassphrase.passphrase,
+                        passphraseSignature = memberPassphrase.signature,
                         armoredCalendarKey = calKey.privateKey
                     )
                     unlockedCount++
@@ -152,10 +189,11 @@ class CalendarDecryptor @Inject constructor(
         accountName: String,
         part: EventPart,
         keyPacket: String?,
-        unlockedKeyCount: Int
+        unlockedKeyCount: Int,
+        origin: PartOrigin
     ): String? {
         return try {
-            decryptEventPart(accountName, part, keyPacket)
+            decryptEventPart(accountName, part, keyPacket, origin)
         } catch (e: Exception) {
             SyncLog.w(TAG, "Event part decryption failed: type=${part.type}, ${e.message}")
             null
@@ -176,11 +214,13 @@ class CalendarDecryptor @Inject constructor(
      * That combined binary blob is then passed to the account's key ring for decryption.
      *
      * @param keyPacket  The base64-encoded KeyPacket for this group of parts, or null if absent
+     * @param origin     The event the part belongs to, for its signature check ([checkSignature])
      */
     private fun decryptEventPart(
         accountName: String,
         part: EventPart,
-        keyPacket: String?
+        keyPacket: String?,
+        origin: PartOrigin
     ): String? {
         return when (part.type) {
             0 -> part.data  // Cleartext — no decryption needed
@@ -194,9 +234,7 @@ class CalendarDecryptor @Inject constructor(
             }
             2 -> {
                 // Type 2 = signed cleartext — data is plaintext, verify signature
-                if (part.signature != null) {
-                    keyManager.verifySignature(accountName, part.data, part.signature)
-                }
+                checkSignature(accountName, part, part.data, origin)
                 part.data
             }
             3 -> {
@@ -206,13 +244,43 @@ class CalendarDecryptor @Inject constructor(
                 } else {
                     val decrypted = tryDecryptBinary(accountName, keyPacket, part.data)
                         ?: return null
-                    if (part.signature != null) {
-                        keyManager.verifySignature(accountName, decrypted, part.signature)
-                    }
+                    checkSignature(accountName, part, decrypted, origin)
                     decrypted
                 }
             }
             else -> null
+        }
+    }
+
+    /**
+     * Check a signed part's signature over its [text] (the decrypted text of a type 3) and log the outcome where it needs a
+     * look (EventPartSignature, 2.2.10, the event side of B-028). Until 2.2.10 the result was thrown away. Logged by ids
+     * only and at most once an hour per calendar and kind ([signatureLog]), so a bad key cannot flood the log; the part is
+     * used whatever the outcome, and nothing here throws. A failure of a signature dated after this phone's clock, read
+     * before the checks, is no verdict ([EventPartSignature.Verdict.DATED_AHEAD]: go-crypto takes such a one for expired,
+     * where Proton's web checks with the server's clock; the contacts side's rule, ContactCardSignature.datedAheadOfClock).
+     */
+    private fun checkSignature(accountName: String, part: EventPart, text: String, origin: PartOrigin) {
+        try {
+            val author = EventPartSignature.author(part.author, origin.ownForms)
+            val now = System.currentTimeMillis() / 1000
+            val verdict = EventPartSignature.verdict(
+                signature = part.signature,
+                author = author,
+                legacyForm = EventPartSignature.needsLegacy(text),
+                verifies = { keyManager.checkSignature(accountName, text, it) },
+                verifiesLegacy = { keyManager.checkSignature(accountName, EventPartSignature.legacyText(text), it) },
+                datedAhead = { ContactCardSignature.datedAheadOfClock(SignatureTimes.created(it), now) }
+            )
+            val heldBack = signatureLog.admit(
+                EventPartSignature.logKey(accountName, origin.calendarId, verdict), android.os.SystemClock.elapsedRealtime()
+            ) ?: return
+            val line = EventPartSignature.logLine(verdict, origin.eventId, part.type, origin.calendarId, heldBack)
+            if (EventPartSignature.warns(verdict)) SyncLog.w(TAG, line) else SyncLog.d(TAG, line)
+        } catch (e: Throwable) {
+            if (signatureLog.admit("$accountName|${origin.calendarId}|ERROR", android.os.SystemClock.elapsedRealtime()) != null) {
+                SyncLog.w(TAG, "Event part of event=${origin.eventId} (type ${part.type}, cal=${origin.calendarId}): its signature could not be checked: ${e.message}")
+            }
         }
     }
 
@@ -318,6 +386,9 @@ class CalendarDecryptor @Inject constructor(
 
     companion object {
         private const val TAG = "CalendarDecryptor"
+
+        /** The event part signature lines ([checkSignature]): one an hour per calendar and kind of outcome, for the process. */
+        private val signatureLog = EventPartSignature.LogThrottle(60 * 60 * 1000L)
         private val ICAL_PROPERTY_PREFIX = Regex("^[A-Z][A-Z0-9-]*[:;]")
 
         /**

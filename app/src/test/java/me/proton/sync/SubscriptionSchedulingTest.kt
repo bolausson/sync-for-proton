@@ -148,6 +148,12 @@ class SubscriptionSchedulingTest {
             )
         }
         assertEquals("the shortest interval catches up too", SyncScheduling.CatchUp.ORDINARY, SyncScheduling.catchUpRequest(900L, true, masterSyncOn = true, everSynced = true, paused = false))
+        // A period of 0 arms no periodic sync, so it is Manual only too (SyncPreferences.isManualOnlyInterval, 2.2.10):
+        // until then it got an ordinary catch-up.
+        for (master in listOf(true, false)) {
+            assertEquals(SyncScheduling.CatchUp.NONE, SyncScheduling.catchUpRequest(0L, true, masterSyncOn = master, everSynced = true, paused = false))
+            assertEquals(SyncScheduling.CatchUp.MANUAL, SyncScheduling.catchUpRequest(0L, true, masterSyncOn = master, everSynced = false, paused = false))
+        }
     }
 
     @Test

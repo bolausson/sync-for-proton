@@ -8,8 +8,11 @@ import me.proton.sync.ProtonSyncApp
 import me.proton.sync.api.AuthInterceptor
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.TokenRefreshAuthenticator
+import me.proton.sync.api.UnansweredAttempt
 import me.proton.sync.SyncConstants
+import okhttp3.Authenticator
 import okhttp3.Dispatcher
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -25,10 +28,15 @@ object NetworkModule {
     fun provideOkHttpClient(
         authInterceptor: AuthInterceptor,
         tokenRefreshAuthenticator: TokenRefreshAuthenticator
-    ): OkHttpClient {
+    ): OkHttpClient = clientOf(authInterceptor, tokenRefreshAuthenticator)
+
+    /** The client itself, with the two Proton parts as OkHttp sees them, so a JVM test runs the app's own (UnansweredAttemptTest). */
+    internal fun clientOf(authInterceptor: Interceptor, authenticator: Authenticator): OkHttpClient {
         return OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
-            .authenticator(tokenRefreshAuthenticator)
+            // Sees every attempt on the wire, the ones OkHttp repeats by itself included.
+            .addNetworkInterceptor(UnansweredAttempt.NOTE)
+            .authenticator(authenticator)
             // OkHttp's default Dispatcher.maxRequestsPerHost is 5, which would cap the calendar
             // full-fetch's concurrency regardless of its semaphore. Raise it to the full-fetch permit
             // count so the CalendarSyncAdapter semaphore stays the real gate. Other paths self-limit

@@ -121,8 +121,10 @@ internal class NewEventHoldDialog(private val activity: AppCompatActivity, priva
             entries.filter { it.state == state }.minByOrNull { it.heldAtMillis }
         } ?: return null
         if (!NewEventHolds.hasCalendarPermission(context)) return null
-        val mappedCalendarIds = try {
-            database.calendarSyncDao().getAllByAccount(account.name).mapNotNullTo(HashSet()) { it.androidCalendarId }
+        // The account's mapped calendars and events: Move's check reads the series' rows as Move does (B-121's review).
+        val (mappedCalendarIds, mappedEventIds) = try {
+            database.calendarSyncDao().getAllByAccount(account.name).mapNotNullTo(HashSet()) { it.androidCalendarId } to
+                database.calendarEventSyncDao().androidEventIdsByAccount(account.name).toHashSet()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -131,7 +133,7 @@ internal class NewEventHoldDialog(private val activity: AppCompatActivity, priva
         }
         val client = context.contentResolver.acquireContentProviderClient(CalendarContract.AUTHORITY) ?: return null
         val prompt = try {
-            NewEventHolds.prompts(context, client, account, mappedCalendarIds, listOf(entry))?.firstOrNull()
+            NewEventHolds.prompts(context, client, account, mappedCalendarIds, mappedEventIds, listOf(entry))?.firstOrNull()
         } finally {
             client.close()
         } ?: return null

@@ -32,6 +32,11 @@ import java.security.MessageDigest
  * Telling those apart needs a baseline, which is what `shared_fingerprint` on the mapping row is.
  * Comparing the local row against the REMOTE one cannot do it: when the server changed the title,
  * local and remote differ whether or not the user touched it.
+ *
+ * An organiser's guest list is shared too, and the fingerprint leaves the attendee rows out (this
+ * member's own answer lives there). Since 2.2.10 it has a baseline of its own, `guest_fingerprint`
+ * (GuestBaseline): a guest added or removed on the phone makes a change that left the shared fields
+ * alone a collision as well, where the download used to write Proton's guest list over it.
  */
 object EventConflictGuard {
 
@@ -75,6 +80,12 @@ object EventConflictGuard {
      * event before the upload ever got a turn: "Keep mine" could never win, on any calendar. This
      * set tells the download to leave the event alone until the upload has pushed it, at which point
      * [clearLocalWins] retires the marker and normal two-way syncing resumes.
+     *
+     * The answer is about that one edit, so the marker goes with it however it ends (2.2.10, review finding R9CAL-REV-6):
+     * taken by Proton, given up or refused for good (CalendarSyncAdapter.retireKeepMine), or gone some other way, which the
+     * sweep at the start of every sync finds (CalendarSyncAdapter.sweepSettledKeepMine). Until then only an upload Proton took
+     * retired it: one Proton rejected three times left it behind, and the next collision of that event, weeks later, was
+     * decided for the phone's version without a question.
      */
     fun isLocalWins(c: Context, accountName: String, protonEventId: String): Boolean =
         protonEventId in (prefs(c).getStringSet(localWinsKey(accountName), emptySet()) ?: emptySet())
@@ -84,11 +95,41 @@ object EventConflictGuard {
         prefs(c).edit().putStringSet(localWinsKey(accountName), current + protonEventId).apply()
     }
 
-    fun clearLocalWins(c: Context, accountName: String, protonEventId: String) = synchronized(lock) {
+    fun clearLocalWins(c: Context, accountName: String, protonEventId: String) = clearLocalWins(c, accountName, setOf(protonEventId))
+
+    /** The "Keep mine" markers of [protonEventIds] retired; nothing is written when none of them has one. */
+    fun clearLocalWins(c: Context, accountName: String, protonEventIds: Set<String>) = synchronized(lock) {
         val current = prefs(c).getStringSet(localWinsKey(accountName), emptySet()) ?: emptySet()
-        if (protonEventId in current) {
-            prefs(c).edit().putStringSet(localWinsKey(accountName), current - protonEventId).apply()
-        }
+        val left = current - protonEventIds
+        if (left.size != current.size) prefs(c).edit().putStringSet(localWinsKey(accountName), left).apply()
+    }
+
+    /**
+     * Of the events with a "Keep mine" marker ([marked]), those whose marker is for nothing any more: no local row of
+     * theirs has an unsent edit. [rowOf] is the row each one's mapping names, [unsent] which of those rows are live and
+     * dirty. An event without a mapping has no row the marker could protect. Pure.
+     */
+    fun settledLocalWins(marked: Set<String>, rowOf: Map<String, Long>, unsent: Set<Long>): Set<String> =
+        marked.filterTo(HashSet()) { id -> rowOf[id]?.let { it in unsent } != true }
+
+    /**
+     * What "Keep Proton's" writes into the row of event [protonEventId], by column, in one update (EventConflictReceiver): its
+     * DIRTY flag cleared, and where the row holds no Proton id ([syncId], its _SYNC_ID as read; a blank one counts as none) and
+     * is the one the event's mapping names ([mapped]) that id again (2.2.10, review finding R13-UI-1). The upload takes the id off an edited occurrence cancelled on the phone before
+     * its series' update goes, and an upload that did not finish leaves it off (CancelledSingleEdits). With the flag alone
+     * cleared the row was clean, cancelled and without an id, one of the download's placeholders by every test: the series' next
+     * download deleted it, and the deletion pass then deleted on Proton the version the user had just chosen to keep. A row
+     * that holds an id keeps the one it has.
+     *
+     * A row cancelled on the phone ([status], its STATUS as read) is confirmed again: that deletion is what the user dropped.
+     * The download that follows writes Proton's STATUS over it, but a copy without one, as this app's own edits of single
+     * occurrences are, left the row cancelled: hidden on this phone, and there for everybody else. Pure.
+     */
+    fun droppedEdit(syncId: String?, status: String?, protonEventId: String, mapped: Boolean): Map<String, Any?> = buildMap {
+        put(CalendarContract.Events.DIRTY, 0)
+        if (!mapped) return@buildMap
+        if (syncId.isNullOrBlank()) put(CalendarContract.Events._SYNC_ID, protonEventId)
+        if (status == CalendarContract.Events.STATUS_CANCELED.toString()) put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED)
     }
 
     /**
@@ -119,9 +160,8 @@ object EventConflictGuard {
         val localWins = prefs(c).getStringSet(localWinsKey(accountName), emptySet()) ?: emptySet()
         prefs(c).edit()
             .putStringSet(heldKey(accountName), kept)
-            // The same event's "Keep mine" marker goes with it. It is only ever retired by an upload
-            // of that event, which can no longer happen, so it would sit in preferences for the life
-            // of the account and suppress the download check if the id were ever seen again.
+            // The same event's "Keep mine" marker goes with it: nothing of that event can be uploaded any more, so it
+            // would suppress the download's check if the id were ever seen again.
             .putStringSet(localWinsKey(accountName), localWins - dropped)
             .apply()
         dropped
@@ -190,6 +230,7 @@ object EventConflictGuard {
     const val COLUMN_ALL_DAY = 6
     const val COLUMN_RRULE = 7
     const val COLUMN_RDATE = 8
+    const val COLUMN_EXDATE = 9
     const val COLUMN_EVENT_TIMEZONE = 10
 
     /**
@@ -234,7 +275,11 @@ object EventConflictGuard {
     }
 
     enum class Resolution {
-        /** Apply the server's version, keep DIRTY set so the personal part still uploads. */
+        /**
+         * Apply the server's version, keep DIRTY set so the personal part still uploads. Since 2.2.10 the personal part
+         * itself stays too: the reminder rows, the colour and this account's own answer are left as the phone has them
+         * (PendingPersonalPart, B-113). Before, they were replaced with Proton's and the upload sent those back.
+         */
         PERSONAL_ONLY,
 
         /** Hold the event, write nothing, ask the user. */

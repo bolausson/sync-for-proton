@@ -27,9 +27,11 @@ internal object TimeZoneRuleSource {
 
     /**
      * Bumped whenever the way stored times are computed changes, so the re-time pass runs once more on every
-     * phone (CalendarSyncAdapter.runRetimePass). v1 is 1.11.5's java.time download.
+     * phone (CalendarSyncAdapter.runRetimePass). v1 is 1.11.5's java.time download. v2 is 2.2.10's (B-016): every
+     * series stores DURATION and its RDATE values as the provider reads them, so the series stored before in the old
+     * shapes are downloaded again once (EventRetimePlanner, "series shape").
      */
-    const val ALGORITHM_VERSION = "v1"
+    const val ALGORITHM_VERSION = "v2"
 
     /** The switch, or the default (off). A value of the wrong type reads as off (see the import guard). */
     fun isOnlineEnabled(prefs: SharedPreferences): Boolean = try {

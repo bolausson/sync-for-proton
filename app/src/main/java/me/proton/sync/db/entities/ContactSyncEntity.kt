@@ -3,6 +3,7 @@ package me.proton.sync.db.entities
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
+import me.proton.sync.SecretFields
 
 @Entity(
     tableName = "contact_sync",
@@ -61,7 +62,25 @@ data class ContactSyncEntity(
      * Proton's copy (B-110, 2.2.8). Proton keeps a contact's ModifyTime when it joins or leaves a group, so a sync whose
      * header lists other groups than this fetches the contact again. Compared with what Proton said, never with the
      * phone's group rows: a group Proton cannot hold, or a change an upload rule keeps off Proton, is not undone.
-     * Null on rows from before the column and after an upload: the next sync takes the header's list without a fetch.
+     * Since 2.2.10 an upload records the groups Proton's answer lists (ContactsSyncAdapter.labelsAfterUpload, R10B-REV-1).
+     * Null on rows from before the column, and after an upload whose answer does not say: the next sync takes the header's
+     * list without a fetch.
      */
-    @ColumnInfo(name = "server_labels") val serverLabels: String? = null
-)
+    @ColumnInfo(name = "server_labels") val serverLabels: String? = null,
+
+    /**
+     * What this app last sent Proton of this contact, while no answer to it has come (2.2.10, contacts.SentCards): noted
+     * before an update goes out, and gone with the record its answer writes. One left over tells the next sync to look
+     * whether Proton took that update, before it calls the contact changed on both sides. Digests of its contents, never
+     * these; null for none.
+     */
+    @ColumnInfo(name = "sent_cards") val sentCards: String? = null
+) {
+    /** Never the contact's names as Proton had them, only whether they are there (2.2.10, B-117). */
+    override fun toString(): String =
+        "ContactSyncEntity(accountName=$accountName, protonContactId=$protonContactId, " +
+            "androidRawContactId=$androidRawContactId, lastModified=$lastModified, syncTag=$syncTag, " +
+            "serverFn=${SecretFields.shown(serverFn)}, serverHasN=$serverHasN, serverGiven=${SecretFields.shown(serverGiven)}, " +
+            "serverFamily=${SecretFields.shown(serverFamily)}, serverLabels=$serverLabels, " +
+            "sentCards=${SecretFields.shown(sentCards)})"
+}

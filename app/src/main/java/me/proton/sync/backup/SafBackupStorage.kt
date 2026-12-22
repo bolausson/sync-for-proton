@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import androidx.preference.PreferenceManager
+import me.proton.sync.LogNames
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 
@@ -88,14 +89,25 @@ object SafBackupStorage {
             if (!ok) { file.delete(); return false }
             true
         } catch (e: SecurityException) {
-            SyncLog.e(TAG, "Permission lost writing $name: ${e.message}")
+            SyncLog.e(TAG, writeFailedLine("Permission lost writing", name, e))
             try { file?.delete() } catch (_: Exception) {}
             false
         } catch (e: Exception) {
-            SyncLog.e(TAG, "Failed writing $name: ${e.javaClass.simpleName} ${e.message}")
+            SyncLog.e(TAG, writeFailedLine("Failed writing", name, e))
             try { file?.delete() } catch (_: Exception) {}
             false
         }
+    }
+
+    /**
+     * The line for a file [name] that could not be written ([what] happened, [e] why). A calendar's file is named after the
+     * calendar, so its name, and the exception's message that can quote its path, only with Verbose logging (LogNames;
+     * 2.2.10, review finding F4 of B-117); the other files' names say nothing about the user.
+     */
+    internal fun writeFailedLine(what: String, name: String, e: Exception): String {
+        if (!name.endsWith(".ics")) return "$what $name: ${e.javaClass.simpleName} ${e.message}"
+        val detail = if (LogNames.shown()) "${e.javaClass.simpleName} ${e.message}" else e.javaClass.simpleName
+        return "$what a calendar's file${LogNames.named(name)}: $detail"
     }
 
     private fun mimeFor(fileName: String): String = when {

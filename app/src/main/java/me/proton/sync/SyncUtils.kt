@@ -20,6 +20,7 @@ import me.proton.sync.account.AccountSession
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.api.HumanVerification
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.SessionRefusals
 import me.proton.sync.api.TokenRefresher
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.billing.SubscriptionGate
@@ -120,6 +121,25 @@ object SyncUtils {
     }
 
     /**
+     * Give a calendar Events row its DIRTY=1 flag back: [clearCalendarEventDirtyFlag] took it together with an edit the
+     * user saved at that very moment (CalendarSyncAdapter.clearSentEdit, 2.2.10). Best-effort, like it.
+     */
+    fun markCalendarEventDirty(provider: ContentProviderClient, account: Account, androidEventId: Long, tag: String) {
+        val values = ContentValues().apply { put(CalendarContract.Events.DIRTY, 1) }
+        try {
+            provider.update(
+                ContentUris.withAppendedId(
+                    asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, account),
+                    androidEventId
+                ),
+                values, null, null
+            )
+        } catch (e: Exception) {
+            SyncLog.w(tag, "Could not mark local event $androidEventId as changed", e)
+        }
+    }
+
+    /**
      * The address-book Account.name now always mirrors the parent account's display
      * name. Earlier versions (v1.3.79+) derived a separate email-shaped name from the
      * stored `proton_username` (e.g. parent="Alice" → child="alice@example.com"),
@@ -166,8 +186,28 @@ object SyncUtils {
      * key ring after multiple attempts. Distinct from token-expiry exceptions because
      * the remediation differs: re-entering the same login password will not help if
      * the account moved to two-password mode or the mailbox password was rotated.
+     *
+     * [signedOut] (2.2.10, B-120 review): the account was signed out (removed from the phone) while the unlock waited
+     * for its lock or ran ([SignedInUnlock]), or its session was replaced while the unlock ran ([replaced]). Nothing is
+     * wrong with its keys and nobody is left to ask: its caller stops without a pause or a "sign in again" notification.
+     *
+     * [sessionUid] (2.2.10, B-120 review F2): the session whose stored credentials failed, the one [ensureKeysUnlocked]
+     * read under the unlock lock; null when not known. A sync waits there while another unlocks, and a sign-in or a
+     * restore may store a new session meanwhile: the failure is that session's, and its caller clears that session's key
+     * material and asks it to sign in again, not the one it read before it waited.
+     *
+     * [replaced] (2.2.10, review finding ACC-1), always with [signedOut]: the account is still here, but a restore over it
+     * or a re-authentication stored another session while the unlock ran ([SignedInUnlock.replaced]). What the unlock made
+     * from the former session was dropped; its caller stops as quietly as for a sign-out, as the restore and the sign-in
+     * ask for the syncs of the new session themselves.
      */
-    class KeysNotUnlockedException(val accountName: String, message: String) : Exception(message)
+    class KeysNotUnlockedException(
+        val accountName: String,
+        message: String,
+        val signedOut: Boolean = false,
+        val sessionUid: String? = null,
+        val replaced: Boolean = false,
+    ) : Exception(message)
 
     /**
      * Per-account lock that serialises [ensureKeysUnlocked]. When ContactsSync and
@@ -182,16 +222,6 @@ object SyncUtils {
      * `isKeyUnlocked(...)`, and returns immediately.
      */
     private val unlockLocks = ConcurrentHashMap<String, ReentrantLock>()
-
-    /**
-     * Per-account lock serialising the proactive refresh-token → access-token exchange in
-     * [runSyncPreflight]. Contacts and Calendar sync fire concurrently for the same account
-     * on the first sync after a backup import; without this both would hit Proton's
-     * token-rotating refresh endpoint at once and the loser would fail on the invalidated
-     * token. Held only across the re-read + refresh; the winner's tokens are then visible to
-     * the loser via the in-memory session.
-     */
-    private val refreshLocks = ConcurrentHashMap<String, ReentrantLock>()
 
     /**
      * How long an unlocked key ring is trusted before the keys are fetched again.
@@ -218,6 +248,20 @@ object SyncUtils {
      */
     fun invalidateKeyCache(accountName: String) {
         keysLoadedAt.remove(accountName)
+    }
+
+    /**
+     * Drops the unlocked keys held under [accountName] and the key cache's clock ([invalidateKeyCache]), for a name that
+     * is no account's any more, or whose account now has another session (2.2.10, B-120 review): a removal, the former
+     * name of a renamed account, a restore over an account, a sign-out while an unlock ran ([SignedInUnlock]). Left there,
+     * the keys stayed in memory, unwiped, until the app ended, and an account given that name within half an hour found
+     * them "fresh" ([keyCacheIsFresh]) and worked with them: it encrypted its contact cards to the former account's user
+     * key and signed them with it. Call it once the name's session is gone or replaced: a sync waiting for the keys then
+     * reads no session, or the new one, under the unlock lock, and never makes the former keys again.
+     */
+    fun forgetKeys(keyManager: KeyManager, accountName: String) {
+        keyManager.clearKeyRing(accountName)
+        invalidateKeyCache(accountName)
     }
 
     /**
@@ -301,6 +345,32 @@ object SyncUtils {
      */
     fun keysIncomplete(accountName: String): Boolean = keysIncompleteByAccount[accountName] == true
 
+    /**
+     * Per account: whether its last key load left one of its active user keys out of the ring its contact cards are
+     * checked with (2.2.10, B-120 and B-100; KeyManager.checkCardSignature, hasCardCheckKey): Proton's list of them unread,
+     * or one that did not open, that this build cannot read, or that did not go into that ring. Read through
+     * [userKeysIncomplete]; [readableUserKeysIncompleteByAccount] leaves out the keys this build cannot read.
+     */
+    private val userKeysIncompleteByAccount = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    private val readableUserKeysIncompleteByAccount = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * Whether [accountName]'s last key load left one of its active user keys out of the ring its contact cards are checked
+     * with, one this build cannot read included (the second B-120 review, KEYS-INCOMPLETE-SCOPE): a card no user key here
+     * verifies may then be signed by the missing one, so it is no verdict on the card (ContactCardSignature.keyFieldsUse
+     * waits, and the log line says so). Unlike [keysIncomplete], the address keys play no part: contact cards are encrypted
+     * and signed with user keys only. False before any key load in this process, as [keysIncomplete] is.
+     */
+    fun userKeysIncomplete(accountName: String): Boolean = userKeysIncompleteByAccount[accountName] == true
+
+    /**
+     * [userKeysIncomplete] without the keys this build cannot read: Proton's list of the user keys unread, or one this
+     * build can read that did not open or did not go into the card check ring. The one-time re-sign waits for it
+     * (contacts.ContactCardResignPass, B-100): versions up to 2.2.7 signed with a key they could read, which this build
+     * reads too, while a card signed by a key it cannot read fails both checks and is left alone, which is safe.
+     */
+    fun readableUserKeysIncomplete(accountName: String): Boolean = readableUserKeysIncompleteByAccount[accountName] == true
+
     /** Per account: whether its last read of the user keys found an active post-quantum (v6) one ([hasPostQuantumUserKey]). */
     private val postQuantumByAccount = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
@@ -325,34 +395,55 @@ object SyncUtils {
      * key material. Retries up to 3 times with 500ms delay between attempts.
      *
      * @param account The account whose keys to unlock
-     * @param session The session containing mailboxPassword and encPrivateKey
+     * @param sessionOf The account's session as it is now, null once the account is gone
+     *   (AccountSessionManager.signedInSession): read under the unlock lock, for its mailboxPassword and
+     *   encPrivateKey, again between the attempts and after the unlock ([SignedInUnlock], 2.2.10, B-120 review; a
+     *   session replaced meanwhile counts as gone since review finding ACC-1)
      * @param keyManager The key manager to check/unlock keys
      * @param apiClient The API client to fetch address keys
      * @param tag Log tag for the calling adapter
+     * @return the session the keys were unlocked with, the one read under the lock (a sign-in or a restore may have
+     *   stored it while this call waited; 2.2.10, B-120 review F2); null when the cached keys were fresh and nothing
+     *   was unlocked
+     * @throws KeysNotUnlockedException when the keys did not unlock, naming the session whose credentials failed
+     *   ([KeysNotUnlockedException.sessionUid]); [KeysNotUnlockedException.signedOut] when the account was signed out
+     *   meanwhile, with [KeysNotUnlockedException.replaced] when its session was replaced instead
      */
     fun ensureKeysUnlocked(
         account: Account,
-        session: AccountSession,
+        sessionOf: (String) -> AccountSession?,
         keyManager: KeyManager,
         apiClient: ProtonApiClient,
         tag: String
-    ) {
+    ): AccountSession? {
         // Fast path: ring populated AND not yet stale, no lock needed.
-        if (keyCacheIsFresh(account.name, keyManager)) return
+        if (keyCacheIsFresh(account.name, keyManager)) return null
 
         val lock = unlockLocks.getOrPut(account.name) { ReentrantLock() }
         lock.lock()
         try {
-            // Re-check inside the lock — another thread may have unlocked while we
+            // Re-check inside the lock: another thread may have unlocked while we
             // were waiting. This converts the second concurrent caller into a no-op
             // instead of duplicating ~20 PGP key extractions.
-            if (keyCacheIsFresh(account.name, keyManager)) return
+            if (keyCacheIsFresh(account.name, keyManager)) return null
 
-            val mbPassword = session.mailboxPassword
-                ?: throw KeysNotUnlockedException(account.name, "No cached mailbox password for ${account.name}")
-            val encPrivateKey = session.encPrivateKey
-                ?: throw KeysNotUnlockedException(account.name, "No cached encrypted private key for ${account.name}")
-            doEnsureKeysUnlocked(account, mbPassword, encPrivateKey, keyManager, apiClient, tag)
+            // The session read again here, under the lock: a sync that read it before a sign-out and waited here used to
+            // unlock the user key of a removed account, the one call that still makes an account's ring, and its keys
+            // stayed in memory until the app ended (2.2.10, B-120 review). Checked again after the unlock (SignedInUnlock),
+            // and between its attempts: no attempt with the credentials of a session gone or replaced (review finding
+            // ACC-1: a restore over the account stored another one meanwhile, and the next attempt made the ring again
+            // from the former session's key).
+            // Its failure names it, and it is returned: its caller judges the unlock by it, not by a session it read before.
+            return SignedInUnlock.run(account.name, sessionOf, clear = { name -> forgetKeys(keyManager, name) }) { session ->
+                val mbPassword = session.mailboxPassword
+                    ?: throw KeysNotUnlockedException(account.name, "No cached mailbox password for ${account.name}", sessionUid = session.uid)
+                val encPrivateKey = session.encPrivateKey
+                    ?: throw KeysNotUnlockedException(account.name, "No cached encrypted private key for ${account.name}", sessionUid = session.uid)
+                doEnsureKeysUnlocked(account, mbPassword, encPrivateKey, keyManager, apiClient, tag, session.uid) {
+                    SignedInUnlock.sameSession(session, sessionOf(account.name))
+                }
+                session
+            }
         } finally {
             lock.unlock()
         }
@@ -364,10 +455,16 @@ object SyncUtils {
         encPrivateKey: String,
         keyManager: KeyManager,
         apiClient: ProtonApiClient,
-        tag: String
+        tag: String,
+        sessionUid: String,
+        signedIn: () -> Boolean,
     ) {
         var lastError: String? = null
         for (attempt in 1..3) {
+            // Signed out, or the session replaced, during the attempt before (review finding ACC-1): no further attempt,
+            // whose user key would make the account's ring anew from the former session's credentials (SignedInUnlock
+            // then drops what that attempt made).
+            if (attempt > 1 && !signedIn()) break
             try {
                 keyManager.unlockUserKeyWithMailboxPassword(account.name, mbPassword.toCharArray(), encPrivateKey)
                 SyncLog.i(tag, "Re-unlocked keys for ${account.name} from stored credentials")
@@ -375,11 +472,13 @@ object SyncUtils {
                 var userKeysRefreshed = false
                 var userKeysComplete = false
                 var addressKeysComplete = false
+                var userKeysLoad: UserKeysLoad? = null
                 runBlocking {
                     // Every user key before the address keys: their tokens may be encrypted to any of them (2.2.9).
                     val users = loadAllUserKeys(account, mbPassword, keyManager, apiClient, tag)
+                    userKeysLoad = users
                     userKeysRefreshed = users != null
-                    userKeysComplete = users == true
+                    userKeysComplete = users?.complete == true
                     try {
                         val addressesResponse = apiClient.getAddresses(account.name)
                         if (addressesResponse.isSuccessful) {
@@ -416,6 +515,9 @@ object SyncUtils {
                 // for the user keys (2.2.9): a failed read of them is tried again by the next sync.
                 if (addressKeysRefreshed && userKeysRefreshed) keysLoadedAt[account.name] = System.currentTimeMillis()
                 keysIncompleteByAccount[account.name] = !(userKeysComplete && addressKeysComplete)
+                // The user keys alone, for the contact card checks (B-120, B-100): the address keys sign no card.
+                userKeysIncompleteByAccount[account.name] = userKeysLoad?.allInCardCheck != true
+                readableUserKeysIncompleteByAccount[account.name] = userKeysLoad?.readableInCardCheck != true
                 return // Success
             } catch (e: Exception) {
                 lastError = e.message
@@ -425,16 +527,24 @@ object SyncUtils {
         }
         throw KeysNotUnlockedException(
             account.name,
-            "Could not unlock keys for ${account.name} after 3 attempts: $lastError"
+            "Could not unlock keys for ${account.name} after 3 attempts: $lastError",
+            sessionUid = sessionUid,
         )
     }
 
     /**
+     * What [loadAllUserKeys] made of an account's active user keys: [complete] when every one this app can read opened
+     * (the account ring, which decrypts); [allInCardCheck] when every one is in the ring contact cards are checked with
+     * (KeyManager.hasCardCheckKey), one this app cannot read counting as missing; [readableInCardCheck] the same for the
+     * ones it can read (SyncUtils.userKeysIncomplete, readableUserKeysIncomplete; 2.2.10, the second B-120 review).
+     */
+    private class UserKeysLoad(val complete: Boolean, val allInCardCheck: Boolean, val readableInCardCheck: Boolean)
+
+    /**
      * Loads every active user key of [account] into its ring with the stored mailbox password [mbPassword], and makes the
      * first active primary one the key its contact cards are written with (KeyManager.useUserKeyForWrites), as a sign-in
-     * does. True when Proton's list of the user keys was read and every active one this app can read opened, false when
-     * one did not open, null (logged) when the list could not be read: the freshness clock then stays stopped, so the next
-     * sync reads them again, while the stored key keeps working.
+     * does. What it made of them ([UserKeysLoad]) when Proton's list of the user keys was read, null (logged) when it could
+     * not be: the freshness clock then stays stopped, so the next sync reads them again, while the stored key keeps working.
      *
      * The stored session holds only the user key the sign-in unlocked first, and until 2.2.9 a restarted app rebuilt the
      * ring from that one key. Proton's post-quantum opt-in adds a second user key and splits the address keys' tokens
@@ -451,7 +561,7 @@ object SyncUtils {
         keyManager: KeyManager,
         apiClient: ProtonApiClient,
         tag: String
-    ): Boolean? {
+    ): UserKeysLoad? {
         val response = try {
             apiClient.getUser(account.name)
         } catch (e: Exception) {
@@ -464,10 +574,6 @@ object SyncUtils {
         }
         val active = response.body()?.user?.keys?.filter { it.active == 1 }.orEmpty()
         postQuantumByAccount[account.name] = active.any { keyManager.keyVersion(it.privateKey) == 6 }
-        var opened = 0
-        for (key in active) {
-            if (keyManager.addUserKeyWithMailboxPassword(account.name, mbPassword.toCharArray(), key.privateKey)) opened++
-        }
         val candidates = active.map { key ->
             me.proton.sync.crypto.UserKeyChoice.Candidate(
                 id = key.id,
@@ -476,14 +582,39 @@ object SyncUtils {
                 readable = keyManager.canParseKey(key.privateKey)
             )
         }
+        // The key contact cards are written with first (2.2.10, B-120 review F8): its ring also gives the key's public half
+        // for the contact card check, which the add below would otherwise open the key once more for.
         val writeKeyId = me.proton.sync.crypto.UserKeyChoice.forWrites(candidates)
         active.firstOrNull { it.id == writeKeyId }?.let { keyManager.useUserKeyForWrites(account.name, mbPassword.toCharArray(), it.privateKey) }
+        var opened = 0
+        for (key in active) {
+            if (keyManager.addUserKeyWithMailboxPassword(account.name, mbPassword.toCharArray(), key.privateKey)) opened++
+        }
         SyncLog.i(
             tag,
             "User keys of ${account.name}: ${active.size} active, $opened in the ring" +
                 if (opened < active.size) ", ${active.size - opened} did not open with the stored mailbox password" else ""
         )
-        return opened >= candidates.count { it.readable }
+        return userKeysLoad(account.name, active, candidates.map { it.readable }, opened, keyManager)
+    }
+
+    /**
+     * [loadAllUserKeys]' answer ([UserKeysLoad]) for [accountName]'s [active] user keys, [readable] telling which of them
+     * this app can read, [opened] of them in the account ring. Not suspend, so the suspend function stays small.
+     */
+    private fun userKeysLoad(
+        accountName: String,
+        active: List<me.proton.sync.api.models.UserKey>,
+        readable: List<Boolean>,
+        opened: Int,
+        keyManager: KeyManager,
+    ): UserKeysLoad {
+        val readableKeys = active.filterIndexed { i, _ -> readable[i] }
+        return UserKeysLoad(
+            complete = opened >= readableKeys.size,
+            allInCardCheck = active.all { keyManager.hasCardCheckKey(accountName, it.privateKey) },
+            readableInCardCheck = readableKeys.all { keyManager.hasCardCheckKey(accountName, it.privateKey) },
+        )
     }
 
     /**
@@ -657,8 +788,11 @@ object SyncUtils {
     }
 
     /**
-     * The full re-sync direction a run carries in its [extras] (SyncPreferences.FORCED_RESYNC_*), else null: only a run
-     * asked for with the force flag applies a full re-sync's rules.
+     * The full re-sync direction a run carries in its [extras] (SyncPreferences.FORCED_RESYNC_*), else null. Since 2.2.10
+     * (B-092) the flag decides no rule of a run: the re-sync's record does (FullResyncRecord), entry by entry, whoever
+     * started the run. It keeps the log label, the retry rule (SyncScheduling.endsStaleManualRun) and the soft error of a
+     * verification or a refused session ([savePostSyncResult]), and the adapters count those only while a record of the
+     * run's type is open (FullResyncRuns), so a late retry of a re-sync whose job is done fails and retries like any run.
      */
     fun forcedResyncOf(extras: Bundle): String? = when {
         extras.getBoolean(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL, false) -> SyncPreferences.FORCED_RESYNC_REMOTE_TO_LOCAL
@@ -723,7 +857,11 @@ object SyncUtils {
     sealed class PreflightResult {
         /** Caller should return without doing any sync work. */
         object Abort : PreflightResult()
-        /** Preflight passed; proceed with sync using this session. */
+        /**
+         * Preflight passed; proceed with sync using this session: the one the keys were unlocked with when the preflight
+         * unlocked them (2.2.10, B-120 review F2), else the one it read. Its uid is the session the run is judged by
+         * (savePostSyncResult's sessionStillCurrent).
+         */
         data class Proceed(val session: AccountSession) : PreflightResult()
     }
 
@@ -762,27 +900,41 @@ object SyncUtils {
             return PreflightResult.Abort
         }
 
-        // Verify we have a valid, fully-authenticated session on the parent account.
-        var session = sessionManager.getSession(parentAccount)
+        // Verify we have a valid, fully-authenticated session on the parent account. None once the account is off the
+        // phone (2.2.10, B-120 review), at each read below: getSession with the Account read a removed account back in as
+        // an empty session, and the checks below then asked the account the user had just removed to sign in again.
+        var session = sessionManager.signedInSession(parentAccount.name) ?: return accountGone(tag, syncTypeLabel, parentAccount.name)
         if (session.accessToken.isEmpty()) {
             // A backup-restored session arrives with only a refresh token (no access
             // token). The reactive 401 path can't help here — the preflight would abort
             // before any request is made — so proactively exchange the refresh token for
             // an access token. Self-heals the very first sync after a backup import.
             //
-            // Serialize per account: Calendar and Contacts sync fire concurrently on that
+            // Serialized: Calendar and Contacts sync fire concurrently on that
             // first post-restore sync. Proton's refresh endpoint ROTATES the refresh token,
             // so two unsynchronised calls would race — the second would fail on the
             // now-invalidated token and spuriously report "re-login required". The lock +
             // re-read make the loser observe the winner's freshly-minted token instead of
-            // calling refresh at all.
+            // calling refresh at all. Since 2.2.10 (B-023) it is TokenRefreshAuthenticator's
+            // lock, which every refresh of an account's own session takes: a call made
+            // meanwhile outside the sync (the settings screen's) refreshed the same token
+            // there, and the refresh that came second was refused, which now ends the session.
+            //
+            // Only Proton refusing the refresh token ends the session (2.2.10). Up to 2.2.9 a
+            // refresh that got no answer (no network at the first sync after a restore, a
+            // server error) asked the user to sign in again and paused the account for 30
+            // minutes; it is a failed run now, an IO error recorded with the refresh's reason
+            // (recordPreflightFailure), which Android retries only while its automatic sync is
+            // on and the account is not on Manual only.
+            var refreshFailure: TokenRefresher.Outcome.Failed? = null
             if (session.refreshToken.isNotEmpty()) {
-                val lock = refreshLocks.getOrPut(parentAccount.name) { ReentrantLock() }
-                lock.lock()
-                try {
-                    session = sessionManager.getSession(parentAccount)  // another adapter may have just refreshed
+                synchronized(me.proton.sync.api.TokenRefreshAuthenticator.REFRESH_LOCK) {
+                    // Another adapter may have just refreshed.
+                    session = sessionManager.signedInSession(parentAccount.name) ?: return accountGone(tag, syncTypeLabel, parentAccount.name)
                     if (session.accessToken.isEmpty() && session.refreshToken.isNotEmpty()) {
-                        val refreshed = TokenRefresher.refresh(session.uid, session.refreshToken)
+                        val outcome = TokenRefresher.refresh(session.uid, session.refreshToken)
+                        if (outcome is TokenRefresher.Outcome.Failed) refreshFailure = outcome
+                        val refreshed = (outcome as? TokenRefresher.Outcome.Refreshed)?.tokens
                         if (refreshed != null) {
                             if (!sessionManager.updateTokens(parentAccount.name, session.uid, refreshed.accessToken, refreshed.refreshToken)) {
                                 // A re-authentication replaced this session while it was refreshed: only these new tokens
@@ -794,12 +946,10 @@ object SyncUtils {
                                     )
                                 }
                             }
-                            session = sessionManager.getSession(parentAccount)
+                            session = sessionManager.signedInSession(parentAccount.name) ?: return accountGone(tag, syncTypeLabel, parentAccount.name)
                             SyncLog.i(tag, "$syncTypeLabel: minted access token from stored refresh token for ${parentAccount.name}")
                         }
                     }
-                } finally {
-                    lock.unlock()
                 }
             }
             if (session.accessToken.isEmpty()) {
@@ -807,6 +957,14 @@ object SyncUtils {
                     // A re-authentication stored a new session while this one was refreshed: the next sync uses it.
                     SyncLog.i(tag, "$syncTypeLabel sync skipped for ${parentAccount.name}: a new sign-in replaced the session meanwhile")
                     syncResult.stats.numIoExceptions++
+                    return PreflightResult.Abort
+                }
+                val unanswered = refreshFailure
+                if (unanswered != null) {
+                    // Not refused, only not answered: the session may still be valid. A failed run, never "sign in again".
+                    SyncLog.w(tag, "$syncTypeLabel sync stopped for ${parentAccount.name}: its access token could not be refreshed (${unanswered.detail}); not asking to sign in again")
+                    syncResult.stats.numIoExceptions++
+                    recordPreflightFailure(context, parentAccount.name, syncTypeLabel, unanswered.reason, tag)
                     return PreflightResult.Abort
                 }
                 SyncLog.i(tag, "$syncTypeLabel sync skipped for ${parentAccount.name}: no access token (re-auth required)")
@@ -823,22 +981,35 @@ object SyncUtils {
         }
 
         // Re-unlock keys if needed (process may have restarted). Throws
-        // KeysNotUnlockedException if cached credentials no longer work — surfaced
-        // here as a re-auth-required case.
+        // KeysNotUnlockedException if cached credentials no longer work, surfaced
+        // here as a re-auth-required case. The unlock reads the session again under its lock, and a sign-in or a restore
+        // may have stored a new one while this sync waited there: what follows is judged by the session the keys were
+        // unlocked with (2.2.10, B-120 review F2), this sync's own only when the cached keys were fresh.
+        var unlockedWith: AccountSession? = null
         try {
-            ensureKeysUnlocked(parentAccount, session, keyManager, apiClient, tag)
+            unlockedWith = ensureKeysUnlocked(parentAccount, sessionManager::signedInSession, keyManager, apiClient, tag)
             // The same case for the address keys (2.2.0, owner 2026-11-23): the addresses were read, Proton marks keys of
             // them active, and the stored mailbox password opens none (a password changed elsewhere). Every sync skipped
             // the calendars and said "unexpected error"; the user is led to sign in again instead. Never for a read that
             // failed, which keeps the skip with its status or network cause, nor while any address key is loaded.
             addressKeysLockedOut(parentAccount.name, keyManager.hasAddressKeys(parentAccount.name))?.let {
-                throw KeysNotUnlockedException(parentAccount.name, it)
+                throw KeysNotUnlockedException(parentAccount.name, it, sessionUid = unlockedWith?.uid)
             }
         } catch (e: KeysNotUnlockedException) {
+            if (e.signedOut) {
+                // Removed from the phone while this sync waited for its keys or unlocked them (2.2.10, B-120 review): its
+                // keys went with it, and nobody is left to pause or to ask to sign in again. Or its session was replaced
+                // while they were unlocked (a restore over the account, a re-authentication; review finding ACC-1): what the
+                // unlock made from the former session went, and the restore or the sign-in asks for the new one's syncs.
+                SyncLog.i(tag, "$syncTypeLabel sync stopped for ${parentAccount.name}: ${SignedInUnlock.why(e)}")
+                return PreflightResult.Abort
+            }
             SyncLog.w(tag, "$syncTypeLabel sync aborted for ${parentAccount.name}: ${e.message}")
             // Of the session this sync unlocked with only: a re-authentication may have stored a new one meanwhile,
-            // whose keys are fine, and which must not be paused or asked to sign in again (2.2.5).
-            if (sessionManager.clearKeyMaterial(parentAccount.name, session.uid)) {
+            // whose keys are fine, and which must not be paused or asked to sign in again (2.2.5). That is the session the
+            // failure names, read under the unlock lock (2.2.10, B-120 review F2): up to then the one this sync read
+            // before it waited there, so a restore's stale mailbox password that failed was kept and nobody was asked.
+            if (sessionManager.clearKeyMaterial(parentAccount.name, e.sessionUid ?: session.uid)) {
                 pauseSyncAfterAuthFailure(context, parentAccount.name)
                 ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.KEYS_LOCKED)
             } else {
@@ -848,7 +1019,35 @@ object SyncUtils {
             return PreflightResult.Abort
         }
 
-        return PreflightResult.Proceed(session)
+        return PreflightResult.Proceed(unlockedWith ?: session)
+    }
+
+    /**
+     * [runSyncPreflight]'s quiet stop for an account no longer on the phone (2.2.10, B-120 review): nothing to record, pause
+     * or ask, and its session is not read back in.
+     */
+    private fun accountGone(tag: String, syncTypeLabel: String, accountName: String): PreflightResult {
+        SyncLog.i(tag, "$syncTypeLabel sync skipped for $accountName: the account is no longer on the phone")
+        return PreflightResult.Abort
+    }
+
+    /**
+     * Records a run [runSyncPreflight] stopped because its session's refresh got no answer about the session (no network,
+     * too many requests, a server error; 2.2.10, B-023) as the failed run it is, as [savePostSyncResult] records one: its
+     * time and [reason] (TokenRefresher.Outcome.Failed's, which names the network cause or the status) for the account
+     * card, and the failure notification, whose text says whether Android retries it. The preflight's stop skipped all of
+     * that, and a sync the user started while Android's automatic sync was off or the account on Manual only
+     * (SYNC_EXTRAS_DO_NOT_RETRY: Android retries none of them) failed without a word. The adapters' labels, "Contacts" and
+     * "Calendar", in lower case are the sync types the failure keys and the notification take.
+     */
+    private fun recordPreflightFailure(context: Context, parentAccountName: String, syncTypeLabel: String, reason: String, tag: String) {
+        val syncType = syncTypeLabel.lowercase()
+        PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putLong(SyncPreferences.lastSyncFailedKey(parentAccountName, syncType), System.currentTimeMillis())
+            .putString(SyncPreferences.lastSyncErrorMsgKey(syncType, parentAccountName), reason)
+            .apply()
+        SyncNotificationHelper.notifyFailure(context, parentAccountName, syncType, reason)
+        SyncLog.w(tag, "$syncTypeLabel sync FAILED for $parentAccountName: $reason")
     }
 
     /**
@@ -857,19 +1056,28 @@ object SyncUtils {
      *   1. If err != null: log; if [isAuthFailure], bump numAuthExceptions, pause
      *      future scheduled syncs, and fire re-login notification (KEYS_LOCKED if
      *      [KeysNotUnlockedException], else SESSION_EXPIRED). Else bump numIoExceptions.
+     *      A failed run, thrown or not, that met a session whose refresh token Proton
+     *      refused is an expired session too (2.2.10, B-023: [endAsRefusedSession]); one
+     *      whose 401 met a refresh that got no answer about the session is an IO error with
+     *      that refresh's reason (SessionRefusals.unansweredSince).
      *   2. Compute syncFailed = err != null OR syncResult.hasError() (the latter
      *      catches per-row failures swallowed into stats counters).
      *   3. Drain swallowed-failure capture for this (syncType, account).
      *   4. On failure: write lastSyncFailed timestamp + error message pref, fire
      *      failure notification.
-     *   5. On success: write lastSync timestamp, clear failure notification.
+     *   5. On success: write lastSync timestamp, clear failure notification, end the full re-sync record the run
+     *      started under (B-092, [resyncRecordId]); a Local to Remote one only once no row it prepared that the run's
+     *      upload took still waits to go up ([resyncPreparedLeft], review findings R2-RECORD-END and RV-1 of the round-2
+     *      merge).
      *   6. Log sync completion.
      *
      * The "Sync incomplete" fallback is intentional — it avoids the substrings
      * "auth", "401", "host" that would mis-classify in
      * [SyncNotificationHelper.friendlyMessage].
+     *
+     * Internal since 2.2.10: it takes the full re-sync's record (FullResyncRecord, internal) for [resyncPreparedLeft].
      */
-    fun savePostSyncResult(
+    internal fun savePostSyncResult(
         context: Context,
         parentAccountName: String,
         syncType: String,           // "contacts" / "calendar" — used in pref keys
@@ -878,11 +1086,17 @@ object SyncUtils {
         syncResult: SyncResult,
         tag: String,
         syncStartedMs: Long,        // when onPerformSync began: only a 9001 seen since then makes this a verification failure
-        forcedResync: String? = null, // the full re-sync's direction when this run was a forced one (forcedResyncOf)
+        forcedResync: String? = null, // the full re-sync's direction when this run was a forced one with its record open (forcedResyncOf)
         // False when the account stores another session than the one this run worked with (a re-authentication finished
         // meanwhile; syncs go on with the account's own session during a sign-in since 2.2.5): that old session's failure
         // neither pauses the account nor asks it to sign in again, and is left to Android's retry, which uses the new one.
         sessionStillCurrent: Boolean = true,
+        // The full re-sync record of [syncType] this run started under (FullResyncRuns.idAtStart, B-092): a clean run ends it.
+        resyncRecordId: String? = null,
+        // How many rows that record prepared that the run's upload took still wait to go up as its own, read only when a clean
+        // run would end a Local to Remote record (the calendar's: FullResyncCalendar.preparedLeft; null when unreadable): while
+        // one is left, it stays.
+        resyncPreparedLeft: (FullResyncRecord.Record) -> Int? = { 0 },
     ) {
         // Step 1: classify err (no-op if err is null)
         // Proton asked for a human verification on this account's requests (Code 9001, marked by AuthInterceptor).
@@ -894,14 +1108,26 @@ object SyncUtils {
         // make an unrelated failure (no network, say) a verification failure.
         val verificationRequired = sessionStillCurrent && (err != null || syncResult.hasError()) &&
             HumanVerification.isRequired(parentAccountName, sinceMs = syncStartedMs)
+        // A failed run that met a session Proton no longer accepts (B-023, 2.2.10): it refused the session's refresh token
+        // during this run (SessionRefusals, marked by TokenRefreshAuthenticator). Up to 2.2.9 only a thrown 401 led here,
+        // and a run that recorded its refused call (the calendar list) ended as an ordinary failure, with no "sign in
+        // again" until a later run threw one. Only for the session the account still stores, as below.
+        val sessionRefused = !verificationRequired && sessionStillCurrent && (err != null || syncResult.hasError()) &&
+            SessionRefusals.refusedSince(parentAccountName, sinceMs = syncStartedMs)
+        // The other outcome (2.2.10, B-023): a refresh during this run that got no answer about the session (no network for
+        // it, too many requests, a server error) left its call's 401 standing, which read as an expired session: a thrown
+        // one asked to sign in again and paused the account, a recorded one said "session expired". Its reason here, which
+        // a 401 of this run stands for (SessionRefusals.unansweredReasonFor): an IO error with that reason instead.
+        val refreshUnanswered = if (verificationRequired || sessionRefused || !sessionStillCurrent) null
+        else SessionRefusals.unansweredSince(parentAccountName, sinceMs = syncStartedMs)
         if (verificationRequired) {
             if (err != null) SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
             SyncLog.w(tag, "$syncTypeLabel: Proton asks for human verification for $parentAccountName; syncs pause until it signs in again")
             // A hard error only, as the thrown-error auth path is. An IO count left from the refused calls makes it a
             // soft error too, which Android retries with backoff, its user-sync extras kept, so each retry ran past the
             // pause, got 9001 again and re-posted the notification, until the user signed in.
-            // A full re-sync's forced run keeps the soft error: Android's retry of it carries the force flag, and is what
-            // finishes the re-sync as one once Proton stops asking.
+            // A full re-sync's forced run keeps the soft error while its record is open: Android retries it once Proton stops
+            // asking, and that retry, like any later sync, finishes the re-sync under the record (B-092).
             if (forcedResync == null) syncResult.stats.numIoExceptions = 0
             syncResult.stats.numAuthExceptions++
             // Under the lock a take-down holds too (VERIFICATION_LOCK), and the record first: a clean run of the other type,
@@ -915,10 +1141,15 @@ object SyncUtils {
                     ProtonSyncApp.notifyReLoginRequired(context, parentAccountName, ProtonSyncApp.AuthFailReason.VERIFICATION_REQUIRED)
                 }
             }
+        } else if (sessionRefused) {
+            endAsRefusedSession(context, parentAccountName, syncTypeLabel, err, syncResult, tag, forcedResync)
         } else if (err != null) {
             SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
             if (isAuthFailure(err) && !sessionStillCurrent) {
                 SyncLog.i(tag, "$syncTypeLabel: that was the session a new sign-in replaced meanwhile; not asking to sign in again")
+                syncResult.stats.numIoExceptions++
+            } else if (err !is KeysNotUnlockedException && SessionRefusals.unansweredReasonFor(err.message, refreshUnanswered) != null) {
+                SyncLog.i(tag, "$syncTypeLabel: its 401 came with a session refresh that got no answer ($refreshUnanswered); not asking to sign in again")
                 syncResult.stats.numIoExceptions++
             } else if (isAuthFailure(err)) {
                 SyncLog.w(tag, "Auth failure detected for $parentAccountName, notifying user")
@@ -956,7 +1187,14 @@ object SyncUtils {
         } else if (syncFailed) {
             // A verification failure's own reason, which the account card's failure dialog explains (friendlyMessageRes):
             // the refused call's text alone ("HTTP 422 ...") read as a generic rejected request there.
-            val errMsg = if (verificationRequired) HumanVerification.SYNC_FAILURE_REASON else reason ?: "Sync incomplete"
+            // A refused session's own reason too (B-023), which reads "session expired" there, whatever call failed first.
+            // A 401 a refresh without an answer left standing gives way to that refresh's reason (no connection, a server
+            // error, too many requests), which says what happened, where the 401 read "session expired".
+            val errMsg = when {
+                verificationRequired -> HumanVerification.SYNC_FAILURE_REASON
+                sessionRefused -> SessionRefusals.SYNC_FAILURE_REASON
+                else -> SessionRefusals.unansweredReasonFor(reason, refreshUnanswered) ?: reason ?: "Sync incomplete"
+            }
             prefs.edit()
                 .putLong(SyncPreferences.lastSyncFailedKey(parentAccountName, syncType), now)
                 .putString(SyncPreferences.lastSyncErrorMsgKey(syncType, parentAccountName), errMsg)
@@ -967,6 +1205,12 @@ object SyncUtils {
         } else {
             prefs.edit().putLong(SyncPreferences.lastSyncKey(parentAccountName, syncType), now).apply()
             SyncNotificationHelper.clearFailure(context, parentAccountName, syncType)
+            // The full re-sync this clean run finished (B-092, 2.2.10): its record ends, by id, so a run under an older
+            // record never ends a newer one, and only when its preparation had finished before this run started; a Local to
+            // Remote one only once none of the rows it prepared that this run's upload took still waits to go up (an upload
+            // Proton keeps refusing), which would otherwise go up later as an ordinary edit, with its emails. A row held back
+            // for the user's answer keeps nothing (review finding RV-1).
+            FullResyncRuns.endAfterCleanRun(context, parentAccountName, syncType, resyncRecordId, syncStartedMs, tag, resyncPreparedLeft)
             // Proton stopped asking for this type: its record goes. The notification and the pause come down once no type
             // of the account is left failing for a verification, in this process or a later one; while the other type
             // still fails, they stay. The mark (HumanVerification) is left to age out: the other type's run, going on
@@ -1003,6 +1247,32 @@ object SyncUtils {
         } else {
             SyncLog.i(tag, "$syncTypeLabel sync completed for $parentAccountName")
         }
+    }
+
+    /**
+     * [savePostSyncResult]'s ending for a failed run that met a session Proton no longer accepts (B-023, 2.2.10;
+     * SessionRefusals): as an expired session, in this run. The "sign in again" notification, and the pause of the
+     * account's scheduled syncs, as a thrown 401 leads to. A hard error only, as for a human verification: an IO count left
+     * from the refused calls makes Android retry the run with backoff, its user-sync extras kept, past the pause, and each
+     * retry would fail the same way until the user signs in. A full re-sync's forced run keeps its soft error while its
+     * record is open: Android's retry of it, like the re-authentication's own sync, finishes the re-sync under that record
+     * once the account has signed in again (B-092).
+     */
+    private fun endAsRefusedSession(
+        context: Context,
+        parentAccountName: String,
+        syncTypeLabel: String,
+        err: Exception?,
+        syncResult: SyncResult,
+        tag: String,
+        forcedResync: String?,
+    ) {
+        if (err != null) SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
+        SyncLog.w(tag, "$syncTypeLabel: Proton refused the session of $parentAccountName; syncs pause until it signs in again")
+        if (forcedResync == null) syncResult.stats.numIoExceptions = 0
+        syncResult.stats.numAuthExceptions++
+        pauseSyncAfterAuthFailure(context, parentAccountName)
+        ProtonSyncApp.notifyReLoginRequired(context, parentAccountName, ProtonSyncApp.AuthFailReason.SESSION_EXPIRED)
     }
 
     // ---- Swallowed-failure capture ----
@@ -1073,9 +1343,12 @@ object SyncUtils {
         }
     }
 
-    /** [applyPeriodicSync]'s rule on its own, so the unit tests exercise the shipped one. */
+    /**
+     * [applyPeriodicSync]'s rule on its own, so the unit tests exercise the shipped one. Manual only, -1 or any period of
+     * 0 or below, arms none (SyncPreferences.isManualOnlyInterval, which the rest of the app reads it by too).
+     */
     internal fun periodicSyncWanted(enabled: Boolean, seconds: Long, syncAllowed: Boolean): Boolean =
-        syncAllowed && enabled && seconds > 0
+        syncAllowed && enabled && !SyncPreferences.isManualOnlyInterval(seconds)
 
     /**
      * Record the first swallowed (counted-but-not-thrown) failure for this sync run: [message], with the network cause of

@@ -281,7 +281,12 @@ internal object DialogTitleDebug {
             reckoned = items.indices.map { i ->
                 when (items[i].kind) {
                     Kind.TITLE -> titleGeometry.shownLines(texts[i], locale)
-                    Kind.BUTTON -> if (buttonGeometry.oneLine(UCharacter.toUpperCase(locale, texts[i]), locale) > buttonGeometry.width) 1 else 0
+                    // A label as the button shows it while it fits: without its soft hyphens (2.2.10, B-032), which the
+                    // button's letter spacing would widen (SoftHyphenViews).
+                    Kind.BUTTON -> {
+                        val label = UCharacter.toUpperCase(locale, SoftHyphens.strip(texts[i]))
+                        if (buttonGeometry.oneLine(label, locale) > buttonGeometry.width) 1 else 0
+                    }
                 }
             }
             longestTitle = 0

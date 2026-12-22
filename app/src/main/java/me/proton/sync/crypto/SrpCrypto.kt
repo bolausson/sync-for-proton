@@ -18,8 +18,14 @@ import java.security.SecureRandom
 object SrpCrypto {
 
     private const val TAG = "SrpCrypto"
-    private const val SRP_LEN = 256 // 2048 bits in bytes
+    private const val SRP_LEN = SrpParameterCheck.BIT_LENGTH / 8 // 256 bytes
     private const val BCRYPT_PREFIX = "\$2a\$10\$"
+
+    /**
+     * Client secrets [computeProofs] draws for a scrambling parameter u other than 0 before it gives up, as it did
+     * before 2.2.10 (go-srp draws until one works; u is 0 about once in 2^2048 draws).
+     */
+    private const val MAX_SECRET_DRAWS = 1000
 
     /**
      * Proton's SRP modulus key, the Ed25519 key that signs every modulus Proton's servers hand out.
@@ -52,6 +58,10 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
 
     /**
      * Main entry point: compute SRP proofs for authentication.
+     *
+     * @throws UnsignedModulusException when Proton's modulus key did not sign the modulus.
+     * @throws SrpParameterCheck.RefusedException when the modulus or the server ephemeral fails go-srp's checks
+     *   ([computeProofs] makes them before anything else, since 2.2.10).
      */
     fun generateSrpProofs(
         password: String,
@@ -67,7 +77,12 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
 
         val hashedPassword = hashPasswordV4(password, salt, modulusBytes)
 
-        return computeProofs(modulusBytes, serverEphemeralBytes, hashedPassword)
+        // 2.2.10 (B-043): the time includes go-srp's checks, whose primality test is the one new cost of a sign-in.
+        val started = System.nanoTime()
+        val proofs = computeProofs(modulusBytes, serverEphemeralBytes, hashedPassword)
+        val millis = (System.nanoTime() - started) / 1_000_000
+        SyncLog.d(TAG, "SRP parameters pass go-srp's checks; proofs computed in $millis ms")
+        return proofs
     }
 
     /**
@@ -183,51 +198,81 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
     }
 
     /**
-     * Generate SRP client proofs.
-     * All BigInteger operations use LITTLE-ENDIAN byte order, matching Proton's protocol.
+     * go-srp's checks on one sign-in's modulus and server ephemeral (SrpParameterCheck.checkParams), and on the
+     * multiplier k the modulus gives (SrpParameterCheck.checkMultiplier). Added in 2.2.10 (B-043): [computeProofs]
+     * makes them before anything else, as go-srp's GenerateProofs does, and the srp_modulus debug probe makes them
+     * alone. Returns k.
+     *
+     * @throws SrpParameterCheck.RefusedException at the first check that fails.
      */
-    private fun computeProofs(
+    internal fun checkParameters(modulusBytes: ByteArray, serverEphemeralBytes: ByteArray): BigInteger {
+        val modulus = leToBigInt(modulusBytes)
+        SrpParameterCheck.checkParams(
+            SrpParameterCheck.BIT_LENGTH, leToBigInt(serverEphemeralBytes), SrpParameterCheck.GENERATOR, modulus
+        )
+        val multiplier = multiplier(modulus)
+        SrpParameterCheck.checkMultiplier(multiplier, modulus)
+        return multiplier
+    }
+
+    /**
+     * k = H(g_le || N_le) mod N, each 256 bytes, as go-srp's computeMultiplier. Before 2.2.10 the hash read the
+     * modulus as Proton sent it and k stayed unreduced: the same k mod N for every 256-byte modulus, which is all the
+     * proofs use, but go-srp's bounds check needs the reduced value.
+     */
+    private fun multiplier(modulus: BigInteger): BigInteger =
+        leToBigInt(expandHash(bigIntToLE(SrpParameterCheck.GENERATOR, SRP_LEN) + bigIntToLE(modulus, SRP_LEN)))
+            .mod(modulus)
+
+    /**
+     * Whether [secret] is a client secret go-srp would draw (generateClientEphemeral): above 2 * 2048, so g^a wraps
+     * the modulus and A never shows a, and below N - 1 ([modulusMinusOne]). Used since 2.2.10 (B-043); until then any
+     * 2048 random bits were used, which gave valid proofs (g^a and the exponent depend only on a mod N - 1) but not
+     * the secrets Proton's clients draw.
+     */
+    internal fun isUsableClientSecret(secret: BigInteger, modulusMinusOne: BigInteger): Boolean =
+        secret > BigInteger.valueOf(2L * SrpParameterCheck.BIT_LENGTH) && secret < modulusMinusOne
+
+    /**
+     * Generate SRP client proofs, in go-srp's GenerateProofs order: its checks on the parameters first
+     * ([checkParameters], since 2.2.10, so no proof is ever computed from a modulus or a server ephemeral that fails
+     * them), then the client secret and ephemeral, then the proofs.
+     * All BigInteger operations use LITTLE-ENDIAN byte order, matching Proton's protocol.
+     * Internal and without logging so that the unit tests can run it against the server's side of the exchange.
+     *
+     * @throws SrpParameterCheck.RefusedException when a check fails.
+     */
+    internal fun computeProofs(
         modulusBytes: ByteArray,
         serverEphemeralBytes: ByteArray,
-        hashedPassword: ByteArray
+        hashedPassword: ByteArray,
+        random: java.util.Random = SecureRandom()
     ): SrpProofs {
+        val k = checkParameters(modulusBytes, serverEphemeralBytes)
         val N = leToBigInt(modulusBytes)
-        val g = BigInteger.valueOf(2)
+        val g = SrpParameterCheck.GENERATOR
         val B = leToBigInt(serverEphemeralBytes)
-
-        require(B != BigInteger.ZERO) { "Invalid server ephemeral" }
-
-        // k = H(g_le || N_le)
-        val gLE = bigIntToLE(g, SRP_LEN)
-        val k = leToBigInt(expandHash(gLE + modulusBytes))
+        val Nm1 = N.subtract(BigInteger.ONE)
 
         // x from hashed password (already 256 bytes from expandHash)
         val x = leToBigInt(hashedPassword)
 
-        // Generate random client secret, find valid A and u
-        val random = SecureRandom()
-        var a: BigInteger = BigInteger.ZERO
-        var A: BigInteger = BigInteger.ZERO
-        var u: BigInteger = BigInteger.ZERO
-        var ALE: ByteArray = ByteArray(SRP_LEN)
-
-        var attempts = 0
+        // The client secret a as go-srp draws it (uniform below N - 1, kept above 2 * 2048: isUsableClientSecret), and
+        // the scrambling parameter u, which must not be 0: go-srp draws again until both work, and so does this.
+        var a: BigInteger
+        var ALE: ByteArray
+        var u: BigInteger
+        var draws = 0
         do {
-            val aBytes = ByteArray(SRP_LEN)
-            random.nextBytes(aBytes)
-            a = leToBigInt(aBytes)
-            A = g.modPow(a, N)
-            if (A == BigInteger.ZERO) continue
-
-            ALE = bigIntToLE(A, SRP_LEN)
+            require(draws++ < MAX_SECRET_DRAWS) { "Failed to generate valid SRP parameters" }
+            do {
+                a = BigInteger(Nm1.bitLength(), random)
+            } while (!isUsableClientSecret(a, Nm1))
+            ALE = bigIntToLE(g.modPow(a, N), SRP_LEN)
             u = leToBigInt(expandHash(ALE + serverEphemeralBytes))
-            attempts++
-        } while (u == BigInteger.ZERO && attempts < 1000)
-
-        require(u != BigInteger.ZERO) { "Failed to generate valid SRP parameters" }
+        } while (u.signum() == 0)
 
         // S = (B - k*g^x mod N) ^ (u*x + a) mod (N-1)
-        val Nm1 = N.subtract(BigInteger.ONE)
         val kgx = k.multiply(g.modPow(x, N)).mod(N)
         val base = B.subtract(kgx).mod(N).add(N).mod(N)
         val exp = u.multiply(x).add(a).mod(Nm1).add(Nm1).mod(Nm1)
@@ -235,13 +280,11 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
 
         val SLE = bigIntToLE(S, SRP_LEN)
 
-        // M1 = H(A_le || B_le || S_le) — client proof
+        // M1 = H(A_le || B_le || S_le): the client proof
         val M1 = expandHash(ALE + serverEphemeralBytes + SLE)
 
-        // M2 = H(A_le || M1 || S_le) — expected server proof
+        // M2 = H(A_le || M1 || S_le): the expected server proof
         val M2 = expandHash(ALE + M1 + SLE)
-
-        SyncLog.d(TAG, "SRP proofs computed successfully")
 
         return SrpProofs(
             clientEphemeral = ALE,

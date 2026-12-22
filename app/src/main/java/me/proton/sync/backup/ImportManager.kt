@@ -9,7 +9,9 @@ import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.preference.PreferenceManager
 import me.proton.sync.BuildConfig
+import me.proton.sync.FullResyncPreparation
 import me.proton.sync.ProtonSyncApp
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncScheduling
@@ -46,6 +48,11 @@ object ImportManager {
     ) {
         val flavorMismatch: Boolean
             get() = sourceFlavor != null && sourceFlavor != BuildConfig.FLAVOR
+
+        /** Never [raw], the whole file (2.2.10, B-117): its settings name the accounts and carry their contact filter rules. */
+        override fun toString(): String =
+            "EnvelopeInfo(createdAt=$createdAt, sourceFlavor=$sourceFlavor, sourceVersionCode=$sourceVersionCode, " +
+                "encrypted=$encrypted, raw=${SecretFields.REDACTED})"
     }
 
     data class ImportResult(
@@ -180,6 +187,10 @@ object ImportManager {
                 continue
             }
             try {
+                // The backup's name as it is, a colon included (2.2.10): only a new name at the alias prompt or in the
+                // Display name rename is refused one (AccountIdentity.hasKeySeparator). Restored, the account keeps the
+                // name it had, and KeyManager keeps its keys apart from those of an account whose name its own starts
+                // with, or that starts with its own (KeyManager.clearKeyRing, crypto.AccountKeyNames).
                 val session = AccountSession(
                     accountName = acct.displayName,
                     accessToken = "",                 // minted from the refresh token on first sync (preflight)
@@ -192,20 +203,7 @@ object ImportManager {
                 )
                 if (match != null && match.name == acct.displayName) {
                     // Same-name overwrite: wipe stale mappings/provider rows, then re-provision in place.
-                    wipeLocalAccountData(context, syncDatabase, acct.displayName)
-                    AccountProvisioner.provision(
-                        context, sessionManager, session, acct.protonUsername,
-                        requestInitialSync = false,
-                        // Not the default true. This branch overwrites an account that is ALREADY
-                        // on the phone, and its sync switches are the user's, not the backup's: a
-                        // contacts-only user who turned calendar sync off and cleared their events
-                        // would get both switched back on by a restore, and everything they had
-                        // removed would download again. AccountProvisioner keeps the stored value
-                        // when this is false and the account exists.
-                        enableSync = false,
-                        restoreSyncContacts = acct.syncContacts,
-                        restoreSyncCalendar = acct.syncCalendar,
-                    )
+                    overwriteInPlace(context, sessionManager, keyManager, syncDatabase, session, acct, match)
                 } else {
                     // Fresh import, or a uid match under a different name. Provision the new account
                     // FIRST (so a failure can't lose the existing account), then drop the stale duplicate.
@@ -345,11 +343,13 @@ object ImportManager {
     /**
      * The restored language that waits ([setPendingLanguage]), applied once ([applyRestoredLanguage]) and forgotten.
      * On Android 13 and later not applied when Android now holds another language than when it began to wait: the
-     * user picked one in Android's own settings since. Main thread. Returns whether a waiting language was applied.
+     * user picked one in Android's own settings since. Main thread. Its callers need no answer since 2.2.10: whether
+     * applied or not, a screen created again is checked against the app's language after its onCreate
+     * (AppLanguageHandOver.restoredScreens, B-026), so the settings screen no longer asks.
      */
-    fun applyPendingLanguage(context: Context): Boolean {
+    fun applyPendingLanguage(context: Context) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        val tag = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE, null) ?: return false
+        val tag = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE, null) ?: return
         val over = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE_OVER, null)
         clearPendingLanguage(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && over != null) {
@@ -360,18 +360,19 @@ object ImportManager {
                     "Restored app language '${tag.ifBlank { "Auto" }}' not applied: the app's language became " +
                         "'${now.ifBlank { "Auto" }}' meanwhile"
                 )
-                return false
+                return
             }
         }
         applyRestoredLanguage(context, tag)
-        return true
     }
 
     /**
      * The subscription step after [apply]: a subscription id from the backup is taken when this version
      * can use it and the install has none (direct version only, see SubscriptionManager.restoreFromBackup),
-     * and validated at once; otherwise the existing subscription is refreshed, since new accounts can
-     * shift the device's gate. Returns whether the backup's id was taken.
+     * and validated at once; otherwise the existing subscription goes through the app start's check
+     * (SubscriptionManager.connect), since new accounts can shift the device's gate: the play version reads
+     * its purchases again, the direct version asks its licence proxy only when its last check is about an
+     * hour old (2.2.10, B-010), its stored state standing until then. Returns whether the backup's id was taken.
      */
     fun restoreSubscription(
         subscriptionManager: me.proton.sync.billing.SubscriptionManager,
@@ -380,6 +381,78 @@ object ImportManager {
         val taken = payload.subscriptionId?.let { subscriptionManager.restoreFromBackup(it) } == true
         if (!taken) subscriptionManager.connect()
         return taken
+    }
+
+    /**
+     * A backup account restored over the account of its name on this phone ([match]): its stale sync state wiped
+     * ([wipeLocalAccountData]), then the account re-provisioned in place with the backup's session.
+     *
+     * The wipe and the download that follows are a Remote to Local full re-sync's, so the account gets the same record
+     * first (FullResyncRecord, B-092, 2.2.10; the owner, 2026-12-19): the syncs after it settle the downloaded entries the
+     * phone marks as changed instead of uploading them back to Proton, and a group deleted or renamed on the phone before
+     * the restore comes back as Proton has it, until the first clean sync of each type has finished the job. Both types,
+     * whatever their switches say, as the wipe covers both. The records are ready once the wipe and the provisioning have
+     * ended, however they ended, before the import asks for the first syncs.
+     *
+     * The keys the phone holds unlocked under the account's name go too, after the new session is stored (2.2.10, B-120
+     * review): they are the replaced session's, and within half an hour of their last load the next sync took them as
+     * fresh and never unlocked the restored session's own. A backup of another Proton account under this name then
+     * worked with the former account's keys, and one whose stored mailbox password is stale went unnoticed for that long.
+     * Dropped however the restore ended: a sync reads the account's session again under its unlock lock (SignedInUnlock),
+     * so one that reads it after the store makes the keys from the session stored now, and one whose unlock read the
+     * replaced session and made its keys again after this drop finds another session when it reads it once more, and drops
+     * them (review finding ACC-1: up to then only a session gone counted there, and the former identity's keys stayed).
+     * They go just before the store as well, after the wipe (found with review finding R7-ACC-REV-2): a sync of the
+     * account still running kept encrypting with them until the drop after the store, while its requests already went out
+     * with the restored session's tokens (AuthInterceptor reads the session at each request), so a contact or an event of
+     * the former identity could reach the restored one's Proton account, encrypted to keys it does not hold. From that
+     * drop on such a sync encrypts nothing, and keys an unlock makes again from the former session meanwhile go as above.
+     * The marks of the one-time re-sign of the contact cards go after the store too, besides the wipe's (review finding
+     * R7-ACC-REV-2): a contacts sync of the replaced session still looking at every contact stored its result after the
+     * wipe, and the restored identity's cards were never looked at (contacts.ContactCardResignPass.keptForSession).
+     */
+    private suspend fun overwriteInPlace(
+        context: Context,
+        sessionManager: AccountSessionManager,
+        keyManager: me.proton.sync.crypto.KeyManager,
+        syncDatabase: SyncDatabase,
+        session: AccountSession,
+        acct: BackupAccount,
+        match: Account
+    ) {
+        val prepared = FullResyncPreparation.Prepared(match.name, SyncPreferences.FORCED_RESYNC_REMOTE_TO_LOCAL)
+        FullResyncPreparation.open(
+            context, prepared, match, Account(match.name, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK), "all", groupsRequired = false
+        )
+        for (type in prepared.records.keys) prepared.changing(type)
+        try {
+            wipeLocalAccountData(context, syncDatabase, acct.displayName)
+            // Just before the restored session is stored, too (2.2.10, found with review finding R7-ACC-REV-2): see above.
+            me.proton.sync.SyncUtils.forgetKeys(keyManager, acct.displayName)
+            AccountProvisioner.provision(
+                context, sessionManager, session, acct.protonUsername,
+                requestInitialSync = false,
+                // Not the default true. This branch overwrites an account that is ALREADY
+                // on the phone, and its sync switches are the user's, not the backup's: a
+                // contacts-only user who turned calendar sync off and cleared their events
+                // would get both switched back on by a restore, and everything they had
+                // removed would download again. AccountProvisioner keeps the stored value
+                // when this is false and the account exists.
+                enableSync = false,
+                restoreSyncContacts = acct.syncContacts,
+                restoreSyncCalendar = acct.syncCalendar,
+            )
+        } finally {
+            FullResyncPreparation.readyAll(context, prepared)
+            // After the new session is stored (AccountProvisioner.provision): see above.
+            me.proton.sync.SyncUtils.forgetKeys(keyManager, acct.displayName)
+            // And what the one-time re-sign of the contact cards kept, once more (review finding R7-ACC-REV-2): a pass of
+            // the replaced session that stored after the wipe's forget goes here, and one that stores after this finds the
+            // restored session and drops it itself (ContactCardResignPass.keptForSession).
+            me.proton.sync.contacts.ContactCardResignPass.State.forget(
+                PreferenceManager.getDefaultSharedPreferences(context), acct.displayName
+            )
+        }
     }
 
     /**
@@ -404,8 +477,9 @@ object ImportManager {
         }
         sessionManager.removeSession(displayName)
         // Cached private keys are keyed by account name; drop them with the account so a
-        // re-import cannot reuse the replaced account's key material.
-        keyManager.clearKeyRing(displayName)
+        // re-import cannot reuse the replaced account's key material (and the key cache's clock with
+        // them, SyncUtils.forgetKeys).
+        me.proton.sync.SyncUtils.forgetKeys(keyManager, displayName)
     }
 
     /**
@@ -413,22 +487,29 @@ object ImportManager {
      * inheriting stale mappings. Mirrors the canonical wipe in
      * `SyncSettingsActivity.performFullResyncRemoteToLocal`: Room mappings (all three
      * tables, keyed by display name), the provider RawContacts (address-book child) and
-     * calendar Events, plus the cached per-calendar sync-range prefs.
+     * calendar Events, plus the cached per-calendar sync-range prefs, and the marks of the one-time re-sign of the
+     * contact cards (2.2.10, B-100, contacts.ContactCardResignPass; review finding ACC-3): the account restored over this
+     * one may be another Proton identity, whose cards that pass never looked at.
      */
     private suspend fun wipeLocalAccountData(context: Context, db: SyncDatabase, displayName: String) {
         // Read what came from Proton BEFORE clearing the mappings, for the same reason the removal
         // and both forced resyncs do: a row with no mapping was created on this phone and exists
         // nowhere else, so wiping it is final.
-        val protonContactIds = db.contactSyncDao().getAllByAccount(displayName)
-            .mapNotNull { it.androidRawContactId }
+        val contactMappings = db.contactSyncDao().getAllByAccount(displayName)
+        val rawContactIds = contactMappings.mapNotNull { it.androidRawContactId }
         val protonEventIds = db.calendarEventSyncDao().androidEventIdsByAccount(displayName).toSet()
 
         db.contactSyncDao().deleteAllByAccount(displayName)
         db.calendarEventSyncDao().deleteAllByAccount(displayName)
         db.calendarSyncDao().deleteAllByAccount(displayName)
-        // Held server-to-local deletions asked about rows that no longer exist. The kept sets survive,
-        // because those are decisions the user made, not bookkeeping.
-        me.proton.sync.RemoteDeletionGuard.forgetAllHolds(context, displayName)
+        // The contacts' collision answers and prompts about the copies wiped below go too, by the Proton ids read above
+        // (2.2.10, review finding R2-CNP-2 of the round-2 merge), as the other two wipes drop them (SyncedDataRemover
+        // .removeContacts and the Remote to Local re-sync, SH-1). Kept, an answer applied to the copy the first sync
+        // downloads again: "Use Proton's" dropped its next edit on the phone, "Keep mine" settled its next collision without
+        // a question, and "Skip" held it until the next manual sync.
+        me.proton.sync.contacts.ContactConflictPrompts.forgetRemovedCopies(
+            context, displayName, contactMappings.map { it.protonContactId }
+        )
 
         val cr = context.contentResolver
         val abAccount = Account(displayName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
@@ -444,7 +525,7 @@ object ImportManager {
             // server reported 0 events. Contacts escaped only by accident, because a contact
             // tombstone needs the Room mapping to resolve a remote id and that was already gone.
             // A hard delete leaves nothing behind to be pushed anywhere.
-            for (chunk in protonContactIds.chunked(400)) {
+            for (chunk in rawContactIds.chunked(400)) {
                 val placeholders = chunk.joinToString(",") { "?" }
                 cr.delete(
                     me.proton.sync.SyncUtils.asCallerSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, abAccount),
@@ -466,15 +547,23 @@ object ImportManager {
                 while (c.moveToNext()) {
                     val calId = c.getLong(0)
                     // Keep the calendar entry, delete its events (matches performFullResyncRemoteToLocal).
+                    // The rows that came from Proton by the wipe's own rule (PhoneOnlyRows.isFromProton): mapped, or
+                    // carrying a Proton id without a mapping (a sync that died between the row and its mapping, the
+                    // download's cancelled-date placeholders). Since 2.2.10 (B-092), as the restore now runs under the
+                    // same record as that re-sync: a kept unmapped tombstone with a _SYNC_ID was adopted by the download
+                    // and its deletion sent to Proton.
                     val ids = mutableListOf<Long>()
                     cr.query(
                         CalendarContract.Events.CONTENT_URI,
-                        arrayOf(CalendarContract.Events._ID),
+                        arrayOf(CalendarContract.Events._ID, CalendarContract.Events._SYNC_ID, CalendarContract.Events.ORIGINAL_SYNC_ID),
                         "${CalendarContract.Events.CALENDAR_ID} = ?",
                         arrayOf(calId.toString()),
                         null
                     )?.use { ec ->
-                        while (ec.moveToNext()) ec.getLong(0).let { if (it in protonEventIds) ids.add(it) }
+                        while (ec.moveToNext()) {
+                            val id = ec.getLong(0)
+                            if (me.proton.sync.calendar.PhoneOnlyRows.isFromProton(id, ec.getString(1), ec.getString(2), protonEventIds)) ids.add(id)
+                        }
                     }
                     for (chunk in ids.chunked(400)) {
                         val placeholders = chunk.joinToString(",") { "?" }
@@ -489,21 +578,34 @@ object ImportManager {
         } catch (e: Exception) {
             SyncLog.w(TAG, "Provider wipe for '$displayName' partially failed: ${e.message}")
         }
+        // Held server-to-local deletions asked about rows that no longer exist. The kept sets survive,
+        // because those are decisions the user made, not bookkeeping. After the rows, whatever the wipe did (2.2.10, with
+        // review finding R2-CNP-4 of the round-2 merge): the event uploads' counts it drops keep only those of the rows
+        // still on the phone, the new events made on it, which the wipe spares.
+        me.proton.sync.RemoteDeletionGuard.forgetAllHolds(context, displayName)
 
         // Drop cached per-calendar sync ranges so the next sync does a full fetch. And the last sync times:
         // the data they describe is gone, and a kept one told the subscription catch-up (with Android's
         // automatic sync off) that this account had synced, so its first sync after an inactive restore
         // was never asked for (SyncScheduling.catchUpRequest).
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        val rangePrefix = SyncPreferences.lastSyncRangeKey(displayName, "")
+        // The account's own, not those of an account whose name starts with this one's and an underscore (2.2.10).
+        val rangeKeys = SyncPreferences.rangeKeysOf(
+            prefs.all.keys, displayName, AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).map { it.name }
+        )
         prefs.edit().apply {
-            prefs.all.keys.filter { it.startsWith(rangePrefix) }.forEach { remove(it) }
+            rangeKeys.forEach { remove(it) }
             for (type in listOf("contacts", "calendar")) {
                 remove(SyncPreferences.lastSyncKey(displayName, type))
                 remove(SyncPreferences.lastSyncFailedKey(displayName, type))
             }
             apply()
         }
+        // And what the one-time re-sign of the contact cards kept (2.2.10, review finding ACC-3): a restore of another
+        // Proton identity under this name found the pass done ("scanned") and never looked at its cards, so the cards
+        // versions up to 2.2.7 signed over another text stayed flagged in Proton Mail. A second look at the same identity
+        // finds every card verified.
+        me.proton.sync.contacts.ContactCardResignPass.State.forget(prefs, displayName)
     }
 
     /**

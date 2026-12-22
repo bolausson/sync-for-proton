@@ -90,6 +90,29 @@ class CalendarMapperAllDayTest {
         }
     }
 
+    /**
+     * 2.2.10 (B-016): a DATE-TIME where an all-day series has dates (its EXDATE, RDATE or DTEND) is the date written in it,
+     * as DownloadTimes reads it: Berlin's midnight of Dec 1 was the UTC date of its instant, Nov 30, before.
+     */
+    @Test
+    fun allDay_dateTimeWhereADateBelongs_isTheDateWrittenInIt() {
+        val dec1 = Instant.parse("2026-12-01T00:00:00Z").toEpochMilli()
+        for (tz in listOf("UTC", "Europe/Berlin", "America/New_York", "Pacific/Kiritimati")) {
+            TimeZone.setDefault(TimeZone.getTimeZone(tz))
+            val ics = listOf(
+                "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a", "DTSTART;VALUE=DATE:20261115",
+                "RDATE;TZID=Europe/Berlin:20261201T000000", "RDATE;TZID=Asia/Tokyo:20261201T080000",
+                "RDATE;TZID=America/New_York:20261201T230000", "RDATE:20261201T230000Z", "RDATE:20261201T000000",
+                "END:VEVENT", "END:VCALENDAR"
+            ).joinToString("\r\n")
+            val vEvent = net.fortuna.ical4j.data.CalendarBuilder().build(java.io.StringReader(ics))
+                .getComponents<net.fortuna.ical4j.model.component.VEvent>("VEVENT").first()
+            val dates = vEvent.getProperties<net.fortuna.ical4j.model.property.RDate>("RDATE").flatMap { it.dates.toList() }
+            assertEquals(tz, 5, dates.size)
+            for (d in dates) assertEquals("$tz $d", dec1, CalendarMapper.normalizeToUtcMidnight(d))
+        }
+    }
+
     @Test
     fun fallback_plainJavaDate_readInUtc() {
         TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))

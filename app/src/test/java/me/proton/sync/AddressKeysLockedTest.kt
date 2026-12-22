@@ -189,18 +189,20 @@ class AddressKeysLockedTest {
     @Test
     fun `the preflight leads to the existing sign-in-again flow, keys locked, right after the unlock`() {
         val flight = squash(code(body(source("main/java/me/proton/sync/SyncUtils.kt"), "fun runSyncPreflight(")))
-        val unlock = "try { ensureKeysUnlocked(parentAccount, session, keyManager, apiClient, tag) " +
+        // Since 2.2.10 (B-120 review F2) judged by the session the unlock read under its lock, which it returns.
+        val unlock = "try { unlockedWith = ensureKeysUnlocked(parentAccount, sessionManager::signedInSession, keyManager, apiClient, tag) " +
             "addressKeysLockedOut(parentAccount.name, keyManager.hasAddressKeys(parentAccount.name))?.let { " +
-            "throw KeysNotUnlockedException(parentAccount.name, it) } } catch (e: KeysNotUnlockedException) {"
+            "throw KeysNotUnlockedException(parentAccount.name, it, sessionUid = unlockedWith?.uid) } } catch (e: KeysNotUnlockedException) {"
         val at = flight.indexOf(unlock)
         assertTrue(flight, at >= 0)
         assertEquals(flight, 1, count(flight, "addressKeysLockedOut("))
         // The branch a wrong user key passphrase already takes: what the flow stops and how it asks. Since 2.2.5 for the
         // session that failed only: a re-authentication that stored a new session meanwhile is neither cleared, nor
         // paused, nor asked to sign in again.
-        val branch = flight.substring(at + unlock.length).substringBefore("return PreflightResult.Proceed(session)")
+        val branch = flight.substring(at + unlock.length).substringBefore("return PreflightResult.Proceed(unlockedWith ?: session)")
+        assertTrue(branch, branch.length < flight.length - at - unlock.length)
         assertTrue(branch, branch.contains(
-            "if (sessionManager.clearKeyMaterial(parentAccount.name, session.uid)) { " +
+            "if (sessionManager.clearKeyMaterial(parentAccount.name, e.sessionUid ?: session.uid)) { " +
                 "pauseSyncAfterAuthFailure(context, parentAccount.name) " +
                 "ProtonSyncApp.notifyReLoginRequired(context, parentAccount.name, ProtonSyncApp.AuthFailReason.KEYS_LOCKED) } else {"
         ))
@@ -224,21 +226,27 @@ class AddressKeysLockedTest {
     @Test
     fun `a key that did not go into a ring is tried again by the next unlock, so signing in again loads it`() {
         val keys = source("main/java/me/proton/sync/crypto/KeyManager.kt")
-        // The account ring: looked up before the add, never claimed; marked right after each of the two ways in.
+        // The account ring: looked up before the add, never claimed; marked right after each of the two ways in. A mark
+        // counts only with a ring (2.2.10, B-120 review F6: one a sign-out left behind is no key in a ring).
         val add = squash(code(body(keys, "private fun addKeyToGoRing(")))
-        assertTrue(add, add.contains("val mark = \"\$accountName:\${armoredKey.hashCode()}\" if (mark in goRingKeysAdded) {"))
+        assertTrue(add, add.contains("val mark = \"\$accountName:\${armoredKey.hashCode()}\" val existing = goKeyRings[accountName]"))
+        assertTrue(add, add.contains("if (existing != null && mark in goRingKeysAdded) {"))
         assertTrue(add, add.contains(
             "val ring = bridge.Bridge.newKeyRing(armoredKey, passphrase) goKeyRings[accountName] = ring goRingKeysAdded.add(mark)"
         ))
         assertTrue(add, add.contains("existing.addKey(armoredKey, passphrase) goRingKeysAdded.add(mark)"))
         // The per-address signing ring: claimed first, so two passes at once build it once, and dropped when not built.
         // Since 2.2.9 each built ring is kept by key, so the preferred key can take its address's slot on a later pass.
+        // Since the B-120 review (F6) it is built outside the lock and placed under it, and only while the account ring
+        // is there; a ring a sign-out made useless is closed and its claim dropped.
         val unlock = squash(code(body(keys, "fun unlockAddressKeysWithMailboxPassword(")))
         assertTrue(unlock, unlock.contains(
-            "if (goAddressSigningRingsAdded.add(ringKey)) { goAddressSigningRingsByKey[ringKey] = try { " +
+            "val built = if (goAddressSigningRingsAdded.add(ringKey)) { try { " +
                 "bridge.Bridge.newKeyRing(addressKey.privateKey, passphrase) } catch (e: Throwable) { " +
-                "goAddressSigningRingsAdded.remove(ringKey) throw e } }"
+                "goAddressSigningRingsAdded.remove(ringKey) throw e } } else { null }"
         ))
+        assertTrue(unlock, unlock.contains("if (built != null) goAddressSigningRingsByKey[ringKey] = built"))
+        assertTrue(unlock, unlock.contains("if (!placed) { built?.close() if (built != null) goAddressSigningRingsAdded.remove(ringKey)"))
         assertEquals(unlock, 1, count(unlock, "bridge.Bridge.newKeyRing("))
         // Nothing else marks a key in either set.
         val all = squash(code(keys))

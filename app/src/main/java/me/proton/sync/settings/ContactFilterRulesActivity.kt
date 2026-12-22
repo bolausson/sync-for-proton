@@ -36,6 +36,7 @@ import me.proton.sync.contacts.filter.RuleAction
 import me.proton.sync.contacts.filter.RuleDirection
 import me.proton.sync.databinding.ActivityContactFilterRulesBinding
 import me.proton.sync.databinding.ItemContactFilterRuleBinding
+import me.proton.sync.recovery.DataRecovery
 import java.util.Collections
 import java.util.UUID
 import javax.inject.Inject
@@ -81,6 +82,7 @@ class ContactFilterRulesActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
         binding = ActivityContactFilterRulesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
@@ -365,7 +367,9 @@ class ContactFilterRulesActivity : AppCompatActivity() {
             .setTitle(R.string.contact_filters_templates)
             .setItems(labels) { _, which ->
                 val template = templates[which]
-                val rule = template.build(getString(template.titleRes))
+                // The title becomes the rule's name, which is stored, exported and edited: without its soft hyphens (it is
+                // also the confirmation's title, which hyphenates).
+                val rule = template.build(SoftHyphens.strip(getString(template.titleRes)))
                 AppDialogBuilder(this)
                     .setTitle(template.titleRes)
                     .setMessage(template.descRes)
@@ -514,7 +518,9 @@ class ContactFilterRulesActivity : AppCompatActivity() {
         /** The rule Add rule opens the editor with; also the debug verb rule-editor's "new" (RuleEditorDebug.open). */
         internal fun blankRule(context: Context) = FilterRule(
             id = UUID.randomUUID().toString(),
-            name = context.getString(R.string.contact_filters_add),
+            // The Add rule button's label, without the soft hyphens its translation carries for that narrow button
+            // (2.2.10, B-032): a name is stored, exported and edited, and an invisible character has no place in it.
+            name = SoftHyphens.strip(context.getString(R.string.contact_filters_add)),
             action = RuleAction.EXCLUDE,
             direction = RuleDirection.DOWNLOAD,
             match = Combinator.ALL,

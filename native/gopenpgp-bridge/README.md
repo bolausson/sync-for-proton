@@ -46,11 +46,11 @@ key that is definitely a key, suspect the pin.
 and runs `go test` first. `pqc_test.go` generates a real v6 ML-DSA key and drives it through the
 bridge, so the claim is tested rather than assumed.
 
-## Licensing — read before adding dependencies
+## Licensing: read before adding dependencies
 
 | Artefact | Licence | Usable here? |
 |---|---|---|
-| `github.com/ProtonMail/gopenpgp` (source) | **MIT** | **Yes** — what we build against |
+| `github.com/ProtonMail/gopenpgp` (source) | **MIT** | **Yes** (what we build against) |
 | `me.proton.crypto:android-golib` (prebuilt AAR) | **GPLv3** | **No** |
 | `me.proton.core:crypto-android` | **GPLv3** | **No** |
 
@@ -60,28 +60,68 @@ GPLv3. Building our own binding from the MIT source is precisely what keeps that
 
 ## Prerequisites
 
-The commands are for Git Bash on Windows, whose paths are build-aar.sh's defaults. On Linux, install
-Go and a JDK with your package manager instead of the two scoop lines, set ANDROID_HOME (an SDK with
-sdkmanager) and JAVA_HOME, and run the rest as shown: the script picks the Linux NDK tools itself.
+Go, a JDK with `javac`, an Android SDK with the NDK below, and gomobile and gobind built from the
+x/mobile that `go.mod` pins. The build runs on Linux (since 2.2.10, see "No path of the build machine"
+below): install Go and a JDK with your package manager and export `ANDROID_HOME` (an SDK with
+sdkmanager) and `JAVA_HOME`; the script picks the Linux NDK tools itself. On Windows (Git Bash, with
+Android Studio's paths as the script's defaults) `./build-aar.sh --verify` checks the pins and the tools,
+and a build stops before it starts.
 
 ```bash
-scoop install go                                            # Go toolchain
-go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260730202154-c700fe717e6e   # the x/mobile in go.mod
-go install golang.org/x/mobile/cmd/gobind@v0.0.0-20260730202154-c700fe717e6e
-scoop install android-clt                                   # provides sdkmanager
 sdkmanager --sdk_root="$ANDROID_HOME" "ndk;27.3.13750724"   # several GB
-gomobile init
+# From THIS directory: go install takes the x/mobile version from go.mod and works offline.
+go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
 ```
 
-`javac` comes from Android Studio's bundled JBR; no separate JDK is needed.
+- `go install` puts both into `$(go env GOBIN)`, else `$(go env GOPATH)/bin`, where build-aar.sh looks
+  for them. It refuses a gomobile or gobind built from another x/mobile version: they write the binding
+  glue. `go install ...@<version>` from another directory also works, but needs the Go module proxy even
+  when the module cache holds that version (with `GOPROXY=off` it stops at "loading deprecation ...
+  module lookup disabled").
+- **Do not run `gomobile init`.** `gomobile bind` does not need it, and it replaces gobind with
+  `gobind@latest` from the network.
 
 ## Building
 
 ```bash
-./build-aar.sh --verify     # check the pins, build nothing
+./build-aar.sh --verify     # check the pins and the tools, build nothing
 ./build-aar.sh              # build gopenpgpbridge.aar and print its SHA-256
 cp gopenpgpbridge.aar ../../app/libs/
 ```
+
+**The build needs the Go module proxy** (`GOPROXY` as Go sets it, network reachable), even with every
+module of the bridge in the cache: `gomobile bind` lists the bridge's whole module graph to write the
+go.mod of a temporary module of its own, and tidies that module, which takes the go.mod of modules the
+bridge never builds (test-only dependencies of its dependencies). Offline, gomobile goes on with an empty
+go.mod and stops at the misleading `go mod tidy failed ... missing module declaration`; build-aar.sh asks
+`go list -m all` first and stops with a message that says so.
+
+After the build, build-aar.sh checks the AAR itself:
+
+- each ABI's `libgojni.so` is 16 KB aligned;
+- each links go-crypto and gopenpgp at the pins, and every module it links (`go version -m`, version and
+  hash) is one go.sum pins: gomobile's temporary module is tidied online, so this is where a module it
+  resolved differently would show;
+- go.mod and go.sum did not change;
+- no library holds a path of the build machine: each records this module's directory as `/dev/fd/9`
+  (below), and neither this directory's path nor one into a home folder is anywhere in its bytes;
+- the Java API gobind made (`javap` of `bridge.Bridge`, `KeyRing`, `SessionKey`, `EncryptedMessage`)
+  is the one of the AAR in `app/libs`; a difference is printed, not refused, since an API change can be
+  meant, and the Kotlin side then has to follow it.
+
+**No path of the build machine (2.2.10).** `gomobile bind` builds in a temporary module of its own, whose
+go.mod replaces this module by its directory, as `go list -m -json` names it, and Go records that
+replacement in each library's build info (`go version -m` shows `=> <directory>`). `-trimpath` does not
+remove it: it keeps the source files' paths out, not a replacement's directory. So every AAR up to the
+2.2.10 rebuild carried the path to this folder on the machine that built it (its user folder and the
+repository's name), and its bytes depended on where the repository was checked out. Go names the
+directory it runs in after `$PWD`, so build-aar.sh opens this directory as file descriptor 9 and runs
+gomobile from `/dev/fd/9`, which every process of the build inherits: the libraries record
+`=> /dev/fd/9` wherever they are built. That needs Linux, where `/dev/fd` is `/proc/self/fd`; where Go
+does not see the directory under that name (Windows), the script stops before it builds anything.
+
+A new AAR changes the crypto binary of the app: run the app's unit tests and a sign-in and sync on a
+device with a v4 account and with a post-quantum account before it ships.
 
 ## Reproducibility
 
@@ -92,9 +132,14 @@ Everything is pinned, and the script refuses to run if the pins drift:
   its own and resolved a newer x/crypto than the bridge needs, so the pin keeps `go test` on what ships
 - `go.sum` pins their hashes; the script runs `go mod verify` and aborts on a mismatch
 - The NDK version, `-androidapi`, and the ABI list are constants at the top of the script
-- Each build prints the AAR's SHA-256. A rebuild does not reproduce the shipped file byte for byte: the AAR in
-  app/libs was built before the script passed `-trimpath`, so its libraries carry build paths. Compare the
-  module versions instead: `go version -m` on an extracted `jni/<abi>/libgojni.so` lists every module and its hash
+- gomobile and gobind must be built from the x/mobile in `go.mod`; the script reads their build info and refuses others
+- The build runs with `GOTOOLCHAIN=local`: the Go on PATH builds, never one a go.mod line would fetch
+- Each build prints the AAR's SHA-256. The AAR in app/libs is the 2.2.10 build (2026-12-19: B-113's post-quantum
+  key wipe, rebuilt the same day without the build machine's path), made on Linux with Go 1.27.4, NDK
+  27.3.13750724 and `-trimpath`, from `/dev/fd/9`; its SHA-256 is in app/libs/gopenpgpbridge.aar.sha256. A second
+  build from a copy of this folder elsewhere, with an empty Go build cache, gave the same bytes. A rebuild with
+  another Go version or NDK does not, so compare the module versions instead: `go version -m` on an extracted
+  `jni/<abi>/libgojni.so` lists every module and its hash, and the script checks each against go.sum
 
 Bump the pins deliberately, in their own commit. Afterwards run `go test ./...` here,
 `./gradlew testDirectDebugUnitTest` at the top of the repository, and a sign-in and sync on a
@@ -106,8 +151,8 @@ bump is not acceptable.
 gomobile can only bind a restricted subset of Go types, so every exported signature is flat:
 `string`, `[]byte`, `int`, `bool`, `error`, or a bound struct pointer.
 
-The façade exposes **crypto primitives only**. All Proton-specific orchestration — which key
-belongs to which address, calendar key maps, caching, key-ring lifetime — stays in Kotlin's
+The façade exposes **crypto primitives only**. All Proton-specific orchestration (which key
+belongs to which address, calendar key maps, caching, key-ring lifetime) stays in Kotlin's
 `KeyManager`, which already works and is proven in the field. That split keeps this module small
 enough to review as security-relevant code, and keeps the risky part of the migration confined to
 swapping primitives rather than rewriting logic.
@@ -119,7 +164,7 @@ swapping primitives rather than rewriting logic.
 | `Bridge` (package funcs) | version, key metadata, session-key construction and use |
 | `KeyRing` | a handle to unlocked private keys or public keys; decrypt, encrypt, sign, verify |
 | `SessionKey` | the symmetric key that encrypts a body, shared across recipients |
-| `EncryptedMessage` | the two halves of a PGP message — `KeyPacket()` and `DataPacket()` |
+| `EncryptedMessage` | the two halves of a PGP message: `KeyPacket()` and `DataPacket()` |
 
 ### Session keys and Proton's split model
 
@@ -136,22 +181,57 @@ migration, and it is why the bridge exposes session keys as a first-class type.
 
 ## Tests
 
-`bridge_test.go` covers every exported primitive through the façade — round trips, the split model,
+`bridge_test.go` covers every exported primitive through the façade: round trips, the split model,
 session-key reuse across recipients, detached signatures (including the negative cases: tampered
 data, wrong signer), multi-key routing by key packet, and safe behaviour on a closed ring.
 
 ```bash
 go test ./...
+go test -race ./...     # what build-aar.sh runs where cgo has a host C compiler
 ```
 
 They test **through the bridge API**, not against GopenPGP directly: what can break here is this
-façade's own wiring — a builder configured wrong, a key packet returned where a data packet was
-meant — not the library underneath. A Go test runs in a second where a device round trip costs
+façade's own wiring (a builder configured wrong, a key packet returned where a data packet was
+meant), not the library underneath. A Go test runs in a second where a device round trip costs
 minutes, so this is the first gate for any change to `bridge.go`.
+
+### Closing a ring wipes post-quantum keys too (2.2.10, B-113)
+
+`KeyRing.Close()` used to rely on gopenpgp's `ClearPrivateParams`, which has no case for the RFC 9980 composite keys
+and returned without touching them: a closed v6 ring kept its Ed25519/X25519 halves, its ML-DSA and ML-KEM seeds and
+circl's expanded ML-DSA and ML-KEM keys on the heap. `pqc_wipe.go` now zeroes them first. circl keeps the ML-KEM secret
+vector behind an unexported pointer, so the wipe finds it by reflection and checks its exact type first.
+`pqc_wipe_test.go` looks at the key objects before and after `Close()`, for all four composite algorithms: **a
+circl or go-crypto bump that changes these layouts fails it, and build-aar.sh then refuses to build.** Re-check
+`pqc_wipe.go` against the new layout instead of deleting the test. Copies go-crypto makes while unlocking a key (the
+decrypted key packet body) and short-lived buffers are out of any Close's reach, for v4 keys as much as v6 ones.
+
+The wipe zeroes secrets only, never a pointer: circl's ML-KEM key keeps its pointers to the IND-CPA keys and its public
+hash, and only the secret vector they point to and the rejection secret `z` are zeroed. The first 2.2.10 version
+assigned the zero key, which set those pointers to nil (`TestWipeLeavesCirclsPointersInPlace`; the types whose zero
+value the wipe does assign are checked to hold no pointer, `TestZeroedCirclKeysHoldNoPointers`).
+
+### A ring is closed only when nothing runs on it (2.2.10, B-113)
+
+The wipe zeroes key memory in place, and KeyManager closes rings a sync may be using: at account removal (on the main
+thread, while a sync thread can be inside a decryption), at a backup import that replaces an account, and when a
+calendar's encryption key is replaced. Under a running operation the wipe crashed the app on a post-quantum key (a nil
+pointer in circl's key; gomobile does not recover a Go panic) and handed back signatures made with half-zeroed keys as
+valid ones, on v4 keys too. So `KeyRing` counts its running operations: every method reaches the keys only between
+`use` and `done`, and `Close` wipes at once when nothing runs, else the last running operation wipes as it ends.
+`Close` never waits, and calls that start after it fail with "key ring is closed", as before. `AddKey` grows a copy of
+the key list instead of appending in place, so an operation keeps the list it started with.
+`ring_close_test.go` holds the ring to this: a deterministic Close during an operation, Close raced against decryption
+and signing (no panic, no invalid signature, every refusal "key ring is closed"), AddKey under a running operation, and
+a key that finishes unlocking after Close. Run `go test -race` after any change to the ring.
+
+`session_v6_test.go` pins what the app relies on for v6 key packets (an AEAD session key written under as SEIPDv2,
+through the handle `DecryptSessionKey` returns) and for the sender's own copy on a post-quantum address (v3 key packet,
+SEIPDv1, AES-256), both through the existing API.
 
 ## Size
 
-About 11.6 MB (the size build-aar.sh prints) for `arm64-v8a` + `armeabi-v7a` + `x86_64` (~5 MB of
+About 12.8 MB (the size build-aar.sh prints) for `arm64-v8a` + `armeabi-v7a` + `x86_64` (~5 MB of
 native code per ABI after stripping, mostly the Go runtime). The direct APK is universal, so it carries
 all three ABIs in full; Play's App Bundle is split per device.
 

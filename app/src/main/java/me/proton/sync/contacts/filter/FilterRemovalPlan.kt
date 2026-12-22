@@ -20,31 +20,32 @@ internal data class FilterRemovalPlan(
     val prune: Set<String>,
     /** Ids to hold and count in the prompt. Empty when there is nothing to ask. */
     val ask: Set<String>,
-    /** Ids to remove from the phone now, because the user approved being asked about exactly these. */
+    /** Ids to remove from the phone now, because the user confirmed exactly these with "Delete from phone". */
     val delete: Set<String>,
-    /** True when the guard's state for this account should be cleared and the prompt cancelled. */
+    /** True when no question is left: the guard's held set for this account is cleared and the prompt cancelled. */
     val clear: Boolean
 )
 
 /**
- * [pending] pruned by [stillExcluded], then either nothing to ask, the approved deletions, or the ask.
+ * [pending] pruned by [stillExcluded], then the confirmed removals, and the ask for the rest.
  *
- * [approved] is the standing "Delete from phone" answer. Deletion is intersected with [pending] so a rule
- * edited after the prompt cannot widen an approval the user never gave, and it is taken from [toAsk] so a
- * rescued contact can never be deleted even if a stale [pending] set still names it.
+ * [confirmed] are the ids "Delete from phone" confirmed and the phone has not removed yet
+ * (RemoteDeletionGuard.confirmedIds, 2.2.10): only those are removed, so a rule edited after the prompt cannot widen an
+ * answer the user never gave, and only from [toAsk], so a rescued contact is never removed even if a stale set still
+ * names it. The rest of [toAsk] is asked about in the same sync. Until 2.2.10 the answer was a flag over [pending]: while
+ * it stood, nothing else was asked, and it was spent after the run whatever the removal did, so one that failed was asked
+ * about again (FilterRemovalFailures).
  */
 internal fun planFilterRemovals(
     pending: Set<String>,
     stillExcluded: Set<String>,
     toAsk: Set<String>,
-    approved: Boolean
+    confirmed: Set<String>
 ): FilterRemovalPlan {
     val prune = pending - stillExcluded
-    return when {
-        toAsk.isEmpty() -> FilterRemovalPlan(prune, emptySet(), emptySet(), clear = true)
-        approved -> FilterRemovalPlan(prune, emptySet(), toAsk.intersect(pending), clear = true)
-        else -> FilterRemovalPlan(prune, toAsk, emptySet(), clear = false)
-    }
+    val delete = toAsk.filterTo(LinkedHashSet()) { it in confirmed }
+    val ask = toAsk.filterTo(LinkedHashSet()) { it !in confirmed }
+    return FilterRemovalPlan(prune, ask, delete, clear = ask.isEmpty())
 }
 
 /** What one approved filter removal did to the contact's phone row (B-107, B-049). */

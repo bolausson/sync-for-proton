@@ -38,7 +38,8 @@ class NewEventHoldWiringTest {
         val collisions = read.indexOf("EventConflictGuard.heldIds(context, account.name)")
         val hold = read.indexOf("holdNewEventsFromOtherApps(account, provider, dirtyRows, calendars, holdSnapshot)")
         val found = read.indexOf("Found \${dirtyRows.size} dirty/deleted events to process")
-        assertTrue(read, snapshot >= 0 && query > snapshot && collisions > query && hold > collisions && found > hold)
+        // The collisions' holds as early (review finding R13-UI-1), so an answer given meanwhile is never half of each.
+        assertTrue(read, snapshot >= 0 && collisions > snapshot && query > collisions && hold > query && found > hold)
         // Read by name, never by position.
         assertTrue(read, read.contains("DirtyRowReader.columns(cursor.columnNames)"))
         assertFalse(read, read.contains("cursor.getLong(0)"))
@@ -49,18 +50,71 @@ class NewEventHoldWiringTest {
         val perform = squash(code(body(adapter, "private suspend fun performCalendarSync(")))
         val sweep = perform.indexOf("sweepNewEventHolds(account, provider)")
         assertTrue(perform, sweep >= 0 && sweep < perform.indexOf("val calendars = fetchCalendarList("))
-        assertTrue(perform, perform.contains("uploadDirtyEvents(account, provider, syncResult, triggerType, calendars)"))
+        assertTrue(perform, perform.contains("uploadDirtyEvents(account, provider, syncResult, calendars)"))
     }
 
     @Test
     fun `Move is one plain provider batch, never the sync adapter's`() {
         val actions = code(source("java/me/proton/sync/calendar/NewEventHoldActions.kt"))
-        val move = squash(actions.substringAfter("private fun move(").substringBefore("private fun seriesRows("))
+        val move = squash(actions.substringAfter("private fun move(").substringBefore("private fun stampedForResync("))
         assertTrue(move, move.contains("ContentProviderOperation.newUpdate(CalendarContract.Events.CONTENT_URI)"))
         assertTrue(move, move.contains("client.applyBatch(ops)"))
+        // Its moves never as the sync adapter, whose write would drop a series' DTEND (scrubEventData); only the stamps of an
+        // open full re-sync come off that way (review finding RV-1), in ResyncFingerprint, which alone writes the column.
         assertFalse(actions, actions.contains("asCallerSyncAdapter"))
         // The entry goes only once the provider has the move.
         assertTrue(move, move.indexOf("client.applyBatch(ops)") < move.indexOf("NewEventHoldStore.transition(prefs, account.name, entry, null, commit = true)"))
+    }
+
+    @Test
+    fun `Move and Publish take an open full re-sync's stamps off the series, so it goes up with its invitations`() {
+        // Review finding RV-1 of the round-2 merge: Move rewrites CALENDAR_ID and ORGANIZER, which the fingerprint does not
+        // cover, so a held new event a Local to Remote re-sync had stamped went up as the re-sync's, with no invitation.
+        val move = squash(actions.substringAfter("private fun move(").substringBefore("private fun stampedForResync("))
+        val read = move.indexOf("val released = stampedForResync(context, client, account) { rows.map { it.id } } ?: return Result(Outcome.FAILED, \"the event's rows could not be read\", source)")
+        val lastAssert = move.lastIndexOf(".withExpectedCount(0)")
+        val unstamp = move.indexOf("ops.addAll(ResyncFingerprint.unstampOps(account, released))")
+        val batch = move.indexOf("client.applyBatch(ops)")
+        // Read before the batch is built, taken off in the same transaction, after the moves and their asserts, so the
+        // parent's update stays the batch's second answer.
+        assertTrue(move, read >= 0 && read < move.indexOf("ops.add(") && lastAssert in 0 until unstamp && unstamp < batch)
+        assertTrue(move, move.contains("if ((results.getOrNull(1)?.count ?: 0) == 0) {"))
+        // Publish: before the answer is stored, and a failure stores nothing.
+        val applied = squash(actions.substringAfter("private fun applyChoice(").substringBefore("private fun move("))
+        val publish = applied.substringAfter("Choice.PUBLISH -> {").substringBefore("Choice.MOVE ->")
+        val released = publish.indexOf(
+            "val released = unstampForPublish(context, client, account, entry, mappedEventIds) ?: return Result(Outcome.FAILED, \"the event's rows could not be read or written\", source)"
+        )
+        assertTrue(publish, released >= 0 && released < publish.indexOf("entry.copy(state = State.PUBLISHED), commit = true)"))
+        assertFalse("Keep releases nothing: a kept event never goes up", applied.substringAfter("Choice.KEEP ->").substringBefore("Choice.PUBLISH -> {").contains("stamp"))
+        // Only under an open Local to Remote record, only rows still as it stamped them, and a failed read fails the answer.
+        val stamped = squash(actions.substringAfter("private fun stampedForResync(").substringBefore("private fun unstampForPublish("))
+        assertTrue(stamped, stamped.contains(
+            "fun open() = FullResyncRuns.open(context, account.name, FullResyncRecord.TYPE_CALENDAR, TAG)?.takeIf { it.localToRemote } " +
+                "if (open() == null && !FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)) return emptyList()"
+        ))
+        // Noted for a preparation still under way before its stamps are read (review finding R9CAL-REV-5; FullResyncWiringTest).
+        assertTrue(stamped, stamped.contains(
+            "val rows = ids() ?: return null FullResyncHold.noteReleased(account.name, rows) " +
+                "open()?.let { FullResyncCalendar.stillPrepared(client, it, rows) } ?: emptyList() } catch (e: Exception) { null }"
+        ))
+        val forPublish = squash(actions.substringAfter("private fun unstampForPublish(").substringBefore("private fun releasedLine("))
+        assertTrue(forPublish, forPublish.contains("stampedForResync(context, client, account) { seriesRows(client, entry, mappedEventIds)?.rows?.map { it.id } } ?: return null"))
+        assertTrue(forPublish, forPublish.contains("if (released.isEmpty()) return 0"))
+        assertTrue(forPublish, forPublish.contains("client.applyBatch(ResyncFingerprint.unstampOps(account, released)) released.size } catch (e: Exception) { null }"))
+        // The rows still as stamped: the record's own stamp, with the fingerprint it holds.
+        val fullResync = squash(code(source("java/me/proton/sync/calendar/FullResyncCalendar.kt")))
+        val still = fullResync.substringAfter("fun stillPrepared(").substringBefore("fun seriesRowsQuery(")
+        assertTrue(still, still.contains("if (!record.localToRemote || ids.isEmpty()) return emptyList()"))
+        assertTrue(still, still.contains("ResyncFingerprint.readStatesOf(q, ids).filter { FullResyncRecord.stampOf(it.stamp)?.first == record.id }"))
+        assertTrue(still, still.contains("stamped.filter { FullResyncRules.uploadsAsResync(record, it.stamp, prints[it.id]) }.map { it.id }"))
+        // The stamp column set to NULL, as the sync adapter of the account, row by row; nothing else written.
+        val fingerprint = squash(code(source("java/me/proton/sync/calendar/ResyncFingerprint.kt")))
+        val ops = fingerprint.substringAfter("fun unstampOps(").substringBefore("fun stampRows(")
+        assertTrue(ops, ops.contains(
+            "ContentProviderOperation.newUpdate( SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), account) ).withValue(STAMP_COLUMN, null).build()"
+        ))
+        assertEquals(ops, 1, Regex(Regex.escape(".withValue(")).findAll(ops).count())
     }
 
     @Test
@@ -74,7 +128,7 @@ class NewEventHoldWiringTest {
         assertTrue(removed, leftovers >= 0 && counted > leftovers && kept > counted && guarded > kept && deleted > guarded)
         // The restore deletes by the same rule, never a whole calendar.
         val restore = squash(code(body(adapter, "private suspend fun applyBulkDeletionRestore(")))
-        assertTrue(restore, restore.contains("deleteProtonRowsOfCalendar(provider, account, androidCalId, mappedIds)"))
+        assertTrue(restore, restore.contains("deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappedIds)"))
         assertFalse(restore, restore.contains("\"\${CalendarContract.Events.CALENDAR_ID} = ?\","))
     }
 
@@ -270,11 +324,34 @@ class NewEventHoldWiringTest {
         val create = squash(code(body(activity, "override fun onCreate(")))
         assertTrue(create, create.contains("openedForNewEventHold = savedInstanceState?.getBoolean(KEY_OPENED_FOR_NEW_EVENT_HOLD, false) == true"))
         val restored = create.indexOf("if (newEventHoldDialog.restoreState(savedInstanceState, accounts) { refreshNewEventHolds(it) }) openedForNewEventHold = true")
-        val battery = create.indexOf("batteryDialogShown = if (openedForNewEventHold) false else requestBatteryOptimizationIfNeeded()")
+        val battery = create.indexOf("batteryDialogShown = if (openedForNewEventHold || signsIn) false else requestBatteryOptimizationIfNeeded()")
         assertTrue(create, restored >= 0 && battery > restored)
         val dialog = code(source("java/me/proton/sync/settings/NewEventHoldDialog.kt"))
         val restore = squash(dialog.substringAfter("fun restoreState(").substringBefore("\n    }\n"))
         assertFalse(restore, restore.contains("press"))
+    }
+
+    @Test
+    fun `a held event a calendar app moved away loses an open re-sync's stamps before its question ends`() {
+        // With review finding RV-1 of the round-2 merge: the third way a held new event is released, by a calendar app
+        // moving it to another calendar of the account; the sweep (before the upload) or an answer ends its question.
+        val holds = code(source("java/me/proton/sync/calendar/NewEventHolds.kt"))
+        val settle = squash(holds.substringAfter("fun passOnOrDrop(").substringBefore("private fun releaseMovedSeries("))
+        val release = settle.indexOf("if (NewEventHoldRules.movedAway(entry, row, mappedEventIds)) releaseMovedSeries(context, provider, account, entry.eventId)")
+        assertTrue(settle, release >= 0 && release < settle.indexOf("if (NewEventHoldRules.mayPassOn(entry, row)) {"))
+        val moved = squash(holds.substringAfter("private fun releaseMovedSeries(").substringBefore("private fun uidRows("))
+        assertTrue(moved, moved.contains(
+            "fun open() = FullResyncRuns.open(context, account.name, FullResyncRecord.TYPE_CALENDAR, TAG)?.takeIf { it.localToRemote } " +
+                "if (open() == null && !FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)) return"
+        ))
+        assertTrue(moved, moved.contains(
+            "\"(\${CalendarContract.Events._ID} = ? OR \${CalendarContract.Events.ORIGINAL_ID} = ?) AND \${CalendarContract.Events.DELETED} = 0\""
+        ))
+        // The rows still as stamped, unstamped in one batch (FullResyncCalendar.release: FullResyncWiringTest).
+        val noted = moved.indexOf("FullResyncHold.noteReleased(account.name, ids)")
+        val release2 = moved.indexOf("val record = open() ?: return val released = FullResyncCalendar.release(provider, account, record, ids)")
+        assertTrue(moved, noted >= 0 && release2 > noted)
+        assertTrue("a failure is only logged", moved.contains("} catch (e: Exception) { SyncLog.w("))
     }
 
     @Test
@@ -362,7 +439,10 @@ class NewEventHoldWiringTest {
         assertTrue(settle, settle.contains("val kept = keptCalendarRows(provider, account)"))
         assertTrue(settle, settle.contains("val keptEvents = calendarEventSyncDao.getAllByCalendar(account.name, protonId).size"))
         assertTrue(settle, settle.contains("removeKeptCalendarRowIfEmpty(provider, account, androidCalId, protonId, serverCalIds, androidCalId in mappedRows, keptEvents)"))
-        assertTrue(settle, settle.contains("if (askAgain != null) NewEventHolds.refreshPrompts(context, provider, account, mappedRows, alertId = askAgain)"))
+        assertTrue(settle, settle.contains(
+            "if (askAgain != null) { val mappedEvents = calendarEventSyncDao.androidEventIdsByAccount(account.name).toHashSet() " +
+                "NewEventHolds.refreshPrompts(context, provider, account, mappedRows, mappedEvents, alertId = askAgain) }"
+        ))
         // Only rows that carry the kept-for marker are looked at.
         val listed = squash(code(body(adapter, "private fun keptCalendarRows(")))
         assertTrue(listed, listed.contains("CalendarRowClaims.keptFor(c.getString(2))?.let { out[c.getLong(0)] = it }"))
@@ -503,22 +583,55 @@ class NewEventHoldWiringTest {
             val taken = hold.indexOf("plan.$list.mapTo(out) { it.id }")
             assertTrue("$list: $hold", taken >= 0 && removed > taken)
         }
-        val upload = squash(code(body(adapter, "private suspend fun uploadDirtyEvents(")))
+        val upload = squash(code(body(adapter, "private suspend fun uploadDirtyRows(")))
         val read = upload.indexOf("val dirtyRows = readDirtyRows(")
-        val each = upload.indexOf("coroutineScope { dirtyRows.map { row ->")
-        assertTrue(upload, read >= 0 && each > read)
+        // Since 2.2.10 (the review of B-119) the single edits a calendar app cancelled go first, from the same rows.
+        val first = upload.indexOf("val rows = sendCancelledSingleEdits( account, provider, dirtyRows, calendarContexts, parentExdateOutcomes,")
+        val each = upload.indexOf("coroutineScope { rows.map { row ->")
+        assertTrue(upload, read >= 0 && first > read && each > first)
         // One caller each: uploadDirtyEvents calls uploadModifiedRow, which alone calls uploadCancelledOccurrenceParent,
-        // and those two alone call uploadModifiedEvent. A new caller has to keep to the plan as well.
+        // and those two alone call uploadModifiedEvent. A new caller has to keep to the plan as well. Since 2.2.10 a dirty
+        // event's own row goes up through uploadOwnRow, which only uploadModifiedRow calls, and which takes the parent's
+        // upload for an event with deleted dates (one upload of it per run): both are rows the plan let through. And
+        // deleteCancelledSingleEdits takes the parent's upload for single edits cancelled on the phone (through
+        // updateSeriesOfEdits and uploadSeriesOfEdits, which only it calls, one each), from the rows the plan let through too
+        // (uploadDirtyRows passes it the rows readDirtyRows returned).
         val all = squash(code(adapter))
         fun count(name: String) = Regex(Regex.escape("$name(")).findAll(all).count()
         assertEquals("uploadModifiedRow", 2, count("uploadModifiedRow"))
-        assertEquals("uploadCancelledOccurrenceParent", 2, count("uploadCancelledOccurrenceParent"))
+        assertEquals("uploadOwnRow", 2, count("uploadOwnRow"))
+        assertEquals("uploadCancelledOccurrenceParent", 4, count("uploadCancelledOccurrenceParent"))
         assertEquals("uploadModifiedEvent", 3, count("uploadModifiedEvent"))
+        assertEquals("deleteCancelledSingleEdits", 2, count("deleteCancelledSingleEdits"))
+        assertEquals("uploadSeriesOfEdits", 2, count("uploadSeriesOfEdits"))
+        assertEquals("updateSeriesOfEdits", 2, count("updateSeriesOfEdits"))
+        assertEquals("sendCancelledSingleEdits", 2, count("sendCancelledSingleEdits"))
+        val edits = squash(code(body(adapter, "private suspend fun deleteCancelledSingleEdits(")))
+        assertTrue(edits, edits.contains("updateSeriesOfEdits(account, provider, parentId, ofSeries, parentExdateOutcomes, noEmails, syncResult)"))
+        val update = squash(code(body(adapter, "private suspend fun updateSeriesOfEdits(")))
+        assertTrue(update, update.contains("uploadSeriesOfEdits(account, provider, parentId, ready.first(), quiet, "))
+        val series = squash(code(body(adapter, "private suspend fun uploadSeriesOfEdits(")))
+        assertTrue(series, series.contains(
+            "uploadCancelledOccurrenceParent(account, provider, parentId, first.row.androidCalId, syncResult, first.context, quiet)"
+        ))
         val row = squash(code(body(adapter, "private suspend fun uploadModifiedRow(")))
         assertTrue(
             row,
-            row.contains("uploadCancelledOccurrenceParent( account, provider, parentId, row.androidCalId, syncResult, uploadContext, suppressAttendeeEmails )")
+            // Its last argument is the full re-sync's answer for this row, asked inside the lock (B-092 review F1).
+            row.contains("uploadCancelledOccurrenceParent( account, provider, parentId, row.androidCalId, syncResult, uploadContext, quiet )")
         )
+        assertTrue(
+            row,
+            row.contains("uploadOwnRow(account, provider, row, uploadContext, parentExdateLocks, parentExdateOutcomes, noEmails, syncResult)")
+        )
+        val own = squash(code(body(adapter, "private suspend fun uploadOwnRow(")))
+        assertTrue(
+            own,
+            own.contains(
+                "uploadCancelledOccurrenceParent( account, provider, row.androidEventId, row.androidCalId, syncResult, uploadContext, quiet )"
+            )
+        )
+        assertTrue(own, own.contains("uploadModifiedEvent("))
         // The plan's pass for an undecided series' dates in other calendars, after its own followers.
         val rules = squash(code(source("java/me/proton/sync/calendar/NewEventHoldRules.kt")))
         val followers = rules.indexOf("moveFollowers(followersOf(undecided.toList(), upload, mappedIds), upload, undecided)")
@@ -593,16 +706,43 @@ class NewEventHoldWiringTest {
         // narrows them (a refresh, to the prompts it posts); an entry that is not checked names no target.
         assertTrue(prompts, prompts.contains("checkMoveOf: (List<Entry>) -> List<Entry> = { it },"))
         assertTrue(prompts, prompts.contains("val checked = if (target == null) emptyList() else checkMoveOf(drawn)"))
-        assertTrue(prompts, prompts.contains("val exceptionsIn = if (checked.isEmpty()) emptyMap() else exceptionCalendars(provider, account, checked)"))
+        assertTrue(prompts, prompts.contains(
+            "val exceptionsIn = if (checked.isEmpty()) emptyMap() else exceptionCalendars(provider, account, checked, mappedEventIds)"
+        ))
         assertTrue(prompts, prompts.contains("e.eventId in checkedIds && it.calendarId != e.calendarId &&"))
         assertTrue(prompts, prompts.contains("NewEventHoldRules.moveKeepsTogether(e.calendarId, it.calendarId, exceptionsIn[e.eventId].orEmpty())"))
         val read = squash(holds.substringAfter("private fun exceptionCalendars(").substringBefore("\n    }\n"))
-        assertTrue(read, read.contains("uidRows(provider, account, e, emptySet())"))
+        // The series' rows by the account's mapped event ids, as Move (moveRows) and the sweep take them (B-121's review).
+        assertTrue(read, read.contains("uidRows(provider, account, e, mappedEventIds)"))
         assertTrue(read, read.contains("CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.CALENDAR_ID),"))
         assertFalse(read, read.contains("asCallerSyncAdapter"))
         val prompt = squash(code(body(source("java/me/proton/sync/SyncNotificationHelper.kt"), "internal fun showNewEventHoldPrompt(")))
         assertTrue(prompt, prompt.contains("val target = prompt.moveTarget"))
         assertTrue(squash(code(source("java/me/proton/sync/settings/NewEventHoldDialog.kt"))).contains("val target = prompt.moveTarget"))
+    }
+
+    @Test
+    fun `every read of a series' rows takes the account's mapped event ids, as Move takes them`() {
+        // Move (moveRows) leaves a mapped row where it is; the sweep and the prompt's check read the series' rows by the
+        // same ids (2.2.10, the review of B-121). The check passed none, so a mapped row without a _SYNC_ID counted as one
+        // Move takes along, and an exception of it in a third calendar hid Move although Move succeeds.
+        val holds = code(source("java/me/proton/sync/calendar/NewEventHolds.kt"))
+        val calls = Regex(Regex.escape("uidRows(provider, account, ") + "[a-z]+, ([A-Za-z]+(\\(\\))?)\\)").findAll(holds).map { it.groupValues[1] }.toList()
+        assertEquals(holds, listOf("mappedEventIds", "mappedEventIds"), calls)
+        assertFalse(holds, holds.contains("emptySet())"))
+        // The ids have no default anywhere on the way, so no caller can leave them out.
+        val prompts = squash(holds.substringAfter("fun prompts(").substringBefore("): List<Prompt>?"))
+        assertTrue(prompts, prompts.contains("mappedCalendarIds: Set<Long>, mappedEventIds: Set<Long>, entries: List<Entry>,"))
+        val refresh = squash(holds.substringAfter("fun refreshPrompts(").substringBefore(") {"))
+        assertTrue(refresh, refresh.contains("mappedCalendarIds: Set<Long>, mappedEventIds: Set<Long>, alertId: Long?,"))
+        // Each caller passes the account's own: the upload's plan, the refresh outside a sync, the dialog, the debug verb.
+        val hold = squash(code(body(adapter, "private fun applyNewEventHolds(")))
+        assertTrue(hold, hold.contains("NewEventHolds.refreshPrompts( context, provider, account, mappedCalendarIds, mappedIds,"))
+        assertTrue(squash(holds).contains("refreshPrompts(context, client, account, mappedCalendarIds, mappedEventIds, alertId)"))
+        val dialog = squash(code(source("java/me/proton/sync/settings/NewEventHoldDialog.kt")))
+        assertTrue(dialog, dialog.contains("database.calendarEventSyncDao().androidEventIdsByAccount(account.name).toHashSet()"))
+        val debug = squash(code(source("java/me/proton/sync/calendar/NewEventHoldDebug.kt")))
+        assertTrue(debug, debug.contains("NewEventHolds.prompts(context, client, account, mappedCalendarIds, mappedEventIds, entries)"))
     }
 
     @Test

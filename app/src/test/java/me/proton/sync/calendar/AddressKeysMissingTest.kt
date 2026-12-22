@@ -177,10 +177,27 @@ class AddressKeysMissingTest {
         assertEquals(1, count(text, "calendarDecryptor.decryptEvent("))
         assertTrue(squash(code(body(adapter, "private fun decryptAndParseVEvent("))).contains("calendarDecryptor.decryptEvent("))
         // Called from applyFetchedEvents alone, which syncCalendarEvents alone calls, which runs only for a prepared job.
-        assertEquals(2, count(text, "decryptAndParseVEvent("))
-        assertTrue(squash(code(body(adapter, "private suspend fun applyFetchedEvents("))).contains("decryptAndParseVEvent("))
-        assertEquals(2, count(text, "applyFetchedEvents("))
+        // Since 2.2.10 (B-113) also from stampsUnchangedReset, which applyFetchedEvents alone calls, and applyFetchedEvents
+        // also from repairPendingOnSkip, which only applyRepairPendingOnSkip calls, which syncCalendarEvents alone calls:
+        // the same prepared job's calendar. In applyFetchedEvents once more for the first sync after a start-over
+        // (StartOverEvents.known, 2.2.10), which reads the copy beside the phone's row and writes nothing.
+        assertEquals(4, count(text, "decryptAndParseVEvent("))
+        val apply = squash(code(body(adapter, "private suspend fun applyFetchedEvents(")))
+        assertEquals(apply, 2, count(apply, "decryptAndParseVEvent("))
+        assertTrue(apply, apply.contains("userAddressEmails, calendarMemberEmail) { decryptAndParseVEvent(account, event, calKeys, calPassphrases, isExternalCalendar, calLogName).run { StartOverEvents.Copy(vEvent, times, proof) } }"))
+        val startOver = squash(code(source("main/java/me/proton/sync/calendar/StartOverEvents.kt")))
+        for (write in listOf("provider.update", "provider.insert", "provider.delete", "applyBatch")) assertFalse(write, startOver.contains(write))
+        assertTrue(squash(code(body(adapter, "private fun stampsUnchangedReset("))).contains("decryptAndParseVEvent("))
+        assertEquals(2, count(text, "stampsUnchangedReset("))
+        assertTrue(squash(code(body(adapter, "private suspend fun applyFetchedEvents("))).contains("stampsUnchangedReset("))
+        assertEquals(3, count(text, "applyFetchedEvents("))
         assertTrue(squash(code(body(adapter, "private suspend fun syncCalendarEvents("))).contains("applyFetchedEvents("))
+        assertTrue(squash(code(body(adapter, "private suspend fun repairPendingOnSkip("))).contains("applyFetchedEvents("))
+        // The definition and the one call (applyRepairPendingOnSkip's name is not counted: a letter comes before it there).
+        assertEquals(2, Regex("(?<![A-Za-z])repairPendingOnSkip\\(").findAll(text).count())
+        assertTrue(squash(code(body(adapter, "private fun applyRepairPendingOnSkip("))).contains("{ noteUnchanged(account.name, calInfo.id) repairPendingOnSkip(account,"))
+        assertEquals(2, count(text, "applyRepairPendingOnSkip("))
+        assertTrue(squash(code(body(adapter, "private suspend fun syncCalendarEvents("))).contains("applyRepairPendingOnSkip("))
         assertEquals(1, count(text, "syncCalendarEvents(account, provider, job.calInfo, job.androidCalId,"))
         val perform = squash(code(body(adapter, "private suspend fun performCalendarSync(")))
         assertTrue(perform, perform.contains("jobs.map { job -> async(Dispatchers.IO) { try { syncCalendarEvents(account, provider, job.calInfo, job.androidCalId,"))
@@ -229,7 +246,7 @@ class AddressKeysMissingTest {
         // Rows of a calendar without a context are skipped and stay pending.
         val deleted = squash(code(body(adapter, "private suspend fun uploadDeletedRow(")))
         assertTrue(deleted, deleted.contains(
-            "if (uploadContext == null) { SyncLog.e(TAG, \"Could not find member ID for calendar \${mapping.protonCalendarId}\") return }"
+            "if (uploadContext == null) { SyncLog.e(TAG, \"Could not find member ID for calendar \${stored.protonCalendarId}\") return }"
         ))
         val modified = squash(code(body(adapter, "private suspend fun uploadModifiedRow(")))
         assertTrue(modified, modified.contains(

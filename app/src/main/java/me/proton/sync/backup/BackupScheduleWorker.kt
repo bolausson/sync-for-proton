@@ -16,6 +16,7 @@ import me.proton.sync.R
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncNotificationHelper
 import me.proton.sync.SyncPreferences
+import me.proton.sync.recovery.DataRecovery
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,7 +37,10 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
 
     // Every outcome but a timeout or a network failure finishes as a success, a skipped run too: WorkManager then
     // keeps the schedule and tries nothing again before the next period.
-    override fun doWork(): Result = if (runScheduled(applicationContext) == Run.RETRY) Result.retry() else Result.success()
+    override fun doWork(): Result {
+        if (DataRecovery.stops(applicationContext, "A scheduled backup")) return Result.success()
+        return if (runScheduled(applicationContext) == Run.RETRY) Result.retry() else Result.success()
+    }
 
     companion object {
         private const val TAG = "BackupWorker"
@@ -76,7 +80,7 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
             }
             if (!SafBackupStorage.hasValidPermission(ctx)) {
                 SyncLog.w(TAG, "Backup folder permission missing/revoked - skipping run")
-                BackupDataExporter.record(ctx, ctx.getString(R.string.backup_result_folder_lost))
+                BackupDataExporter.record(ctx, BackupResultLines.Recorded.FolderLost, BackupDataExporter.Trigger.SCHEDULED)
                 SyncNotificationHelper.showBackupResult(
                     ctx,
                     ctx.getString(R.string.backup_notif_folder_lost_title),
@@ -95,7 +99,9 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
                 }
                 if (result == null) {
                     SyncLog.w(TAG, "Backup timed out after ${WORKER_TIMEOUT_MS}ms - will retry")
-                    BackupDataExporter.record(ctx, ctx.getString(R.string.backup_result_failed, "timeout"))
+                    BackupDataExporter.record(
+                        ctx, BackupResultLines.Recorded.Failed(BackupFailure.TIMEOUT), BackupDataExporter.Trigger.SCHEDULED
+                    )
                     return Run.RETRY
                 }
                 handleResult(ctx, result)
@@ -105,7 +111,9 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
                 // at once, so a large account on a small phone can OutOfMemoryError. Caught nowhere,
                 // that recorded nothing at all and left the screen showing a stale result forever.
                 SyncLog.e(TAG, "Backup run failed", e)
-                BackupDataExporter.record(ctx, ctx.getString(R.string.backup_result_failed, BackupDataExporter.describe(e)))
+                BackupDataExporter.record(
+                    ctx, BackupResultLines.Recorded.FailedWith(BackupDataExporter.describe(e)), BackupDataExporter.Trigger.SCHEDULED
+                )
                 // friendlyMessage turns known network failures into readable sentences, but EVERY arm
                 // of it returns a canned string, so anything it does not recognise was replaced by
                 // "something went wrong" and the real message was lost on this surface too. When it
@@ -126,10 +134,12 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
         }
 
         private fun handleResult(ctx: Context, result: BackupDataExporter.Result) {
-            // The recorded line is the shared one, so the manual button and this worker can never
-            // describe the same outcome differently. Only the notifications differ, because a
-            // notification has a title and can afford a fuller explanation than a one-line label.
-            BackupDataExporter.record(ctx, BackupDataExporter.summaryFor(ctx, result))
+            // The record is the shared one, so the manual button and this worker can never describe the same outcome
+            // differently. Only the notifications differ, because a notification has a title and can afford a fuller
+            // explanation than a one-line label; each is worded now, in the app's language, as it is posted.
+            // The record logs "Scheduled backup finished: " with it in no language ("failed|nothing_read|"), as for "Back up
+            // now", so a report from a phone in any language says what the run did.
+            BackupDataExporter.record(ctx, BackupResultLines.Recorded.of(result), BackupDataExporter.Trigger.SCHEDULED)
             when (result) {
                 is BackupDataExporter.Result.Success -> {
                     val summary = BackupDataExporter.summaryFor(ctx, result)
@@ -153,9 +163,10 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
                 // No notification: a lost folder is not something a background alert can fix, and the
                 // screen says so the next time it is opened.
                 BackupDataExporter.Result.NoFolder -> Unit
+                // The reason's own sentence under the "Backup failed" title: until 2.2.10 its code ("no_passphrase").
                 is BackupDataExporter.Result.Failure ->
                     SyncNotificationHelper.showBackupResult(
-                        ctx, ctx.getString(R.string.backup_notif_failed_title), result.reason, isAlert = true
+                        ctx, ctx.getString(R.string.backup_notif_failed_title), ctx.getString(result.reason.text), isAlert = true
                     )
             }
         }

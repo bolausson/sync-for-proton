@@ -30,6 +30,7 @@ import me.proton.sync.SyncLog
 import me.proton.sync.SyncLogTags
 import me.proton.sync.SyncPreferences
 import me.proton.sync.databinding.ActivityLogViewerBinding
+import me.proton.sync.recovery.DataRecovery
 
 /**
  * Reads the app log.
@@ -143,6 +144,7 @@ class LogViewerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
         binding = ActivityLogViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
@@ -211,8 +213,10 @@ class LogViewerActivity : AppCompatActivity() {
                     // save buttons, which go through a file and have no such ceiling.
                     try {
                         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        // The screen's title, without the soft hyphens its translations carry (2.2.10, B-032): the
+                        // label goes with the copy to whatever app reads the clipboard.
                         clipboard.setPrimaryClip(
-                            ClipData.newPlainText(getString(R.string.title_sync_logs), text)
+                            ClipData.newPlainText(SoftHyphens.strip(getString(R.string.title_sync_logs)), text)
                         )
                         Toast.makeText(this, getString(R.string.toast_logs_copied), Toast.LENGTH_SHORT).show()
                     } catch (_: Exception) {
@@ -224,7 +228,7 @@ class LogViewerActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnSave.setOnClickListener { saveLogLauncher.launch(DebugLog.fileName()) }
+        binding.btnSave.setOnClickListener { FileDialogs.open(this, saveLogLauncher, DebugLog.fileName()) }
 
         binding.btnExport.setOnClickListener {
             onBackground {

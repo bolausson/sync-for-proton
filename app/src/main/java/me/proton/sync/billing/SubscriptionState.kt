@@ -67,8 +67,8 @@ sealed class SubscriptionState {
      *
      * [paymentFailed] (direct flavour only): the subscription is past due and has never paid (the first
      * charge after the trial failed), or has been past due too long. Sync is off and the id is kept;
-     * once Paddle collects, the next licence check (every app start, every visit to settings, and a
-     * second look shortly after coming back to settings) turns sync back on.
+     * once Paddle collects, the next licence check (an app start, at most one an hour since 2.2.10,
+     * every visit to settings, and a second look shortly after coming back to settings) turns sync back on.
      *
      * [suspended] (play flavour only): Google Play returned the subscription suspended (Purchase.isSuspended): in
      * account hold after a declined renewal payment, once any grace period is over, or paused by the subscriber.

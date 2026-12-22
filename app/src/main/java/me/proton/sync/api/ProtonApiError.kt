@@ -45,6 +45,13 @@ internal object ProtonApiError {
     /** AUTH_ACCOUNT_DISABLED: Proton disabled the account. */
     const val CODE_ACCOUNT_DISABLED = 10003
 
+    /**
+     * AuthRefreshTokenInvalid (go-proton-api response.go): POST auth/v4/refresh refuses the session's refresh token, which
+     * is retired once used, or belongs to a session that was ended or has expired. Seen with HTTP 422 on 2026-12-07,
+     * after a password change (B-023): the session is over ([SessionRefusals]).
+     */
+    const val CODE_REFRESH_TOKEN_INVALID = 10013
+
     /** TOKEN_INVALID (go-proton-api HumanValidationInvalidToken): a solved verification was not accepted. */
     const val CODE_TOKEN_INVALID = 12087
 

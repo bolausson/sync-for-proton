@@ -75,7 +75,9 @@ class BackupScheduleRuleTest {
         assertFalse(skip, skip.contains("showBackupResult("))
         // To WorkManager a skipped run is a success: no retry storm, and the next period comes as scheduled.
         val doWork = squash(worker.substringAfter("override fun doWork(): Result").substringBefore("\n\n"))
-        assertTrue(doWork, doWork.contains("= if (runScheduled(applicationContext) == Run.RETRY) Result.retry() else Result.success()"))
+        // Nothing at all while the app's data does not open (2.2.10), a success to WorkManager too.
+        assertTrue(doWork, doWork.contains("{ if (DataRecovery.stops(applicationContext, \"A scheduled backup\")) return Result.success() "))
+        assertTrue(doWork, doWork.contains("return if (runScheduled(applicationContext) == Run.RETRY) Result.retry() else Result.success()"))
         // Only a timeout and a network failure try again, on WorkManager's backoff.
         assertEquals(run, 2, Regex(Regex.escape("Run.RETRY")).findAll(run).count())
         assertTrue(run, run.contains("if (e is java.io.IOException) Run.RETRY else Run.DONE"))

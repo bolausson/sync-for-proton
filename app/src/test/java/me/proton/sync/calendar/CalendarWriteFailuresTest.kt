@@ -76,7 +76,7 @@ class CalendarWriteFailuresTest {
         )
         // The same words as an event deleted on the phone whose request threw (uploadDeletedRow).
         assertEquals("Could not send a deleted event to Proton", CalendarWriteFailures.DELETION_NOT_SENT)
-        assertTrue(squash(code(body("private suspend fun uploadDeletedRow("))).contains(
+        assertTrue(squash(code(body("private fun deletionThrew("))).contains(
             "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, \"Could not send a deleted event to Proton\", e)"
         ))
     }
@@ -187,7 +187,7 @@ class CalendarWriteFailuresTest {
         ))
         // Nothing else changes for the rows: without a context they are skipped and stay pending (AddressKeysMissingTest).
         assertTrue(squash(code(body("private suspend fun uploadDeletedRow("))).contains(
-            "if (uploadContext == null) { SyncLog.e(TAG, \"Could not find member ID for calendar \${mapping.protonCalendarId}\") return }"
+            "if (uploadContext == null) { SyncLog.e(TAG, \"Could not find member ID for calendar \${stored.protonCalendarId}\") return }"
         ))
     }
 
@@ -210,9 +210,11 @@ class CalendarWriteFailuresTest {
         // Proton answered a deletion with a failure (any but the read-only 400, which stays REFUSED): its status. Since the
         // owner's decision of 2026-11-23, the call also passes the event's Proton id, for its strikes, and a refusal's
         // third gives the deletion up instead of failing the run (DeletionPassRefusalsTest).
+        // Since 2.2.10 also the answer's Code, so a human verification is the session's, not a refusal (DeletionPassRefusalsTest).
         assertTrue(pass, pass.contains(
             "null -> { SyncLog.e(TAG, \"Failed to delete event on Proton: HTTP \${response.code()}\${ProtonApiError.describe(errorBody)}\") " +
-                "if (reconcileDeletionFailed(account, syncResult, response.code(), mapping.protonEventId)) { giveUpPassDeletion(account, mapping) } }"
+                "if (reconcileDeletionFailed(account, syncResult, response.code(), mapping.protonEventId, ProtonApiError.parse(errorBody)?.first)) { " +
+                "giveUpPassDeletion(account, mapping) } }"
         ))
         assertTrue(pass, pass.contains(
             "response.code() == 400 && (hasErrorCode(errorBody!!, 2011) || hasErrorCode(errorBody, 2026)) -> DeleteOpVerdict.REFUSED"
@@ -232,13 +234,14 @@ class CalendarWriteFailuresTest {
         assertEquals(pass, 1, count(pass, "deletionsWithoutMember("))
         assertEquals(pass, 1, count(pass, "reconcileDeletionFailed("))
         for (helper in listOf("deletionsWithoutMember(", "reconcileDeletionFailed(")) assertFalse(helper, adapter.contains("suspend fun $helper"))
-        // The approval of a bulk deletion is cleared at the end of the pass as before, failures or not; the deletions that
-        // failed keep their mappings and go again at the next sync, asked about again if they still look like a bulk one
-        // (a refusal until its third, which gives it up: DeletionPassRefusalsTest).
-        assertTrue(pass, pass.contains(
-            "} else if (deletionApproved) { BulkDeletionGuard.clear(context, account.name) SyncNotificationHelper.cancelBulkDeletionPrompt(context, account.name) }"
-        ))
-        // With no address loaded the whole pass waits, leaving an approval alone, as before.
-        assertTrue(pass, pass.indexOf("if (keyManager.getAddressEmails(account.name).isEmpty()) {") in 0 until pass.indexOf("val deletionApproved"))
+        // The bulk-deletion question is settled at the end of the pass, failures or not: the deletions that failed keep
+        // their mappings and go again at the next sync. Since 2.2.10 (B-020) one the user confirmed stays confirmed, so it
+        // is sent again without asking until Proton takes it or the pass gives it up (a refusal at its third:
+        // DeletionPassRefusalsTest); until then it was asked about again if it still looked like a bulk one
+        // (BulkDeletionApprovalTest).
+        assertTrue(pass, pass.trimEnd().endsWith("settleBulkDeletionQuestion(account, bulk)"))
+        // With no address loaded the whole pass waits, leaving the question and its confirmations alone, as before.
+        assertTrue(pass, pass.indexOf("if (keyManager.getAddressEmails(account.name).isEmpty()) {") in
+            0 until pass.indexOf("val bulk = BulkDeletionGuard.startPass(context, account.name)"))
     }
 }

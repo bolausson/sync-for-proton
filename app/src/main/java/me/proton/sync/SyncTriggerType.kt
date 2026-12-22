@@ -17,10 +17,13 @@ sealed class SyncTriggerType(val label: String) {
     /** First sync after the user logs in (SYNC_EXTRAS_INITIALIZE). */
     object InitialSync : SyncTriggerType("Initial sync after login")
 
-    /** User-initiated full Remote→Local re-sync. */
+    /**
+     * The request a full Remote→Local re-sync posts, or Android's retry of it. A label only since 2.2.10 (B-092): the
+     * re-sync's record decides its rules (FullResyncRecord), whatever run comes first.
+     */
     object ManualForceRemoteToLocal : SyncTriggerType("Manual forced Remote→Local")
 
-    /** User-initiated full Local→Remote re-sync. */
+    /** The request a full Local→Remote re-sync posts, or Android's retry of it. A label only, as [ManualForceRemoteToLocal]. */
     object ManualForceLocalToRemote : SyncTriggerType("Manual forced Local→Remote")
 
     /**
@@ -57,12 +60,14 @@ sealed class SyncTriggerType(val label: String) {
         /**
          * The trigger type from [flag], which reads one boolean extra by its key. Priority order (the original inline
          * logic's, with the settings change added before the watchdog's flag):
-         * initialize > forceRemoteToLocal > forceLocalToRemote/upload > userSyncNow > catchUp > settingsChanged >
+         * initialize > forceRemoteToLocal > forceLocalToRemote > userSyncNow > catchUp > settingsChanged >
          * scheduledByWorker > manual > scheduled.
+         * A request with Android's manual and upload flags (SYNC_EXTRAS_UPLOAD), which no part of this app sends, is an
+         * ordinary manual sync since 2.2.10 (B-092): through 2.2.9 it counted as a Local→Remote re-sync and went up with
+         * every invitation email off, with no re-sync at all.
          */
         internal fun from(flag: (String) -> Boolean): SyncTriggerType {
             val isManual = flag(ContentResolver.SYNC_EXTRAS_MANUAL)
-            val isUpload = flag(ContentResolver.SYNC_EXTRAS_UPLOAD)
             val isInitialize = flag(ContentResolver.SYNC_EXTRAS_INITIALIZE)
             val isForceRemoteToLocal = flag(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL)
             val isForceLocalToRemote = flag(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE)
@@ -73,7 +78,7 @@ sealed class SyncTriggerType(val label: String) {
             return when {
                 isInitialize -> InitialSync
                 isForceRemoteToLocal -> ManualForceRemoteToLocal
-                isForceLocalToRemote || (isManual && isUpload) -> ManualForceLocalToRemote
+                isForceLocalToRemote -> ManualForceLocalToRemote
                 isUserSyncNow -> UserSyncNow
                 isCatchUp -> CatchUpSync
                 isSettingsChange -> SettingsChangeSync

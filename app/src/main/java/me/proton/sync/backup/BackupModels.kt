@@ -1,6 +1,7 @@
 package me.proton.sync.backup
 
 import android.content.SharedPreferences
+import me.proton.sync.SecretFields
 import me.proton.sync.backup.BackupSettings.PrefType.BOOLEAN
 import me.proton.sync.backup.BackupSettings.PrefType.INT
 import me.proton.sync.backup.BackupSettings.PrefType.LONG
@@ -94,6 +95,17 @@ data class BackupAccount(
             addressBookName = o.optString("address_book_name", o.getString("display_name"))
         )
     }
+
+    /**
+     * Names, the password mode and the switches; of the credentials only whether each is set (2.2.10, found with
+     * B-023): a data class prints the refresh token, the mailbox password and the encrypted key with its salt, which
+     * together sign in and decrypt everything (why a payload that carries an account is encrypted).
+     */
+    override fun toString(): String =
+        "BackupAccount(displayName=$displayName, protonUsername=$protonUsername, uid=${SecretFields.shown(uid)}, " +
+            "refreshToken=${SecretFields.shown(refreshToken)}, keySalt=${SecretFields.shown(keySalt)}, " +
+            "encPrivateKey=${SecretFields.shown(encPrivateKey)}, mailboxPassword=${SecretFields.shown(mailboxPassword)}, " +
+            "passwordMode=$passwordMode, addressBookName=$addressBookName, syncContacts=$syncContacts, syncCalendar=$syncCalendar)"
 }
 
 /**
@@ -157,6 +169,15 @@ data class BackupPayload(
             return BackupPayload(settings, accounts, subscriptionId)
         }
     }
+
+    /**
+     * The number of settings, the accounts (each hiding its own credentials) and whether a subscription id is set,
+     * never the id (2.2.10, found with B-023): it is the licence key, which a data class would print, as
+     * billing.SubscriptionEntry.Valid keeps it out of its own text. Never the settings either (B-117): each account's
+     * contact filter rules are among them, with the names and addresses typed into their conditions.
+     */
+    override fun toString(): String =
+        "BackupPayload(settings=${settings.size} entries, accounts=$accounts, subscriptionId=${SecretFields.shown(subscriptionId)})"
 }
 
 /**

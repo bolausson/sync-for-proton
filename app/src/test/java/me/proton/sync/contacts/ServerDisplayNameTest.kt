@@ -153,6 +153,26 @@ class ServerDisplayNameTest {
         )
     }
 
+    /**
+     * What is restored is Proton's name as recorded, byte for byte (2.2.10, found on a device): the names are compared
+     * trimmed, and Kotlin's trim() takes a no-break space at a name's end, so restoring the trimmed name took it off on
+     * Proton.
+     */
+    @Test
+    fun `a restored name keeps the whitespace at its ends`() {
+        assertEquals(
+            "Dr. Max Erik Mustermann\u00A0",
+            decide("Dr. Max Erik Mustermann\u00A0", "Max", "Mustermann", "Max Mustermann", "Max", "Mustermann")
+        )
+        assertEquals(
+            "Jana.beispiel@example.org\u00A0",
+            decide("Jana.beispiel@example.org\u00A0", "Jana", "org", "Jana beispiel@example. org", "Jana", "org")
+        )
+        // Equal but for that space: nothing restored here; the upload keeps Proton's text all the same, from Proton's
+        // current copy (DisplayNameOrderTest).
+        assertNull(decide("Max Mustermann\u00A0", "Max", "Mustermann", "Max Mustermann", "Max", "Mustermann"))
+    }
+
     /** But identical letters in a different order is a reordering, and reorderings are edits. */
     @Test
     fun `reordering the words is not reverted`() {

@@ -244,12 +244,18 @@ class IcsSerializerTest {
     /**
      * A backup names this app without its version, so unchanged events give the same file whichever
      * release wrote it: Proton Mail files a one-event .ics without METHOD under a hash of its bytes.
+     * It is the uploads' PRODID without the version, and since 2.2.10 (B-057) both name this app as the owner.
      */
     @Test
     fun `a backup's PRODID names this app without a version`() {
-        assertEquals("-//BEO//Sync for Proton//EN", CalendarBackupBuilder.PRODID)
+        assertEquals("-//Sync for Proton//Sync for Proton//EN", CalendarBackupBuilder.PRODID)
+        assertEquals(
+            me.proton.sync.calendar.ICalUtils.PRODID.replace(" ${me.proton.sync.BuildConfig.VERSION_NAME}//", "//"),
+            CalendarBackupBuilder.PRODID
+        )
+        assertEquals("the owner field", "Sync for Proton", CalendarBackupBuilder.PRODID.split("//")[1])
         val ics = IcsSerializer.serialize(CalendarBackupBuilder.PRODID, "cal", emptyList(), emptyMap())
-        assertTrue(ics, ics.lines().contains("PRODID:-//BEO//Sync for Proton//EN"))
+        assertTrue(ics, ics.lines().contains("PRODID:-//Sync for Proton//Sync for Proton//EN"))
     }
 
     /** Every TZID= parameter appearing in a serialised file. */

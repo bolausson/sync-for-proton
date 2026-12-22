@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -175,6 +176,74 @@ class EventRetimePlannerTest {
         val d = plan(listOf(series), listOf(row(1, cairo, end = null, duration = "P3600S", rrule = "FREQ=WEEKLY")))["series"]!!
         assertEquals(Verdict.TAG, d.verdict)
         assertEquals("duration", d.reason)
+    }
+
+    /** A series row with an RDATE column (the helper above writes none), of RDATEs alone unless [rrule] is given. */
+    private fun rdateRow(id: Long, start: Long, duration: String?, rdate: String?, allDay: Boolean = false, dirty: Boolean = false,
+                         fingerprint: String = "fp", rrule: String? = null) = EventRetimePlanner.Row(
+        id, start, null, duration, allDay, rrule, rdate, null, null, dirty, false,
+        listOf("t", null, null, start.toString(), null, duration, if (allDay) "1" else "0", rrule, rdate, null, "Africa/Cairo", "1", "0"),
+        fingerprint
+    )
+
+    @Test
+    fun `a series in a shape the download no longer writes is downloaded again, cached lines or not (B-016)`() {
+        // Subscribed calendars, where DURATION and RDATE series come from, cache no lines: judged from the row alone.
+        val subscribed = mapping("sub", 1, start = null, end = null)
+        val noDuration = plan(listOf(subscribed), listOf(row(1, cairo, end = null, duration = null, rrule = "FREQ=WEEKLY")))["sub"]!!
+        assertEquals(Verdict.TAG, noDuration.verdict)
+        assertEquals("series shape", noDuration.reason)
+        // Proton's local RDATE text, which the provider read as UTC.
+        val localRdate = plan(listOf(subscribed), listOf(rdateRow(1, cairo, "P3600S", "20270801T100000")))["sub"]!!
+        assertEquals(Verdict.TAG, localRdate.verdict)
+        assertEquals("series shape", localRdate.reason)
+        // An RDATE-only series stored without a DURATION; an unsent edit waits for its upload, one the upload gave up on
+        // is kept.
+        assertEquals(Verdict.TAG, plan(listOf(subscribed), listOf(rdateRow(1, cairo, null, "20270801T070000Z")))["sub"]!!.verdict)
+        assertEquals(Verdict.TAG_DIRTY,
+            plan(listOf(subscribed), listOf(rdateRow(1, cairo, null, "20270801T070000Z", dirty = true)))["sub"]!!.verdict)
+        assertEquals(Verdict.LEAVE_LOCAL_CHANGE,
+            plan(listOf(subscribed), listOf(rdateRow(1, cairo, null, "20270801T070000Z", fingerprint = "edited")))["sub"]!!.verdict)
+        // What 2.2.10 writes is left alone: a DURATION and UTC instants, or dates for an all-day series, and a series of
+        // RDATEs alone its own start first.
+        assertEquals(Verdict.UNEVALUABLE,
+            plan(listOf(subscribed), listOf(rdateRow(1, cairo, "P3600S", "20270715T070000Z,20270801T070000Z")))["sub"]!!.verdict)
+        assertEquals(Verdict.UNEVALUABLE,
+            plan(listOf(subscribed), listOf(rdateRow(1, cairo, "P1D", "20270715,20270801", allDay = true)))["sub"]!!.verdict)
+        assertEquals(Verdict.UNEVALUABLE,
+            plan(listOf(subscribed), listOf(rdateRow(1, cairo, "P3600S", "20270801T070000Z", rrule = "FREQ=WEEKLY")))["sub"]!!.verdict)
+        // Of RDATEs alone without its start among them: the provider showed no occurrence at the start.
+        val noStart = plan(listOf(subscribed), listOf(rdateRow(1, cairo, "P3600S", "20270801T070000Z")))["sub"]!!
+        assertEquals(Verdict.TAG, noStart.verdict)
+        assertEquals("series shape", noStart.reason)
+        // A one-off row never: it carries DTEND, not DURATION.
+        assertEquals(Verdict.CONSISTENT, plan(listOf(mapping("a", 1)), listOf(row(1, cairo)))["a"]!!.verdict)
+        // And a flagged series still pulls in its overrides.
+        val series = mapping("series", 1, start = null, end = null, uid = "u")
+        val override = mapping("override", 2, start = null, end = null, uid = "u", recurrenceId = "RECURRENCE-ID;TZID=Africa/Cairo:20270722T100000")
+        val ds = plan(
+            listOf(series, override),
+            listOf(row(1, cairo, end = null, duration = null, rrule = "FREQ=WEEKLY"),
+                row(2, at("20270722T120000", "Africa/Cairo"), originalSyncId = "series", originalInstanceTime = at("20270722T100000", "Africa/Cairo")))
+        )
+        assertEquals(Verdict.TAG, ds["series"]!!.verdict)
+        assertEquals(Verdict.TAG, ds["override"]!!.verdict)
+        // The check's log line names them.
+        assertTrue(EventRetimePlanner.summary(ds.values.toList()).contains("series shape 1"))
+        assertFalse(EventRetimePlanner.summary(listOf(plan(listOf(mapping("a", 1)), listOf(row(1, cairo)))["a"]!!)).contains("series shape"))
+    }
+
+    @Test
+    fun `the algorithm version is v2, so every phone checks its stored series once for the old shapes (B-016)`() {
+        assertEquals("v2", TimeZoneRuleSource.ALGORITHM_VERSION)
+        // A phone checked under v1 runs the pass again.
+        assertTrue(RetimeState.shouldRun("v1|off|2025b", "v2|off|2025b", "p1"))
+    }
+
+    @Test
+    fun `a series whose DTEND is before its DTSTART is stored with no length, and that is what the download writes (B-016)`() {
+        val series = mapping("s", 1, end = "DTEND;TZID=Africa/Cairo:20270715T090000")
+        assertEquals(Verdict.CONSISTENT, plan(listOf(series), listOf(row(1, cairo, end = null, duration = "P0S", rrule = "FREQ=WEEKLY")))["s"]!!.verdict)
     }
 
     @Test
@@ -352,5 +421,195 @@ class EventRetimePlannerTest {
         val summary = EventRetimePlanner.summary(first.values.toList())
         assertTrue(summary, summary.startsWith("tag 50"))
         assertTrue(summary, summary.contains("Africa/Cairo 50 (+60min x50)"))
+    }
+
+    // ---- 2.2.10 (B-036): a series a version before 2.2.10 wrote, which kept what Proton dropped ----------------------------
+
+    /**
+     * A series mapping as a version before 2.2.10 left it: no carry-over lines (null on older rows, database version 15).
+     * Of this account's own unless [isOrganizer] says otherwise (review finding R13-UPG-1).
+     */
+    private fun before2210(
+        id: String, row: Long, cachedRrule: String? = "FREQ=WEEKLY", known: Boolean = false, baseline: String? = null, isOrganizer: Int? = 1
+    ) =
+        EventRetimePlanner.Mapping(
+            id, "cal", row, "DTSTART;TZID=Africa/Cairo:20270715T100000", "DTEND;TZID=Africa/Cairo:20270715T110000",
+            "uid-$id", null, baseline, cachedRrule = cachedRrule, carryOverKnown = known, isOrganizer = isOrganizer
+        )
+
+    /** A weekly series row whose times are what the download writes now, with an EXDATE column [exdate]. */
+    private fun weekly(id: Long, exdate: String? = null, rrule: String? = "FREQ=WEEKLY", start: Long = cairo, dirty: Boolean = false) =
+        EventRetimePass.rowOf(
+            id, listOf("t", null, null, start.toString(), null, "P3600S", "0", rrule, null, exdate, "Africa/Cairo", "1", "0"),
+            originalSyncId = null, originalInstanceTime = null, dirty = dirty, deleted = false
+        )
+
+    private val week = 7 * 24 * hour
+
+    @Test
+    fun `a series an older version wrote with exclusions is downloaded once more, without its overrides`() {
+        val override = EventRetimePlanner.Mapping(
+            "override", "cal", 3, "DTSTART;TZID=Africa/Cairo:20270722T120000", null, "uid-column",
+            "RECURRENCE-ID;TZID=Africa/Cairo:20270722T100000", null, carryOverKnown = false
+        )
+        val ds = plan(
+            listOf(before2210("column", 1), before2210("placeholders", 2), override),
+            listOf(
+                weekly(1, exdate = "20270722T100000"),
+                weekly(2),
+                row(3, at("20270722T120000", "Africa/Cairo"), originalSyncId = "column",
+                    originalInstanceTime = at("20270722T100000", "Africa/Cairo"))
+            ),
+            // A clean placeholder on the series' own wall-clock time: its times are right, only its exclusions may be stale.
+            placeholders = mapOf("placeholders" to listOf(cairo + week))
+        )
+        for (id in listOf("column", "placeholders")) {
+            assertEquals(id, Verdict.TAG, ds[id]!!.verdict)
+            assertEquals(id, EventRetimePlanner.STALE_SERIES, ds[id]!!.reason)
+        }
+        // Its overrides' times are not in question: not pulled in.
+        assertEquals(Verdict.CONSISTENT, ds["override"]!!.verdict)
+        val summary = EventRetimePlanner.summary(ds.values.toList())
+        assertTrue(summary, summary.contains("stale series 2"))
+        // Not counted under the zones: those name times the pass corrects.
+        assertFalse(summary, summary.contains("zones:"))
+    }
+
+    @Test
+    fun `a series whose rule Proton's last copy did not have is downloaded once more`() {
+        // 2.2.9 kept the RRULE of a series Proton made a single event: the phone repeated it ever since.
+        val d = plan(listOf(before2210("single", 1, cachedRrule = null)), listOf(weekly(1)))["single"]!!
+        assertEquals(Verdict.TAG, d.verdict)
+        assertEquals(EventRetimePlanner.STALE_SERIES, d.reason)
+        // A rule Proton has, and nothing excluded: nothing to fear.
+        assertEquals(Verdict.CONSISTENT, plan(listOf(before2210("series", 1)), listOf(weekly(1)))["series"]!!.verdict)
+    }
+
+    @Test
+    fun `rows written since the fix and single events are left alone`() {
+        val ds = plan(
+            listOf(
+                before2210("known", 1, cachedRrule = null, known = true),
+                before2210("single", 3, cachedRrule = null)
+            ),
+            listOf(weekly(1, exdate = "20270722T100000"), row(3, cairo))
+        )
+        assertEquals(Verdict.CONSISTENT, ds["known"]!!.verdict)
+        assertEquals(Verdict.CONSISTENT, ds["single"]!!.verdict)
+        // And once downloaded by 2.2.10 its carry-over lines are known: the next run finds nothing (idempotent).
+        assertFalse(EventRetimePlanner.staleSeries(before2210("column", 1, known = true), weekly(1, exdate = "x"), null))
+    }
+
+    /**
+     * A subscribed calendar's mapping: its iCal comes in clear cards, so no signed start or end line is cached. Proton's
+     * IsOrganizer is 1 on a feed's events (measured: 312 of 312 and 6 of 6), which every download records.
+     */
+    private fun subscribed(id: String, row: Long, cachedRrule: String?, known: Boolean = false) =
+        EventRetimePlanner.Mapping(id, "feed", row, null, null, "uid-$id", null, null, cachedRrule = cachedRrule, carryOverKnown = known, isOrganizer = 1)
+
+    @Test
+    fun `a subscribed calendar's series an older version wrote is downloaded once more too`() {
+        // 2.2.10 review finding CTS-2: feeds are where exclusions and rules are dropped, and their events cache no signed
+        // start line, which kept every one of them from the heal; their times stay unevaluable, which leaves them to it.
+        val ds = plan(
+            listOf(subscribed("excludes", 1, "FREQ=WEEKLY"), subscribed("madeSingle", 2, cachedRrule = null), subscribed("plain", 3, "FREQ=WEEKLY")),
+            listOf(weekly(1, exdate = "20270722T100000"), weekly(2), weekly(3))
+        )
+        for (id in listOf("excludes", "madeSingle")) {
+            assertEquals(id, Verdict.TAG, ds[id]!!.verdict)
+            assertEquals(id, EventRetimePlanner.STALE_SERIES, ds[id]!!.reason)
+        }
+        // A rule the feed has, and nothing excluded: nothing to fear.
+        assertEquals(Verdict.UNEVALUABLE, ds["plain"]!!.verdict)
+        assertEquals("no cached start", ds["plain"]!!.reason)
+        // Once downloaded by 2.2.10 its carry-over lines are known, a rebuilt event's too (EventCarryOver.ofDownload records
+        // none for it): the next run finds nothing (idempotent).
+        val again = plan(listOf(subscribed("excludes", 1, "FREQ=WEEKLY", known = true)), listOf(weekly(1, exdate = "20270722T100000")))
+        assertEquals(Verdict.UNEVALUABLE, again["excludes"]!!.verdict)
+    }
+
+    @Test
+    fun `a copy this account was invited to, or one whose organiser is not known, stays as the older version left it`() {
+        // Review finding R13-UPG-1: of an invitation 2.2.9 sent Proton the answer alone, so its row may hold what only the
+        // phone has, an occurrence the guest deleted and the guest's own reminders. Written over at the first sync after the
+        // update, both were gone for good with nothing changed on Proton. The organiser's own is still healed (B-036).
+        val shared = listOf("t", null, null, cairo.toString(), null, "P3600S", "0", "FREQ=WEEKLY", null, "20270722T100000", "Africa/Cairo", "1", "0")
+        val atBaseline = EventConflictGuard.fingerprintOf(shared)
+        val ds = plan(
+            listOf(
+                before2210("guest", 1, baseline = atBaseline, isOrganizer = 0),
+                before2210("guestNoBaseline", 2, isOrganizer = 0),
+                before2210("guestPlaceholders", 3, isOrganizer = 0),
+                before2210("guestMadeSingle", 4, cachedRrule = null, isOrganizer = 0),
+                before2210("unknown", 5, baseline = atBaseline, isOrganizer = null),
+                before2210("own", 6, baseline = atBaseline),
+                before2210("ownPlaceholders", 7)
+            ),
+            listOf(
+                weekly(1, exdate = "20270722T100000"), weekly(2, exdate = "20270722T100000"), weekly(3), weekly(4),
+                weekly(5, exdate = "20270722T100000"), weekly(6, exdate = "20270722T100000"), weekly(7)
+            ),
+            placeholders = mapOf("guestPlaceholders" to listOf(cairo + week), "ownPlaceholders" to listOf(cairo + week))
+        )
+        for (id in listOf("guest", "guestNoBaseline", "guestPlaceholders", "guestMadeSingle", "unknown")) {
+            assertEquals(id, Verdict.CONSISTENT, ds[id]!!.verdict)
+        }
+        for (id in listOf("own", "ownPlaceholders")) {
+            assertEquals(id, Verdict.TAG, ds[id]!!.verdict)
+            assertEquals(id, EventRetimePlanner.STALE_SERIES, ds[id]!!.reason)
+        }
+        // By the rule itself, whatever the row holds.
+        assertFalse(EventRetimePlanner.staleSeries(before2210("g", 1, isOrganizer = 0), weekly(1, exdate = "x"), listOf(cairo)))
+        assertFalse(EventRetimePlanner.staleSeries(before2210("u", 1, isOrganizer = null), weekly(1, exdate = "x"), listOf(cairo)))
+        assertTrue(EventRetimePlanner.staleSeries(before2210("o", 1), weekly(1, exdate = "x"), null))
+        // Times that differ are another matter, as before: the pass corrects them for a guest's copy too.
+        val late = plan(listOf(before2210("late", 1, isOrganizer = 0)), listOf(weekly(1, exdate = "x", start = cairo + hour)))["late"]!!
+        assertEquals(Verdict.TAG, late.verdict)
+        assertEquals("start", late.reason)
+    }
+
+    @Test
+    fun `a stale series keeps the pass's rules for unsent and local edits, and its times decide first`() {
+        val shared = listOf("t", null, null, cairo.toString(), null, "P3600S", "0", "FREQ=WEEKLY", null, "20270722T100000", "Africa/Cairo", "1", "0")
+        val ds = plan(
+            listOf(before2210("dirty", 1), before2210("edited", 2, baseline = "other"), before2210("held", 3),
+                before2210("agreed", 4, baseline = EventConflictGuard.fingerprintOf(shared))),
+            listOf(weekly(1, exdate = "x", dirty = true), weekly(2, exdate = "x"), weekly(3, exdate = "x"), weekly(4, exdate = "20270722T100000")),
+            held = setOf("held")
+        )
+        assertEquals(Verdict.TAG_DIRTY, ds["dirty"]!!.verdict)
+        assertEquals(Verdict.LEAVE_LOCAL_CHANGE, ds["edited"]!!.verdict)
+        assertEquals(Verdict.HELD, ds["held"]!!.verdict)
+        assertEquals(Verdict.TAG, ds["agreed"]!!.verdict)
+        // Times that differ keep their own reason, and the download that re-times the series writes its exclusions too.
+        val retimed = plan(listOf(before2210("late", 1)), listOf(weekly(1, exdate = "x", start = cairo + hour)))["late"]!!
+        assertEquals(Verdict.TAG, retimed.verdict)
+        assertEquals("start", retimed.reason)
+        // Rules this run could not have: never downloaded with the fallback.
+        val unavailable = plan(listOf(before2210("later", 1)), listOf(weekly(1, exdate = "x")), available = false)["later"]!!
+        assertEquals(Verdict.UNEVALUABLE, unavailable.verdict)
+        assertTrue(unavailable.unavailable)
+    }
+
+    @Test
+    fun `the pass hands the planner the rule and whether the carry-over lines are known`() {
+        assertEquals("exdate", EventConflictGuard.SHARED_COLUMNS[EventConflictGuard.COLUMN_EXDATE])
+        assertEquals("x", weekly(1, exdate = "x").exdate)
+        val pass = File("src/main/java/me/proton/sync/calendar/EventRetimePass.kt").readText().replace("\r\n", "\n")
+        assertTrue(pass, pass.contains("cachedRrule = e.cachedRrule,"))
+        assertTrue(pass, pass.contains("carryOverKnown = e.cachedSignedExtras != null,"))
+        assertTrue(pass, pass.contains("isOrganizer = e.cachedIsOrganizer"))
+    }
+
+    @Test
+    fun `a marked row the download leaves alone is logged for what it is, never as times kept`() {
+        // 2.2.10 review finding CTS-3: the mark is also a stale series' (exclusions and rule, not times), so the download's
+        // gate says what the pass says.
+        val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace("\r\n", "\n")
+        val gate = adapter.substringAfter("private fun isRetimeDue(").substringBefore("\n    }\n")
+        assertTrue(gate, gate.contains("is not downloaded again: its shared fields differ from the last synced state"))
+        assertFalse("the old wording is gone", adapter.contains("keeps its stored times"))
+        val pass = File("src/main/java/me/proton/sync/calendar/EventRetimePass.kt").readText().replace("\r\n", "\n")
+        assertTrue(pass, pass.contains("is not downloaded again (\${d.reason}): "))
     }
 }

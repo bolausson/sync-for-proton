@@ -25,6 +25,36 @@ import java.time.zone.ZoneRules
  */
 internal object UploadTimes {
 
+    /**
+     * The end the upload writes for a row: its DTEND ([endMillis]), or for a series that carries its length as DURATION
+     * ([duration]; [series]: an RRULE, or since 2.2.10 RDATEs alone) DTSTART plus that length. Until 2.2.10 (B-016) only
+     * an RRULE row was read this way, so a series of RDATEs alone, which Android stores with DURATION and no DTEND (its
+     * provider drops the DTEND of a recurring row a sync adapter writes, and the download writes DURATION since 2.2.10),
+     * went up ending at the epoch: the empty DTEND column reads 0. The length is read exactly (IcalDurations), so "P0S",
+     * which the download writes for a timed series without a length, stays no length; ICalUtils.parseDurationToMillis,
+     * still the reading of a value IcalDurations does not take, made an hour of it, and the series went up an hour long.
+     * A negative length is none, as the download makes it.
+     *
+     * A series without DURATION goes up with its DTEND as before, but never ending before it starts (2.2.10, with the other
+     * side of B-016): a calendar app's series with an end before its start has no length, as SeriesLengths stores it and as
+     * Proton's own import reads it (WebClients icsSurgery/vevent.ts drops such an end), so the upload computes the same end
+     * from either shape. And a series left with neither (a row the provider's clean-up of a sync adapter's write took the
+     * DTEND of, with no DURATION to keep the length: its empty DTEND column reads 0) has no length, as Android shows a timed
+     * one; a timed one went up ending at the epoch, before its start (an all-day one's end of a day or less is left out).
+     *
+     * A one-off event or a single edit goes up with its DTEND whenever that is not before its start, as before. Android
+     * also takes one saved as DTSTART plus DURATION with no DTEND (CalendarProvider2.validateEventData wants one of the
+     * two): its empty DTEND reads 0, and it went up ending at the epoch, before its start, where its end is now DTSTART
+     * plus that DURATION, read as a series' is (2.2.10). With neither, or an end before the start, it has no length, as
+     * Android shows it and Proton's import reads such an end.
+     */
+    fun endMillis(startMillis: Long, endMillis: Long, duration: String?, series: Boolean): Long {
+        if (!series && endMillis >= startMillis) return endMillis
+        if (duration.isNullOrEmpty()) return maxOf(startMillis, endMillis)
+        val seconds = IcalDurations.seconds(duration) ?: return startMillis + ICalUtils.parseDurationToMillis(duration)
+        return startMillis + maxOf(0L, seconds) * 1000
+    }
+
     /** The local values ("yyyyMMdd'T'HHmmss") the upload writes, and the rules an invitation's VTIMEZONE describes. */
     class Plan(
         val startText: String,
@@ -115,14 +145,30 @@ internal class TimeEdits(val startUntouched: Boolean, val endUntouched: Boolean)
 internal object SyncedTimes {
     private const val VERSION = "1"
 
+    /**
+     * What [record] holds: DTSTART, DTEND, DURATION and EVENT_TIMEZONE as the row held them, "" for none; null when it is
+     * no record of this version. For SeriesLengths (2.2.10), which gives a series the provider's clean-up left without a
+     * length the one this record still holds.
+     */
+    fun times(record: String?): List<String>? = record?.split('|')?.takeIf { it.size == 5 && it[0] == VERSION }?.drop(1)
+
     /** The record of [shared], a row's EventConflictGuard.SHARED_COLUMNS values. */
-    fun encode(shared: List<String?>): String = listOf(
-        VERSION,
+    fun encode(shared: List<String?>): String = record(
         shared[EventConflictGuard.COLUMN_DTSTART],
         shared[EventConflictGuard.COLUMN_DTEND],
         shared[EventConflictGuard.COLUMN_DURATION],
         shared[EventConflictGuard.COLUMN_EVENT_TIMEZONE]
-    ).joinToString("|") { it?.trim() ?: "" }
+    )
+
+    /**
+     * The record of the time columns a download writes into a live row ([times], CalendarMapper.putTimeColumns), for an event
+     * deleted on this phone, whose row takes none of them (CalendarMapper.timesAsWritten; 2.2.10, review finding R9FIX-REV-1).
+     */
+    fun of(times: EventTimeColumns): String = record(
+        times.dtStart?.toString(), times.dtEnd?.toString(), times.duration, if (times.dtStart == null) null else times.eventTimezone ?: "UTC"
+    )
+
+    private fun record(vararg columns: String?): String = (listOf(VERSION) + columns).joinToString("|") { it?.trim() ?: "" }
 
     /**
      * Which times of the row whose shared values are [current] are untouched: both when its fingerprint still

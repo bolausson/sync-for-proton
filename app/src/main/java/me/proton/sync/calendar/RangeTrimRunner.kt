@@ -22,11 +22,15 @@ internal object RangeTrimRunner {
     private const val TAG = "CalendarSync"
     private const val DAY_MILLIS = 24L * 3600 * 1000
 
-    /** One calendar's input, from a windowed run that fetched everything it asked for and Proton's all-time id list. */
+    /**
+     * One calendar's input, from a windowed run that fetched everything it asked for and Proton's all-time id list. Its
+     * [logName] is the calendar as the run's lines name it (CalendarSyncAdapter's calLogName): its id, its name only with
+     * Verbose logging (LogNames; 2.2.10, review finding F4 of B-117).
+     */
     class Seed(
         val androidCalId: Long,
         val protonCalendarId: String,
-        val displayName: String,
+        val logName: String,
         val cutoffMillis: Long,
         val windowIds: Set<String>,
         val allTimeIds: Set<String>,
@@ -130,8 +134,7 @@ internal object RangeTrimRunner {
         serverDateMillis != null && nowMillis - serverDateMillis <= DAY_MILLIS
 
     private fun pastDays(prefs: SharedPreferences, accountName: String): Long =
-        prefs.getString(SyncPreferences.calendarPastDaysKey(accountName), "${SyncPreferences.DEFAULT_PAST_DAYS}")
-            ?.toLongOrNull() ?: SyncPreferences.DEFAULT_PAST_DAYS
+        SyncPreferences.calendarRangeDays(prefs.getString(SyncPreferences.calendarPastDaysKey(accountName), null), SyncPreferences.DEFAULT_PAST_DAYS)
 
     /**
      * The seed of a calendar whose run was windowed and complete, or null when the trim must not run for it: off for
@@ -144,7 +147,7 @@ internal object RangeTrimRunner {
         accountName: String,
         androidCalId: Long,
         protonCalendarId: String,
-        displayName: String,
+        logName: String,
         windowIds: Set<String>?,
         allTimeIds: Set<String>?,
         serverDateMillis: Long?,
@@ -155,11 +158,11 @@ internal object RangeTrimRunner {
         if (Choice(androidCalId, protonCalendarId) !in choices(prefs, accountName)) return null
         if (windowIds == null || allTimeIds == null) return null
         if (!clockTrusted(serverDateMillis, nowMillis)) {
-            SyncLog.w(TAG, "Range trim '$displayName': skipped, this phone's clock is ahead of Proton's or Proton's is unknown")
+            SyncLog.w(TAG, "Range trim $logName: skipped, this phone's clock is ahead of Proton's or Proton's is unknown")
             return null
         }
         val cutoff = RangeTrimPlanner.cutoffMillis(nowMillis, pastDays, zone)
-        return Seed(androidCalId, protonCalendarId, displayName, cutoff, windowIds, allTimeIds)
+        return Seed(androidCalId, protonCalendarId, logName, cutoff, windowIds, allTimeIds)
     }
 
     /**
@@ -200,12 +203,12 @@ internal object RangeTrimRunner {
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
             val cutoff = cutoffNow(prefs, account.name, seed, now, zone) ?: run {
-                SyncLog.i(TAG, "Range trim '${seed.displayName}': skipped, switched off or the range is no longer Custom since this sync began")
+                SyncLog.i(TAG, "Range trim ${seed.logName}: skipped, switched off or the range is no longer Custom since this sync began")
                 return
             }
             val cutoffDay = Instant.ofEpochMilli(cutoff).atZone(zone).toLocalDate()
             if (removalUnfinished(context, account.name)) {
-                SyncLog.w(TAG, "Range trim '${seed.displayName}': skipped, an interrupted removal is still to be finished")
+                SyncLog.w(TAG, "Range trim ${seed.logName}: skipped, an interrupted removal is still to be finished")
                 return
             }
             val journal = RangeTrimPass.PrefsJournal(prefs, SyncPreferences.calendarTrimJournalKey(account.name))
@@ -221,7 +224,7 @@ internal object RangeTrimRunner {
                 )
             )
             if (plan.remove.isEmpty()) {
-                SyncLog.i(TAG, "Range trim '${seed.displayName}': nothing ended before $cutoffDay to remove; ${plan.summary()}")
+                SyncLog.i(TAG, "Range trim ${seed.logName}: nothing ended before $cutoffDay to remove; ${plan.summary()}")
                 return
             }
             val out = RangeTrimPass.remove(
@@ -229,15 +232,15 @@ internal object RangeTrimRunner {
             )
             SyncLog.i(
                 TAG,
-                "Range trim '${seed.displayName}': removed ${out.removedRows} row(s) in ${out.removedGroups} group(s) that ended " +
+                "Range trim ${seed.logName}: removed ${out.removedRows} row(s) in ${out.removedGroups} group(s) that ended " +
                     "before $cutoffDay (still on Proton); planned ${plan.summary()}" +
                     (if (out.refusedGroups > 0) "; ${out.refusedGroups} group(s) changed meanwhile and stay" else "") +
                     (if (out.failedGroups > 0) "; ${out.failedGroups} group(s) could not be removed this time" else "") +
                     (if (out.stopped) "; stopped, the next sync finishes it" else "")
             )
-            for (note in out.notes) SyncLog.w(TAG, "Range trim '${seed.displayName}': $note")
+            for (note in out.notes) SyncLog.w(TAG, "Range trim ${seed.logName}: $note")
         } catch (e: Exception) {
-            SyncLog.w(TAG, "Range trim '${seed.displayName}' failed: ${e.message}")
+            SyncLog.w(TAG, "Range trim ${seed.logName} failed: ${e.message}")
         }
     }
 

@@ -49,6 +49,56 @@ class UploadTimesTest {
     ) = UploadTimes.plan(rules, vancouver, ms(startIso), ms(endIso), standalone, cachedStart, cachedEnd, edits)
 
     @Test
+    fun `a series' end is its start plus its DURATION, RDATEs alone too, a zero length kept (B-016)`() {
+        val s = ms("2026-12-01T18:00:00Z")
+        // A series of RDATEs alone: Android stores DURATION and no DTEND, whose empty column reads 0. Until 2.2.10 it went
+        // up ending at the epoch.
+        assertEquals(s + 5_400_000, UploadTimes.endMillis(s, 0L, "P5400S", series = true))
+        // "P0S", which the download writes for a timed series without a length: no length, not the parser's default hour.
+        assertEquals(s, UploadTimes.endMillis(s, 0L, "P0S", series = true))
+        assertEquals(s, UploadTimes.endMillis(s, 0L, "-PT1H", series = true))
+        // What calendar apps write: days, weeks, hours.
+        assertEquals(s + 86_400_000, UploadTimes.endMillis(s, 0L, "P1D", series = true))
+        assertEquals(s + 7 * 86_400_000L, UploadTimes.endMillis(s, 0L, "P1W", series = true))
+        assertEquals(s + 5_400_000, UploadTimes.endMillis(s, 0L, "PT1H30M", series = true))
+        // A value it does not take: the old reading, an hour.
+        assertEquals(s + 3_600_000, UploadTimes.endMillis(s, 0L, "P", series = true))
+        // A one-off event, or no DURATION: its DTEND, as before.
+        assertEquals(s + 60_000, UploadTimes.endMillis(s, s + 60_000, "P5400S", series = false))
+        assertEquals(s + 60_000, UploadTimes.endMillis(s, s + 60_000, null, series = true))
+        assertEquals(s + 60_000, UploadTimes.endMillis(s, s + 60_000, "", series = true))
+        // Wired for RDATEs alone as for an RRULE.
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(adapter.contains(
+            "val effectiveDtEndMillis = UploadTimes.endMillis( row.dtStartMillis, row.dtEndMillis, row.durationStr, " +
+                "series = rruleStr.isNotEmpty() || !row.rdate.isNullOrEmpty() )"
+        ))
+    }
+
+    @Test
+    fun `no row ends before it starts - a series without DURATION, and a one-off event saved with DURATION (2_2_10)`() {
+        val s = ms("2026-12-01T18:00:00Z")
+        // A calendar app's series with its DTEND: that end, as before.
+        assertEquals(s + 3_600_000, UploadTimes.endMillis(s, s + 3_600_000, null, series = true))
+        // One ending before it starts: no length, as SeriesLengths stores it ("P0S") and Proton's import reads it.
+        assertEquals(s, UploadTimes.endMillis(s, s - 3_600_000, null, series = true))
+        assertEquals(UploadTimes.endMillis(s, 0L, "P0S", series = true), UploadTimes.endMillis(s, s - 3_600_000, "", series = true))
+        // One the provider's clean-up left with neither: its empty DTEND reads 0. Until 2.2.10 it went up ending in 1970.
+        assertEquals(s, UploadTimes.endMillis(s, 0L, null, series = true))
+        // A one-off event or a single edit: its DTEND whenever that is not before its start.
+        assertEquals(s + 3_600_000, UploadTimes.endMillis(s, s + 3_600_000, null, series = false))
+        assertEquals(s, UploadTimes.endMillis(s, s, null, series = false))
+        // Saved as DTSTART plus DURATION with no DTEND (Android takes that for one): its empty DTEND reads 0, and it went up
+        // ending at the epoch; now DTSTART plus that DURATION, read exactly.
+        assertEquals(s + 5_400_000, UploadTimes.endMillis(s, 0L, "PT1H30M", series = false))
+        assertEquals(s + 86_400_000, UploadTimes.endMillis(s, 0L, "P1D", series = false))
+        assertEquals(s, UploadTimes.endMillis(s, 0L, "P0S", series = false))
+        // With neither, or an end before its start: no length, never the epoch.
+        assertEquals(s, UploadTimes.endMillis(s, 0L, null, series = false))
+        assertEquals(s, UploadTimes.endMillis(s, s - 60_000, null, series = false))
+    }
+
+    @Test
     fun `an untouched time goes back as Proton's own text whatever rules stored it - the online rules failing in this run`() {
         StalePhoneJvm.assume()
         // Stored with the online rules in an earlier process (17:00Z); this process cannot reach tzurl.org.
@@ -147,6 +197,26 @@ class UploadTimesTest {
     /** EventConflictGuard.SHARED_COLUMNS values with the given time columns. */
     private fun shared(start: String?, end: String?, duration: String?, zone: String?, title: String = "t") =
         listOf(title, null, null, start, end, duration, "0", if (duration != null) "FREQ=WEEKLY" else null, null, null, zone, "1", "0")
+
+    @Test
+    fun `the record of a download made without its row is the one the row it writes would give`() {
+        // For an event deleted on the phone, whose row takes none of Proton's times (DeletedEventTimes, R9FIX-REV-1).
+        fun columns(vararg lines: String) = DownloadTimes.compute(
+            RawEventTimes.scan((listOf("BEGIN:VEVENT") + lines + "END:VEVENT").joinToString("\r\n"))!!, ZoneRulesLookup.PHONE, ZoneId.of("UTC")
+        )
+        for (c in listOf(
+            columns("DTSTART;TZID=Europe/Berlin:20261221T100000", "DTEND;TZID=Europe/Berlin:20261221T110000"),
+            columns("DTSTART;TZID=Europe/Berlin:20261221T100000"),
+            columns("DTSTART;TZID=Europe/Berlin:20261221T100000", "DURATION:PT45M"),
+            columns("DTSTART;VALUE=DATE:20261224"),
+            columns("DTSTART;VALUE=DATE:20261224", "DTEND;VALUE=DATE:20261227", "RRULE:FREQ=WEEKLY"),
+        )) {
+            // CalendarMapper.putTimeColumns: each column only where the copy gives it.
+            val row = shared("${c.dtStart}", c.dtEnd?.toString(), c.duration, c.eventTimezone)
+            assertEquals(SyncedTimes.encode(row), SyncedTimes.of(c))
+        }
+        assertEquals("1|${ms("2026-12-24T00:00:00Z")}|${ms("2026-12-25T00:00:00Z")}||UTC", SyncedTimes.of(columns("DTSTART;VALUE=DATE:20261224")))
+    }
 
     @Test
     fun `the record holds the time columns, and tells which times are untouched`() {

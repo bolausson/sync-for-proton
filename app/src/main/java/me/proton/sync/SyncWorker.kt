@@ -5,6 +5,7 @@ import android.accounts.AccountManager
 import android.content.Context
 import android.os.Bundle
 import me.proton.sync.SyncLog
+import me.proton.sync.recovery.DataRecovery
 import androidx.preference.PreferenceManager
 import androidx.work.*
 import java.util.concurrent.TimeUnit
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result {
+        if (DataRecovery.stops(applicationContext, "The Fallback full sync")) return Result.success()
         runOnce(applicationContext, inputData.getString(KEY_ACCOUNT_NAME), inputData.getString(KEY_SYNC_TYPE) ?: "both")
         return Result.success()
     }

@@ -10,8 +10,9 @@ package me.proton.sync.calendar
  * state: the forced Remote-to-Local resync, switching calendar sync off, a backup import, removing
  * the account.
  *
- * The user is not stuck: either notification button ends the prompt for good (`keep` empties the set,
- * and the approve pass skips ids without a mapping and then clears it). What a stranded hold costs is
+ * The user is not stuck: either notification button ends the prompt for good (each empties the set: `keep`
+ * moves the ids to the kept set, `approve` to the confirmed one, whose pass skips ids without a mapping and
+ * settles them). What a stranded hold costs is
  * paid while nobody taps: the prompt is re-posted from the stored count on every sync, it asks about
  * events that are no longer there, and the non-zero count deliberately vetoes the modelevents
  * unchanged-skip fast path, so every calendar of that account is re-fetched in full on every sync.

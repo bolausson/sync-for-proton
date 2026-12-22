@@ -2,6 +2,7 @@ package me.proton.sync.calendar
 
 import android.database.Cursor
 import android.provider.CalendarContract
+import me.proton.sync.SecretFields
 
 /**
  * One row of the dirty or deleted set the upload walks (CalendarSyncAdapter.readDirtyRows).
@@ -22,7 +23,16 @@ internal data class DirtyRow(
     val originalId: Long? = null,
     val originalSyncId: String? = null,
     val uid: String? = null,
-)
+) {
+    /**
+     * The writers only as recorded or not (2.2.10, B-117): which app writes into someone's calendar is theirs to share,
+     * and a line names it only with Verbose logging (LogNames.app).
+     */
+    override fun toString(): String =
+        "DirtyRow(androidEventId=$androidEventId, androidCalId=$androidCalId, deleted=$deleted, " +
+            "mutators=${SecretFields.shown(mutators)}, mutatorsReadable=$mutatorsReadable, syncId=$syncId, " +
+            "originalId=$originalId, originalSyncId=$originalSyncId, uid=$uid)"
+}
 
 /**
  * Reads a [DirtyRow] from the dirty-row query's cursor by column NAME, never by position, and every optional column by

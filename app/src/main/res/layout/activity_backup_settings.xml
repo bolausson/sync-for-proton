@@ -44,6 +44,7 @@
             android:alpha="0.75" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
+            style="@style/Widget.SyncForProton.Label"
             android:id="@+id/switch_backup_enabled"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -53,6 +54,7 @@
 
         <!-- Folder -->
         <TextView
+            style="@style/Widget.SyncForProton.Label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -79,6 +81,7 @@
 
         <!-- Schedule -->
         <TextView
+            style="@style/Widget.SyncForProton.Label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -86,67 +89,83 @@
             android:textStyle="bold"
             android:textColor="?attr/colorPrimary" />
 
-        <LinearLayout
+        <!-- The label beside the box and its unit, or above them when a word would break between letters there
+             (LabelFieldRow, 2.2.10, B-032). -->
+        <me.proton.sync.settings.LabelFieldRow
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="8dp">
 
             <TextView
-                android:layout_width="0dp"
+                style="@style/Widget.SyncForProton.Label"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:text="@string/backup_interval_label"
                 android:textSize="15sp" />
 
-            <EditText
-                android:id="@+id/et_interval_days"
-                android:layout_width="64dp"
-                android:layout_height="wrap_content"
-                android:inputType="number"
-                android:gravity="center"
-                android:importantForAutofill="no"
-                android:text="@string/backup_default_interval" />
-
-            <TextView
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/backup_unit_days"
-                android:textSize="15sp" />
-        </LinearLayout>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        <LinearLayout
+                <EditText
+                    android:id="@+id/et_interval_days"
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:gravity="center"
+                    android:importantForAutofill="no"
+                    android:text="@string/backup_default_interval" />
+
+                <TextView
+                    style="@style/Widget.SyncForProton.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/backup_unit_days"
+                    android:textSize="15sp" />
+            </LinearLayout>
+        </me.proton.sync.settings.LabelFieldRow>
+
+        <!-- The label beside the box and its unit, or above them when a word would break between letters there
+             (LabelFieldRow, 2.2.10, B-032). -->
+        <me.proton.sync.settings.LabelFieldRow
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="8dp">
 
             <TextView
-                android:layout_width="0dp"
+                style="@style/Widget.SyncForProton.Label"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:text="@string/backup_retention_label"
                 android:textSize="15sp" />
 
-            <EditText
-                android:id="@+id/et_retention"
-                android:layout_width="64dp"
-                android:layout_height="wrap_content"
-                android:inputType="number"
-                android:gravity="center"
-                android:importantForAutofill="no"
-                android:text="@string/backup_default_retention" />
-
-            <TextView
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/backup_unit_runs"
-                android:textSize="15sp" />
-        </LinearLayout>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/et_retention"
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:inputType="number"
+                    android:gravity="center"
+                    android:importantForAutofill="no"
+                    android:text="@string/backup_default_retention" />
+
+                <TextView
+                    style="@style/Widget.SyncForProton.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/backup_unit_runs"
+                    android:textSize="15sp" />
+            </LinearLayout>
+        </me.proton.sync.settings.LabelFieldRow>
 
         <!-- Back up even when Android's automatic sync is off (off by default): a scheduled backup follows Android's
              "Auto sync data" switch unless this is on (BackupScheduleWorker.runsScheduled); "Back up now" never
@@ -160,6 +179,7 @@
             android:orientation="horizontal">
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -179,6 +199,7 @@
 
         <!-- What to back up -->
         <TextView
+            style="@style/Widget.SyncForProton.Label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -187,6 +208,7 @@
             android:textColor="?attr/colorPrimary" />
 
         <com.google.android.material.checkbox.MaterialCheckBox
+            style="@style/Widget.SyncForProton.Label"
             android:id="@+id/check_calendars"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -194,6 +216,7 @@
             android:text="@string/backup_include_calendars_label" />
 
         <com.google.android.material.checkbox.MaterialCheckBox
+            style="@style/Widget.SyncForProton.Label"
             android:id="@+id/check_contacts"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -202,6 +225,7 @@
 
         <!-- Encryption -->
         <TextView
+            style="@style/Widget.SyncForProton.Label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -210,6 +234,7 @@
             android:textColor="?attr/colorPrimary" />
 
         <com.google.android.material.switchmaterial.SwitchMaterial
+            style="@style/Widget.SyncForProton.Label"
             android:id="@+id/switch_encrypt"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

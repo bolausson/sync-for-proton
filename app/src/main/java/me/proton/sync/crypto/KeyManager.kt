@@ -91,7 +91,9 @@ class KeyManager @javax.inject.Inject constructor(
         val saltBytes = Base64.decode(keySalt, Base64.DEFAULT)
         val mailboxPassword = deriveMailboxPassword(password.toByteArray(Charsets.UTF_8), saltBytes)
         val before = goKeyRings[accountName]?.countKeys() ?: 0
-        addKeyToGoRing(accountName, armoredPrivateKey, String(mailboxPassword), "user(additional)")
+        val inRing = addKeyToGoRing(accountName, armoredPrivateKey, String(mailboxPassword), "user(additional)")
+        // And its public half into the ring contact cards are checked with (2.2.10, B-120 review F8)
+        if (inRing) addCardCheckKey(accountName, armoredPrivateKey, passphrase = String(mailboxPassword))
         val after = goKeyRings[accountName]?.countKeys() ?: 0
         if (after > before) {
             SyncLog.i(
@@ -123,13 +125,22 @@ class KeyManager @javax.inject.Inject constructor(
     private val goKeyRings = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
 
     /**
-     * Per-address GopenPGP signing rings: "accountName" (default) or "accountName:email@addr".
+     * Per-address GopenPGP signing rings: "accountName:" (the account's default, [accountSlot]) or "accountName:email@addr".
      *
      * Signing has to name ONE key rather than let OpenPGP route by
      * PKESK the way decryption does, so the account-wide ring is not enough: Proton signs as a
      * specific address, and signing as the wrong one produces a message the recipient rejects.
      */
     private val goAddressRings = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
+
+    /**
+     * The account-level slot of [goAddressRings], the ring an account signs with when its address has none: the account's
+     * name and a colon (2.2.10, review finding R7-ACC-REV-3), which no address slot ("name:email") can be, as an address
+     * never ends with a colon. Up to then it was the name alone, and the address b@x of an account "a" signed from the slot
+     * "a:b@x", the account-level slot of an account called "a:b@x" (a name with a colon, allowed before 2.2.10 and kept by
+     * a restore): the two took the slot from each other, and clearing one closed a ring the other still signed with.
+     */
+    private fun accountSlot(accountName: String): String = "$accountName:"
 
     /**
      * Single-key rings used as ENCRYPTION targets, keyed by account (user key) and
@@ -143,6 +154,21 @@ class KeyManager @javax.inject.Inject constructor(
      */
     private val goUserRings = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
     private val goCalendarRings = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
+
+    /**
+     * The ring contact cards are checked with, per account (2.2.10, B-120 review F8; [checkCardSignature]): the public half
+     * of every user key in the account ring, v4 and v6, and nothing else, as Proton's web checks them (splitKeys of the
+     * user keys). Not [goKeyRings]: that one also holds the address keys and the calendar keys, and a calendar key is held
+     * by other people too (every member of a shared calendar, every subscriber of a holiday calendar), so a card one of
+     * them signed passed the check there. Public keys only, filled by [addCardCheckKey] wherever a user key goes into the
+     * account ring; installed only while the account ring is there, under its own lock, which [clearKeyRing] takes too.
+     */
+    private val goCardCheckRings = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
+
+    /** The user keys already in [goCardCheckRings], by account and the armored key's hash. */
+    private val goCardCheckKeysAdded = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    )
 
     /** Address emails seen per account, for getAddressEmails(). */
     private val goAddressEmails = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
@@ -184,7 +210,19 @@ class KeyManager @javax.inject.Inject constructor(
     private val goAddressSigningRingsByKey = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
 
     /**
-     * Add one unlocked key to this account's GopenPGP ring, creating the ring on first use.
+     * The ring each address encrypts its own copies to, "accountName:email@addr" (2.2.10, B-113): the ring of the key
+     * AddressSigningKeyChoice.forOwnCopies names, its v6 primary key on a post-quantum address, as Proton's web encrypts
+     * there. Only a ring of [goAddressSigningRingsByKey] (an alias, never closed through this map); an address without an
+     * entry encrypts to the ring it signs with ([ownCopyRing]).
+     */
+    private val goAddressEncryptionRings = java.util.concurrent.ConcurrentHashMap<String, bridge.KeyRing>()
+
+    /**
+     * Add one unlocked key to this account's GopenPGP ring. Only the unlock of the user key makes the ring ([mayCreate],
+     * [unlockUserKeyWithMailboxPassword]); every other key goes into the ring that is there, and none goes in without one
+     * (2.2.10, B-120 review F6). Until then any key made a ring when there was none: an address or calendar key that
+     * finished unlocking after a sign-out made a new ring of a removed account, which then passed every "signed out
+     * meanwhile" check below ([unlockCalendarKey]) and kept the key in memory, unwiped, until the app ended.
      *
      * Re-adding the same key is skipped rather than duplicated. In the normal flow this cannot
      * happen — SyncUtils.ensureKeysUnlocked short-circuits on isKeyUnlocked() so keys are unlocked
@@ -192,7 +230,7 @@ class KeyManager @javax.inject.Inject constructor(
      * calls the unlock path again on a live ring, and without this guard every such round would
      * add another copy of every key. Unlike the BouncyCastle maps this replaced, a ring appends.
      */
-    private fun addKeyToGoRing(accountName: String, armoredKey: String, passphrase: String, kind: String): Boolean {
+    private fun addKeyToGoRing(accountName: String, armoredKey: String, passphrase: String, kind: String, mayCreate: Boolean = false): Boolean {
         try {
             synchronized(goKeyRings) {
                 // Marked once the key is in, never before (2.2.0). A mark set first stayed when the add failed: an
@@ -200,11 +238,16 @@ class KeyManager @javax.inject.Inject constructor(
                 // skipped for the rest of the process, even by a sign-in with the new password, and the next sync asked
                 // the user to sign in again (AddressKeysLocked). A key that failed is tried again by the next unlock.
                 val mark = "$accountName:${armoredKey.hashCode()}"
-                if (mark in goRingKeysAdded) {
+                val existing = goKeyRings[accountName]
+                if (existing == null && !mayCreate) {
+                    SyncLog.w(TAG, "GOPGP-RING $kind key for $accountName not added: the account has no ring (signed out)")
+                    return false
+                }
+                // A mark counts only with a ring: one left without a ring is no key in one.
+                if (existing != null && mark in goRingKeysAdded) {
                     SyncLog.d(TAG, "GOPGP-RING $kind key already in the ring for $accountName, not re-adding")
                     return true
                 }
-                val existing = goKeyRings[accountName]
                 if (existing == null) {
                     val ring = bridge.Bridge.newKeyRing(armoredKey, passphrase)
                     goKeyRings[accountName] = ring
@@ -225,6 +268,15 @@ class KeyManager @javax.inject.Inject constructor(
                             "(v${bridge.Bridge.keyVersion(armoredKey)}, alg ${bridge.Bridge.keyAlgorithm(armoredKey)}), " +
                             "ring now holds ${existing.countKeys()}"
                     )
+                }
+                // clearKeyRing takes no lock here (it runs on the main thread, and an unlock can take a while): a sign-out
+                // that took the ring during this add has dropped the marks already, so this one would outlive the ring
+                // and make the next sign-in skip the key (2.2.10, B-120 review F6). Taken back: the key is in no ring.
+                val now = goKeyRings[accountName]
+                if (now == null || (existing != null && now !== existing)) {
+                    goRingKeysAdded.remove(mark)
+                    SyncLog.w(TAG, "GOPGP-RING $kind key for $accountName: the ring went with a sign-out meanwhile")
+                    return false
                 }
             }
             return true
@@ -251,21 +303,30 @@ class KeyManager @javax.inject.Inject constructor(
         val opened = bridge.Bridge.newKeyRing(armoredPrivateKey, String(mailboxPassword))
 
         // Shared path, so this also covers accounts already signed in that re-unlock from stored
-        // credentials on every sync.
-        addKeyToGoRing(accountName, armoredPrivateKey, String(mailboxPassword), "user")
+        // credentials on every sync. The only one that makes the account ring (2.2.10, B-120 review F6).
+        addKeyToGoRing(accountName, armoredPrivateKey, String(mailboxPassword), "user", mayCreate = true)
+        // And the key's public half into the ring contact cards are checked with, from the ring just opened (B-120 review F8)
+        addCardCheckKey(accountName, armoredPrivateKey, opened = opened)
 
         // Single-key ring used as an encryption target and for signing with the user key: only filled here when empty.
         // The stored key is the one the sign-in unlocked first, which is not Proton's primary any more once the account
         // has opted into post-quantum keys after that sign-in; SyncUtils.loadAllUserKeys then names the primary one
-        // (useUserKeyForWrites). Rebuilding it here on every re-unlock flipped it back and forth, and closing the
-        // replaced ring cleared its key under a contacts upload still holding it ("key ring is closed"). The ring just
-        // opened is used when the slot is empty; otherwise it was only the check, never shared, and is closed.
-        if (!goUserRings.containsKey(accountName)) {
-            goUserRings[accountName] = opened
-            goUserRingKeys[accountName] = armoredPrivateKey.hashCode()
-        } else {
-            opened.close()
+        // (useUserKeyForWrites, which closes the ring it replaces). Rebuilding it here on every re-unlock flipped it back
+        // and forth, and before B-113 closing the replaced ring cleared its key under a contacts upload still holding it
+        // ("key ring is closed"). The ring just opened is used when the slot is empty; otherwise it was only the check,
+        // never shared, and is closed. And only while the account ring is there, under the lock clearKeyRing empties the
+        // slot with (2.2.10, B-120 review F6): a sign-out during this unlock left the user key in the slot of a removed
+        // account, unwiped, until the app ended.
+        val kept = synchronized(goUserRings) {
+            if (goKeyRings.containsKey(accountName) && !goUserRings.containsKey(accountName)) {
+                goUserRings[accountName] = opened
+                goUserRingKeys[accountName] = armoredPrivateKey.hashCode()
+                true
+            } else {
+                false
+            }
         }
+        if (!kept) opened.close()
 
         val ring = goKeyRings[accountName]
             ?: throw IllegalStateException("Failed to unlock the user key for $accountName")
@@ -281,10 +342,59 @@ class KeyManager @javax.inject.Inject constructor(
      * already there included.
      */
     fun addUserKeyWithMailboxPassword(accountName: String, mailboxPassword: CharArray, armoredPrivateKey: String): Boolean =
-        addKeyToGoRing(accountName, armoredPrivateKey, String(mailboxPassword), "user")
+        addKeyToGoRing(accountName, armoredPrivateKey, String(mailboxPassword), "user").also { inRing ->
+            // And its public half into the ring contact cards are checked with (2.2.10, B-120 review F8)
+            if (inRing) addCardCheckKey(accountName, armoredPrivateKey, passphrase = String(mailboxPassword))
+        }
+
+    /**
+     * Put the public half of the user key [armoredKey] into the ring contact cards are checked with ([goCardCheckRings],
+     * 2.2.10, B-120 review F8), once per key: from [opened], a ring of the key already open, else from a ring opened with
+     * [passphrase] for it and closed at once. The key that opened at sign-in and the one contact cards are written with
+     * come from their own rings, so only a further user key is opened once more (the v4 key of a post-quantum account,
+     * say). Only while the account ring is there, under the lock [clearKeyRing] takes too. Logged, never thrown: a key
+     * that did not go in leaves the cards it signed not verified, never unread.
+     */
+    private fun addCardCheckKey(accountName: String, armoredKey: String, opened: bridge.KeyRing? = null, passphrase: String? = null) {
+        val mark = "$accountName:${armoredKey.hashCode()}"
+        if (mark in goCardCheckKeysAdded) return
+        try {
+            val publicKey = opened?.armoredPublicKey() ?: bridge.Bridge.newKeyRing(armoredKey, passphrase ?: return).let { single ->
+                try { single.armoredPublicKey() } finally { single.close() }
+            }
+            synchronized(goCardCheckRings) {
+                // Signed out meanwhile: clearKeyRing drops the account ring first, then these under this lock.
+                if (!goKeyRings.containsKey(accountName) || mark in goCardCheckKeysAdded) return
+                val ring = goCardCheckRings[accountName]
+                if (ring == null) goCardCheckRings[accountName] = bridge.Bridge.newPublicKeyRing(publicKey) else ring.addPublicKey(publicKey)
+                goCardCheckKeysAdded.add(mark)
+            }
+        } catch (e: Throwable) {
+            SyncLog.w(TAG, "A user key of $accountName did not go into the contact card check: ${e.message}")
+        }
+    }
 
     /** The OpenPGP version of an armored key (4 or 6), 0 when it cannot be read. */
     fun keyVersion(armoredKey: String): Int = try { bridge.Bridge.keyVersion(armoredKey).toInt() } catch (_: Throwable) { 0 }
+
+    /**
+     * Whether this phone can encrypt to the armored public key [armoredPublicKey] now: a key packet is made for a throwaway
+     * session key and dropped (2.2.10, review finding INV-6). Proton's web asks the same of a guest's key before it encrypts
+     * to it (getKeyEncryptionCapableStatus: not expired, not revoked, an encryption key), and go-crypto also refuses a key
+     * made after the phone's clock, so a post-quantum key made minutes ago fails here on a phone that runs behind. False
+     * when the key cannot be read. The ring holds a public key only; it is closed at once all the same.
+     */
+    fun canEncryptTo(armoredPublicKey: String): Boolean = try {
+        val ring = bridge.Bridge.newPublicKeyRing(armoredPublicKey)
+        try {
+            ring.encryptSessionKey(bridge.Bridge.generateSessionKey())
+            true
+        } finally {
+            ring.close()
+        }
+    } catch (_: Throwable) {
+        false
+    }
 
     /** Which key [goUserRings] holds per account, by the armored key's hash, so it is rebuilt only when that changes. */
     private val goUserRingKeys = java.util.concurrent.ConcurrentHashMap<String, Int>()
@@ -292,16 +402,41 @@ class KeyManager @javax.inject.Inject constructor(
     /**
      * Make [armoredPrivateKey] the user key this account's own contact cards are encrypted to and signed with
      * ([goUserRings]): the first active primary user key, as Proton's web client writes them (userKeys[0], the
-     * post-quantum one once the account has opted in). Rebuilt only when the key differs from the one held. The replaced
-     * ring is left to the garbage collector rather than closed, as [goAddressRings] are: a contacts upload on another
-     * thread may still hold it, and closing it cleared its key under that upload. True when the ring holds the key.
+     * post-quantum one once the account has opted in). Rebuilt only when the key differs from the one held. The ring it
+     * replaces is taken out of the slot under the slot's lock and closed after it (2.2.10, the third B-120 review,
+     * KEY-WRITE-RING-LEAK). Until then it was left to the garbage collector, which frees a key without wiping it, and
+     * nothing else held it, so not even a sign-out wiped it: an account that opted into post-quantum keys after this
+     * phone signed in left its unlocked v4 user key in memory at every app start. Closing it was not safe before B-113;
+     * now the bridge wipes a ring only once the operations running on it have ended, and a contacts upload that starts on
+     * it afterwards fails with "key ring is closed", which leaves its edit for the next sync (ContactDecryptor
+     * .EncryptionUnavailable). The swap happens at an app's first key load or when the primary key changes, before any
+     * upload of that load. True when the ring holds the key.
      */
     fun useUserKeyForWrites(accountName: String, mailboxPassword: CharArray, armoredPrivateKey: String): Boolean {
         val hash = armoredPrivateKey.hashCode()
         if (goUserRingKeys[accountName] == hash && goUserRings.containsKey(accountName)) return true
         return try {
-            goUserRings[accountName] = bridge.Bridge.newKeyRing(armoredPrivateKey, String(mailboxPassword))
-            goUserRingKeys[accountName] = hash
+            val ring = bridge.Bridge.newKeyRing(armoredPrivateKey, String(mailboxPassword))
+            // Its public half for the contact card check, from this ring: not opened once more (2.2.10, B-120 review F8)
+            addCardCheckKey(accountName, armoredPrivateKey, opened = ring)
+            // Only while the account ring is there, under the lock clearKeyRing empties the slot with (B-120 review F6)
+            var replaced: bridge.KeyRing? = null
+            val placed = synchronized(goUserRings) {
+                goKeyRings.containsKey(accountName).also { open ->
+                    if (open) {
+                        replaced = goUserRings[accountName]
+                        goUserRings[accountName] = ring
+                        goUserRingKeys[accountName] = hash
+                    }
+                }
+            }
+            if (!placed) {
+                ring.close()
+                SyncLog.w(TAG, "The user key for contact cards of $accountName opened after a sign-out; discarded")
+                return false
+            }
+            // Out of every slot now, held by nothing else: wiped once the operations running on it have ended.
+            replaced?.close()
             SyncLog.i(
                 TAG,
                 "Contact cards of $accountName are written with the v${bridge.Bridge.keyVersion(armoredPrivateKey)} user key " +
@@ -351,10 +486,7 @@ class KeyManager @javax.inject.Inject constructor(
         addressKeys: List<me.proton.sync.api.models.UserKey>
     ): Int {
         var unlocked = 0
-        // The key each address signs with, as Proton's clients sign events and mail: its first active primary key that is
-        // not v6 (AddressSigningKeyChoice). Before 2.2.9 it was whichever key's ring was built last, which on an address
-        // holding a v4 and a v6 key turned on the order the keys unlocked in, and could be the v6 one.
-        val preferredSigners = AddressSigningKeyChoice.preferred(addressKeys.map { key ->
+        val candidates = addressKeys.map { key ->
             AddressSigningKeyChoice.Candidate(
                 id = key.id,
                 email = key.addressEmail,
@@ -362,7 +494,13 @@ class KeyManager @javax.inject.Inject constructor(
                 primary = key.primary == 1,
                 version = try { bridge.Bridge.keyVersion(key.privateKey).toInt() } catch (_: Throwable) { 0 }
             )
-        })
+        }
+        // The key each address signs with, as Proton's clients sign events and mail: its first active primary key that is
+        // not v6 (AddressSigningKeyChoice). Before 2.2.9 it was whichever key's ring was built last, which on an address
+        // holding a v4 and a v6 key turned on the order the keys unlocked in, and could be the v6 one.
+        val preferredSigners = AddressSigningKeyChoice.preferred(candidates)
+        // And the key it encrypts its own copies to (2.2.10, B-113): its v6 primary key when it has one, as Proton's web.
+        val ownCopyKeys = AddressSigningKeyChoice.forOwnCopies(candidates)
         for (addressKey in addressKeys) {
             if (addressKey.active != 1) continue
             try {
@@ -387,49 +525,79 @@ class KeyManager @javax.inject.Inject constructor(
                 // ring into goAddressRings[accountName] with putIfAbsent, then the per-email put()
                 // returned that same instance and closed it, leaving the account-level slot
                 // pointing at a dead ring for the rest of the process ("key ring is closed" out of
-                // every `?: goAddressRings[accountName]` fallback). That needed two unlock passes,
+                // every account-level fallback, [accountSlot]). That needed two unlock passes,
                 // so it used to take a re-authentication; it also fires on the FIRST pass whenever
                 // one address carries two active keys, which is exactly what a post-quantum
                 // account looks like (a v4 and a v6 key sharing one addressEmail).
                 val ringKey = "$accountName:${addressKey.addressEmail?.lowercase()}:${addressKey.privateKey.hashCode()}"
-                if (goAddressSigningRingsAdded.add(ringKey)) {
-                    goAddressSigningRingsByKey[ringKey] = try {
+                // Built outside the lock below, as an unlock takes a while; claimed first, so two passes at once build it once.
+                val built = if (goAddressSigningRingsAdded.add(ringKey)) {
+                    try {
                         bridge.Bridge.newKeyRing(addressKey.privateKey, passphrase)
                     } catch (e: Throwable) {
                         // Not built, so not marked (2.2.0, as in addKeyToGoRing): the next unlock builds it, after a
-                        // sign-in with a new password say. Claimed first all the same, so two passes at once build it once.
+                        // sign-in with a new password say.
                         goAddressSigningRingsAdded.remove(ringKey)
                         throw e
                     }
+                } else {
+                    null
                 }
-                // On every pass, not only when the ring is first built (2.2.9): the preferred key takes the slot from
-                // whichever key holds it. Null only while another pass is still building it, which then places it.
-                goAddressSigningRingsByKey[ringKey]?.let { signingRing ->
-                    val preferred = addressKey.id in preferredSigners
-                    addressKey.addressEmail?.let { email ->
-                        // Replace, never close: the displaced ring may still be aliased by the
-                        // account-level slot below or by an earlier key for the same address.
-                        // Leaking one ring per genuine key rotation is far cheaper than a
-                        // use-after-close, and dedup means that is the only time we get here.
-                        // Only the preferred key takes a slot another key holds (2.2.9); any key fills an empty one, so an
-                        // address whose preferred key did not open still signs, until that key opens.
-                        val slot = "$accountName:${email.lowercase()}"
-                        if ((preferred && goAddressRings[slot] !== signingRing) || !goAddressRings.containsKey(slot)) {
-                            goAddressRings[slot] = signingRing
-                            SyncLog.i(
-                                TAG,
-                                "Signing key for ${email.lowercase()} of $accountName: v${bridge.Bridge.keyVersion(addressKey.privateKey)}, " +
-                                    "alg ${bridge.Bridge.keyAlgorithm(addressKey.privateKey)}" + if (preferred) "" else " (until the preferred key opens)"
-                            )
+                // Placed only while the account ring is there, under the lock clearKeyRing empties these with (2.2.10,
+                // B-120 review F6): a sign-out during the unlock left the signing rings of a removed account in place,
+                // their keys unwiped, until the app ended.
+                val placed = synchronized(goAddressRings) {
+                    if (!goKeyRings.containsKey(accountName)) {
+                        false
+                    } else {
+                        if (built != null) goAddressSigningRingsByKey[ringKey] = built
+                        // On every pass, not only when the ring is first built (2.2.9): the preferred key takes the slot from
+                        // whichever key holds it. Null only while another pass is still building it, which then places it.
+                        goAddressSigningRingsByKey[ringKey]?.let { signingRing ->
+                            val preferred = addressKey.id in preferredSigners
+                            addressKey.addressEmail?.let { email ->
+                                // Replace, never close: the displaced ring may still be aliased by the
+                                // account-level slot below or by an earlier key for the same address.
+                                // Leaking one ring per genuine key rotation is far cheaper than a
+                                // use-after-close, and dedup means that is the only time we get here.
+                                // Only the preferred key takes a slot another key holds (2.2.9); any key fills an empty one, so an
+                                // address whose preferred key did not open still signs, until that key opens.
+                                val slot = "$accountName:${email.lowercase()}"
+                                if ((preferred && goAddressRings[slot] !== signingRing) || !goAddressRings.containsKey(slot)) {
+                                    goAddressRings[slot] = signingRing
+                                    SyncLog.i(
+                                        TAG,
+                                        "Signing key for ${email.lowercase()} of $accountName: v${bridge.Bridge.keyVersion(addressKey.privateKey)}, " +
+                                            "alg ${bridge.Bridge.keyAlgorithm(addressKey.privateKey)}" + if (preferred) "" else " (until the preferred key opens)"
+                                    )
+                                }
+                                // On every pass too, so a key made primary later takes over; replaced, never closed, as above.
+                                if (addressKey.id in ownCopyKeys && goAddressEncryptionRings[slot] !== signingRing) {
+                                    goAddressEncryptionRings[slot] = signingRing
+                                    SyncLog.i(
+                                        TAG,
+                                        "Own copies for ${email.lowercase()} of $accountName are encrypted to its " +
+                                            "v${bridge.Bridge.keyVersion(addressKey.privateKey)} key (alg ${bridge.Bridge.keyAlgorithm(addressKey.privateKey)})"
+                                    )
+                                }
+                                goAddressEmails.getOrPut(accountName) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
+                                    .add(email.lowercase())
+                            }
+                            // Account-level default: a preferred key's ring, or any ring while there is none yet, never a
+                            // replaced one (the ring it points at stays live: rings are replaced, never closed here).
+                            val defaultSlot = accountSlot(accountName)
+                            if ((preferred && goAddressRings[defaultSlot] !== signingRing) || !goAddressRings.containsKey(defaultSlot)) {
+                                goAddressRings[defaultSlot] = signingRing
+                            }
                         }
-                        goAddressEmails.getOrPut(accountName) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
-                            .add(email.lowercase())
+                        true
                     }
-                    // Account-level default: a preferred key's ring, or any ring while there is none yet, never a
-                    // replaced one (the ring it points at stays live: rings are replaced, never closed here).
-                    if ((preferred && goAddressRings[accountName] !== signingRing) || !goAddressRings.containsKey(accountName)) {
-                        goAddressRings[accountName] = signingRing
-                    }
+                }
+                if (!placed) {
+                    built?.close()
+                    if (built != null) goAddressSigningRingsAdded.remove(ringKey)
+                    SyncLog.w(TAG, "Address keys of $accountName finished unlocking after a sign-out; discarded")
+                    break
                 }
                 unlocked++
             } catch (e: Throwable) {
@@ -446,7 +614,20 @@ class KeyManager @javax.inject.Inject constructor(
     fun isKeyUnlocked(accountName: String): Boolean = goKeyRings.containsKey(accountName)
 
     /** Whether any address key has been unlocked for this account. */
-    fun hasAddressKeys(accountName: String): Boolean = goAddressRings.containsKey(accountName)
+    fun hasAddressKeys(accountName: String): Boolean = goAddressRings.containsKey(accountSlot(accountName))
+
+    /**
+     * Every name keys are held under (2.2.10, B-120 review), for the accounts listener to drop those of a name that is no
+     * account (ProtonSyncApp): a renamed account's former name, the name a sign-in was typed with. From the maps keyed by
+     * the name alone: every other ring of an account is placed only while its account ring is there ([clearKeyRing]), and
+     * the keys of those others ("name:email", "name:cal:id") cannot be told from an account name holding a colon. Also
+     * what [clearKeyRing] keeps the keys of other accounts apart by (AccountKeyNames).
+     */
+    fun accountNames(): Set<String> = HashSet<String>().apply {
+        addAll(goKeyRings.keys)
+        addAll(goUserRings.keys)
+        addAll(goCardCheckRings.keys)
+    }
 
     /**
      * Decrypt an armored PGP message using the account's key ring.
@@ -458,6 +639,22 @@ class KeyManager @javax.inject.Inject constructor(
         val ring = goKeyRings[accountName]
             ?: throw IllegalStateException("User key not unlocked for $accountName. Call unlockUserKey() first.")
         return ring.decryptArmored(armoredMessage)
+    }
+
+    /**
+     * [decrypt] for a caller that must tell a message no key of the account opens from keys that are not here (2.2.10,
+     * the third B-120 review, RESIGN-UNDECRYPTABLE-SETTLED; ContactDecryptor.resignPlan): null when the account has no
+     * ring on this phone, or when a sign-out or a restore over the account closed the ring it read while it decrypted (a
+     * closed ring holds no keys, as [checkSignature] reads it). Throws, as [decrypt] does, when the ring is open and no key
+     * of it opens the message.
+     */
+    fun decryptWithOpenKeys(accountName: String, armoredMessage: String): String? {
+        val ring = goKeyRings[accountName] ?: return null
+        return try {
+            ring.decryptArmored(armoredMessage)
+        } catch (e: Exception) {
+            if (ring.countKeys() <= 0) null else throw e
+        }
     }
 
     /**
@@ -493,27 +690,49 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
-     * Verify a detached PGP signature against every key in the account's ring.
+     * Whether a key of the account's ring verifies the armored detached [armoredSignature] over [data]: true when one
+     * does, false when none does (a signature that does not parse included), null when the account has no key on this
+     * phone to check it with, no ring or one a sign-out closed during the check (2.2.10, B-120). Never throws. For event
+     * parts (CalendarDecryptor, EventPartSignature): the ring holds the user, address and calendar keys, and Proton signs
+     * an event part with the address key of its author (some with the user key: signWithAddressKey falls back to it).
      *
-     * GopenPGP finds the key the signature names among the user, address and calendar keys, so
-     * mixed-algorithm key rings (e.g. RSA primary + Ed448 signing subkey) need no special care.
-     * A signature no key in the ring verifies, such as one made by another Proton user's address
-     * key, returns false, which the caller treats as unverified rather than aborting the
-     * operation. With no ring at all this returns true (see the body).
+     * Until 2.2.10 this was verifySignature, which answered true without a ring ("cannot verify" read as acceptable) and
+     * false for a ring a sign-out closed meanwhile, so a sign-out during a sync could log a part as signed or as a mismatch
+     * (B-120 review F7). Contact cards are checked with the user keys only ([checkCardSignature]). Checked at this phone's
+     * clock: a signature dated after it answers false whoever made it, which the event part check tells apart by the
+     * signature's own date (EventPartSignature.Verdict.DATED_AHEAD, CalendarDecryptor reading the clock before the check).
      */
-    fun verifySignature(accountName: String, data: String, armoredSignature: String): Boolean {
-        // No ring at all still means "cannot verify", which callers treat as acceptable rather
-        // than as a failure. Preserved deliberately: turning this into false would make every
-        // event look tampered with on an account whose keys have not been unlocked yet.
-        val ring = goKeyRings[accountName] ?: return true
-
-        // One ring holds the user, address and calendar keys, so the keyID search the
-        // BouncyCastle version did by hand across three separate caches is now just "does any key
-        // in the ring verify this". Proton signs calendar events with the ADDRESS key, some with the
-        // calendar key, and contact cards with the primary USER key (WebClients useSaveVCardContact.tsx),
-        // which is why all three kinds have to be present, and why they are.
-        return ring.verifyDetachedArmored(data, armoredSignature)
+    fun checkSignature(accountName: String, data: String, armoredSignature: String): Boolean? {
+        val ring = goKeyRings[accountName] ?: return null
+        if (ring.verifyDetachedArmored(data, armoredSignature)) return true
+        // A closed ring holds no keys and verifies nothing: no check was made, which is no mismatch.
+        return if (ring.countKeys() > 0) false else null
     }
+
+    /**
+     * [checkSignature] for a contact card: with the user keys of the account only, v4 and v6 ([goCardCheckRings]), as
+     * Proton's web checks a card (2.2.10, B-120 review F8; ContactCardSignature). True when one verifies [armoredSignature]
+     * over [data], false when none does, null when no user key of the account is open on this phone, and null too for a
+     * signature dated after this phone's clock (the second B-120 review): go-crypto takes such a one for expired whoever
+     * made it, where Proton's web checks with the server's clock, so a phone that runs behind cannot judge it yet
+     * (ContactCardSignature.datedAheadOfClock, the clock read before the check). Never throws.
+     */
+    fun checkCardSignature(accountName: String, data: String, armoredSignature: String): Boolean? {
+        val now = System.currentTimeMillis() / 1000
+        val ring = goCardCheckRings[accountName] ?: return null
+        if (ring.verifyDetachedArmored(data, armoredSignature)) return true
+        // A closed ring holds no keys and verifies nothing: no check was made, which is no mismatch.
+        if (ring.countKeys() <= 0) return null
+        return if (ContactCardSignature.datedAheadOfClock(SignatureTimes.created(armoredSignature), now)) null else false
+    }
+
+    /**
+     * Whether the public half of the user key [armoredKey] is in the ring [accountName]'s contact cards are checked with
+     * ([goCardCheckRings], by the mark [addCardCheckKey] sets): SyncUtils.loadAllUserKeys asks it of every active user key,
+     * so a card no key here verifies is known to be no card of the account's only when none is missing (B-120).
+     */
+    fun hasCardCheckKey(accountName: String, armoredKey: String): Boolean =
+        "$accountName:${armoredKey.hashCode()}" in goCardCheckKeysAdded
 
     /**
      * Decrypt a calendar passphrase using the user's key ring,
@@ -526,6 +745,8 @@ class KeyManager @javax.inject.Inject constructor(
      *                    [isPrimaryCalendarKey] (Flags ACTIVE=1 and PRIMARY=2 both set, so 3).
      *                    Primary wins over non-primary in the per-calendar encryption ring.
      * @param encryptedPassphrase Armored PGP message containing the passphrase
+     * @param passphraseSignature The member passphrase's armored detached signature (MemberPassphrase.Signature), checked
+     *                    once the passphrase decrypts ([checkPassphraseSignature], 2.2.10, B-028); logged, never refused
      * @param armoredCalendarKey Armored PGP private key for the calendar
      * @throws CryptoException if the key could not be unlocked
      */
@@ -534,6 +755,7 @@ class KeyManager @javax.inject.Inject constructor(
         calendarId: String,
         isPrimary: Boolean,
         encryptedPassphrase: String,
+        passphraseSignature: String?,
         armoredCalendarKey: String
     ) {
         val keyId = "$accountName:${armoredCalendarKey.hashCode()}"
@@ -554,6 +776,8 @@ class KeyManager @javax.inject.Inject constructor(
         } catch (e: Exception) {
             throw CryptoException("Could not decrypt the calendar passphrase for cal=$calendarId: ${e.message}")
         }
+        // Only the passphrase that decrypted is checked: the other members' ones are not this account's to check.
+        checkPassphraseSignature(accountName, calendarId, armoredCalendarKey.hashCode(), passphrase, passphraseSignature)
 
         // Into the account-wide ring, so events encrypted to ANY calendar key (including rotated
         // ones) decrypt without the caller knowing which key was used. It de-duplicates itself.
@@ -585,30 +809,93 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
+     * Check the signature of a calendar key passphrase that just decrypted, as Proton's web does before it unlocks a
+     * calendar key (2.2.10, B-028; CalendarPassphraseSignature). Against every address key of the account that opened
+     * ([goAddressSigningRingsByKey], one ring per key, v4 and v6 alike). Logs the verdict and never throws: until the logs
+     * show the check is right on real accounts, a passphrase that fails it is used all the same. A failure of a signature
+     * dated after this phone's clock, read before the check, is no verdict (CalendarPassphraseSignature.Verdict.DATED_AHEAD:
+     * go-crypto takes such a one for expired; the contacts side's rule, ContactCardSignature.datedAheadOfClock).
+     */
+    private fun checkPassphraseSignature(accountName: String, calendarId: String, keyRef: Int, passphrase: String, signature: String?) {
+        // The account's own address keys (AccountKeyNames): not those of an account whose name starts with this one's and a colon.
+        val others = otherAccountNames(accountName)
+        val addressRings = goAddressSigningRingsByKey.entries
+            .filter { AccountKeyNames.owns(it.key, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }.map { it.value }
+        val now = System.currentTimeMillis() / 1000
+        val verdict = try {
+            CalendarPassphraseSignature.verdict(
+                signature, addressRings.size,
+                verifies = { armored -> addressRings.any { it.verifyDetachedArmored(passphrase, armored) } },
+                datedAhead = { ContactCardSignature.datedAheadOfClock(SignatureTimes.created(it), now) }
+            )
+        } catch (e: Throwable) {
+            SyncLog.w(TAG, "Calendar key passphrase of cal=$calendarId: its signature could not be checked: ${e.message}")
+            return
+        }
+        val line = CalendarPassphraseSignature.logLine(verdict, calendarId, keyRef)
+        if (verdict == CalendarPassphraseSignature.Verdict.VERIFIED) SyncLog.d(TAG, line) else SyncLog.w(TAG, line)
+    }
+
+    /**
+     * An event's session key, as [recoverSessionKey] recovers it from the event's key packet (2.2.10, B-113).
+     *
+     * [algorithmId] is the OpenPGP cipher (9 = AES-256) a v3 key packet names. A v6 key packet (RFC 9580) names none: its
+     * data packets are SEIPDv2, which carry their own. For such a key [aead] is true and [algorithmId] 0, and the bridge's
+     * own handle is kept, because only that handle writes SEIPDv2 and wraps v6 key packets for it: rebuilt from [bytes]
+     * it would write SEIPDv1, which the event's key packet cannot open. [bytes] is the raw key, what an invitation
+     * carries as X-PM-SESSION-KEY.
+     */
+    class EventSessionKey internal constructor(
+        val algorithmId: Int,
+        val bytes: ByteArray,
+        internal val aeadHandle: bridge.SessionKey?
+    ) {
+        val aead: Boolean get() = aeadHandle != null
+    }
+
+    /**
      * Recover the session key from an existing SharedKeyPacket (a PKESK packet).
      *
      * GopenPGP opens the PKESK with the account's ring, which holds the user, address and
-     * calendar keys, and uses whichever key the packet names.
+     * calendar keys, and uses whichever key the packet names. A v6 key packet gives an AEAD key (2.2.10, B-113; see
+     * [EventSessionKey]): before, asking it for its algorithm threw and the edit stayed dirty for good.
      *
      * @param keyPacketBytes Raw binary PKESK packet bytes (base64-decoded SharedKeyPacket)
      * @param accountName    Account whose key ring to use
-     * @return Pair of (symAlgId, sessionKeyBytes), or null if no key succeeded
+     * @return the key, or null if no key in the ring opened the packet or its key cannot be written under
      */
-    fun recoverSessionKey(keyPacketBytes: ByteArray, accountName: String): Pair<Int, ByteArray>? {
+    fun recoverSessionKey(keyPacketBytes: ByteArray, accountName: String): EventSessionKey? {
         val ring = goKeyRings[accountName]
         if (ring == null) {
             SyncLog.w(TAG, "recoverSessionKey: no key ring for $accountName")
             return null
         }
-        return try {
-            val sessionKey = ring.decryptSessionKey(keyPacketBytes)
-            // gomobile binds Go's int as Java long.
-            val algorithmId = sessionKey.algorithmID().toInt()
-            val keyBytes = sessionKey.bytes()
-            SyncLog.d(TAG, "Session key recovered: algo=$algorithmId, len=${keyBytes.size}")
-            Pair(algorithmId, keyBytes)
+        val version = KeyPacketVersion.of(keyPacketBytes)
+        val sessionKey = try {
+            ring.decryptSessionKey(keyPacketBytes)
         } catch (e: Throwable) {
             SyncLog.w(TAG, "recoverSessionKey: no key in the ring opened the SharedKeyPacket for $accountName: ${e.message}")
+            return null
+        }
+        return try {
+            val keyBytes = sessionKey.bytes()
+            if (version == 6) {
+                if (!KeyPacketVersion.aeadKeyUsable(keyBytes.size)) {
+                    SyncLog.w(TAG, "recoverSessionKey: the v6 key packet of $accountName holds a ${keyBytes.size}-byte key; " +
+                        "only AES-256 data is written, so the event is not changed from this phone")
+                    return null
+                }
+                SyncLog.d(TAG, "Session key recovered from a v6 key packet: AEAD (SEIPDv2), len=${keyBytes.size}")
+                EventSessionKey(0, keyBytes, sessionKey)
+            } else {
+                // gomobile binds Go's int as Java long.
+                val algorithmId = sessionKey.algorithmID().toInt()
+                SyncLog.d(TAG, "Session key recovered: algo=$algorithmId, len=${keyBytes.size}")
+                EventSessionKey(algorithmId, keyBytes, null)
+            }
+        } catch (e: Throwable) {
+            SyncLog.w(TAG, "recoverSessionKey: the session key of a v${version ?: "?"} key packet of $accountName " +
+                "could not be used: ${e.message}")
             null
         }
     }
@@ -633,10 +920,7 @@ class KeyManager @javax.inject.Inject constructor(
         accountName: String,
         senderEmail: String
     ): ByteArray {
-        val emailKey = "$accountName:${senderEmail.lowercase()}"
-        val signingRing = goAddressRings[emailKey]
-            ?: goAddressRings[accountName]
-            ?: throw IllegalStateException("No address signing key for $senderEmail")
+        val signingRing = addressSigningRing(accountName, senderEmail)
 
         val sk = bridge.Bridge.newSessionKeyFromBytes(sessionKey, symAlg.toLong())
         val dataPacket = bridge.Bridge.encryptDataWithSessionKeyAndSign(sk, plaintext, signingRing)
@@ -647,30 +931,34 @@ class KeyManager @javax.inject.Inject constructor(
     /**
      * Wrap an EXISTING session key for each recipient public key: one key packet each, in order. An
      * update gives the guests it adds the event's key this way, as Proton's clients do; the event
-     * keeps its key and its key packet.
+     * keeps its key and its key packet. An AEAD key gets v6 key packets, as its data needs (2.2.10, B-113).
      */
-    fun wrapSessionKeyForRecipients(symAlg: Int, sessionKey: ByteArray, recipientArmoredPubKeys: List<String>): List<ByteArray> {
-        val sk = bridge.Bridge.newSessionKeyFromBytes(sessionKey, symAlg.toLong())
+    fun wrapSessionKeyForRecipients(sessionKey: EventSessionKey, recipientArmoredPubKeys: List<String>): List<ByteArray> {
+        val sk = bridgeSessionKey(sessionKey)
         return recipientArmoredPubKeys.map { armored -> bridge.Bridge.newPublicKeyRing(armored).encryptSessionKey(sk) }
     }
 
     /**
-     * Encrypt plaintext under an existing session key, producing the raw binary data packet.
+     * Encrypt plaintext under an existing session key, producing the raw binary data packet: SEIPDv1 for a key of a v3
+     * key packet, SEIPDv2 for an AEAD one ([EventSessionKey], 2.2.10, B-113), the kind its key packet opens.
      *
      * The result is NOT armored and NOT base64. Base64-encode it before putting it in the API's
      * DataPacket field.
      *
      * @param plaintext  The iCal string to encrypt
-     * @param symAlg     Symmetric algorithm ID (7=AES-128, 8=AES-192, 9=AES-256)
-     * @param sessionKey The raw session key bytes
+     * @param sessionKey The event's session key ([recoverSessionKey])
      * @return Raw binary data packet bytes
      */
-    fun encryptWithSessionKey(plaintext: String, symAlg: Int, sessionKey: ByteArray): ByteArray {
-        val sk = bridge.Bridge.newSessionKeyFromBytes(sessionKey, symAlg.toLong())
-        val dataPacket = bridge.Bridge.encryptDataWithSessionKey(sk, plaintext)
-        SyncLog.d(TAG, "encryptWithSessionKey: produced ${dataPacket.size} byte data packet (algo=$symAlg)")
+    fun encryptWithSessionKey(plaintext: String, sessionKey: EventSessionKey): ByteArray {
+        val dataPacket = bridge.Bridge.encryptDataWithSessionKey(bridgeSessionKey(sessionKey), plaintext)
+        SyncLog.d(TAG, "encryptWithSessionKey: produced ${dataPacket.size} byte data packet " +
+            if (sessionKey.aead) "(AEAD)" else "(algo=${sessionKey.algorithmId})")
         return dataPacket
     }
+
+    /** The bridge's session key for [sessionKey]: an AEAD key's own handle, else one rebuilt from its bytes and cipher. */
+    private fun bridgeSessionKey(sessionKey: EventSessionKey): bridge.SessionKey =
+        sessionKey.aeadHandle ?: bridge.Bridge.newSessionKeyFromBytes(sessionKey.bytes, sessionKey.algorithmId.toLong())
 
     /**
      * Encrypt a string with the user's public key.
@@ -691,60 +979,87 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
-     * Encrypt (without signing) using a specific address email's key.
+     * The ring the sender's own copies are encrypted to (2.2.10, B-113): the address's v6 primary key on a post-quantum
+     * address ([goAddressEncryptionRings]), as Proton's web encrypts them, else the key it signs with. Before 2.2.10 both
+     * were the key it signs with, the v4 one.
      */
-    fun encryptForAddress(accountName: String, senderEmail: String, plaintext: String): String {
+    private fun ownCopyRing(accountName: String, senderEmail: String): bridge.KeyRing {
         val emailKey = "$accountName:${senderEmail.lowercase()}"
-        val ring = goAddressRings[emailKey]
-            ?: goAddressRings[accountName]
+        return goAddressEncryptionRings[emailKey]
+            ?: goAddressRings[emailKey]
+            ?: goAddressRings[accountSlot(accountName)]
             ?: throw IllegalStateException("No address key for $senderEmail ($accountName)")
-        SyncLog.d(TAG, "Encrypting (no sign) for address $senderEmail")
-        return encryptPgpMessage(plaintext, ring)
     }
 
+    /** The ring [senderEmail] signs with: its v4 primary key (AddressSigningKeyChoice), whatever its own copies go to. */
+    private fun addressSigningRing(accountName: String, senderEmail: String): bridge.KeyRing =
+        goAddressRings["$accountName:${senderEmail.lowercase()}"]
+            ?: goAddressRings[accountSlot(accountName)]
+            ?: throw IllegalStateException("No address signing key for $senderEmail")
+
     /**
-     * Encrypt data to both sender and recipient in a single PGP message.
-     * Returns Triple(senderPKESK, recipientPKESK, SEIPD) — all sharing the same session key.
-     * This avoids session key recovery/re-wrapping issues.
+     * [encrypt] with the own-copy ring ([ownCopyRing]), and when that ring is not the signing one and refuses, with the
+     * signing ring, as before 2.2.10 (B-113). A v6 key made minutes ago can be refused on a phone whose clock is behind
+     * (go-crypto checks a key's creation time when it encrypts to it); an invitation must not fail for that, and the v4
+     * key is as much the sender's own as the v6 one.
      */
-    fun encryptForAddressAndRecipient(
-        accountName: String,
-        senderEmail: String,
-        plaintext: String,
-        recipientArmoredPubKey: String
-    ): Triple<ByteArray, ByteArray, ByteArray> {
-        val (senderPkesk, recipientPkesks, seipd) =
-            encryptForAddressAndRecipients(accountName, senderEmail, plaintext, listOf(recipientArmoredPubKey))
-        return Triple(senderPkesk, recipientPkesks.first(), seipd)
+    private fun <T> toOwnCopy(accountName: String, senderEmail: String, encrypt: (bridge.KeyRing) -> T): T {
+        val ownCopy = ownCopyRing(accountName, senderEmail)
+        return try {
+            encrypt(ownCopy)
+        } catch (e: Throwable) {
+            val signer = addressSigningRing(accountName, senderEmail)
+            if (signer === ownCopy) throw e
+            SyncLog.w(TAG, "The own copy for $senderEmail of $accountName did not go to its v6 key (${e.message}); " +
+                "encrypted to the key it signs with, as before 2.2.10")
+            encrypt(signer)
+        }
     }
 
     /**
-     * Encrypt data to sender + multiple recipients in a single PGP message.
-     * All PKESKs share the same session key. Returns sender PKESK, list of
-     * recipient PKESKs (in same order as input), and the SEIPD.
+     * One message to the sender's own copy and to each recipient, under one session key ([encryptForAddressAndRecipients]):
+     * [senderKeyPacket] opens it for the sender, [recipientKeyPackets] for each recipient in the order given, and
+     * [sessionKey] is the raw AES-256 key itself, what Proton is handed for outside guests ("aes256").
+     */
+    class SharedMessage(
+        val senderKeyPacket: ByteArray,
+        val recipientKeyPackets: List<ByteArray>,
+        val dataPacket: ByteArray,
+        val sessionKey: ByteArray
+    )
+
+    /**
+     * Encrypt data to sender + multiple recipients (none is fine) in a single PGP message.
+     * All PKESKs share the same session key, a fresh AES-256 one: v3 key packets and SEIPDv1, the shape Proton's own
+     * clients send there, also to a post-quantum v6 key. The sender's key packet goes to [ownCopyRing] (2.2.10, B-113);
+     * [signed] signs the data inside with the address's signing key, as Proton signs every message body.
+     *
+     * The key comes back with the message ([SharedMessage.sessionKey]), so nothing has to open the sender's key packet
+     * again to learn it: before 2.2.10 the invitation did that, and named its cipher "aes256" without knowing it.
      */
     fun encryptForAddressAndRecipients(
         accountName: String,
         senderEmail: String,
         plaintext: String,
-        recipientArmoredPubKeys: List<String>
-    ): Triple<ByteArray, List<ByteArray>, ByteArray> {
-        val emailKey = "$accountName:${senderEmail.lowercase()}"
-        val senderRing = goAddressRings[emailKey]
-            ?: goAddressRings[accountName]
-            ?: throw IllegalStateException("No address key for $senderEmail ($accountName)")
-
+        recipientArmoredPubKeys: List<String>,
+        signed: Boolean = false
+    ): SharedMessage {
         // One session key, wrapped once per party. Recipient order is preserved because the
         // callers pair each PKESK back up with the attendee it belongs to.
         val sessionKey = bridge.Bridge.generateSessionKey()
-        val seipd = bridge.Bridge.encryptDataWithSessionKey(sessionKey, plaintext)
-        val senderPkesk = senderRing.encryptSessionKey(sessionKey)
+        val seipd = if (signed) {
+            bridge.Bridge.encryptDataWithSessionKeyAndSign(sessionKey, plaintext, addressSigningRing(accountName, senderEmail))
+        } else {
+            bridge.Bridge.encryptDataWithSessionKey(sessionKey, plaintext)
+        }
+        val senderPkesk = toOwnCopy(accountName, senderEmail) { it.encryptSessionKey(sessionKey) }
         val recipientPkesks = recipientArmoredPubKeys.map { armored ->
             bridge.Bridge.newPublicKeyRing(armored).encryptSessionKey(sessionKey)
         }
 
-        SyncLog.d(TAG, "encryptForAddressAndRecipients: senderPKESK=${senderPkesk.size}b, ${recipientPkesks.size} recipientPKESKs, SEIPD=${seipd.size}b")
-        return Triple(senderPkesk, recipientPkesks, seipd)
+        SyncLog.d(TAG, "encryptForAddressAndRecipients: senderPKESK=${senderPkesk.size}b, ${recipientPkesks.size} recipientPKESKs, " +
+            "SEIPD=${seipd.size}b${if (signed) " (signed)" else ""}")
+        return SharedMessage(senderPkesk, recipientPkesks, seipd, sessionKey.bytes())
     }
 
     /**
@@ -760,7 +1075,7 @@ class KeyManager @javax.inject.Inject constructor(
     ): Pair<ByteArray, ByteArray> {
         val emailKey = "$accountName:${senderEmail.lowercase()}"
         val signingRing = goAddressRings[emailKey]
-            ?: goAddressRings[accountName]
+            ?: goAddressRings[accountSlot(accountName)]
             ?: throw IllegalStateException("No address key for $senderEmail")
         val recipientRing = bridge.Bridge.newPublicKeyRing(recipientArmoredPubKey)
 
@@ -774,35 +1089,15 @@ class KeyManager @javax.inject.Inject constructor(
         return Pair(keyPacket, dataPacket)
     }
 
-    fun encryptAndSignForAddress(accountName: String, senderEmail: String, plaintext: String): String {
-        val emailKey = "$accountName:${senderEmail.lowercase()}"
-        val ring = goAddressRings[emailKey]
-            ?: goAddressRings[accountName]
-            ?: throw IllegalStateException("No address key for $senderEmail ($accountName)")
-        SyncLog.d(TAG, "Encrypting and signing for address $senderEmail")
-        return encryptPgpMessage(plaintext, ring, ring)
-    }
-
     /**
-     * Decrypt the session key from a PKESK packet using the address key ring.
-     * Used for mail sending (encSplit pattern) where the PKESK was encrypted
-     * to the sender's own address key.
+     * Encrypt to the sender's own copy and sign: the invitation's draft, its Sent copy. Encrypted to [ownCopyRing] and
+     * signed with the address's signing key, as Proton's web encrypts and signs a draft (2.2.10, B-113; before, both were
+     * the signing key).
      */
-    fun decryptSessionKeyWithAddressKey(keyPacketBytes: ByteArray, dataPacketBytes: ByteArray, accountName: String, senderEmail: String): Pair<Int, ByteArray>? {
-        // dataPacketBytes is unused now: BouncyCastle needed the whole message to parse a
-        // PGPEncryptedDataList, GopenPGP works from the key packet alone. Kept in the signature
-        // because the mail-sending call sites pass it and changing them is not this change's job.
-        val ring = goKeyRings[accountName] ?: return null
-        return try {
-            val sessionKey = ring.decryptSessionKey(keyPacketBytes)
-            val symAlg = sessionKey.algorithmID().toInt()
-            val keyBytes = sessionKey.bytes()
-            SyncLog.d(TAG, "Recovered mail session key: algo=$symAlg, len=${keyBytes.size}")
-            Pair(symAlg, keyBytes)
-        } catch (e: Throwable) {
-            SyncLog.d(TAG, "No address key opened the mail PKESK for $senderEmail: ${e.message}")
-            null
-        }
+    fun encryptAndSignForAddress(accountName: String, senderEmail: String, plaintext: String): String {
+        val signer = addressSigningRing(accountName, senderEmail)
+        SyncLog.d(TAG, "Encrypting and signing for address $senderEmail")
+        return toOwnCopy(accountName, senderEmail) { recipient -> encryptPgpMessage(plaintext, recipient, signer) }
     }
 
     /**
@@ -827,7 +1122,7 @@ class KeyManager @javax.inject.Inject constructor(
 
     fun signWithAddressKey(accountName: String, addressEmail: String?, data: String): String {
         val emailKey = addressEmail?.lowercase()?.let { "$accountName:$it" }
-        val ring = (emailKey?.let { goAddressRings[it] }) ?: goAddressRings[accountName]
+        val ring = (emailKey?.let { goAddressRings[it] }) ?: goAddressRings[accountSlot(accountName)]
         if (ring != null) {
             return createDetachedSignature(data, ring)
         }
@@ -923,32 +1218,72 @@ class KeyManager @javax.inject.Inject constructor(
 
     /**
      * Drop every cached key for one account (sign-out).
+     *
+     * A sync of the account may still be running (removal runs on the main thread). The bridge wipes a ring an operation
+     * is using only when that operation ends (2.2.10, B-113, KeyRing in native/gopenpgp-bridge/bridge.go), so the sync
+     * never works with half-wiped keys; its next call on a closed ring fails with "key ring is closed". Every removal takes
+     * the account's session away first: a re-unlock from stored credentials ([unlockUserKeyWithMailboxPassword], the one
+     * call that makes an account ring) then finds none and unlocks nothing, or drops what it unlocked meanwhile
+     * (SyncUtils.ensureKeysUnlocked, SignedInUnlock; 2.2.10, B-120 review).
+     *
+     * Only the account's own keys (2.2.10, [AccountKeyNames]): until then every key "<name>:..." went, so clearing "work"
+     * (its removal, its rename, the accounts listener's sweep of a sign-in typed "work") also closed the address and
+     * calendar rings of an account called "work:team", and clearing "work:cal" closed the calendar rings of "work". Each
+     * part reads the names keys are held under ([otherAccountNames]) under the lock it is emptied with, which an install
+     * of another account's ring there takes too, only while that account's ring is there.
      */
     fun clearKeyRing(accountName: String) {
+        // The account ring first. Every other ring of the account is installed only while it is there, checked under the
+        // lock each part below is emptied with (2.2.10, B-120 review F6, as the calendar rings were): an unlock finishing
+        // concurrently either lands before its part is emptied and goes with it, or sees no account ring and discards
+        // itself. Only the user key's unlock makes an account ring (addKeyToGoRing).
         goKeyRings.remove(accountName)?.close()
-        goUserRings.remove(accountName)?.close()
-        goUserRingKeys.remove(accountName)
-        goAddressEmails.remove(accountName)
+        synchronized(goUserRings) {
+            goUserRings.remove(accountName)?.close()
+            goUserRingKeys.remove(accountName)
+        }
+        synchronized(goCardCheckRings) {
+            goCardCheckRings.remove(accountName)?.close()
+            val others = otherAccountNames(accountName)
+            goCardCheckKeysAdded.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.MARK, others) }
+        }
         // The account-level slot deliberately aliases one of the per-email rings, so collect by
         // identity and close each distinct ring exactly once rather than closing the same one twice.
         val addressRings = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<bridge.KeyRing, Boolean>())
-        goAddressRings.keys.filter { it == accountName || it.startsWith("$accountName:") }
-            .forEach { key -> goAddressRings.remove(key)?.let { addressRings.add(it) } }
-        goAddressSigningRingsByKey.keys.filter { it.startsWith("$accountName:") }
-            .forEach { key -> goAddressSigningRingsByKey.remove(key)?.let { addressRings.add(it) } }
+        synchronized(goAddressRings) {
+            val others = otherAccountNames(accountName)
+            goAddressEmails.remove(accountName)
+            goAddressRings.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ACCOUNT_OR_ADDRESS, others) }
+                .forEach { key -> goAddressRings.remove(key)?.let { addressRings.add(it) } }
+            goAddressSigningRingsByKey.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }
+                .forEach { key -> goAddressSigningRingsByKey.remove(key)?.let { addressRings.add(it) } }
+            // Aliases of the rings above (2.2.10): collected into the same identity set, so each is closed once.
+            goAddressEncryptionRings.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS, others) }
+                .forEach { key -> goAddressEncryptionRings.remove(key)?.let { addressRings.add(it) } }
+            goAddressSigningRingsAdded.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }
+        }
         addressRings.forEach { it.close() }
         // Under the lock unlockCalendarKey installs rings with, after the account ring is gone: an
         // unlock finishing concurrently either lands before this and is cleared, or sees no account
         // ring and discards itself.
         synchronized(goCalendarRings) {
-            goCalendarRings.keys.filter { it.startsWith("$accountName:") }
+            val others = otherAccountNames(accountName)
+            goCalendarRings.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.CALENDAR, others) }
                 .forEach { goCalendarRings.remove(it)?.close() }
-            calendarKeySelection.clearAccount(accountName)
+            calendarKeySelection.clearAccount(accountName, others)
         }
-        goRingKeysAdded.removeAll { it.startsWith("$accountName:") }
-        goAddressSigningRingsAdded.removeAll { it.startsWith("$accountName:") }
+        // A key added to the account ring meanwhile takes its own mark back (addKeyToGoRing).
+        val others = otherAccountNames(accountName)
+        goRingKeysAdded.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.MARK, others) }
         SyncLog.d(TAG, "Cleared key rings for $accountName")
     }
+
+    /**
+     * The names other than [accountName] keys are held under now ([accountNames]), read by each part of [clearKeyRing]
+     * under its lock: another account's ring placed there was placed while that account's ring was there, so its name is
+     * among them, unless that account is being cleared too.
+     */
+    private fun otherAccountNames(accountName: String): Set<String> = accountNames() - accountName
 
     /**
      * Drop every cached key for every account.
@@ -956,16 +1291,20 @@ class KeyManager @javax.inject.Inject constructor(
     fun clearAll() {
         goKeyRings.values.forEach { it.close() }
         goUserRings.values.forEach { it.close() }
+        goCardCheckRings.values.forEach { it.close() }
         // As in clearKeyRing: account-level and per-email slots alias, so close by identity.
         val addressRings = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<bridge.KeyRing, Boolean>())
         addressRings.addAll(goAddressRings.values)
         addressRings.addAll(goAddressSigningRingsByKey.values)
+        addressRings.addAll(goAddressEncryptionRings.values)
         addressRings.forEach { it.close() }
         goCalendarRings.values.forEach { it.close() }
         goKeyRings.clear(); goUserRings.clear(); goUserRingKeys.clear(); goAddressRings.clear(); goCalendarRings.clear()
         goAddressEmails.clear(); calendarKeySelection.clear(); goRingKeysAdded.clear()
         goAddressSigningRingsAdded.clear()
         goAddressSigningRingsByKey.clear()
+        goAddressEncryptionRings.clear()
+        goCardCheckRings.clear(); goCardCheckKeysAdded.clear()
         SyncLog.d(TAG, "Cleared all key rings")
     }
 
@@ -1027,13 +1366,7 @@ class KeyManager @javax.inject.Inject constructor(
         data: ByteArray,
         accountName: String,
         senderEmail: String
-    ): ByteArray {
-        val emailKey = "$accountName:${senderEmail.lowercase()}"
-        val signingRing = goAddressRings[emailKey]
-            ?: goAddressRings[accountName]
-            ?: throw IllegalStateException("No address signing key for $senderEmail")
-        return signingRing.signDetachedRaw(data)
-    }
+    ): ByteArray = addressSigningRing(accountName, senderEmail).signDetachedRaw(data)
 
     companion object {
         private const val TAG = "KeyManager"

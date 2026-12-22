@@ -1,5 +1,7 @@
 package me.proton.sync.calendar
 
+import me.proton.sync.SecretFields
+
 /**
  * How common third-party code picks "the" calendar for a new event, simulated on the phone's calendar rows for
  * the calendar-picks debug verb. Pure, so the simulation is tested. None of these rules is ours; they are the
@@ -39,6 +41,15 @@ internal object CalendarPickRules {
     ) {
         val ownerIsAccount: Boolean get() = ownerAccount != null && ownerAccount == accountName
         val writable: Boolean get() = accessLevel >= ACCESS_CONTRIBUTOR
+
+        /**
+         * Never the calendar's name or its owner's address, only whether they are there (2.2.10, B-117); the account the
+         * row belongs to stays, as every line names its account.
+         */
+        override fun toString(): String =
+            "Row(id=$id, accountName=$accountName, accountType=$accountType, displayName=${SecretFields.shown(displayName)}, " +
+                "accessLevel=$accessLevel, visible=$visible, storedPrimary=$storedPrimary, readPrimary=$readPrimary, " +
+                "ownerAccount=${SecretFields.shown(ownerAccount)})"
     }
 
     enum class Rule(val label: String) {

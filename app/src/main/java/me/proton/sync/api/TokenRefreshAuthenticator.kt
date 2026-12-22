@@ -26,9 +26,16 @@ class TokenRefreshAuthenticator @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : Authenticator {
 
-    private val lock = Any()
+    /**
+     * Every refresh of an account's own session runs under this one lock: this class's and the sync preflight's
+     * (SyncUtils.runSyncPreflight, a backup-restored session without an access token). Proton retires a refresh token
+     * once it is used, so two refreshes of one session at once leave one of them refused, and a refusal ends the session
+     * here since 2.2.10 (B-023): the preflight's own lock no longer kept it apart from this one.
+     */
+    private val lock = REFRESH_LOCK
     private val gson = Gson()
 
+    /** Its own client, without AuthInterceptor (and so without its 429 retries): TokenRefresher.send retries a short 429. */
     private val refreshClient = OkHttpClient.Builder().build()
 
     override fun authenticate(route: Route?, response: Response): Request? {
@@ -58,6 +65,18 @@ class TokenRefreshAuthenticator @Inject constructor(
             return null
         }
 
+        // A 401 whose Code refuses the request itself, not the session (UnauthorizedCodes, 2.2.10): 2027 "Cannot edit
+        // contact groups" on a free plan. Refreshing cannot change it, and it rotated the session's tokens for nothing.
+        val peeked = try {
+            response.peekBody(UnauthorizedCodes.PEEK_BYTES).string()
+        } catch (e: Exception) {
+            null
+        }
+        if (UnauthorizedCodes.refusesRequest(peeked)) {
+            SyncLog.i(TAG, "Not refreshing: Proton refused the request itself${ProtonApiError.describe(peeked, withError = false)}, not the session")
+            return null
+        }
+
         if (accountName == null) {
             SyncLog.w(TAG, "No account on the request, cannot refresh token")
             return null
@@ -79,15 +98,26 @@ class TokenRefreshAuthenticator @Inject constructor(
             }
 
             // Check if the token used in the failed request differs from the current stored token
-            // If so, another thread already refreshed — just retry with the new token
+            // If so, another thread already refreshed: just retry with the new token. Also when the request went out
+            // without one (2.2.10): a backup-restored session has none until the sync preflight refreshes it, and a
+            // call made meanwhile refreshed it a second time, which Proton refuses once the preflight's refresh retired
+            // the token (a refusal ends the session since B-023).
             val requestToken = response.request.header("Authorization")
                 ?.removePrefix("Bearer ")
-            if (requestToken != null && requestToken != latestSession.accessToken) {
+            if (latestSession.accessToken.isNotEmpty() && requestToken != latestSession.accessToken) {
                 SyncLog.d(TAG, "Token already refreshed by another thread, retrying")
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer ${latestSession.accessToken}")
                     .header("x-pm-uid", latestSession.uid)
                     .build()
+            }
+
+            // A session whose refresh token Proton refused moments ago is not refreshed again (B-023, 2.2.10): Proton's
+            // answer would be the same, and every call of a run asked it once more. The request fails as it is, and the
+            // run that made it ends as an expired session (SessionRefusals.refusedSince).
+            if (SessionRefusals.isKnownRefused(accountName, latestSession.uid, latestSession.refreshToken)) {
+                SyncLog.d(TAG, "Not refreshing: Proton refused this session's refresh token less than 30 minutes ago")
+                return null
             }
 
             // Do NOT log the session UID
@@ -110,10 +140,12 @@ class TokenRefreshAuthenticator @Inject constructor(
                 .build()
 
             try {
-                val refreshResponse = refreshClient.newCall(refreshHttpRequest).execute()
-                val body = refreshResponse.body?.string()
+                // The debug build's session-refusal fixture answers a refresh of its session as refused (or unavailable),
+                // without the network. A real one is asked once more after a short 429 (TokenRefresher.send).
+                val (status, body) = SessionRefusals.debugRefreshAnswer(latestSession.uid)
+                    ?: TokenRefresher.send(refreshClient, refreshHttpRequest, log = { SyncLog.i(TAG, it) })
 
-                if (refreshResponse.isSuccessful) {
+                if (status in 200..299) {
                     val newTokens = gson.fromJson(body, RefreshTokenResponse::class.java)
 
                     if (newTokens != null && newTokens.code == 1000) {
@@ -148,14 +180,22 @@ class TokenRefreshAuthenticator @Inject constructor(
                     } else {
                         // Code and Error only (ProtonApiError), never the body: a refresh reply carries tokens
                         SyncLog.w(TAG, "Token refresh response error: code=${newTokens?.code}" + ProtonApiError.describe(body))
+                        if (newTokens?.code == ProtonApiError.CODE_REFRESH_TOKEN_INVALID) noteRefusal(accountName, latestSession)
+                        else SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(status, null))
                     }
                 } else {
                     // Code and Error only (ProtonApiError), never the body: a refresh reply carries tokens.
-                    // This is where a refused refresh token (10013) shows up.
-                    SyncLog.w(TAG, "Token refresh HTTP error: ${refreshResponse.code}" + ProtonApiError.describe(body))
+                    // This is where a refused refresh token (10013) shows up. Any other answer (a 429, a 5xx, a 409) says
+                    // nothing about the session (2.2.10): the run that meets it fails as an IO error with this reason,
+                    // never as an expired session (SyncUtils.savePostSyncResult).
+                    SyncLog.w(TAG, "Token refresh HTTP error: $status" + ProtonApiError.describe(body))
+                    if (SessionRefusals.isRefusal(status, ProtonApiError.parse(body)?.first)) noteRefusal(accountName, latestSession)
+                    else SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(status, null))
                 }
             } catch (e: Exception) {
                 SyncLog.e(TAG, "Token refresh failed", e)
+                // No answer at all (no network, a timeout): the same, with the network cause as its reason.
+                SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(null, e))
             }
 
             // The refresh did not work, but the account may hold a new session by now (a re-authentication finished while
@@ -163,6 +203,22 @@ class TokenRefreshAuthenticator @Inject constructor(
             // with that one rather than failing as an expired session, which reads as "sign in again".
             return retryWithCurrentSession(response, accountName, latestSession.uid)
         }
+    }
+
+    /**
+     * Proton refused the refresh token of [refused], [accountName]'s session (B-023, 2.2.10): the session is over, and the
+     * account is marked ([SessionRefusals.mark]), so the run that met it asks the user to sign in again and pauses
+     * (SyncUtils.savePostSyncResult) instead of failing like any other run. Not when the account holds other tokens by
+     * now (a sign-in stored a new session, or a restore another refresh token): Proton refused tokens it no longer uses.
+     */
+    private fun noteRefusal(accountName: String, refused: AccountSession) {
+        val current = sessionManager.getSession(accountName)
+        if (current == null || current.uid != refused.uid || current.refreshToken != refused.refreshToken) {
+            SyncLog.i(TAG, "A refresh of tokens $accountName no longer holds was refused; its current session is left as it is")
+            return
+        }
+        SessionRefusals.mark(accountName, refused.uid, refused.refreshToken)
+        SyncLog.w(TAG, "Proton refused the refresh token of $accountName: the session is over, the account has to sign in again")
     }
 
     /**
@@ -191,6 +247,9 @@ class TokenRefreshAuthenticator @Inject constructor(
 
     companion object {
         private const val TAG = "TokenRefresh"
+
+        /** The lock of every refresh of an account's own session (see [lock]); the sync preflight's refresh takes it too. */
+        internal val REFRESH_LOCK = Any()
 
         /**
          * Endpoints where a 401 is the answer, not a symptom.

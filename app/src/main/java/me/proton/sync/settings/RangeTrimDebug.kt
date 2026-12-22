@@ -36,10 +36,12 @@ internal object RangeTrimDebug {
         afterSave: (Set<RangeTrimRunner.Choice>) -> Unit,
     ) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        val past = SyncPreferences.getStringOrDefault(prefs, SyncPreferences.calendarPastDaysKey(account.name), "${SyncPreferences.DEFAULT_PAST_DAYS}")
-            .toLongOrNull() ?: SyncPreferences.DEFAULT_PAST_DAYS
-        val future = SyncPreferences.getStringOrDefault(prefs, SyncPreferences.calendarFutureDaysKey(account.name), "${SyncPreferences.DEFAULT_FUTURE_DAYS}")
-            .toLongOrNull() ?: SyncPreferences.DEFAULT_FUTURE_DAYS
+        val past = SyncPreferences.calendarRangeDays(
+            prefs.getString(SyncPreferences.calendarPastDaysKey(account.name), null), SyncPreferences.DEFAULT_PAST_DAYS
+        )
+        val future = SyncPreferences.calendarRangeDays(
+            prefs.getString(SyncPreferences.calendarFutureDaysKey(account.name), null), SyncPreferences.DEFAULT_FUTURE_DAYS
+        )
         val estimates = context.contentResolver.acquireContentProviderClient(CalendarContract.AUTHORITY)?.use { provider ->
             RangeTrimDryRun.run(context, provider, account, database.calendarSyncDao(), database.calendarEventSyncDao(), past, future)
         }

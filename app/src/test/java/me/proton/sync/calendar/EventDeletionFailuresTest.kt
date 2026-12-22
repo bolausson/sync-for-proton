@@ -163,6 +163,20 @@ class EventDeletionFailuresTest {
     }
 
     @Test
+    fun `a path that takes the calendar data off the phone drops every count and noticed id of its account`() {
+        // Review finding R2-CNP-4 of the round-2 merge (RemoteDeletionGuard.forgetHolds): every deletion counted is that
+        // of an event Proton has, whose tombstone those paths remove; kept, the notice named deletions no longer waiting.
+        val prefs = FakePrefs()
+        repeat(3) { EventDeletionFailures.recordRefusal(prefs, account, 5) }
+        EventDeletionFailures.rememberNoticed(prefs, account, setOf(5L))
+        EventDeletionFailures.recordRefusal(prefs, "other@example.test", 5)
+        EventDeletionFailures.forgetAll(prefs, account)
+        assertFalse(prefs.contains(SyncPreferences.eventDeleteStrikesKey(account)))
+        assertFalse(prefs.contains(SyncPreferences.eventDeleteNoticedKey(account)))
+        assertTrue(prefs.contains(SyncPreferences.eventDeleteStrikesKey("other@example.test")))
+    }
+
+    @Test
     fun `refusals counted by uploads in parallel are all kept`() {
         val prefs = FakePrefs()
         // The uploads run three at a time: each count is read and written under the rule's lock.
@@ -195,7 +209,11 @@ class EventDeletionFailuresTest {
         val settle = squash(code(body("private suspend fun settleDeleteResponse(")))
         val failed = settle.substringAfter("} else { SyncLog.e(TAG, \"Failed to delete event")
         assertTrue(settle, failed.length < settle.length)
-        assertTrue(failed, failed.contains("reportDeletionNotTaken(account, syncResult, androidEventId, response.code()) }"))
+        // With the answer's Code since 2.2.10, so a human verification is the session's, not this deletion's refusal.
+        assertTrue(failed, failed.contains(
+            "reportDeletionNotTaken(account, syncResult, androidEventId, response.code(), protonCode) }"
+        ))
+        assertTrue(settle, settle.contains("val protonCode = ProtonApiError.parse(errorBody)?.first"))
         // Counted where the rule says, never at every sync with no reason, and nothing removes the tombstone or puts the
         // event back: the deletion is sent again at the next sync, as before.
         assertEquals(settle, 0, count(settle, "numIoExceptions"))
@@ -210,9 +228,10 @@ class EventDeletionFailuresTest {
         ))
         // A request that threw is still counted at every run, with its cause (NetworkCauseTest guards that catch).
         val deleted = squash(code(body("private suspend fun uploadDeletedRow(")))
-        assertTrue(deleted, deleted.contains(
+        assertTrue(deleted, deleted.contains("deletionThrew(account, mapping, quiet, e, syncResult) return }"))
+        assertTrue(squash(code(body("private fun deletionThrew("))).contains(
             "synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } " +
-                "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, \"Could not send a deleted event to Proton\", e) return }"
+                "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, \"Could not send a deleted event to Proton\", e)"
         ))
     }
 
@@ -220,18 +239,20 @@ class EventDeletionFailuresTest {
     fun `the run fails exactly where the rule says, with Proton's status, and the counts of deletions no longer pending go`() {
         val report = squash(code(body("private fun reportDeletionNotTaken(")))
         assertTrue(report, report.contains(
-            "val refusals = if (EventDeletionFailures.isRefusal(httpCode)) { EventDeletionFailures.recordRefusal("
+            "val refusals = if (EventDeletionFailures.isRefusal(httpCode, protonCode)) { EventDeletionFailures.recordRefusal("
         ))
         assertTrue(report, report.contains(
-            "if (EventDeletionFailures.failsRun(httpCode, refusals)) { synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } " +
+            "if (EventDeletionFailures.failsRun(httpCode, refusals, protonCode)) { synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } " +
                 "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, EventDeletionFailures.reason(httpCode)) }"
         ))
         assertEquals(report, 1, count(report, "numIoExceptions++"))
         val prune = squash(code(body("private fun pruneEventDeletionRefusals(")))
-        assertTrue(prune, prune.contains("for (row in dirtyRows) if (row.deleted == 1) pending.add(row.androidEventId)"))
+        // A live exception row keeps its count too: a single edit cancelled on this phone, whose deletion goes up from its
+        // live row (2.2.10, the review of B-119). No other live row is ever counted.
+        assertTrue(prune, prune.contains("for (row in dirtyRows) if (row.deleted == 1 || row.originalId != null) pending.add(row.androidEventId)"))
         assertTrue(prune, prune.contains("EventDeletionFailures.retain("))
         // After every upload of the run, from the rows it read: a deletion held back keeps its count.
-        val upload = squash(code(body("private suspend fun uploadDirtyEvents(")))
+        val upload = squash(code(body("private suspend fun uploadDirtyRows(")))
         val pruned = upload.indexOf("pruneEventDeletionRefusals(account.name, dirtyRows)")
         assertTrue(upload, pruned > upload.indexOf("}.awaitAll() }"))
         assertEquals(upload, 1, count(upload, "pruneEventDeletionRefusals("))
@@ -249,11 +270,11 @@ class EventDeletionFailuresTest {
         val english = File("src/main/res/values/strings.xml").readText()
         assertTrue(english.contains("so it comes back to this phone with the next sync.</string>"))
         val report = squash(code(body("private fun reportDeletionNotTaken(")))
-        for (notice in listOf("deleteRefusalReason(", "gaveUpByAccount", "notifyEventsRejected(", "R.string.")) {
+        for (notice in listOf("deleteRefusalReason(", "RejectedEventNotices", "notifyEventsRejected(", "R.string.")) {
             assertFalse(notice, report.contains(notice))
         }
         val settled = squash(code(body("private fun noticeRefusedEventDeletions(")))
-        for (notice in listOf("deleteRefusalReason(", "gaveUpByAccount", "notifyEventsRejected(", "notification_events_rejected_delete")) {
+        for (notice in listOf("deleteRefusalReason(", "RejectedEventNotices", "notifyEventsRejected(", "notification_events_rejected_delete")) {
             assertFalse(notice, settled.contains(notice))
         }
     }
@@ -401,7 +422,7 @@ class EventDeletionFailuresTest {
 
     @Test
     fun `the notice is settled after the prune, from what it named, and names each event as the rejected-events notice does`() {
-        val upload = squash(code(body("private suspend fun uploadDirtyEvents(")))
+        val upload = squash(code(body("private suspend fun uploadDirtyRows(")))
         val pruned = upload.indexOf("pruneEventDeletionRefusals(account.name, dirtyRows) noticeRefusedEventDeletions(account.name, provider)")
         assertTrue(upload, pruned > upload.indexOf("}.awaitAll() }"))
         assertEquals(upload, 1, count(upload, "noticeRefusedEventDeletions("))

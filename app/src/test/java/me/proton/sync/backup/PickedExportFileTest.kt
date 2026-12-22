@@ -120,7 +120,7 @@ class PickedExportFileTest {
         val remove = function(picked, "fun removeIfEmpty(resolver: ContentResolver, uri: Uri) {")
         assertTrue(remove, remove.contains("size = { sizeOf(resolver, uri) }, delete = { DocumentsContract.deleteDocument(resolver, uri) }"))
         assertTrue(remove, remove.contains("} catch (e: Exception) {"))
-        val size = function(picked, "private fun sizeOf(resolver: ContentResolver, uri: Uri): Long? =")
+        val size = function(picked, "internal fun sizeOf(resolver: ContentResolver, uri: Uri): Long? =")
         assertTrue(size, size.contains("arrayOf(DocumentsContract.Document.COLUMN_SIZE)"))
     }
 }

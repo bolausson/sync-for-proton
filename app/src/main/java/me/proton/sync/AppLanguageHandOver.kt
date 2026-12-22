@@ -1,10 +1,12 @@
 package me.proton.sync
 
 import android.app.Activity
+import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Bundle
 import android.os.LocaleList
 import android.os.Build
 import androidx.preference.PreferenceManager
@@ -84,11 +86,45 @@ internal object AppLanguageHandOver {
     private var realigned = false
 
     /**
-     * Android 13 and later, for a screen created again from its saved state: a screen's record takes the app's language
-     * once, when it is first created, and Android updates the records of the running app only. One kept while the app
-     * was not running (it came back from Recents) can show a language the app no longer has: the sign-in screen above
-     * it applied a restored one (ImportManager.applyPendingLanguage), or the user picked one in Android's own settings
-     * meanwhile. Setting Android's list again makes Android restart the screen in it.
+     * Every screen of the app that is created again from its saved state gets [realignRestoredScreen] once its own
+     * onCreate is done (2.2.10, B-026). 2.2.3 called it from the settings screen alone, so the sign-in screen, the log
+     * viewer, the backup settings, the contact filter list and its editor and the licences came back from Recents in
+     * the old language and kept it until they were left. After onCreate, so that a screen which finishes there (the
+     * sign-in screen opening settings in its place, a verification screen the app outlived) is left alone: it goes
+     * away anyway, Android does not restart a finishing screen, and a request made for it would use up the one turn
+     * that the next stale screen needs (no restored screen would come back to match and give it back). A screen that
+     * applied a restored language as it started (ImportManager.applyPendingLanguage) is restarted by Android in that
+     * language already; setting the same list once more changes nothing there. Registered by ProtonSyncApp before any
+     * activity can start; on every Android version, since [realignRestoredScreen] itself does nothing below 13.
+     */
+    val restoredScreens: Application.ActivityLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
+            if (isRestoredScreen(savedInstanceState != null, activity.isFinishing)) realignRestoredScreen(activity)
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) = Unit
+        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityStopped(activity: Activity) = Unit
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) = Unit
+    }
+
+    /**
+     * Whether a screen just created is one [restoredScreens] checks: created again from its saved state ([restored]:
+     * back from Recents after the app ended, or after a rotation or another change Android restarts screens for) and
+     * not [finishing] already. A screen created anew takes the app's language when Android creates its record, so it
+     * cannot be stale.
+     */
+    internal fun isRestoredScreen(restored: Boolean, finishing: Boolean): Boolean = restored && !finishing
+
+    /**
+     * Android 13 and later, for a screen created again from its saved state ([restoredScreens]): a screen's record takes
+     * the app's language once, when it is first created, and Android updates the records of the running app only. One
+     * kept while the app was not running (it came back from Recents) can show a language the app no longer has: the
+     * sign-in screen above it applied a restored one (ImportManager.applyPendingLanguage), or the user picked one in
+     * Android's own settings meanwhile. Setting Android's list again makes Android restart the screen in it.
      *
      * Android's own setting is the only reference: the app's process takes its language from the screen on top, so
      * the application context and the system resources show the stale language too. The screen is compared with

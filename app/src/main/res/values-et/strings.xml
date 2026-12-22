@@ -43,6 +43,9 @@
     <string name="exclude_external_calendars_title">V\u00e4lista v\u00e4lised kalendrid</string>
     <string name="exclude_external_calendars_summary">J\u00e4ta vahele tellitud/imporditud kalendrid (nt Google)</string>
     <string name="label_expand">Laienda</string>
+    <string name="label_collapse">Ahenda</string>
+    <string name="label_state_expanded">Laiendatud</string>
+    <string name="label_state_collapsed">Ahendatud</string>
     <string name="label_display_name">Kuvatav nimi</string>
     <string name="label_fallback_full_sync">Varukoopia t\u00e4iss\u00fcnkroonimine</string>
     <string name="label_notify_on_failure">T\u00f5rke korral teavita</string>
@@ -95,7 +98,6 @@
     <string name="label_sync_disabled">S\u00fcnkroonimine keelatud</string>
     <string name="label_never">Mitte kunagi</string>
     <string name="label_off">V\u00e4ljas</string>
-    <string name="label_all">K\u00f5ik</string>
     <string name="label_manual_only">Ainult k\u00e4sitsi</string>
     <string name="label_sync_mode_all">K\u00f5ik s\u00fcndmused</string>
     <string name="label_sync_mode_custom">Kohandatud vahemik</string>
@@ -103,6 +105,7 @@
     <string name="dialog_message_display_name">Valige sellele kontole uus kuvatav nimi. Seda kasutatakse men\u00fc\u00fcs Seaded \u2192 Halda kontosid ja kontakti \u201eKonto\u201c alapealkirjana.</string>
     <string name="dialog_hint_display_name">Kuvatav nimi</string>
     <string name="toast_display_name_blank">Kuvatav nimi ei saa olla t\u00fchi.</string>
+    <string name="error_display_name_colon">Kuvatav nimi ei tohi sisaldada koolonit (:).</string>
     <string name="toast_display_name_taken">Konto nimega \"%s\" on juba olemas.</string>
     <string name="toast_display_name_renamed">Kuvatav nimi muudetud: \"%s\".</string>
     <string name="toast_display_name_failed">Kuvatava nime uuendamine eba\u00f5nnestus. Proovige uuesti.</string>
@@ -125,9 +128,8 @@
     <string name="btn_local_to_remote">Kohalik \u2192 Server</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">T\u00fchista</string>
-    <string name="dialog_message_enter_value">Sisestage v\u00e4\u00e4rtus \u00fchikutes %s:</string>
-    <string name="label_days">p\u00e4eva</string>
-    <string name="label_minutes">minutit</string>
+    <string name="dialog_message_enter_days">Sisestage päevade arv:</string>
+    <string name="hint_custom_days">nt %1$d</string>
     <string name="toast_contacts_sync_started">Kontaktide s\u00fcnkroonimine alustatud</string>
     <string name="toast_calendar_sync_started">Kalendri s\u00fcnkroonimine alustatud</string>
     <string name="toast_sync_started">S\u00fcnkroonimine alustatud</string>
@@ -152,6 +154,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d minut</item>
         <item quantity="other">%d minutit</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d tund</item>
+        <item quantity="other">%d tundi</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">S\u00fcnkroonimise t\u00f5rked</string>
@@ -211,6 +217,8 @@
     <string name="error_captcha_cancelled">Kinnitamine tühistatud</string>
     <string name="toast_logs_copied">Logid kopeeritud l\u00f5ikelauale</string>
     <string name="toast_export_failed">Eksport eba\u00f5nnestus: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Selles telefonis ei ole rakendust, millega faili või kausta valida. Lubage Androidi seadetes rakendus Failid ja proovige seejärel uuesti.</string>
     <string name="error_log_share_restart">Android hoiab endiselt selle rakenduse vana kirjet, seega ei saa silumislogi jagada. Taaskäivitage telefon ja proovige seejärel uuesti.</string>
     <string name="toast_log_saved">Logi salvestatud</string>
     <string name="toast_save_failed">Salvestamine ebaõnnestus: %s</string>
@@ -454,7 +462,8 @@
     <string name="backup_run_now">Varunda kohe</string>
     <string name="backup_running">Varundamine…</string>
     <string name="backup_last_never">Varukoopiat pole veel.</string>
-    <string name="backup_last_run">Viimane varukoopia: %1$s, %2$s</string>
+    <string name="backup_last_run">Viimane varukoopia: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Viimane varukoopia: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Ajastatud varundamine jäeti %1$s vahele: Androidi automaatne sünkroonimine on väljas</string>
     <string name="backup_decrypt_action">Dekrüpteeri varukoopia…</string>
     <string name="backup_decrypt_body">Valige krüpteeritud varukoopia fail (.gpg) ja sisestage selle parool. Sisu salvestatakse dekrüpteerituna teie varukoopiate kausta.</string>
@@ -478,6 +487,16 @@
     </plurals>
     <string name="backup_result_skipped">Vahele jäetud: allikas ei tagastanud andmeid, seega säilitati viimane korras varukoopia.</string>
     <string name="backup_result_failed">Varundamine ebaõnnestus: %1$s</string>
+    <string name="backup_result_failed_because">Varundamine ebaõnnestus. %1$s</string>
+    <string name="backup_failure_no_accounts">Ühtegi Proton kontot pole ühendatud.</string>
+    <string name="backup_failure_nothing_selected">Ei kalendreid ega kontakte pole valitud.</string>
+    <string name="backup_failure_nothing_read">Protonist ei õnnestunud midagi lugeda. Kontrollige sünkroonimise logisid ja proovige seejärel uuesti.</string>
+    <string name="backup_failure_nothing_found">Polnud midagi varundada.</string>
+    <string name="backup_failure_nothing_saved">Ühtegi kalendrit ega kontakti ei salvestatud.</string>
+    <string name="backup_failure_no_passphrase">Krüpteerimine on sisse lülitatud, kuid parooli pole määratud.</string>
+    <string name="backup_failure_passphrase_unreadable">See telefon ei saa enam teie varukoopia parooli lugeda. Määrake see uuesti.</string>
+    <string name="backup_failure_write_failed">Seda ei õnnestunud varukoopiate kausta salvestada.</string>
+    <string name="backup_failure_timeout">See võttis liiga kaua aega.</string>
     <string name="backup_result_folder_lost">Varukoopiate kaust pole enam ligipääsetav.</string>
     <string name="backup_notif_success_title">Varundamine lõpetatud</string>
     <string name="backup_notif_skipped_title">Varundamine vahele jäetud</string>
@@ -554,6 +573,7 @@
     <string name="notification_contacts_rejected_summary">Neid uusi kontakte kontol %1$s ei õnnestunud Protonisse salvestada. Praegu on need olemas ainult selles telefonis:</string>
     <string name="notification_contacts_rejected_unnamed">(nimeta)</string>
     <string name="notification_contacts_rejected_local_reason">seda ei õnnestunud selles telefonis üleslaadimiseks ette valmistada</string>
+    <string name="notification_events_rejected_date">Proton Calendar võtab vastu ainult sündmusi, mis algavad aastatel 1970 kuni 2037. See sündmus jääb telefoni muutmata kujul; muutke selle alguskuupäeva, et see sünkroonida.</string>
     <string name="notification_events_rejected_guests_create">külalisi saab kutsuda ainult teile kuuluvates kalendrites. Sündmus jäi ainult sellesse telefoni; eemaldage külalised või teisaldage see mõnda oma kalendrisse, et see sünkroonida.</string>
     <string name="notification_events_rejected_guests_update">külalistega sündmusi saab muuta ainult selle jagatud kalendri omanik, seega seda muudatust Protonisse ei salvestatud.</string>
     <string name="notification_events_rejected_delete">see konto ei saa seda Protonis kustutada, seega tuleb see järgmise sünkroonimisega sellesse telefoni tagasi.</string>
@@ -566,8 +586,18 @@
     <string name="notification_contacts_too_large_missing">pole selles telefonis</string>
     <string name="notification_contacts_delete_refused_title">Mõnda kontakti ei õnnestunud Protonis kustutada</string>
     <string name="notification_contacts_delete_refused_summary">Need kontaktid kontol %1$s kustutati selles telefonis, kuid Proton keeldus neid kustutamast. Need on endiselt olemas Protonis ja teie teistes seadmetes:</string>
+    <string name="notification_contacts_remove_failed_title">Mõnda kontakti ei õnnestunud sellest telefonist eemaldada</string>
+    <string name="notification_contacts_remove_failed_summary">Need kontaktid kontol %1$s ei ole enam Protonis, kuid see telefon ei suutnud neid eemaldada:</string>
     <string name="notification_events_delete_refused_title">Mõnda sündmust ei õnnestunud Protonis kustutada</string>
     <string name="notification_events_delete_refused_summary">Need sündmused kontol %1$s kustutati selles telefonis, kuid Proton keeldus neid kustutamast. Need on endiselt olemas Protonis ja teie teistes seadmetes:</string>
+    <string name="notification_events_download_failed_title">Mõnda sündmust ei õnnestunud alla laadida</string>
+    <string name="notification_events_download_failed_summary">Mõnda sündmust nendes kalendrites kontol %1$s ei õnnestunud alla laadida, nii et need puuduvad sellest telefonist või on siin vanemas versioonis. Need on endiselt olemas Protonis ja teie teistes seadmetes:</string>
+    <string name="notification_events_remove_failed_title">Mõnda sündmust ei õnnestunud sellest telefonist eemaldada</string>
+    <string name="notification_events_remove_failed_summary">Need sündmused kontol %1$s ei ole enam Protonis, kuid see telefon ei suutnud neid eemaldada:</string>
+    <string name="notification_contacts_edit_refused_title">Mõnda kontaktide muudatust ei õnnestunud Protonisse salvestada</string>
+    <string name="notification_contacts_edit_refused_summary">Neid kontakte kontol %1$s muudeti selles telefonis, kuid muudatusi ei õnnestunud Protonisse salvestada, seega on Protonis ja teie teistes seadmetes endiselt eelmine versioon. See telefon proovib igal sünkroonimisel uuesti:</string>
+    <string name="notification_events_upload_refused_title">Mõnda sündmuste muudatust ei õnnestunud Protonisse salvestada</string>
+    <string name="notification_events_upload_refused_summary">Need sündmused kontol %1$s loodi või muudeti selles telefonis, kuid muudatusi ei õnnestunud Protonisse salvestada, seega pole neid muudatusi Protonis ega teie teistes seadmetes. See telefon proovib igal sünkroonimisel uuesti:</string>
     <string name="notification_conflict_title">Sündmust muudeti kahes kohas</string>
     <string name="notification_conflict_body">„%1$s“ muudeti selles telefonis ja Proton Calendaris. Millist versiooni soovite säilitada?</string>
     <string name="notification_conflict_body_shared">„%1$s“ muudeti selles telefonis ja kasutaja %2$s poolt Proton Calendaris. Oma versiooni säilitamine asendab tema oma.</string>
@@ -808,5 +838,36 @@
     <string name="sfp_hero_subtitle_sync_off">Sünkroonimine jääb välja lülitatuks, kuni aktiivset tellimust pole. Vaadake ülal jaotist Tellimus.</string>
 
     <string name="toast_resync_skipped">Pole midagi sünkroonida: sünkroonimine on välja lülitatud (%1$s)</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Sünkroonimine on peatunud selles telefonis</string>
+    <string name="recovery_notification_text">Avage rakendus, et näha, mida saate teha.</string>
+    <string name="recovery_text_lost">Android on kaotanud võtme, millega avatakse selle rakenduse andmed. Seda juhtub harva, kuid pärast süsteemivärskendust võib see ette tulla.</string>
+    <string name="recovery_text_not_answering">Rakendus ei saa praegu oma andmeid avada, sest Androidi turvaline salvestusruum ei reageeri. Taaskäivitage telefon ja avage seejärel rakendus uuesti.</string>
+    <string name="recovery_text_incomplete">Rakendus ei saa oma andmeid avada, sest see pole täielikult installitud. Installige rakendus uuesti sealt, kust selle saite, kuid ärge seda enne desinstallige.</string>
+    <string name="recovery_not_affected">Teie kontaktid ja sündmused on jäänud puutumata. Need on endiselt selles telefonis ja teie Protoni kontol ning midagi ei muutu enne, kui olete otsuse teinud.</string>
+    <string name="recovery_not_affected_waiting">Teie kontaktid ja sündmused on jäänud puutumata. Need on endiselt selles telefonis ja sünkroonimine hakkab uuesti tööle niipea, kui salvestusruum reageerib.</string>
+    <string name="recovery_nothing_waiting">Selles telefonis ei ole muudatusi, mis ootaksid Protonisse saatmist.</string>
+    <string name="recovery_not_on_proton">Selles telefonis muudetud, kuid Protonisse veel saatmata: %1$s.</string>
+    <string name="recovery_cannot_tell">Rakendus ei saa kindlaks teha, kas kõik on Protonis olemas.</string>
+    <string name="recovery_only_here">Mõned kontaktid, sündmused või nende üksikasjad on olemas ainult selles telefonis ja jäävad siia alles.</string>
+    <string name="recovery_copy_title">Salvestage esmalt koopia</string>
+    <string name="recovery_copy_text">Selles telefonis olevad Protoni kontaktid ja sündmused failidena, mida saab importida teistesse rakendustesse ja Protonisse. Neid on vaja ainult siis, kui hiljem on midagi puudu. Failid ei ole krüpteeritud.</string>
+    <string name="recovery_copy_contacts">Salvesta kontaktid</string>
+    <string name="recovery_copy_events">Salvesta sündmused</string>
+    <string name="recovery_saving">Salvestamine…</string>
+    <string name="recovery_saved">Salvestatud: %1$s.</string>
+    <string name="recovery_not_saved">Ei õnnestunud salvestada: %1$s.</string>
+    <string name="recovery_too_large">See fail on Protonisse importimiseks liiga suur. Teised rakendused võivad selle siiski vastu võtta.</string>
+    <string name="recovery_unfinished">Viimase koopia salvestamine jäi pooleli ja selle faili ei saa kasutada. Salvestage koopia uuesti.</string>
+    <string name="recovery_no_permission">Rakendus vajab nende lugemiseks luba. Loa saate anda Androidi seadetes selle rakenduse juures.</string>
+    <string name="recovery_setup_title">Logige uuesti sisse</string>
+    <string name="recovery_setup_text">Pärast sisselogimist laadib rakendus kõik Protonist alla. Teie kontaktid ja sündmused jäävad sel ajal telefoni alles. Kontaktid võivad mõne minuti vältel olla topelt. Rakenduse seaded säilivad.</string>
+    <string name="recovery_setup_button">Logi uuesti sisse</string>
+    <string name="recovery_setup_question">Kas logida uuesti sisse?</string>
+    <string name="recovery_setup_uploaded_later">Need muudatused laaditakse üles pärast sisselogimist.</string>
+    <string name="recovery_setup_contact_twice">Selles telefonis muudetud kontakt võib pärast seda olla topelt. Sel juhul kustutage neist see, mida te ei vaja. Selles telefonis kustutatud kontakt tuleb tagasi.</string>
+    <string name="recovery_try_again">Proovi uuesti</string>
+
     <string name="plural_rules_language">et</string>
 </resources>

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
 
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton Calendar</string>
@@ -8,7 +13,7 @@
     <string name="hint_username">E-mail of gebruikersnaam</string>
     <string name="hint_password">Wachtwoord</string>
     <string name="btn_sign_in">Aanmelden</string>
-    <string name="sync_interval_title">Synchronisatie-interval</string>
+    <string name="sync_interval_title">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie-interval</string>
     <string name="settings_title">Instellingen</string>
     <string name="error_login_failed">Aanmelden mislukt. Controleer uw inloggegevens.</string>
     <string name="error_empty_credentials">Voer gebruikersnaam en wachtwoord in.</string>
@@ -38,37 +43,40 @@
     <string name="error_login_unexpected">Aanmelden mislukt door een onverwachte fout (%1$s). Probeer het opnieuw.</string>
     <string name="sync_contacts">Contacten</string>
     <string name="sync_calendar">Agenda</string>
-    <string name="calendar_timeframe_title">Synchronisatiebereik agenda</string>
-    <string name="calendar_timeframe_past_title">Afgelopen gebeurtenissen</string>
-    <string name="calendar_timeframe_future_title">Toekomstige gebeurtenissen</string>
+    <string name="calendar_timeframe_title">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie\u00ADbe\u00ADreik agenda</string>
+    <string name="calendar_timeframe_past_title">Af\u00ADge\u00ADlo\u00ADpen ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
+    <string name="calendar_timeframe_future_title">Toe\u00ADkom\u00ADsti\u00ADge ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
     <string name="exclude_external_calendars_title">Externe agenda\'s uitsluiten</string>
     <string name="exclude_external_calendars_summary">Geabonneerde/ge\u00efmporteerde agenda\'s overslaan (bijv. van Google)</string>
 
     <string name="label_expand">Uitvouwen</string>
-    <string name="label_display_name">Weergavenaam</string>
+    <string name="label_collapse">Samenvouwen</string>
+    <string name="label_state_expanded">Uitgevouwen</string>
+    <string name="label_state_collapsed">Samengevouwen</string>
+    <string name="label_display_name">Weer\u00ADga\u00ADve\u00ADnaam</string>
     <string name="label_fallback_full_sync">Volledige synchronisatie als terugval</string>
     <string name="label_notify_on_failure">Melding bij fout</string>
     <string name="label_notify_in_progress">Melding tonen tijdens synchronisatie</string>
-    <string name="btn_sync_contacts">Contacten synchroniseren</string>
+    <string name="btn_sync_contacts">Contacten syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="label_include_external_calendars">Externe agenda\'s opnemen</string>
-    <string name="label_poll_attendee_status">Deelnemersstatus opvragen</string>
-    <string name="label_send_email_invites">E-mailuitnodigingen verzenden</string>
+    <string name="label_poll_attendee_status">Deel\u00ADne\u00ADmers\u00ADsta\u00ADtus opvragen</string>
+    <string name="label_send_email_invites">E-mail\u00ADuit\u00ADno\u00ADdi\u00ADgin\u00ADgen verzenden</string>
     <string name="label_send_email_updates">E-mailupdates verzenden</string>
-    <string name="label_send_email_cancellations">E-mailannuleringen verzenden</string>
-    <string name="label_invite_subject_include_title">Evenementnaam opnemen in onderwerp van uitnodiging</string>
-    <string name="btn_sync_calendar">Agenda synchroniseren</string>
-    <string name="btn_sync_all_now">Alles nu synchroniseren</string>
+    <string name="label_send_email_cancellations">E-mail\u00ADan\u00ADnu\u00ADle\u00ADrin\u00ADgen verzenden</string>
+    <string name="label_invite_subject_include_title">Eve\u00ADne\u00ADment\u00ADnaam opnemen in onderwerp van uitnodiging</string>
+    <string name="btn_sync_calendar">Agenda syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
+    <string name="btn_sync_all_now">Alles nu syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="label_long_press_hint">Houd een synchronisatieknop ingedrukt voor een volledige hersynchronisatie</string>
     <string name="btn_reauthenticate">Opnieuw verifi\u00ebren</string>
     <string name="btn_remove">Verwijderen</string>
 
     <string name="btn_add_another_account">Nog een Proton-account toevoegen</string>
-    <string name="btn_sync_all_accounts">Alle accounts synchroniseren</string>
-    <string name="btn_sync_now">Synchroniseren</string>
+    <string name="btn_sync_all_accounts">Alle accounts syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
+    <string name="btn_sync_now">Syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="label_sync_all_long_press_hint">Houd ingedrukt voor een volledige hersynchronisatie</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Volledige hersynchronisatie (%1$d account)</item>
-        <item quantity="other">Volledige hersynchronisatie (%1$d accounts)</item>
+        <item quantity="one">Volledige her\u00ADsyn\u00ADchro\u00ADni\u00ADsa\u00ADtie (%1$d account)</item>
+        <item quantity="other">Volledige her\u00ADsyn\u00ADchro\u00ADni\u00ADsa\u00ADtie (%1$d accounts)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Kies synchronisatierichting voor alle accounts:\n\nExtern → Lokaal: Lokale gegevens verwijderen en opnieuw downloaden van Proton.\n\nLokaal → Extern: Alle lokale gegevens uploaden naar Proton (overschrijft extern).</string>
     <plurals name="toast_sync_all_started">
@@ -77,8 +85,8 @@
     </plurals>
     <string name="label_background_sync_title">Synchronisatie op de achtergrond werkt niet?</string>
     <string name="btn_open_battery_settings">Batterij-instellingen openen</string>
-    <string name="btn_view_sync_logs">Synchronisatielogboek bekijken</string>
-    <string name="label_verbose_logging_title">Uitgebreide logboekregistratie</string>
+    <string name="btn_view_sync_logs">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie\u00ADlog\u00ADboek bekijken</string>
+    <string name="label_verbose_logging_title">Uitgebreide log\u00ADboek\u00ADre\u00ADgi\u00ADstra\u00ADtie</string>
     <string name="label_file_logging_title">Logboek opslaan in een bestand</string>
     <string name="label_timezone_updates_title">Tijdzones online bijwerken</string>
     <string name="sfp_timezone_updates_summary">Wanneer ingeschakeld, komen actuele tijdzoneregels van www.tzurl.org, dat uw IP-adres en de tijdzones van uw afspraken ziet. Wanneer uitgeschakeld, worden de tijdzonegegevens van de telefoon gebruikt.</string>
@@ -91,8 +99,8 @@
     <string name="send_report_chooser_title">Rapport verzenden</string>
     <string name="toast_send_report_failed">Kan e-mailapp niet openen: %s</string>
 
-    <string name="title_sync_logs">Synchronisatielog</string>
-    <string name="btn_auto_scroll">Automatisch scrollen</string>
+    <string name="title_sync_logs">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie\u00ADlog</string>
+    <string name="btn_auto_scroll">Au\u00ADto\u00ADma\u00ADtisch scrol\u00ADlen</string>
 
     <string name="btn_sign_in_with_proton">Aanmelden met Proton</string>
     <string name="label_authentication_required">Verificatie vereist</string>
@@ -100,39 +108,38 @@
     <string name="label_sync_disabled">Synchronisatie uitgeschakeld</string>
     <string name="label_never">Nooit</string>
     <string name="label_off">Uit</string>
-    <string name="label_all">Alles</string>
-    <string name="label_sync_mode_all">Alle gebeurtenissen</string>
+    <string name="label_sync_mode_all">Alle ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
     <string name="label_sync_mode_custom">Aangepast bereik</string>
-    <string name="label_manual_only">Alleen handmatig</string>
-    <string name="dialog_title_display_name">Weergavenaam</string>
+    <string name="label_manual_only">Alleen hand\u00ADma\u00ADtig</string>
+    <string name="dialog_title_display_name">Weer\u00ADga\u00ADve\u00ADnaam</string>
     <string name="dialog_message_display_name">Kies een nieuwe weergavenaam voor dit account. Wordt gebruikt in Instellingen → Accounts beheren en in de ondertitel „Account“ van het contact.</string>
     <string name="dialog_hint_display_name">Weergavenaam</string>
     <string name="toast_display_name_blank">Weergavenaam mag niet leeg zijn.</string>
+    <string name="error_display_name_colon">Weergavenaam mag geen dubbele punt (:) bevatten.</string>
     <string name="toast_display_name_taken">Er bestaat al een account met de naam \"%s\".</string>
     <string name="toast_display_name_renamed">Weergavenaam gewijzigd in \"%s\".</string>
     <string name="toast_display_name_failed">Kan weergavenaam niet bijwerken. Probeer het opnieuw.</string>
-    <string name="dialog_title_display_name_recovery">Weergavenaam herstellen?</string>
+    <string name="dialog_title_display_name_recovery">Weer\u00ADga\u00ADve\u00ADnaam herstellen?</string>
     <string name="dialog_message_display_name_recovery">Uw aangepaste weergavenaam voor dit account is mogelijk overschreven bij een eerdere update. Nu instellen?</string>
     <string name="btn_set_display_name">Instellen</string>
     <string name="btn_skip">Overslaan</string>
     <string name="dialog_title_sync_failed">Synchronisatie mislukt</string>
     <string name="dialog_label_sync_last_failure">Laatste fout: %s</string>
     <string name="dialog_label_sync_reason">Reden: %s</string>
-    <string name="dialog_title_past_events">Afgelopen gebeurtenissen</string>
-    <string name="dialog_title_future_events">Toekomstige gebeurtenissen</string>
-    <string name="dialog_title_contacts_fallback">Volledige synchronisatie contacten als terugval</string>
-    <string name="dialog_title_calendar_fallback">Volledige synchronisatie agenda als terugval</string>
+    <string name="dialog_title_past_events">Afgelopen ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
+    <string name="dialog_title_future_events">Toekomstige ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
+    <string name="dialog_title_contacts_fallback">Vol\u00ADle\u00ADdi\u00ADge syn\u00ADchro\u00ADni\u00ADsa\u00ADtie con\u00ADtac\u00ADten als terugval</string>
+    <string name="dialog_title_calendar_fallback">Vol\u00ADle\u00ADdi\u00ADge syn\u00ADchro\u00ADni\u00ADsa\u00ADtie agenda als terugval</string>
     <string name="dialog_title_remove_account">Account verwijderen</string>
     <string name="dialog_message_remove_account">%s verwijderen?\n\nAlle gesynchroniseerde contacten en agendagebeurtenissen worden van dit apparaat verwijderd.</string>
-    <string name="dialog_title_full_resync">Volledige hersynchronisatie (%s)</string>
+    <string name="dialog_title_full_resync">Volledige her\u00ADsyn\u00ADchro\u00ADni\u00ADsa\u00ADtie (%s)</string>
     <string name="dialog_message_full_resync">Kies synchronisatierichting:\n\nExtern → Lokaal: Lokale %1$s verwijderen en opnieuw downloaden van Proton.\n\nLokaal → Extern: Alle lokale %2$s uploaden naar Proton (overschrijft extern).</string>
     <string name="btn_remote_to_local">Extern → Lokaal</string>
     <string name="btn_local_to_remote">Lokaal → Extern</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Annuleren</string>
-    <string name="dialog_message_enter_value">Voer waarde in %s in:</string>
-    <string name="label_days">dagen</string>
-    <string name="label_minutes">minuten</string>
+    <string name="dialog_message_enter_days">Voer het aantal dagen in:</string>
+    <string name="hint_custom_days">bijv. %1$d</string>
     <string name="toast_contacts_sync_started">Synchronisatie van contacten gestart</string>
     <string name="toast_calendar_sync_started">Synchronisatie van agenda gestart</string>
     <string name="toast_sync_started">Synchronisatie gestart</string>
@@ -157,6 +164,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d minuut</item>
         <item quantity="other">%d minuten</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d uur</item>
+        <item quantity="other">%d uur</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
 
@@ -211,7 +222,7 @@
     <string name="notification_decrypt_failed_title">Sync for Proton: Kan gegevens niet ontgrendelen</string>
     <string name="notification_decrypt_failed_message">Kan %s niet ontsleutelen. Tik om opnieuw aan te melden: mogelijk moet u uw mailbox-wachtwoord invoeren.</string>
 
-    <string name="dialog_title_account_name">Weergavenaam account</string>
+    <string name="dialog_title_account_name">Weer\u00ADga\u00ADve\u00ADnaam account</string>
     <string name="dialog_message_account_name">Kies een naam voor dit account. Deze wordt weergegeven in Android-instellingen en contacten.</string>
     <string name="btn_continue">Doorgaan</string>
     <string name="toast_signed_in_as">Aangemeld als %s</string>
@@ -220,13 +231,15 @@
 
     <string name="toast_logs_copied">Logboek gekopieerd naar klembord</string>
     <string name="toast_export_failed">Exporteren mislukt: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Op deze telefoon staat geen app om een bestand of map te kiezen. Zet de app Bestanden aan in de Android-instellingen en probeer het daarna opnieuw.</string>
     <string name="error_log_share_restart">Android bewaart nog een oude registratie van deze app, dus het debuglogboek kan niet worden gedeeld. Start de telefoon opnieuw op en probeer het daarna nog eens.</string>
     <string name="toast_log_saved">Logboek opgeslagen</string>
     <string name="toast_save_failed">Opslaan mislukt: %s</string>
     <string name="label_export_logs_chooser">Logboek exporteren</string>
 
     <string name="label_language">Taal</string>
-    <string name="label_language_auto">Automatisch (systeemstandaard)</string>
+    <string name="label_language_auto">Au\u00ADto\u00ADma\u00ADtisch (sys\u00ADteem\u00ADstan\u00ADdaard)</string>
 
     <string name="label_subscription">Abonnement</string>
     <string name="label_subscription_none">Synchronisatie staat uit. 7 dagen gratis, daarna start de facturering tenzij u annuleert.</string>
@@ -271,7 +284,7 @@
         <item>6 maanden</item>
         <item>1 jaar</item>
         <item>2 jaar</item>
-        <item>Aangepast (dagen)…</item>
+        <item>Aan\u00ADge\u00ADpast (dagen)…</item>
     </string-array>
 
     <string-array name="calendar_future_entries">
@@ -279,7 +292,7 @@
         <item>6 maanden</item>
         <item>1 jaar</item>
         <item>2 jaar</item>
-        <item>Aangepast (dagen)…</item>
+        <item>Aan\u00ADge\u00ADpast (dagen)…</item>
     </string-array>
 
     <string-array name="sync_interval_entries">
@@ -291,7 +304,7 @@
         <item>6 uur</item>
         <item>12 uur</item>
         <item>24 uur</item>
-        <item>Alleen handmatig</item>
+        <item>Alleen hand\u00ADma\u00ADtig</item>
     </string-array>
 
     <string name="btn_info_dismiss">Begrepen</string>
@@ -306,9 +319,9 @@
     <string name="info_sync_calendar_body">Wanneer ingeschakeld, synchroniseren uw Proton-agenda\'s naar de agenda van Android, zodat afspraken verschijnen in Google Calendar, Samsung Calendar en elke andere agenda-app. In twee richtingen: bewerkingen die u op de telefoon maakt, worden teruggeüpload naar Proton voor elke agenda die u kunt bewerken, ook agenda\'s die anderen met u delen.</string>
     <string name="info_include_external_calendars_body">Proton kan geabonneerde agenda\'s (bijv. een externe ICS-feed) en feestdagenagenda\'s bevatten. Deze zijn alleen-lezen aan de kant van Proton. Wanneer uitgeschakeld, slaat de app ze over en synchroniseert alleen uw eigen bewerkbare agenda\'s. Schakel in als u wilt dat die alleen-lezen agenda\'s ook op uw telefoon worden weerspiegeld.</string>
     <string name="info_sync_mode_body">\"Alle gebeurtenissen\" synchroniseert uw volledige agendageschiedenis en alle toekomstige afspraken, het beste als u alles op uw telefoon wilt (de eerste synchronisatie van een grote agenda kan enkele minuten duren). \"Aangepast bereik\" houdt grote agenda\'s snel door alleen een venster van dagen rond vandaag te synchroniseren: hun afspraken buiten het venster worden niet gedownload, en afspraken die al op deze telefoon staan, blijven bewaard, tenzij \"Oudere gebeurtenissen van deze telefoon verwijderen\" voor hun agenda is ingeschakeld. Kleine agenda\'s worden altijd volledig gesynchroniseerd.</string>
-    <string name="label_trim_old_events">Oudere gebeurtenissen van deze telefoon verwijderen</string>
+    <string name="label_trim_old_events">Ou\u00ADde\u00ADre ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen van deze te\u00ADle\u00ADfoon ver\u00ADwij\u00ADde\u00ADren</string>
     <string name="info_trim_old_events_body">In de agenda\'s die u kiest, worden gebeurtenissen die meer dan een dag voor het begin van uw bereik zijn geëindigd, bij de volgende synchronisatie van deze telefoon verwijderd, en latere zodra ze even oud zijn. Ze blijven in uw Proton-account staan en daar wordt niets gewist. Back-ups van uw eigen agenda\'s worden vanuit Proton gemaakt, dus daarin staan ze nog; van geabonneerde agenda\'s en feestdagenagenda\'s wordt geen back-up gemaakt. Een terugkerende gebeurtenis blijft met alle eerdere datums staan zolang die tot in uw bereik doorloopt of geen einddatum heeft, omdat de telefoon een terugkerende gebeurtenis als één item bewaart. Gebeurtenissen met wijzigingen die nog niet naar Proton zijn verzonden, blijven ook staan, net als gebeurtenissen die in de afgelopen 7 dagen zijn aangemaakt of voor het laatst zijn gewijzigd; daarbij is de versie op deze telefoon bepalend, niet het moment waarop deze telefoon die versie heeft gedownload. Alleen agenda\'s die te groot zijn om volledig te synchroniseren, kunnen worden gekozen, en gebeurtenissen na uw bereik worden nooit verwijderd. Om verwijderde gebeurtenissen terug te krijgen, kiest u een langer bereik of \"Alle gebeurtenissen\".</string>
-    <string name="trim_dialog_title">Oudere gebeurtenissen van deze telefoon verwijderen</string>
+    <string name="trim_dialog_title">Oudere ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen van deze telefoon verwijderen</string>
     <string name="trim_dialog_intro">Kies de agenda\'s die u wilt opschonen. Gebeurtenissen die vóór %1$s zijn geëindigd, worden bij de volgende synchronisatie van deze telefoon verwijderd, en latere zodra ze even oud zijn. Ze blijven in uw Proton-account staan. Een terugkerende gebeurtenis die na die datum doorloopt, blijft met alle datums staan.</string>
     <plurals name="trim_calendar_count">
         <item quantity="one">Maximaal %1$d gebeurtenis te verwijderen</item>
@@ -327,7 +340,7 @@
     </plurals>
     <string name="trim_dialog_save">Opslaan</string>
     <string name="trim_read_failed">De agenda\'s op deze telefoon konden niet worden gelezen, dus er is niets gewijzigd.</string>
-    <string name="label_default_calendar">Standaardagenda</string>
+    <string name="label_default_calendar">Stan\u00ADdaard\u00ADagen\u00ADda</string>
     <string name="info_default_calendar_body">Nieuwe gebeurtenissen komen in Proton in uw standaardagenda terecht, en deze telefoon markeert die als hoofdagenda van het account. Wijzigt u deze hier, dan wordt die ook in Proton gewijzigd, zodat Proton op het web, de apps van Proton en uitnodigingen die u in Proton Mail beantwoordt, de nieuwe gebruiken. Alleen een actieve eigen agenda kan de standaardagenda zijn, geen gedeelde, geabonneerde of feestdagenagenda.</string>
     <string name="default_calendar_connecting">Verbinding maken met Proton…</string>
     <string name="default_calendar_changed">Standaardagenda gewijzigd</string>
@@ -345,11 +358,11 @@
     <string name="notification_new_event_hold_publish">Vrijgeven</string>
     <plurals name="label_new_event_holds">
         <item quantity="one">%d gebeurtenis wacht op uw keuze</item>
-        <item quantity="other">%d gebeurtenissen wachten op uw keuze</item>
+        <item quantity="other">%d ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen wachten op uw keuze</item>
     </plurals>
     <plurals name="label_new_event_kept">
         <item quantity="one">%d gebeurtenis alleen op deze telefoon bewaard</item>
-        <item quantity="other">%d gebeurtenissen alleen op deze telefoon bewaard</item>
+        <item quantity="other">%d ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen alleen op deze telefoon bewaard</item>
     </plurals>
     <plurals name="notification_new_event_hold_more">
         <item quantity="one">Nog %d gebeurtenis wacht op uw keuze</item>
@@ -367,7 +380,7 @@
     <string name="info_file_logging_body">Schrijft het app-logboek naar een tekstbestand met tijdstempel (sync-for-proton-log-….txt) in een map die u kiest. Verder bewaart de app het logboek alleen in het geheugen, dus zet dit aan om een moeilijk reproduceerbaar probleem vast te leggen. Bij elke start van de app wordt een nieuw bestand aangemaakt. De app vervangt e-mailadressen daarin door korte codes, maar het bestand kan account- en agendanamen bevatten, dus deel het alleen met de ontwikkelaar. Laat uit voor normaal gebruik.</string>
     <string name="info_timezone_updates_text">De tijden van afspraken hangen af van tijdzoneregels, en landen veranderen die regels af en toe. Android bewaart ze in de tijdzonegegevens van de telefoon, die met systeemupdates binnenkomen. Een telefoon die ze niet meer krijgt, bijvoorbeeld met een oudere Android-versie of zonder Google Play-systeemupdates, houdt de oude regels, en afspraken op plekken waar de regels sindsdien zijn veranderd, kunnen op de verkeerde tijd worden getoond.\n\nTijdzonegegevens op deze telefoon: versie %1$s\n\nWanneer uitgeschakeld (standaard), gebruikt de app de eigen tijdzonegegevens van de telefoon en wordt er niets naar www.tzurl.org verzonden.\n\nWanneer ingeschakeld, downloadt de app de actuele regels voor elke tijdzone die uw afspraken gebruiken van www.tzurl.org, een dienst van derden, hoogstens één keer per tijdzone telkens wanneer de app start, en gebruikt ze alleen als ze nieuwer zijn dan die van de telefoon. www.tzurl.org ziet dan uw IP-adres en de namen van die tijdzones, bijvoorbeeld Europe/Berlin. Verder wordt er niets over uw afspraken of accounts verzonden. Als www.tzurl.org niet bereikbaar is, worden de gegevens van de telefoon gebruikt. Terugkerende afspraken worden nog steeds met de gegevens van de telefoon berekend.\n\nNa een wijziging worden afspraken die al op de telefoon staan bij de volgende synchronisatie gecontroleerd en gecorrigeerd.</string>
     <string name="tz_data_version_unknown">onbekend</string>
-    <string name="tz_outdated_title">Tijdzonegegevens zijn verouderd</string>
+    <string name="tz_outdated_title">Tijd\u00ADzo\u00ADne\u00ADge\u00ADge\u00ADvens zijn verouderd</string>
     <string name="tz_outdated_body">De tijdzonegegevens van deze telefoon hebben versie %1$s en worden blijkbaar niet meer bijgewerkt. Afspraken op plekken die hun tijdregels sindsdien hebben veranderd, kunnen op de verkeerde tijd worden getoond.\n\nSchakel “%2$s” in om in plaats daarvan actuele regels van www.tzurl.org te gebruiken. De app stuurt dan verzoeken naar https://www.tzurl.org, dat uw IP-adres en de namen van de tijdzones van uw afspraken ziet, bijvoorbeeld Europe/Berlin. Verder wordt er niets over uw afspraken of accounts verzonden. Terugkerende afspraken worden nog steeds met de gegevens van de telefoon berekend.\n\nU kunt dit op elk moment op dit scherm wijzigen.</string>
     <string name="tz_outdated_turn_on">Inschakelen</string>
     <string name="tz_outdated_keep_off">Uit laten</string>
@@ -432,7 +445,7 @@
     <string name="notification_bulk_delete_keep">Behouden op Proton</string>
     <string name="notification_bulk_delete_delete">Verwijderen op Proton</string>
     <!-- Local data backup (calendars + contacts) -->
-    <string name="backup_data_title">Gegevensback-ups</string>
+    <string name="backup_data_title">Ge\u00ADge\u00ADvens\u00ADback-ups</string>
     <string name="backup_data_button">Agenda\'s &amp; contacten back-uppen…</string>
     <string name="backup_data_intro">Sla kopieën van uw Proton-agenda\'s en -contacten op in een map op dit apparaat, zodat u altijd een onafhankelijke kopie hebt die u kunt herstellen. Back-ups worden rechtstreeks uit Proton gelezen.</string>
     <string name="backup_enable_auto">Automatische back-ups</string>
@@ -469,7 +482,8 @@
     <string name="backup_run_now">Nu back-uppen</string>
     <string name="backup_running">Bezig met back-uppen…</string>
     <string name="backup_last_never">Nog geen back-up.</string>
-    <string name="backup_last_run">Laatste back-up: %1$s, %2$s</string>
+    <string name="backup_last_run">Laatste back-up: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Laatste back-up: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Geplande back-up op %1$s overgeslagen: de automatische synchronisatie van Android staat uit</string>
     <string name="backup_decrypt_action">Een back-up ontsleutelen…</string>
     <string name="backup_decrypt_body">Kies een versleuteld back-upbestand (.gpg) en voer het wachtwoord ervan in. De inhoud wordt ontsleuteld opgeslagen in uw back-upmap.</string>
@@ -493,6 +507,16 @@
     </plurals>
     <string name="backup_result_skipped">Overgeslagen: de bron retourneerde geen gegevens, dus de laatste goede back-up is behouden.</string>
     <string name="backup_result_failed">Back-up mislukt: %1$s</string>
+    <string name="backup_result_failed_because">Back-up mislukt. %1$s</string>
+    <string name="backup_failure_no_accounts">Er is geen Proton-account verbonden.</string>
+    <string name="backup_failure_nothing_selected">Er zijn geen agenda\'s of contacten geselecteerd.</string>
+    <string name="backup_failure_nothing_read">Er kon niets van Proton worden gelezen. Controleer het synchronisatielogboek en probeer het opnieuw.</string>
+    <string name="backup_failure_nothing_found">Er was niets om een back-up van te maken.</string>
+    <string name="backup_failure_nothing_saved">Er zijn geen agenda\'s of contacten opgeslagen.</string>
+    <string name="backup_failure_no_passphrase">Versleuteling is ingeschakeld, maar er is geen wachtwoord ingesteld.</string>
+    <string name="backup_failure_passphrase_unreadable">Deze telefoon kan uw back-upwachtwoord niet meer lezen. Stel het opnieuw in.</string>
+    <string name="backup_failure_write_failed">Opslaan in de back-upmap is niet gelukt.</string>
+    <string name="backup_failure_timeout">Het duurde te lang.</string>
     <string name="backup_result_folder_lost">Back-upmap is niet langer toegankelijk.</string>
     <string name="backup_notif_success_title">Back-up voltooid</string>
     <string name="backup_notif_skipped_title">Back-up overgeslagen</string>
@@ -508,7 +532,7 @@
     <string name="backup_reminder_proton_export">Proton-webexport</string>
     <string name="backup_reminder_later">Later</string>
     <string name="backup_reminder_dont_remind">Ik kies er bewust voor om geen back-ups te gebruiken. Herinner mij hier niet meer aan.</string>
-    <string name="backup_reminder_optout_title">Back-upherinneringen uitschakelen?</string>
+    <string name="backup_reminder_optout_title">Back-up\u00ADher\u00ADin\u00ADne\u00ADrin\u00ADgen uitschakelen?</string>
     <string name="backup_reminder_optout_body">Weet u zeker dat u geen back-ups wilt instellen? U bewaart dan geen eigen back-ups van uw agenda\'s en contacten, en wij herinneren u hier niet meer aan!</string>
     <string name="backup_reminder_optout_confirm">Ja, stop met herinneren</string>
     <string name="backup_reminder_optout_cancel">Nee, blijf mij herinneren</string>
@@ -522,8 +546,8 @@
         <item quantity="one">%1$d agenda-afspraak staat niet meer in Proton (%2$s). Om uw gegevens te beschermen is die nog NIET van deze telefoon verwijderd. Ook hier verwijderen of op de telefoon houden?</item>
         <item quantity="other">%1$d agenda-afspraken staan niet meer in Proton (%2$s). Om uw gegevens te beschermen zijn ze nog NIET van deze telefoon verwijderd. Ook hier verwijderen of op de telefoon houden?</item>
     </plurals>
-    <string name="remote_deletion_delete">Van telefoon verwijderen</string>
-    <string name="remote_deletion_keep">Op telefoon houden</string>
+    <string name="remote_deletion_delete">Van te\u00ADle\u00ADfoon ver\u00ADwij\u00ADde\u00ADren</string>
+    <string name="remote_deletion_keep">Op te\u00ADle\u00ADfoon hou\u00ADden</string>
     <!-- Redesigned settings UI: sections, status hero, quick tools, sign-in, first-run -->
     <string name="sfp_group_account">Account</string>
     <string name="sfp_group_contacts">Contacten</string>
@@ -534,24 +558,24 @@
     <string name="sfp_group_email_attendees">E-mail naar deelnemers</string>
     <string name="sfp_section_accounts">Accounts</string>
     <string name="sfp_section_app">App &amp; gegevens</string>
-    <string name="sfp_hero_ok">Alles is gesynchroniseerd</string>
-    <string name="sfp_hero_warn">Synchronisatie vereist aandacht</string>
+    <string name="sfp_hero_ok">Alles is ge\u00ADsyn\u00ADchro\u00ADni\u00ADseerd</string>
+    <string name="sfp_hero_warn">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie vereist aandacht</string>
     <string name="sfp_hero_subtitle_ok">Alle ingeschakelde accounts zijn bijgewerkt</string>
     <string name="sfp_hero_subtitle_warn">Een of meer accounts hebben een synchronisatie of aanmelding nodig</string>
-    <string name="sfp_sync_all_now">Alles nu synchroniseren</string>
+    <string name="sfp_sync_all_now">Alles nu syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="sfp_auto_sync_off">Automatische synchronisatie van Android staat uit: er wordt alleen handmatig gesynchroniseerd</string>
-    <string name="sfp_tile_logs">Synchronisatielogboek</string>
+    <string name="sfp_tile_logs">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie\u00ADlog\u00ADboek</string>
     <string name="sfp_tile_backup">Back-up</string>
     <string name="sfp_tile_battery">Batterij</string>
-    <string name="sfp_stat_contacts">contacten</string>
-    <string name="sfp_stat_events">gebeurtenissen</string>
+    <string name="sfp_stat_contacts">con\u00ADtac\u00ADten</string>
+    <string name="sfp_stat_events">ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
     <string name="sfp_login_title">Aanmelden bij Proton</string>
     <string name="sfp_login_subtitle">Uw wachtwoord wordt nooit naar Proton verzonden: aanmelden gebeurt met SRP.</string>
     <string name="sfp_login_reassurance">Protons eigen versleuteling · geen tracking</string>
     <string name="sfp_empty_title">Uw Proton-leven, op uw telefoon</string>
     <string name="sfp_empty_subtitle">Synchroniseer uw Proton-contacten en -agenda veilig met elke app op uw apparaat.</string>
-    <string name="sfp_empty_contacts_desc">Tweerichtingssynchronisatie van namen, nummers, foto\'s en groepen.</string>
-    <string name="sfp_empty_calendar_desc">Tweerichtingssynchronisatie van gebeurtenissen, herinneringen en herhalingen.</string>
+    <string name="sfp_empty_contacts_desc">Synchronisatie in beide richtingen van namen, nummers, foto\'s en groepen.</string>
+    <string name="sfp_empty_calendar_desc">Synchronisatie in beide richtingen van gebeurtenissen, herinneringen en herhalingen.</string>
     <string name="sfp_empty_private_title">Privacy by design</string>
     <string name="sfp_empty_private_desc">Protons eigen versleuteling. Geen analyse, geen tracking.</string>
     <string name="sfp_empty_connect">Proton-account verbinden</string>
@@ -570,6 +594,7 @@
     <string name="notification_contacts_rejected_summary">Deze nieuwe contacten op %1$s konden niet in Proton worden opgeslagen. Voorlopig staan ze alleen op deze telefoon:</string>
     <string name="notification_contacts_rejected_unnamed">(zonder naam)</string>
     <string name="notification_contacts_rejected_local_reason">kon op deze telefoon niet worden voorbereid voor uploaden</string>
+    <string name="notification_events_rejected_date">Proton Calendar neemt alleen gebeurtenissen aan die tussen 1970 en 2037 beginnen. Deze blijft ongewijzigd op deze telefoon staan; wijzig de begindatum om hem te synchroniseren.</string>
     <string name="notification_events_rejected_guests_create">gasten kunt u alleen uitnodigen in agenda\'s die van u zijn. De gebeurtenis staat alleen op deze telefoon; verwijder de gasten of verplaats hem naar een van uw eigen agenda\'s om hem te synchroniseren.</string>
     <string name="notification_events_rejected_guests_update">alleen de eigenaar van deze gedeelde agenda kan gebeurtenissen met gasten wijzigen, dus deze wijziging is niet in Proton opgeslagen.</string>
     <string name="notification_events_rejected_delete">dit account kan hem niet verwijderen in Proton, dus hij komt bij de volgende synchronisatie terug op deze telefoon.</string>
@@ -582,8 +607,18 @@
     <string name="notification_contacts_too_large_missing">niet op deze telefoon</string>
     <string name="notification_contacts_delete_refused_title">Sommige contacten konden niet in Proton worden verwijderd</string>
     <string name="notification_contacts_delete_refused_summary">Deze contacten op %1$s zijn op deze telefoon verwijderd, maar Proton heeft het verwijderen geweigerd. Ze staan nog steeds in Proton en op uw andere apparaten:</string>
+    <string name="notification_contacts_remove_failed_title">Sommige contacten konden niet van deze telefoon worden verwijderd</string>
+    <string name="notification_contacts_remove_failed_summary">Deze contacten op %1$s staan niet meer in Proton, maar deze telefoon kon ze niet verwijderen:</string>
     <string name="notification_events_delete_refused_title">Sommige gebeurtenissen konden niet in Proton worden verwijderd</string>
     <string name="notification_events_delete_refused_summary">Deze gebeurtenissen op %1$s zijn op deze telefoon verwijderd, maar Proton heeft het verwijderen geweigerd. Ze staan nog steeds in Proton en op uw andere apparaten:</string>
+    <string name="notification_events_download_failed_title">Sommige gebeurtenissen konden niet worden gedownload</string>
+    <string name="notification_events_download_failed_summary">Sommige gebeurtenissen in deze agenda\'s op %1$s konden niet worden gedownload, dus ze ontbreken op deze telefoon of staan er in een oudere versie op. Ze staan nog steeds in Proton en op uw andere apparaten:</string>
+    <string name="notification_events_remove_failed_title">Sommige gebeurtenissen konden niet van deze telefoon worden verwijderd</string>
+    <string name="notification_events_remove_failed_summary">Deze gebeurtenissen op %1$s staan niet meer in Proton, maar deze telefoon kon ze niet verwijderen:</string>
+    <string name="notification_contacts_edit_refused_title">Sommige wijzigingen in contacten konden niet in Proton worden opgeslagen</string>
+    <string name="notification_contacts_edit_refused_summary">Deze contacten op %1$s zijn op deze telefoon gewijzigd, maar de wijzigingen konden niet in Proton worden opgeslagen, dus Proton en uw andere apparaten hebben nog de vorige versie. Deze telefoon probeert het bij elke synchronisatie opnieuw:</string>
+    <string name="notification_events_upload_refused_title">Sommige wijzigingen in gebeurtenissen konden niet in Proton worden opgeslagen</string>
+    <string name="notification_events_upload_refused_summary">Deze gebeurtenissen op %1$s zijn op deze telefoon aangemaakt of gewijzigd, maar de wijzigingen konden niet in Proton worden opgeslagen, dus Proton en uw andere apparaten hebben ze niet. Deze telefoon probeert het bij elke synchronisatie opnieuw:</string>
     <string name="notification_conflict_title">Afspraak op twee plekken gewijzigd</string>
     <string name="notification_conflict_body">“%1$s” is op deze telefoon en in Proton Calendar bewerkt. Welke versie wilt u behouden?</string>
     <string name="notification_conflict_body_shared">“%1$s” is op deze telefoon bewerkt en door %2$s in Proton Calendar. Als u uw versie behoudt, vervangt u die van hem.</string>
@@ -608,18 +643,18 @@
     <string name="toast_log_too_large_to_copy">Het logboek is te groot om te kopiëren. Gebruik Delen of Opslaan.</string>
     <string name="label_log_filter_title">Sync of Alles</string>
     <string name="info_log_filter_body">Bepaalt welke regels op dit scherm verschijnen. Sync toont wat de synchronisatie heeft gedaan, plus alle waarschuwingen en fouten. Alles voegt de technische details toe: sleutels, aanmelden, netwerk en agenda-intern.\n\nDit verandert alleen wat u ziet. De app legt hoe dan ook alles vast, en Kopiëren, Opslaan en Delen sturen altijd het volledige debuglogboek.</string>
-    <string name="label_contact_filters">Welke contacten synchroniseren</string>
+    <string name="label_contact_filters">Welke con\u00ADtac\u00ADten syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="title_contact_filters">Contactfilters</string>
     <string name="info_contact_filters_body">Proton maakt een contact aan voor iedereen met wie u e-mailt, waardoor uw telefoon volloopt met vermeldingen die u nooit hebt toegevoegd. Regels bepalen welke contacten op deze telefoon terechtkomen. Ze worden op volgorde gecontroleerd en de eerste die past beslist, dus de volgorde is van belang. Wat geen enkele regel raakt, wordt afgehandeld door de instelling onderaan de lijst. Contacten worden nooit uit uw Proton-account verwijderd: een regel voorkomt alleen dat ze hierheen worden gekopieerd, en er wordt altijd gevraagd voordat er iets van de telefoon verdwijnt.</string>
-    <string name="contact_filters_value_all">Alle contacten</string>
+    <string name="contact_filters_value_all">Alle con\u00ADtac\u00ADten</string>
     <string name="contact_filters_value_filtered">Gefilterd</string>
     <string name="contact_filters_empty_title">Nog geen regels</string>
     <string name="contact_filters_empty_body">Elk contact in dit Proton-account synchroniseert naar uw telefoon. Voeg een regel toe om dat te wijzigen.</string>
-    <string name="contact_filters_add">Regel toevoegen</string>
-    <string name="contact_filters_templates">Een sjabloon gebruiken</string>
+    <string name="contact_filters_add">Regel toe\u00ADvoe\u00ADgen</string>
+    <string name="contact_filters_templates">Een sja\u00ADbloon ge\u00ADbrui\u00ADken</string>
     <string name="contact_filters_fallthrough">Al het overige</string>
-    <string name="contact_filters_action_sync">Synchroniseren</string>
-    <string name="contact_filters_action_exclude">Niet synchroniseren</string>
+    <string name="contact_filters_action_sync">Syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
+    <string name="contact_filters_action_exclude">Niet syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="contact_filters_direction_download">Van Proton</string>
     <string name="contact_filters_direction_upload">Naar Proton</string>
     <string name="contact_filters_direction_both">Beide richtingen</string>
@@ -643,7 +678,7 @@
     <string name="contact_filter_tpl_only_email_desc">Sluit contacten uit die niets anders hebben dan een e-mailadres, zelfs geen naam.</string>
     <string name="contact_filter_tpl_name_and_email">Contacten met alleen een naam en een e-mail</string>
     <string name="contact_filter_tpl_name_and_email_desc">Sluit contacten uit zonder telefoonnummer, adres of andere gegevens. Dit raakt ook contacten die u zelf hebt ingevoerd, bekijk dus het voorbeeld.</string>
-    <string name="contact_filter_tpl_in_any_group">Alleen contacten synchroniseren die in een groep zitten</string>
+    <string name="contact_filter_tpl_in_any_group">Alleen contacten syn\u00ADchro\u00ADni\u00ADse\u00ADren die in een groep zitten</string>
     <string name="contact_filter_tpl_in_any_group_desc">Synchroniseert contacten die tot minstens één Proton-groep behoren en zet al het overige op niet synchroniseren.</string>
     <string name="contact_filter_edit_name">Regelnaam</string>
     <string name="contact_filter_edit_action">Deze regel</string>
@@ -653,7 +688,7 @@
     <string name="contact_filter_match_any">Een voorwaarde</string>
     <string name="contact_filter_add_condition">Voorwaarde toevoegen</string>
     <string name="contact_filter_preview">Regels testen</string>
-    <string name="contact_filter_save">Opslaan</string>
+    <string name="contact_filter_save">Op\u00ADslaan</string>
     <string name="contact_filter_edit_title_new">Nieuwe regel</string>
     <string name="contact_filter_edit_title">Regel bewerken</string>
     <string name="contact_filter_condition_field">Veld</string>
@@ -712,19 +747,19 @@
     <string name="filter_field_modify_time">Laatst gewijzigd</string>
     <string name="filter_field_groups">Groepen</string>
     <string name="filter_field_group_count">Aantal groepen</string>
-    <string name="filter_field_formatted_name">Weergavenaam</string>
+    <string name="filter_field_formatted_name">Weer\u00ADga\u00ADve\u00ADnaam</string>
     <string name="filter_field_given_name">Voornaam</string>
     <string name="filter_field_family_name">Achternaam</string>
     <string name="filter_field_additional_names">Tweede naam</string>
     <string name="filter_field_name_prefix">Voorvoegsel</string>
-    <string name="filter_field_name_suffix">Achtervoegsel</string>
+    <string name="filter_field_name_suffix">Ach\u00ADter\u00ADvoeg\u00ADsel</string>
     <string name="filter_field_phonetic_first">Fonetische voornaam</string>
     <string name="filter_field_phonetic_middle">Fonetische tweede naam</string>
     <string name="filter_field_phonetic_last">Fonetische achternaam</string>
     <string name="filter_field_nickname">Bijnaam</string>
     <string name="filter_field_email">E-mailadres</string>
     <string name="filter_field_email_type">E-maillabel</string>
-    <string name="filter_field_phone">Telefoonnummer</string>
+    <string name="filter_field_phone">Te\u00ADle\u00ADfoon\u00ADnum\u00ADmer</string>
     <string name="filter_field_phone_type">Telefoonlabel</string>
     <string name="filter_field_address_street">Straat</string>
     <string name="filter_field_address_locality">Plaats</string>
@@ -759,8 +794,8 @@
     <string name="filter_op_count_lte">aantal is hoogstens</string>
     <string name="filter_op_only">zijn alleen</string>
     <string name="filter_op_exactly">zijn precies</string>
-    <string name="label_name_mode">Contacten met alleen een weergavenaam</string>
-    <string name="name_mode_title">Contacten met alleen een weergavenaam</string>
+    <string name="label_name_mode">Con\u00ADtac\u00ADten met alleen een weer\u00ADga\u00ADve\u00ADnaam</string>
+    <string name="name_mode_title">Contacten met alleen een weer\u00ADga\u00ADve\u00ADnaam</string>
     <string name="name_mode_info">Proton maakt een contact aan voor iedereen met wie u e-mail uitwisselt, en die contacten hebben alleen een weergavenaam en verder niets. Android slaat geen naam op die het niet kan aanvullen, dus splitst het er zelf een uit de weergavenaam: een adres als app@example.com wordt de voornaam app@example en de achternaam com, en de naam die uw telefoon dan toont is app@example com, met de punt vervangen door een spatie.
 
 Als u zelf een veld kiest, valt er voor Android niets meer te verzinnen. Alleen contacten die op Proton geen voornaam of achternaam hebben, worden geraakt, en op Proton wordt nooit iets gewijzigd.</string>
@@ -768,9 +803,9 @@ Als u zelf een veld kiest, valt er voor Android niets meer te verzinnen. Alleen 
     <string name="name_mode_android_desc">Huidig gedrag. Android splitst de weergavenaam en toont die mogelijk verkeerd.</string>
     <string name="name_mode_nickname">Bijnaam</string>
     <string name="name_mode_nickname_desc">Naam wordt correct getoond. Voornaam en achternaam blijven leeg, precies wat Proton bevat.</string>
-    <string name="name_mode_given">Voornaam</string>
+    <string name="name_mode_given">Voor\u00ADnaam</string>
     <string name="name_mode_given_desc">Naam wordt correct getoond, met de hele weergavenaam in de voornaam.</string>
-    <string name="name_mode_family">Achternaam</string>
+    <string name="name_mode_family">Ach\u00ADter\u00ADnaam</string>
     <string name="name_mode_family_desc">Naam wordt correct getoond, met de hele weergavenaam in de achternaam.</string>
     <string name="name_mode_changed">Gewijzigd. Uw contacten worden bij de volgende synchronisatie bijgewerkt.</string>
     <string name="label_name_repair">Controleren op verzonnen namen</string>
@@ -810,18 +845,49 @@ Als u zelf een veld kiest, valt er voor Android niets meer te verzinnen. Alleen 
     </plurals>
     <string name="remove_synced_keep">Behouden</string>
     <string name="remove_synced_remove">Verwijderen</string>
-    <string name="setup_choose_title">Wat moet dit account synchroniseren?</string>
+    <string name="setup_choose_title">Wat moet dit account syn\u00ADchro\u00ADni\u00ADse\u00ADren?</string>
     <string name="setup_choose_body">Beide staan om te beginnen uit, dus er wordt niets naar deze telefoon gekopieerd totdat u dat aangeeft. U kunt dit op elk moment wijzigen.</string>
     <string name="setup_choose_save">Synchronisatie starten</string>
     <string name="setup_choose_none">Niet nu</string>
     <string name="setup_choose_saved_inactive">Opgeslagen. Synchronisatie start zodra een abonnement actief is.</string>
-    <string name="sfp_hero_nothing_enabled">Er wordt nog niets gesynchroniseerd</string>
+    <string name="sfp_hero_nothing_enabled">Er wordt nog niets ge\u00ADsyn\u00ADchro\u00ADni\u00ADseerd</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Kies contacten, agenda of beide in het account hieronder</string>
-    <string name="sfp_hero_awaiting_first_sync">Wachten op de eerste synchronisatie</string>
+    <string name="sfp_hero_awaiting_first_sync">Wachten op de eerste syn\u00ADchro\u00ADni\u00ADsa\u00ADtie</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Er is nog niets naar deze telefoon gekopieerd</string>
-    <string name="sfp_hero_sync_off">Synchronisatie staat uit</string>
+    <string name="sfp_hero_sync_off">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie staat uit</string>
     <string name="sfp_hero_subtitle_sync_off">Synchronisatie blijft uit totdat er een abonnement actief is. Zie Abonnement hierboven.</string>
 
     <string name="toast_resync_skipped">Niets te synchroniseren: synchronisatie voor %1$s staat uit</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie is gestopt op deze telefoon</string>
+    <string name="recovery_notification_text">Open de app om te zien wat u kunt doen.</string>
+    <string name="recovery_text_lost">Android is de sleutel kwijt waarmee de gegevens van deze app worden geopend. Dat komt zelden voor, maar het kan gebeuren na een systeemupdate.</string>
+    <string name="recovery_text_not_answering">De app kan zijn gegevens op dit moment niet openen, omdat de beveiligde opslag van Android niet reageert. Start de telefoon opnieuw op en open de app daarna nog eens.</string>
+    <string name="recovery_text_incomplete">De app kan zijn gegevens niet openen, omdat de installatie niet volledig is. Installeer de app nog een keer vanaf de plek waar u hem hebt gedownload, zonder hem eerst te verwijderen.</string>
+    <string name="recovery_not_affected">Met uw contacten en gebeurtenissen is niets aan de hand. Ze staan nog steeds op deze telefoon en in uw Proton-account, en er verandert niets totdat u een keuze maakt.</string>
+    <string name="recovery_not_affected_waiting">Met uw contacten en gebeurtenissen is niets aan de hand. Ze staan nog steeds op deze telefoon, en de synchronisatie werkt weer zodra de opslag reageert.</string>
+    <string name="recovery_nothing_waiting">Op deze telefoon staan geen wijzigingen die nog naar Proton moeten worden verzonden.</string>
+    <string name="recovery_not_on_proton">Op deze telefoon gewijzigd en nog niet in Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">De app kan niet nagaan of alles in Proton staat.</string>
+    <string name="recovery_only_here">Sommige contacten, gebeurtenissen of details daarvan staan alleen op deze telefoon, en daar blijven ze ook.</string>
+    <string name="recovery_copy_title">Eerst een kopie opslaan</string>
+    <string name="recovery_copy_text">De Proton-contacten en -gebeurtenissen op deze telefoon, als bestanden die u in andere apps en in Proton kunt importeren. U hebt ze alleen nodig als er later iets ontbreekt. De bestanden zijn niet versleuteld.</string>
+    <string name="recovery_copy_contacts">Contacten opslaan</string>
+    <string name="recovery_copy_events">Ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen opslaan</string>
+    <string name="recovery_saving">Bezig met opslaan…</string>
+    <string name="recovery_saved">Opgeslagen: %1$s.</string>
+    <string name="recovery_not_saved">Opslaan niet gelukt: %1$s.</string>
+    <string name="recovery_too_large">Dit bestand is te groot om in Proton te importeren. In andere apps lukt dat misschien wel.</string>
+    <string name="recovery_unfinished">De laatste kopie is niet voltooid en het bestand is niet bruikbaar. Sla de kopie opnieuw op.</string>
+    <string name="recovery_no_permission">De app heeft toestemming nodig om ze te lezen. U kunt die toestemming geven in de Android-instellingen voor deze app.</string>
+    <string name="recovery_setup_title">Opnieuw aanmelden</string>
+    <string name="recovery_setup_text">Nadat u zich hebt aangemeld, downloadt de app alles van Proton. Uw contacten en gebeurtenissen blijven ondertussen op deze telefoon staan. Contacten kunnen een paar minuten dubbel te zien zijn. Uw app-instellingen blijven behouden.</string>
+    <string name="recovery_setup_button">Opnieuw aanmelden</string>
+    <string name="recovery_setup_question">Opnieuw aanmelden?</string>
+    <string name="recovery_setup_uploaded_later">Deze wijzigingen worden geüpload nadat u zich hebt aangemeld.</string>
+    <string name="recovery_setup_contact_twice">Een contact dat u op deze telefoon hebt gewijzigd, kan daarna dubbel voorkomen. Verwijder dan het exemplaar dat u niet nodig hebt. Een contact dat u op deze telefoon hebt verwijderd, komt terug.</string>
+    <string name="recovery_try_again">Opnieuw proberen</string>
+
     <string name="plural_rules_language">nl</string>
 </resources>

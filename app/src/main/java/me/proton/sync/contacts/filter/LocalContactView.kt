@@ -134,6 +134,9 @@ object ContactFilterPreview {
     ) {
         /** How many contacts the rules could actually be applied to. */
         val checked: Int get() = total - undecided
+
+        /** The contacts only as a count, never their names (2.2.10, B-117). */
+        override fun toString(): String = "Result(total=$total, kept=$kept, removed=${removed.size}, undecided=$undecided)"
     }
 
     suspend fun run(

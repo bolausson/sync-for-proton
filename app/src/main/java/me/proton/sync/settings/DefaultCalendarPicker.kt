@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.proton.sync.R
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.backup.BackupDependenciesEntryPoint
 import me.proton.sync.calendar.DefaultCalendarChoices
@@ -86,6 +87,9 @@ internal class DefaultCalendarPicker(private val activity: AppCompatActivity, pr
                 return Debug(m, p, f)
             }
         }
+
+        /** The name part only as given or not (2.2.10, B-117): it is part of a calendar's name. */
+        override fun toString(): String = "Debug(mode=$mode, namePart=${SecretFields.shown(namePart)}, fixture=$fixture)"
     }
 
     /** What [busy] holds while an account's change is on its way: its job, so a tap meanwhile can wait for it. */

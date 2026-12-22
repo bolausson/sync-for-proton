@@ -1,0 +1,127 @@
+package me.proton.sync.calendar
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The lines of the rejected-events notice are kept until a notice took them (RejectedEventNotices, B-021, 2.2.10). Until
+ * 2.2.10 every upload opened its list empty and posted it only at its end, so the give-up lines of an upload that stopped
+ * early (a sync cancelled for a dropped connection, a request that threw out of it) were dropped by the next upload, and
+ * those events were never named. Made-up accounts and titles only.
+ */
+class RejectedEventNoticesTest {
+
+    private companion object {
+        const val ADAPTER = "src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"
+    }
+
+    private val adapter: String by lazy { File(ADAPTER).readText().replace("\r\n", "\n") }
+
+    private fun code(text: String): String =
+        text.lines()
+            .filterNot { it.trim().let { t -> t.startsWith("*") || t.startsWith("/*") || t.startsWith("//") } }
+            .joinToString("\n") { it.substringBefore(" // ") }
+
+    private fun squash(text: String): String = text.replace(Regex("\\s+"), " ")
+
+    private fun body(signature: String): String {
+        assertTrue("$signature not found", adapter.contains(signature))
+        return adapter.substringAfter(signature).substringBefore("\n    }\n")
+    }
+
+    private fun count(text: String, what: String): Int = Regex(Regex.escape(what)).findAll(text).count()
+
+    @Test
+    fun `a line given up by an upload that stopped early waits for the next notice, which names it`() {
+        val account = "made-up-b021-a"
+        RejectedEventNotices.take(account)
+        // The first upload gives an event up and is cancelled before its end: no notice took the line.
+        RejectedEventNotices.addUpload(account, "Made-up dentist" to "Proton error code 2000")
+        // The next upload opens nothing empty: its own give-up joins the one that waits, and its notice names both.
+        RejectedEventNotices.addUpload(account, "Made-up lunch" to "Proton error code 2001")
+        assertEquals(
+            listOf("Made-up dentist" to "Proton error code 2000", "Made-up lunch" to "Proton error code 2001"),
+            RejectedEventNotices.take(account)
+        )
+        // Taken means shown: the notice after it has nothing to repeat.
+        assertEquals(emptyList<Pair<String, String>>(), RejectedEventNotices.take(account))
+    }
+
+    @Test
+    fun `the pass's deletions come first, a line each, and one series put back is named once`() {
+        val account = "made-up-b021-b"
+        RejectedEventNotices.take(account)
+        RejectedEventNotices.addUpload(account, "Made-up series" to "refused", once = true)
+        RejectedEventNotices.addUpload(account, "Made-up series" to "refused", once = true)
+        RejectedEventNotices.addPass(account, "(no title)" to "comes back")
+        RejectedEventNotices.addPass(account, "(no title)" to "comes back")
+        RejectedEventNotices.addUpload(account, "Made-up twice" to "Proton error code 2000")
+        RejectedEventNotices.addUpload(account, "Made-up twice" to "Proton error code 2000")
+        assertEquals(
+            listOf(
+                "(no title)" to "comes back", "(no title)" to "comes back",
+                "Made-up series" to "refused",
+                "Made-up twice" to "Proton error code 2000", "Made-up twice" to "Proton error code 2000",
+            ),
+            RejectedEventNotices.take(account)
+        )
+    }
+
+    @Test
+    fun `each account keeps its own lines`() {
+        RejectedEventNotices.take("made-up-b021-c")
+        RejectedEventNotices.take("made-up-b021-d")
+        RejectedEventNotices.addUpload("made-up-b021-c", "Made-up one" to "x")
+        assertEquals(emptyList<Pair<String, String>>(), RejectedEventNotices.take("made-up-b021-d"))
+        assertEquals(listOf("Made-up one" to "x"), RejectedEventNotices.waiting("made-up-b021-c"))
+        assertEquals(listOf("Made-up one" to "x"), RejectedEventNotices.take("made-up-b021-c"))
+    }
+
+    // ---- Where it is wired ---------------------------------------------------------------------------------------------
+
+    @Test
+    fun `every upload posts what waits however it ends, and nothing empties the lines but that notice`() {
+        // Inside the try since 2.2.10 the conversion of a calendar app's series saved with DTEND and no DURATION
+        // (SeriesLengths), which never throws, comes first: the notice is posted however that ends too.
+        val upload = squash(code(body("private suspend fun uploadDirtyEvents(")))
+        assertEquals(
+            upload,
+            "account: Account, provider: ContentProviderClient, syncResult: SyncResult, " +
+                "calendars: List<CalendarInfo> ) { try { convertSeriesLengths(account, provider, null, \"before the upload\") " +
+                "runCancelledEditRepair(account, provider) uploadDirtyRows(account, provider, syncResult, calendars) } " +
+                "finally { postRejectedEvents(account.name) }",
+            upload.trim()
+        )
+        // The upload itself never opens or empties the lines: only the notice takes them.
+        val rows = squash(code(body("private suspend fun uploadDirtyRows(")))
+        assertFalse(rows, rows.contains("RejectedEventNotices") || rows.contains("postRejectedEvents("))
+        val post = squash(code(body("private fun postRejectedEvents(")))
+        assertTrue(post, post.contains("val gaveUp = RejectedEventNotices.take(accountName) if (gaveUp.isEmpty()) return"))
+        assertTrue(post, post.contains("SyncNotificationHelper.notifyEventsRejected(context, accountName, gaveUp)"))
+        // Never in place of what ended the upload.
+        assertTrue(post, post.contains("} catch (e: Exception) {"))
+        val all = squash(code(adapter))
+        assertEquals(all, 1, count(all, "RejectedEventNotices.take("))
+        assertEquals(all, 1, count(all, "postRejectedEvents(account.name)"))
+        assertEquals(all, 1, count(all, "SyncNotificationHelper.notifyEventsRejected("))
+        // Kept for the process, outside the adapter that Android creates again with its service, and never on storage.
+        for (gone in listOf("gaveUpByAccount", "passGaveUpByAccount", "takeGaveUpList")) assertFalse(gone, all.contains(gone))
+        val store = File("src/main/java/me/proton/sync/calendar/RejectedEventNotices.kt").readText()
+        assertTrue(store.contains("internal object RejectedEventNotices {"))
+        for (storage in listOf("SharedPreferences", "PreferenceManager", "File(", "Room")) assertFalse(storage, store.contains(storage))
+    }
+
+    @Test
+    fun `every give-up adds its line to the store`() {
+        val all = squash(code(adapter))
+        // Since 2.2.10 also a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), and an
+        // event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest).
+        assertEquals(all, 7, count(all, "RejectedEventNotices.addUpload("))
+        assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(title) to reason, once = true)"))
+        assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
+        assertEquals(all, 1, count(all, "RejectedEventNotices.addPass("))
+    }
+}

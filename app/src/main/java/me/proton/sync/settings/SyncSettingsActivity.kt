@@ -19,11 +19,11 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import dagger.hilt.android.AndroidEntryPoint
-import me.proton.sync.AppLanguageHandOver
 import me.proton.sync.Plurals
 import me.proton.sync.ProtonSyncApp
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +35,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.proton.sync.FileLogController
 import me.proton.sync.FullResyncHold
+import me.proton.sync.FullResyncPreparation
+import me.proton.sync.FullResyncRecord
+import me.proton.sync.calendar.FullResyncCalendar
+import me.proton.sync.calendar.ResyncFingerprint
+import me.proton.sync.calendar.SeriesLengths
 import me.proton.sync.LogRedaction
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
@@ -44,8 +49,12 @@ import me.proton.sync.SyncScheduling
 import me.proton.sync.SyncUtils
 import me.proton.sync.SyncWorker
 import me.proton.sync.R
+import me.proton.sync.calendar.CalendarDownloadDebug
 import me.proton.sync.calendar.ChurnFixture
 import me.proton.sync.calendar.DefaultCalendarService
+import me.proton.sync.calendar.EventCacheDebug
+import me.proton.sync.calendar.EventInstancesDebug
+import me.proton.sync.calendar.GuestExclusionsDebug
 import me.proton.sync.calendar.IcalTimeZoneUpdates
 import me.proton.sync.calendar.PrimaryCalendarDebug
 import me.proton.sync.calendar.PrimaryCalendarMemory
@@ -73,6 +82,8 @@ import me.proton.sync.contacts.ConflictResolutionReceiver
 import me.proton.sync.databinding.ActivitySettingsBinding
 import me.proton.sync.databinding.SettingsAccountCardBinding
 import me.proton.sync.databinding.SettingsSubscriptionCardBinding
+import me.proton.sync.recovery.DataRecovery
+import me.proton.sync.recovery.StartOver
 import java.text.DateFormat
 import java.util.Date
 import javax.inject.Inject
@@ -198,9 +209,6 @@ class SyncSettingsActivity : AppCompatActivity() {
     private val USER_REQUEST_TTL_MS = 60_000L
 
     private companion object {
-        /** Recipient of the "Send report" e-mail: the app's support address, as on its website. */
-        const val REPORT_EMAIL = "support+spp@olausson.de"
-
         /** Debug builds only: the adb command extra, see [handleDebugCommand]. */
         const val DEBUG_COMMAND_EXTRA = "debug_command"
 
@@ -253,13 +261,12 @@ class SyncSettingsActivity : AppCompatActivity() {
         enableEdgeToEdge()
         // A restored language that waits (ImportManager.setPendingLanguage): this screen replaced the import's screen
         // while its result dialog was up, which a rotation does. Before super.onCreate, so on Android 12 and older
-        // AppCompat's own onCreate takes it in place; on 13 and later Android restarts this screen in it.
-        val restoredLanguageApplied = ImportManager.applyPendingLanguage(this)
+        // AppCompat's own onCreate takes it in place; on 13 and later Android restarts this screen in it. A screen back
+        // from Recents in a language the app has since left is restarted in the right one after this onCreate, as every
+        // screen of the app is (AppLanguageHandOver.restoredScreens, 2.2.10).
+        ImportManager.applyPendingLanguage(this)
         super.onCreate(savedInstanceState)
-        // Android 13 and later: back from Recents after the app ended, this screen's record may still hold a language the
-        // app has since left (AppLanguageHandOver.realignRestoredScreen restarts it in the right one). Not after a
-        // restored language just now: Android restarts this screen in that one anyway.
-        if (savedInstanceState != null && !restoredLanguageApplied) AppLanguageHandOver.realignRestoredScreen(this)
+        if (DataRecovery.showsInsteadOf(this)) return
         restoredInstance = savedInstanceState != null
         resumeTzNotice = savedInstanceState?.getBoolean(KEY_TZ_NOTICE_SHOWING, false) == true
         // Opened for the decision about a new event in a shared calendar: still no other start-up dialog once re-created.
@@ -336,18 +343,23 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
         binding.btnImportBackup.setOnClickListener {
             // "*/*" because the .sppbackup extension has no registered MIME on most devices.
-            importBackupLauncher.launch(arrayOf("*/*"))
+            FileDialogs.open(this, importBackupLauncher, arrayOf("*/*"))
         }
         binding.btnDataBackups.setOnClickListener {
             startActivity(Intent(this, BackupSettingsActivity::class.java))
         }
+        // The start the user's own start-over makes ("Sign in again" on the recovery screen, 2.2.10): on to the sign-in at its
+        // end, and no start-up dialog in the way. Never on a restore, nor from Recents another day: the system keeps the
+        // original intent, extras and all.
+        val signsIn = intent.getBooleanExtra(DataRecovery.EXTRA_SIGN_IN, false) && savedInstanceState == null &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         // Start-up dialogs one at a time, posted so they show after layout: the battery dialog (shown
         // synchronously below) goes first, and its dismissal brings the next; then the outdated-time-zone-data
         // notice, otherwise the first-run nudge to set up backups. The battery dialog comes on every open while
         // the app is not exempt, so the notice used to wait behind it for good. None of them on a screen opened for the
         // decision about a new event in a shared calendar: that dialog is what the user came for.
         binding.root.post {
-            if (batteryDialogShown || openedForNewEventHold) return@post
+            if (batteryDialogShown || openedForNewEventHold || signsIn) return@post
             showNextStartupNotice()
         }
         bindInfo(binding.infoBackup, R.string.backup_section_title, R.string.info_backup_body)
@@ -377,7 +389,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         refreshTimeZoneUpdatesUi()
 
         // Request battery optimization exemption if not already granted
-        batteryDialogShown = if (openedForNewEventHold) false else requestBatteryOptimizationIfNeeded()
+        batteryDialogShown = if (openedForNewEventHold || signsIn) false else requestBatteryOptimizationIfNeeded()
 
         binding.btnBatterySettings.setOnClickListener {
             try {
@@ -403,7 +415,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         binding.tileBackup.setOnClickListener { binding.btnDataBackups.performClick() }
         binding.tileBattery.setOnClickListener { binding.btnBatterySettings.performClick() }
         binding.btnEmptyConnect.setOnClickListener { binding.btnAddAccount.performClick() }
-        binding.btnEmptyImport.setOnClickListener { importBackupLauncher.launch(arrayOf("*/*")) }
+        binding.btnEmptyImport.setOnClickListener { FileDialogs.open(this, importBackupLauncher, arrayOf("*/*")) }
         updateHeroStats()
 
         setupLanguageSelector()
@@ -419,6 +431,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         bindInfo(binding.infoBtnSyncAllAccounts, R.string.btn_sync_all_accounts, R.string.info_btn_sync_all_accounts_body)
 
         buildAccountCards()
+        // With several accounts the first one's; the other cards say that they need one too.
+        if (signsIn) accountCardHandles.firstOrNull { signInNeeded(it.parentAccount) }?.binding?.btnReauth?.performClick()
     }
 
     /**
@@ -772,10 +786,13 @@ class SyncSettingsActivity : AppCompatActivity() {
      */
     private val cardRowListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null) return@OnSharedPreferenceChangeListener
-        for (handle in accountCardHandles.toList()) {
+        val handles = accountCardHandles.toList()
+        for (handle in handles) {
             val name = handle.parentAccount.name
+            // A calendar's type is the account's own range key, not one of an account whose name starts with its own and an
+            // underscore (SyncPreferences.rangeKeysOf): that one's change redrew this card too.
             if (key == SyncPreferences.calendarTrimPastKey(name) || key == SyncPreferences.includeExternalCalendarsKey(name) ||
-                (key.endsWith("_external") && key.startsWith(SyncPreferences.lastSyncRangeKey(name, "")))
+                (key.endsWith("_external") && SyncPreferences.rangeKeysOf(listOf(key), name, handles.map { it.parentAccount.name }).isNotEmpty())
             ) refreshTrimValue(handle.parentAccount)
             if (key == SyncPreferences.primaryCalendarLastKey(name)) refreshDefaultCalendarValue(handle.parentAccount)
             if (key == SyncPreferences.newEventHoldsKey(name)) refreshNewEventHolds(handle.parentAccount)
@@ -796,15 +813,17 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        subscriptionManager.connect()
+        // One check of the subscription per opening (2.2.10, B-010): the direct version asked its licence proxy twice
+        // here (connect() and refreshState() both did), and its connect() is the background check, at most one an hour,
+        // since. The play version connects Billing and reads the purchases, as before.
         CoroutineScope(Dispatchers.IO).launch {
-            subscriptionManager.refreshState()
+            subscriptionManager.refreshForSettings()
             withContext(Dispatchers.Main) { updateSubscriptionBanner() }
         }
         // Back from Paddle's payment page (direct) or Google Play's subscription page (play) with sync off for a
         // pause, an unpaid renewal or a Google Play hold or pause: the provider can take a moment to collect, to
-        // lift the hold or to resume, and while sync is off nothing else re-checks until the next app start. So look
-        // once more, shortly after.
+        // lift the hold or to resume, and while sync is off nothing else re-checks until the next app start (in the
+        // direct version at most one an hour). So look once more, shortly after.
         val sub = subscriptionManager.currentState()
         licenceRecheck?.cancel()
         licenceRecheck = if (sub is SubscriptionState.Expired && (sub.paused || sub.paymentFailed || sub.suspended)) {
@@ -1079,15 +1098,19 @@ class SyncSettingsActivity : AppCompatActivity() {
      * - `backup_export`: the export, with accounts and a password when one is given, settings only otherwise.
      * - `backup_import`: the import of that file, as the button runs it when the user confirms and skips
      *   any account already on the phone: accounts, settings, then the subscription step, without the
-     *   result dialog.
+     *   result dialog. With the `overwrite` extra, as when the user chose to overwrite every account of the
+     *   backup that is already on the phone (ImportManager.collidingAccounts): a same-name one is wiped and
+     *   provisioned in place, under a Remote to Local full re-sync record (B-092, 2.2.10).
      * - `backup_import_dialog`: the same through the button's own last step, with its result dialog
      *   (BackupFlowController.applyImport).
      * - `backup_restore_subscription`: only the subscription step, without accounts or settings.
      *
      * Logs outcomes only, never credentials, the subscription id or the password.
      */
-    private fun handleDebugBackupCommand(command: String, passphrase: String?, fileName: String?) {
+    private fun handleDebugBackupCommand(command: String, passphrase: String?, fileName: String?, intent: Intent) {
         val tag = "DebugCommand"
+        val overwrite = intent.getBooleanExtra("overwrite", false)
+        intent.removeExtra("overwrite")
         // A name it cannot take is refused rather than replaced by the default file, which would import another backup.
         if (fileName != null && !fileName.matches(Regex("[A-Za-z0-9._-]+"))) {
             SyncLog.w(tag, "$command ignored: a file name may hold only letters, digits, '.', '_' and '-'")
@@ -1138,9 +1161,13 @@ class SyncSettingsActivity : AppCompatActivity() {
             // meanwhile, and the subscription and the language still follow.
             withContext(NonCancellable) {
                 val result = if (command == "backup_import") {
+                    val overwriteNames = if (overwrite) {
+                        me.proton.sync.backup.ImportManager.collidingAccounts(this@SyncSettingsActivity, payload).toSet()
+                    } else emptySet()
+                    if (overwrite) SyncLog.i(tag, "backup_import: overwriting ${overwriteNames.size} account(s) already on this phone")
                     me.proton.sync.backup.ImportManager.apply(
                         this@SyncSettingsActivity, sessionManager, keyManager, syncDatabase, payload,
-                        overwriteNames = emptySet(), restoreSettings = true
+                        overwriteNames = overwriteNames, restoreSettings = true
                     ).also { SyncLog.i(tag, "backup_import: $it") }
                 } else {
                     null
@@ -1172,7 +1199,8 @@ class SyncSettingsActivity : AppCompatActivity() {
      * <name>`, for example), it passes them on to this activity, and the command calls the very same code
      * the button does, minus its confirmation dialog:
      *
-     *   debug_command = sync | remove_account | resync_remote | resync_local | backup_export | backup_import |
+     *   debug_command = sync | remove_account | remove_account_android | resync_remote | resync_local |
+     *                   backup_export | backup_import |
      *                   backup_import_dialog | backup_restore_subscription   (see handleDebugBackupCommand) |
      *                   billing_offers | plan_picker | billing_start | billing_sheet (plan = monthly | yearly) |
      *                   billing_manage | billing_update_payment | licence_reveal |
@@ -1180,7 +1208,7 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   licences | logs | backup_settings | debug_log (file) |
      *                   dialog_titles (file, or show = a title string's name, body) |
      *                   app_language (tag = a language code of the app | system | show) |
-     *                   signin_screen (step = keyboard | error | twofactor) | rule_editor_measure |
+     *                   signin_screen (step = keyboard | error | twofactor) | rule_editor_measure | word_breaks |
      *                   backup_export_cancel (probe = empty | kept, close = cancel | back | outside | destroy) |
      *                   message_probe (name, lang, toast, title, arg1 to arg4) |
      *                   log_redaction_probe | email_code (address) |
@@ -1192,18 +1220,30 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   tz_warning (mode, version) | schedule_info |
      *                   auto_sync (state = on | off | show; Android's own switch, device-wide, and the one place the
      *                   app writes it, through debugAutoSync) |
+     *                   age_signal (mode = show | reset | fake, answer = a fake's name; play version only) |
      *                   interval (seconds = a picker value | manual) | watchdog |
      *                   range (mode = all | custom, past, future) | external (state = on | off) | sweep_reset |
      *                   card_switch (switch = contacts | calendar | poll_attendees | external | notify_progress |
      *                   notify_contacts | notify_calendar | invites | updates | cancellations | invite_title,
      *                   state = on | off) | card_button (section) | card_expand (actions) | card_reauth | contact_filters |
+     *                   display_name (name) |
      *                   rule_editor (rule = new | edit | a name part, choices = the choices' names, comma-separated) |
      *                   trim (mode = check | on | off | interrupt, calendar = a name part | all) |
      *                   trim_dialog (offer, press = positive | negative) |
      *                   default_calendar (mode = list | open | cancel | pick, calendar = a name part, fixture = none |
      *                   offline | offline_save | timeout_save | refuse | auth | incomplete | none_own) |
-     *                   retime_check | retime_run | retime_fixture (event_id, minutes, mode) |
+     *                   retime_check | retime_run |
+     *                   retime_fixture (event_id, minutes, mode = clean | dirty | edited | noreminders | guest | answer |
+     *                   color) |
+     *                   event_cache (event_id) | event_cache_proton (event_id) | repair_fixture (event_id) |
+     *                   legacy_fixture (event_id, mode = organizer | baseline | recurrence | both | cancelled) |
+     *                   settings_fixture (mode = fail | off) | guest_exclusions |
      *                   churn_fixture (calendar) | calendar_picks (account optional) |
+     *                   bulk_deletion (mode = show | delete | keep) |
+     *                   event_vanish (ids = a comma list | calendar = a name part, tombstone) |
+     *                   refusal_fixture (what = event | contact | show | off, target = a row id | proton:<id> | new,
+     *                   mode = refuse | reject | readonly) |
+     *                   session_refusal (mode = on | unanswered | off | stop) | licence_check (mode = show | start, minutes) |
      *                   default_calendar_fixture (mode = fail | null | real | name, calendar = a name part) |
      *                   event_holds | event_hold (event_id, choice = move | keep | publish, expected_target, nosync) |
      *                   event_hold_dialog (event_id or -1, list = waiting | kept, press = move | keep | publish | none,
@@ -1213,7 +1253,9 @@ class SyncSettingsActivity : AppCompatActivity() {
      *   section       = contacts | calendar | all   (default all)
      *
      * A few of these are test fixtures or read-only probes rather than buttons; the comment on each
-     * branch says which. photo_probe never reaches this activity: DebugCommandActivity runs it itself.
+     * branch says which. photo_probe and data_key (2.2.10) never reach this activity: DebugCommandActivity runs them itself.
+     * In the recovery state it runs phone_copy too, and no other command does anything: this screen makes room for the
+     * recovery screen before it gets here.
      *
      * Every command logs one "DebugCommand" line. A release build ignores the extra entirely. This
      * activity is exported for the system's account settings, so a command is only accepted with a
@@ -1240,7 +1282,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         if (command == "backup_export" || command == "backup_import" || command == "backup_import_dialog" ||
             command == "backup_restore_subscription"
         ) {
-            handleDebugBackupCommand(command, passphrase, fileName)
+            handleDebugBackupCommand(command, passphrase, fileName, intent)
             return
         }
         // Subscription purchase flow, per flavor (the direct version logs that Play offers do not apply).
@@ -1331,6 +1373,12 @@ class SyncSettingsActivity : AppCompatActivity() {
                 RuleEditorDebug.measure(this)
                 return
             }
+            // Every screen in every language of the app, laid out off screen at this phone's width and font size: each
+            // word split between two letters with no hyphen (WordBreakDebug, B-032). Opens nothing.
+            "word_breaks" -> {
+                WordBreakDebug.run(this)
+                return
+            }
             // Test fixture: a full export's passphrase prompt for a probe file it makes in the backup folder (probe =
             // empty | kept), closed as close says (cancel | back | outside | destroy), then whether the file is still
             // there; the probe is removed. Never exports (ExportCancelDebug).
@@ -1350,6 +1398,12 @@ class SyncSettingsActivity : AppCompatActivity() {
                         SyncLog.w(tag, "debug_log: failed: ${e.javaClass.simpleName}")
                     }
                 }
+                return
+            }
+            // The copy of the phone's contacts and events the recovery screen offers (PhoneCopyWriter, 2.2.10), into
+            // files/debug/, and what it calls not on Proton yet, without that screen (PhoneCopyDebug). Read-only.
+            "phone_copy" -> {
+                me.proton.sync.backup.PhoneCopyDebug.run(applicationContext, lifecycleScope, intent)
                 return
             }
             // Every dialog title in every language of the app, measured on this phone (DialogTitleDebug; the list comes
@@ -1419,6 +1473,17 @@ class SyncSettingsActivity : AppCompatActivity() {
                 val status = intent.getStringExtra("status").orEmpty()
                 intent.removeExtra("status")
                 BillingUi.debugLicenseFixture(this, subscriptionManager, status)
+                return
+            }
+            // The direct version's background licence check (B-010, 2.2.10), at most one an hour: show = read-only, when
+            // the last check was and whether it would ask the proxy now; start = run it now, as an app start does, with
+            // the last check recorded <minutes> ago first when given (play version: not applicable).
+            "licence_check" -> {
+                val mode = intent.getStringExtra("mode")
+                val minutes = intent.getStringExtra("minutes")
+                intent.removeExtra("mode")
+                intent.removeExtra("minutes")
+                BillingUi.debugLicenceCheck(this, subscriptionManager, mode, minutes?.toLongOrNull()?.takeIf { it in 0..100_000 })
                 return
             }
             // The subscription dialog's Activate button with <text> in its field, through the button's own handler
@@ -1500,8 +1565,9 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
                 return
             }
-            // Read-only probe: the first step of a sign-in for one username, and the check of Proton's
-            // signature on the SRP modulus that a sign-in makes next. No proof is computed or sent.
+            // Read-only probe: the first step of a sign-in for one username, and the checks a sign-in makes next:
+            // Proton's signature on the SRP modulus and, since 2.2.10 (B-043), go-srp's checks on the modulus and the
+            // server ephemeral, with their time. No proof is computed or sent.
             "srp_modulus" -> {
                 val username = intent.getStringExtra("username").orEmpty()
                 intent.removeExtra("username")
@@ -1661,6 +1727,12 @@ class SyncSettingsActivity : AppCompatActivity() {
                 refreshTimeZoneUpdatesUi()
                 return
             }
+            // The age signal the play version asks Google Play for (B-002, 2.2.10; AgeSignalRequester says what each mode
+            // does): show is read-only, reset and fake make the check run again on this screen. Play only.
+            "age_signal" -> {
+                me.proton.sync.agesignal.AgeSignal.debugCommand(this, intent)
+                return
+            }
             // Test fixture: one made-up prompt about a new event in a shared calendar, as a sync posts one, under a
             // made-up account name (refused while an account has it), in a language of the app (lang); clear takes it
             // down. Reads and writes no hold store, calendar, account or Proton (debugEventHoldPromptFixture).
@@ -1696,8 +1768,14 @@ class SyncSettingsActivity : AppCompatActivity() {
                 removeAccount(account, abAccount)
                 buildAccountCards()
             }
+            // The same removal as Android's Settings, Accounts make it (B-022, 2.2.10): AccountManager.removeAccount, which
+            // asks the authenticator first, and it ends the session on Proton. Destructive and unguarded like the above.
+            "remove_account_android" -> SessionDebug.removeThroughAndroid(this, account) { buildAccountCards() }
             "resync_remote" -> performFullResyncRemoteToLocal(account, abAccount, section)
             "resync_local" -> performFullResyncLocalToRemote(account, abAccount, section)
+            // The account's full re-sync records (B-092, 2.2.10; ResyncRecordDebug): show is read-only (with a calendar
+            // record's stamped rows); age moves a record's times into the past, for the expiry test; clear removes it.
+            "resync_record" -> ResyncRecordDebug.run(applicationContext, account, section, intent, lifecycleScope)
             // The account's sync interval picker: stores one of its values as the dialog does, then runs
             // the picker's handler. "manual" is its "Manual only" (-1).
             "interval" -> {
@@ -1717,14 +1795,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             }
             // The calendar range, as the All / Custom radios and the Past / Future pickers store it, then the
             // calendar sync request they send when no offer is due (afterRangeStored; none while Android's automatic
-            // sync is off). Any positive day counts, as the custom dialog allows. It never opens the "Remove older
-            // events" offer the radios and pickers open when the range narrows (trim_dialog with offer shows that),
-            // so with automatic sync on, a narrowed range's sync removes older events from the calendars removal is
-            // on for without asking.
+            // sync is off). Day counts of 1 to SyncPreferences.MAX_RANGE_DAYS, as the custom dialog allows (2.2.10;
+            // any positive count until then). It never opens the "Remove older events" offer the radios and pickers
+            // open when the range narrows (trim_dialog with offer shows that), so with automatic sync on, a narrowed
+            // range's sync removes older events from the calendars removal is on for without asking.
             "range" -> {
                 val mode = intent.getStringExtra("mode")
-                val past = intent.getStringExtra("past")?.toLongOrNull()
-                val future = intent.getStringExtra("future")?.toLongOrNull()
+                val past = CardValueLabels.customDays(intent.getStringExtra("past"))
+                val future = CardValueLabels.customDays(intent.getStringExtra("future"))
                 intent.removeExtra("mode")
                 intent.removeExtra("past")
                 intent.removeExtra("future")
@@ -1734,7 +1812,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                         editor.putString(SyncPreferences.calendarSyncModeKey(account.name), SyncPreferences.SYNC_MODE_ALL)
                         true
                     }
-                    mode == "custom" && past != null && future != null && past > 0 && future > 0 -> {
+                    mode == "custom" && past != null && future != null -> {
                         editor.putString(SyncPreferences.calendarSyncModeKey(account.name), SyncPreferences.SYNC_MODE_CUSTOM)
                             .putString(SyncPreferences.calendarPastDaysKey(account.name), "$past")
                             .putString(SyncPreferences.calendarFutureDaysKey(account.name), "$future")
@@ -1748,7 +1826,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                     SyncLog.i(tag, "range: '${account.name}' set to $mode" + if (mode == "custom") " $past $future" else "")
                     afterRangeStored(account, offerTrim = false)
                 } else {
-                    SyncLog.w(tag, "range ignored: give all, or custom with two positive day counts")
+                    SyncLog.w(tag, "range ignored: give all, or custom with two day counts of 1 to ${SyncPreferences.MAX_RANGE_DAYS}")
                 }
             }
             // The "Include external calendars" switch, through the switch's own handler.
@@ -1799,6 +1877,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             // The card's Re-authenticate through its own listener: the sign-in screen for this account, its name filled
             // in (B-104). Types nothing, sends nothing.
             "card_reauth" -> debugCardReauth(account, tag)
+            // The card's Display name dialog with [name] typed and OK pressed, through the dialog's own handler and its
+            // checks (blank, unchanged, taken): the account renamed in place, its old name's session and unlocked keys
+            // dropped with it (2.2.10, B-120 review). Shows the dialog's result message.
+            "display_name" -> {
+                val newName = intent.getStringExtra("name")?.trim().orEmpty()
+                intent.removeExtra("name")
+                applyDisplayNameRename(account, newName)
+            }
             // Test fixture (human verification, 2.2.4): on = every request of the account except the sign-in (and the sign-in screen's own)
             // gets a synthetic Code 9001 answer ("human verification required") without the network, as a customer's
             // phone got from Proton, so its next sync pauses and posts the verification notification. off = Proton
@@ -1834,14 +1920,18 @@ class SyncSettingsActivity : AppCompatActivity() {
                     else -> SyncLog.w(tag, "verification_probe: mode must be on, off or stop, not '$mode'")
                 }
             }
-            // Test fixture: forget the custom range's daily sweep marks, so each calendar's next sync sweeps again.
-            "sweep_reset" -> {
-                val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-                val prefix = SyncPreferences.lastSyncRangeKey(account.name, "")
-                val marks = prefs.all.keys.filter { it.startsWith(prefix) && it.endsWith("_swept_day") }
-                prefs.edit().apply { marks.forEach { remove(it) } }.apply()
-                SyncLog.i(tag, "sweep_reset: ${marks.size} daily sweep mark(s) of '${account.name}' removed")
+            // Test fixture (B-023, 2.2.10): on = the account's current session answers as one Proton ended (401, and its
+            // refresh refused with 422 Code 10013) without the network, so its next sync asks to sign in again and pauses
+            // in that run; unanswered = the same 401s with the refresh answered 503, a failed run that asks nothing; off =
+            // Proton answers again and the marks, pause and notification go; stop = the marks only
+            // (SessionDebug.sessionRefusal).
+            "session_refusal" -> {
+                val mode = intent.getStringExtra("mode")
+                intent.removeExtra("mode")
+                SessionDebug.sessionRefusal(this, account, mode)
             }
+            // Test fixture: forget the custom range's daily sweep marks, so each calendar's next sync sweeps again.
+            "sweep_reset" -> debugSweepReset(account, tag)
             // "Remove older events from this phone": check logs what it would take from each calendar (read-only);
             // on and off set it for the large calendars whose name contains the extra, or all, as the dialog's Save
             // does, then run the row's own handler (afterTrimSaved), which asks for the calendar sync for the
@@ -1925,6 +2015,9 @@ class SyncSettingsActivity : AppCompatActivity() {
                     }
                 }
             }
+            // Read-only, GETs only (2.2.10, INV-6): the keys Proton lists for one guest address and the key an invitation
+            // and a shared event of this account would be encrypted to (GuestKeyDebug). Test addresses only: adbd logs it.
+            "guest_keys" -> me.proton.sync.calendar.GuestKeyDebug.start(this, lifecycleScope, account, intent)
             // The prompt's buttons, through the same handler (NewEventHoldActions.answer, origin debug): move and publish
             // on a waiting or kept event, keep on a waiting one. Move and publish then ask for the calendar sync as the
             // user's own, as the buttons do; nosync skips only that request, and while Android's automatic sync is on
@@ -2011,7 +2104,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             "retime_fixture" -> {
                 val eventId = intent.getLongExtra("event_id", -1L)
                 val minutes = intent.getIntExtra("minutes", 0)
-                val mode = intent.getStringExtra("mode")?.takeIf { it in setOf("clean", "dirty", "edited") } ?: "clean"
+                val mode = intent.getStringExtra("mode")
                 intent.removeExtra("event_id")
                 intent.removeExtra("minutes")
                 intent.removeExtra("mode")
@@ -2024,6 +2117,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                     }
                 }
             }
+            // Test fixtures (2.2.10): a row moved into the range as if Proton had moved it out (B-013), one event whose
+            // writes fail until off (B-017), and a row holding what Proton's copy may lack, downloaded again (B-036); show
+            // logs the download counts or the row's columns (CalendarDownloadDebug). And read-only, event_instances: one
+            // row's occurrences as the provider holds them (EventInstancesDebug, EventExpansion). Nothing goes to Proton.
+            "window_fixture", "download_fault", "stale_fixture", "event_instances" -> debugCalendarDownloadFixture(command, account, intent, tag)
             // Test fixture, not a user action: what this account's next calendar syncs take as Proton's calendar settings
             // (mode = fail, null for DefaultCalendarID null, name with calendar = a part of one calendar's name for its
             // Proton id) instead of asking, or real to ask Proton again. Nothing is sent to Proton and no sync is
@@ -2084,6 +2182,49 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
                 SyncLog.i(tag, "own_rows_fixture for '${account.name}': ${prefs.getString(key, null) ?: "off (the release rule)"}")
             }
+            // What an upload sends (2.2.10, EventCacheDebug): event_cache is read-only (one event's mapping as the upload
+            // reads it: the repair's reset, what its update carries over, by name; the guest baseline and the mark of
+            // cleared reminders), event_cache_proton the same with Proton's own reminder state of the event read once (B-035);
+            // repair_fixture resets one event as the one-time repair does (B-113); legacy_fixture makes its mapping one from
+            // before IsOrganizer, the RECURRENCE-ID or the baseline was recorded (2.2.10, readProtonCopy; the modes organizer,
+            // baseline, recurrence and both: EventCacheDebug.legacyFixture), or with cancelled a single edit's row one a
+            // calendar app cancelled under 2.2.9 (CancelledEditRepair, armed again); settings_fixture (mode = fail | off) makes
+            // the next calendar syncs take every calendar's settings read as failed (B-012). None writes to Proton or requests
+            // a sync.
+            "event_cache", "event_cache_proton", "repair_fixture", "legacy_fixture" -> {
+                val eventId = intent.getLongExtra("event_id", -1L)
+                intent.removeExtra("event_id")
+                val mode = intent.getStringExtra("mode")
+                intent.removeExtra("mode")
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        val dao = syncDatabase.calendarEventSyncDao()
+                        when (command) {
+                            "repair_fixture" -> EventCacheDebug.repairFixture(applicationContext, account, dao, syncDatabase.calendarSyncDao(), eventId)
+                            "legacy_fixture" -> EventCacheDebug.legacyFixture(applicationContext, account, dao, eventId, mode)
+                            else -> EventCacheDebug.show(applicationContext, account, dao, eventId, command)
+                        }
+                    } catch (e: Exception) {
+                        SyncLog.w(tag, "$command failed: ${e.message}")
+                    }
+                }
+            }
+            "settings_fixture" -> {
+                val mode = intent.getStringExtra("mode")
+                intent.removeExtra("mode")
+                EventCacheDebug.settingsFixture(applicationContext, account, mode)
+            }
+            // Read-only, no network (2.2.10, GuestExclusions): the occurrences of repeating invitations kept deleted on this
+            // phone, those waiting for the upload, and the invitations' single edits (GuestExclusionsDebug).
+            "guest_exclusions" -> {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try {
+                        GuestExclusionsDebug.show(applicationContext, account, syncDatabase.calendarEventSyncDao())
+                    } catch (e: Exception) {
+                        SyncLog.w(tag, "guest_exclusions failed: ${e.javaClass.simpleName}: ${e.message}")
+                    }
+                }
+            }
             // Test fixture: a read-only external calendar made to look re-imported under new ids (see ChurnFixture).
             "churn_fixture" -> {
                 val namePart = intent.getStringExtra("calendar").orEmpty()
@@ -2118,6 +2259,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             // Test fixture (B-100): throwaway contacts named "Sync fixture B-100 ..." on Proton and on the phone, and a
             // read-only report of them (ContactCardFixture). Touches no other contact.
             "contact_fixture" -> debugContactFixture(account, abAccount, intent, tag)
+            // The one-time re-sign of the encrypted cards versions up to 2.2.7 signed over another text (B-100): show is
+            // read-only, run does the pass now from the start, reset makes the next contacts sync run it (ContactCardResignPass).
+            "contact_resign" -> debugContactResign(account, abAccount, intent, tag)
             // The card's question about a large deletion on Proton (B-107, 2.2.8), through its own handler; press = delete
             // or keep presses that button once it shows.
             "deletion_question" -> {
@@ -2126,6 +2270,19 @@ class SyncSettingsActivity : AppCompatActivity() {
                 SyncLog.i(tag, "deletion_question for '${account.name}': waiting ${waitingDeletionTypes(account.name)}${press?.let { ", pressing $it" }.orEmpty()}")
                 binding.root.post { askDeletionQuestion(account, press) }
             }
+            // The question about a large deletion made on this phone (B-020, 2.2.10): show is read-only; delete and keep
+            // press the notification's Delete on Proton and Keep on Proton through its own receiver (BulkDeletionDebug).
+            "bulk_deletion" -> BulkDeletionDebug.answer(applicationContext, syncDatabase, account, intent, lifecycleScope)
+            // Test fixture (B-020, B-030): mapped events gone from the phone without a tombstone, as when the provider loses
+            // rows, or with tombstone deleted as a calendar app does (BulkDeletionDebug.vanish); the next calendar sync
+            // sends their deletions. Requests no sync.
+            "event_vanish" -> BulkDeletionDebug.vanish(applicationContext, syncDatabase, account, intent, lifecycleScope)
+            // Test fixture (B-030, 2.2.10): Proton's answer to one event's or contact's upload or deletion made a refusal on
+            // the phone, without the network (RefusalFixtureDebug, RefusalFixture); show and off. Requests no sync.
+            "refusal_fixture" -> RefusalFixtureDebug.run(applicationContext, syncDatabase, account, intent, lifecycleScope)
+            // Deletions made on Proton applied to the phone (2.2.10, B-018 and B-020): show is read-only; gone makes events
+            // look deleted on Proton, fault makes their removal fail (RemoteRemovalDebug). Requests no sync.
+            "remote_removal" -> RemoteRemovalDebug.run(applicationContext, syncDatabase, account, intent, lifecycleScope)
             else -> SyncLog.w(tag, "Unknown command '$command'")
         }
     }
@@ -2229,7 +2386,40 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
     }
 
-    /** The contact_filters debug verb: the Contact filters row of [account]'s card, through its own listener (posted). */
+    /**
+     * The window_fixture (B-013), download_fault (B-017) and stale_fixture (B-036) debug commands, 2.2.10, off the main
+     * thread; see CalendarDownloadDebug. window_fixture takes the row (event_id) and the days; download_fault a mode (off,
+     * show) or the row; stale_fixture the row and a mode (text, exclusion, rule, rdate, show). And the read-only
+     * event_instances (EventInstancesDebug, 2.2.10): the row and the days to look at (none: 45). None sends anything to
+     * Proton or asks for a sync.
+     */
+    private fun debugCalendarDownloadFixture(command: String, account: Account, intent: Intent, tag: String) {
+        val eventId = intent.getLongExtra("event_id", -1L).takeIf { it >= 0 }
+        val days = intent.getIntExtra("days", 0)
+        val mode = intent.getStringExtra("mode")
+        intent.removeExtra("event_id")
+        intent.removeExtra("days")
+        intent.removeExtra("mode")
+        val dao = syncDatabase.calendarEventSyncDao()
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                when {
+                    command != "download_fault" && eventId == null -> SyncLog.w(tag, "$command ignored: no row id")
+                    command == "window_fixture" && eventId != null ->
+                        CalendarDownloadDebug.windowFixture(applicationContext, account, dao, eventId, days)
+                    command == "stale_fixture" && eventId != null ->
+                        CalendarDownloadDebug.staleFixture(applicationContext, account, dao, syncDatabase.calendarSyncDao(), eventId, mode)
+                    command == "event_instances" && eventId != null ->
+                        EventInstancesDebug.show(applicationContext, account, eventId, days)
+                    else ->
+                        CalendarDownloadDebug.downloadFault(applicationContext, account, dao, syncDatabase.calendarSyncDao(), mode, eventId)
+                }
+            } catch (e: Exception) {
+                SyncLog.w(tag, "$command failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
     /** The contact_fixture debug command (B-100), off the main thread; see ContactCardFixture. */
     private fun debugContactFixture(account: Account, abAccount: Account, intent: Intent, tag: String) {
         val mode = intent.getStringExtra("mode").orEmpty()
@@ -2246,6 +2436,36 @@ class SyncSettingsActivity : AppCompatActivity() {
                 )
             } catch (e: Exception) {
                 SyncLog.w(tag, "contact_fixture failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * The sweep_reset debug command: the account's own daily sweep marks go, not those of an account whose name starts with
+     * its own and an underscore (SyncPreferences.rangeKeysOf, 2.2.10), so each of its calendars' next sync sweeps again.
+     */
+    private fun debugSweepReset(account: Account, tag: String) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val names = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).map { it.name }
+        val marks = SyncPreferences.rangeKeysOf(prefs.all.keys, account.name, names).filter { it.endsWith("_swept_day") }
+        prefs.edit().apply { marks.forEach { remove(it) } }.apply()
+        SyncLog.i(tag, "sweep_reset: ${marks.size} daily sweep mark(s) of '${account.name}' removed")
+    }
+
+    /** The contact_resign debug command (B-100), off the main thread; see ContactCardResignPass.debug. */
+    private fun debugContactResign(account: Account, abAccount: Account, intent: Intent, tag: String) {
+        val mode = intent.getStringExtra("mode").orEmpty()
+        intent.removeExtra("mode")
+        val deps = dagger.hilt.android.EntryPointAccessors.fromApplication(
+            applicationContext, me.proton.sync.backup.BackupDependenciesEntryPoint::class.java
+        )
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                me.proton.sync.contacts.ContactCardResignPass.debug(
+                    applicationContext, account, abAccount, mode, deps, syncDatabase.contactSyncDao()
+                )
+            } catch (e: Exception) {
+                SyncLog.w(tag, "contact_resign failed: ${e.javaClass.simpleName}: ${e.message}")
             }
         }
     }
@@ -2687,9 +2907,11 @@ class SyncSettingsActivity : AppCompatActivity() {
             var expanded = debugExpandedCard == account.name
             cardBinding.accountContent.visibility = if (expanded) View.VISIBLE else View.GONE
             cardBinding.expandIcon.rotation = if (expanded) 180f else 0f
+            showCardExpanded(cardBinding.accountHeader, expanded)
 
             cardBinding.accountHeader.setOnClickListener {
                 expanded = !expanded
+                showCardExpanded(cardBinding.accountHeader, expanded)
                 if (expanded) {
                     expandView(cardBinding.accountContent)
                     cardBinding.expandIcon.animate().rotation(180f).setDuration(200).start()
@@ -2830,13 +3052,13 @@ class SyncSettingsActivity : AppCompatActivity() {
                 prefKey = pastKey,
                 defaultValue = "180",
                 prefs = prefs,
-                formatLabel = { v -> formatDaysLabel(v, pastEntries, pastValues) },
+                read = { v -> CardValueLabels.rangeDays(v, SyncPreferences.DEFAULT_PAST_DAYS, pastValues.asList()) },
                 // Shortened against the value the picker opened with, the stored one, never one this card read at build;
                 // both read as the sync and the removal read them (not a whole number: the default; below 1: 1).
-                // Nothing when the picker re-selects the value it opened with.
+                // Nothing when the choice reads as the value the picker opened with (bindDropdownPref).
                 onChangedFrom = { before, chosen ->
-                    fun days(v: String) = (v.toLongOrNull() ?: SyncPreferences.DEFAULT_PAST_DAYS).coerceAtLeast(1)
-                    if (chosen != before) afterRangeStored(account, offerTrim = days(chosen) < days(before))
+                    fun days(v: String) = SyncPreferences.calendarRangeDays(v, SyncPreferences.DEFAULT_PAST_DAYS)
+                    afterRangeStored(account, offerTrim = days(chosen) < days(before))
                 }
             )
 
@@ -2851,8 +3073,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 prefKey = futureKey,
                 defaultValue = "365",
                 prefs = prefs,
-                formatLabel = { v -> formatDaysLabel(v, futureEntries, futureValues) },
-                onChangedFrom = { before, chosen -> if (chosen != before) afterRangeStored(account, offerTrim = false) }
+                read = { v -> CardValueLabels.rangeDays(v, SyncPreferences.DEFAULT_FUTURE_DAYS, futureValues.asList()) },
+                onChangedFrom = { _, _ -> afterRangeStored(account, offerTrim = false) }
             )
 
             // Apply current sync mode to the radios + custom group, and wire toggles.
@@ -2883,8 +3105,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             // --- Per-account sync settings ---
             val intervalEntries = resources.getStringArray(R.array.sync_interval_entries)
             val intervalValues = resources.getStringArray(R.array.sync_interval_values)
-            val fallbackOptions = arrayOf(getString(R.string.label_off)) + intervalEntries
-            val fallbackOptionValues = arrayOf("-1") + intervalValues
+            // Off, then the interval picker's periods, not its Manual only (B-122).
+            val (fallbackOptions, fallbackOptionValues) =
+                CardValueLabels.fallbackChoices(getString(R.string.label_off), intervalEntries, intervalValues)
 
             // Sync interval (per account, both contacts and calendar): the period of Android's periodic syncs
             val syncIntervalKey = SyncPreferences.eventLoopIntervalKey(account.name)
@@ -2897,7 +3120,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 prefKey = syncIntervalKey,
                 defaultValue = "3600",
                 prefs = prefs,
-                formatLabel = { v -> formatIntervalLabel(v, intervalEntries, intervalValues) },
+                read = { v -> CardValueLabels.syncInterval(v, intervalValues.asList()) },
                 onChanged = { applySyncInterval(account) }
             )
 
@@ -2915,72 +3138,29 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
             }
 
-            // Contacts fallback full sync (per account)
-            val contactsFallbackKey = SyncPreferences.fallbackContactsIntervalKey(account.name)
-            val contactsFallbackEnabledKey = SyncPreferences.fallbackContactsEnabledKey(account.name)
-            val contactsFallbackEnabled = prefs.getBoolean(contactsFallbackEnabledKey, false)
-            val currentContactsFallback = prefs.getString(contactsFallbackKey, SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS) ?: SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS
-            cardBinding.valueContactsFallback.text = if (contactsFallbackEnabled) {
-                formatIntervalLabel(currentContactsFallback, intervalEntries, intervalValues)
-            } else getString(R.string.label_off)
-
-            cardBinding.rowContactsFallback.setOnClickListener {
-                val liveEnabled = prefs.getBoolean(contactsFallbackEnabledKey, false)
-                val liveVal = prefs.getString(contactsFallbackKey, SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS) ?: SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS
-                val currentVal = if (liveEnabled) liveVal else "-1"
-                showListDialog(getString(R.string.dialog_title_contacts_fallback), fallbackOptions, fallbackOptionValues, contactsFallbackKey, prefs, currentVal) { label ->
-                    val selectedVal = SyncPreferences.getStringOrDefault(prefs, contactsFallbackKey, "-1")
-                    if (selectedVal == "-1") {
-                        prefs.edit().putBoolean(contactsFallbackEnabledKey, false).apply()
-                        cardBinding.valueContactsFallback.text = getString(R.string.label_off)
-                        SyncWorker.scheduleForAccount(this, account.name, "contacts", -1)
-                    } else {
-                        prefs.edit().putBoolean(contactsFallbackEnabledKey, true).apply()
-                        cardBinding.valueContactsFallback.text = label
-                        val seconds = selectedVal.toLongOrNull() ?: 43200
-                        // Armed only while the subscription lets sync run; the subscription observer
-                        // arms it from the stored value when the subscription turns active.
-                        if (SubscriptionGate.isSyncAllowedCached(this)) {
-                            SyncWorker.scheduleForAccount(this, account.name, "contacts", seconds / 60)
-                        } else {
-                            SyncLog.i("SyncSettings", "Contacts fallback for '${account.name}' set to ${seconds}s; not armed while the subscription is inactive")
-                        }
-                    }
-                }
-            }
-
-            // Calendar fallback full sync (per account)
-            val calendarFallbackKey = SyncPreferences.fallbackCalendarIntervalKey(account.name)
-            val calendarFallbackEnabledKey = SyncPreferences.fallbackCalendarEnabledKey(account.name)
-            val calendarFallbackEnabled = prefs.getBoolean(calendarFallbackEnabledKey, false)
-            val currentCalendarFallback = prefs.getString(calendarFallbackKey, SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS) ?: SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS
-            cardBinding.valueCalendarFallback.text = if (calendarFallbackEnabled) {
-                formatIntervalLabel(currentCalendarFallback, intervalEntries, intervalValues)
-            } else getString(R.string.label_off)
-
-            cardBinding.rowCalendarFallback.setOnClickListener {
-                val liveEnabled = prefs.getBoolean(calendarFallbackEnabledKey, false)
-                val liveVal = prefs.getString(calendarFallbackKey, SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS) ?: SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS
-                val currentVal = if (liveEnabled) liveVal else "-1"
-                showListDialog(getString(R.string.dialog_title_calendar_fallback), fallbackOptions, fallbackOptionValues, calendarFallbackKey, prefs, currentVal) { label ->
-                    val selectedVal = SyncPreferences.getStringOrDefault(prefs, calendarFallbackKey, "-1")
-                    if (selectedVal == "-1") {
-                        prefs.edit().putBoolean(calendarFallbackEnabledKey, false).apply()
-                        cardBinding.valueCalendarFallback.text = getString(R.string.label_off)
-                        SyncWorker.scheduleForAccount(this, account.name, "calendar", -1)
-                    } else {
-                        prefs.edit().putBoolean(calendarFallbackEnabledKey, true).apply()
-                        cardBinding.valueCalendarFallback.text = label
-                        val seconds = selectedVal.toLongOrNull() ?: 43200
-                        // Armed only while the subscription lets sync run, as above.
-                        if (SubscriptionGate.isSyncAllowedCached(this)) {
-                            SyncWorker.scheduleForAccount(this, account.name, "calendar", seconds / 60)
-                        } else {
-                            SyncLog.i("SyncSettings", "Calendar fallback for '${account.name}' set to ${seconds}s; not armed while the subscription is inactive")
-                        }
-                    }
-                }
-            }
+            // The Fallback full sync rows (per account), each read against its own picker's choices.
+            bindFallbackRow(
+                account, "contacts",
+                labelView = cardBinding.valueContactsFallback,
+                clickableRow = cardBinding.rowContactsFallback,
+                dialogTitle = getString(R.string.dialog_title_contacts_fallback),
+                entries = fallbackOptions,
+                values = fallbackOptionValues,
+                enabledKey = SyncPreferences.fallbackContactsEnabledKey(account.name),
+                intervalKey = SyncPreferences.fallbackContactsIntervalKey(account.name),
+                prefs = prefs,
+            )
+            bindFallbackRow(
+                account, "calendar",
+                labelView = cardBinding.valueCalendarFallback,
+                clickableRow = cardBinding.rowCalendarFallback,
+                dialogTitle = getString(R.string.dialog_title_calendar_fallback),
+                entries = fallbackOptions,
+                values = fallbackOptionValues,
+                enabledKey = SyncPreferences.fallbackCalendarEnabledKey(account.name),
+                intervalKey = SyncPreferences.fallbackCalendarIntervalKey(account.name),
+                prefs = prefs,
+            )
 
             // --- Re-authenticate ---
             cardBinding.btnReauth.visibility = View.VISIBLE
@@ -3239,6 +3419,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 showRemoveDialog(account, abAccount)
             }
 
+            // The screen's own buttons got theirs once it was created (SoftHyphenViews.screens; 2.2.10, B-032).
+            SoftHyphenViews.showWhenNeededIn(cardBinding.root)
             container.addView(cardBinding.root, container.childCount - 1)
         }
     }
@@ -3394,7 +3576,12 @@ class SyncSettingsActivity : AppCompatActivity() {
             lastSuccesses.isNotEmpty() && lastSuccesses.all { it == 0L }
         }
         if (awaitingFirstSync) {
-            showHeroWarning(R.string.sfp_hero_awaiting_first_sync, R.string.sfp_hero_subtitle_awaiting_first_sync)
+            when {
+                // After a start-over (recovery.StartOver) the sign-in comes first, and all contacts and events are on the phone.
+                accounts.any(::signInNeeded) -> showHeroWarning(R.string.sfp_hero_warn, R.string.sfp_hero_subtitle_warn)
+                accounts.any { StartOver.isFresh(prefs, it.name) } -> showHeroWarning(R.string.sfp_hero_awaiting_first_sync, null)
+                else -> showHeroWarning(R.string.sfp_hero_awaiting_first_sync, R.string.sfp_hero_subtitle_awaiting_first_sync)
+            }
             return
         }
         if (needsAttention) {
@@ -3405,19 +3592,21 @@ class SyncSettingsActivity : AppCompatActivity() {
             binding.heroStatusIcon.setImageResource(R.drawable.ic_status_check)
             binding.heroStatusIcon.clearColorFilter()
             binding.heroTitle.setText(R.string.sfp_hero_ok)
+            binding.heroSubtitle.visibility = View.VISIBLE
             binding.heroSubtitle.setText(R.string.sfp_hero_subtitle_ok)
         }
     }
 
-    /** The hero in its amber warning style, with [title] and [subtitle]. */
-    private fun showHeroWarning(@StringRes title: Int, @StringRes subtitle: Int) {
+    /** The hero in its amber warning style, with [title] and [subtitle], null for none. */
+    private fun showHeroWarning(@StringRes title: Int, @StringRes subtitle: Int?) {
         binding.heroStatusBox.setCardBackgroundColor(
             androidx.core.content.ContextCompat.getColor(this, R.color.sfp_warn_container))
         binding.heroStatusIcon.setImageResource(R.drawable.ic_sfp_warn)
         binding.heroStatusIcon.setColorFilter(
             androidx.core.content.ContextCompat.getColor(this, R.color.sfp_warn))
         binding.heroTitle.setText(title)
-        binding.heroSubtitle.setText(subtitle)
+        binding.heroSubtitle.visibility = if (subtitle == null) View.GONE else View.VISIBLE
+        subtitle?.let { binding.heroSubtitle.setText(it) }
     }
 
     // --- Dialogs ---
@@ -3506,6 +3695,12 @@ class SyncSettingsActivity : AppCompatActivity() {
             return
         }
         if (newName == account.name) return
+        // No colon in a new name (2.2.10): KeyManager keeps an account's rings under "<name>:...", where a name with a colon
+        // reads as another account's (AccountIdentity.hasKeySeparator; ProtonSyncApp.renameParentAccount refuses it too).
+        if (me.proton.sync.account.AccountIdentity.hasKeySeparator(newName)) {
+            AppDialogBuilder.showMessage(this, R.string.error_display_name_colon)
+            return
+        }
 
         val am = accountManager
         if (am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).any { it.name == newName }) {
@@ -3529,30 +3724,30 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * A card row's picker: [entries] for [values], opened on [checked] (CardValueLabels.checkedIndex: the choice the row
+     * shows, -1 for none; until 2.2.10 the stored text looked up among [values], so a stored 3630, which the row shows
+     * as one hour, checked nothing, B-122). A choice is stored under [prefKey], then [onSelected] runs; "custom" asks
+     * for its day count first ([showCustomValueDialog]).
+     */
     private fun showListDialog(
         title: String,
         entries: Array<String>,
         values: Array<String>,
         prefKey: String,
         prefs: android.content.SharedPreferences,
-        currentValue: String? = null,
-        onSelected: (String) -> Unit
+        checked: Int,
+        onSelected: () -> Unit
     ) {
-        val effectiveValue = currentValue ?: prefs.getString(prefKey, values.firstOrNull()) ?: ""
-        // If current value is custom (not in preset values), select "Custom" entry
-        val checkedItem = values.indexOf(effectiveValue).let {
-            if (it < 0) values.indexOf("custom").coerceAtLeast(0) else it
-        }
-
         AppDialogBuilder(this)
             .setTitle(title)
-            .setSingleChoiceItems(entries, checkedItem) { dialog, which ->
+            .setSingleChoiceItems(entries, checked) { dialog, which ->
                 if (values[which] == "custom") {
                     dialog.dismiss()
                     showCustomValueDialog(title, prefKey, prefs, onSelected)
                 } else {
                     prefs.edit().putString(prefKey, values[which]).apply()
-                    onSelected(entries[which])
+                    onSelected()
                     dialog.dismiss()
                 }
             }
@@ -3560,40 +3755,42 @@ class SyncSettingsActivity : AppCompatActivity() {
             .show()
     }
 
+    /**
+     * The "Custom (days)…" entry of the Past and Future events pickers, the only lists with one: a day count of 1 to
+     * SyncPreferences.MAX_RANGE_DAYS (CardValueLabels.customDays), OK only while one is typed. Until 2.2.10 it also
+     * took minutes for an interval, which no interval list offers any more (their custom entry went with the 15-minute
+     * minimum), and told the two apart by the preference's key: for an account whose name holds "interval" a day count
+     * of 14 was stored as 840 (B-122). Its hint was English in every language; its message was "Enter value in %s:"
+     * around the word "days", which read wrong in ten languages ("Wert eingeben in Tage:"); it took any count, a huge
+     * one making the removal of older events throw; and OK with none closed it without a word.
+     */
     private fun showCustomValueDialog(
         title: String,
         prefKey: String,
         prefs: android.content.SharedPreferences,
-        onSelected: (String) -> Unit
+        onSelected: () -> Unit
     ) {
-        val isInterval = prefKey.contains("interval")
-        val unit = if (isInterval) getString(R.string.label_minutes) else getString(R.string.label_days)
-        val hint = if (isInterval) "e.g. 45" else "e.g. 14"
-
         val input = android.widget.EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            this.hint = hint
+            filters = arrayOf(android.text.InputFilter.LengthFilter(SyncPreferences.MAX_RANGE_DAYS.toString().length))
+            hint = getString(R.string.hint_custom_days, 14)
             setPadding(60, 40, 60, 20)
         }
 
-        AppDialogBuilder(this)
+        val dialog = AppDialogBuilder(this)
             .setTitle(title + getString(R.string.label_custom_suffix))
-            .setMessage(getString(R.string.dialog_message_enter_value, unit))
+            .setMessage(R.string.dialog_message_enter_days)
             .setView(input)
             .setPositiveButton(getString(R.string.btn_ok)) { _, _ ->
-                val text = input.text.toString().trim()
-                val number = text.toLongOrNull()
-                if (number != null && number > 0) {
-                    val storedValue = if (isInterval) (number * 60).toString() else number.toString()
-                    prefs.edit().putString(prefKey, storedValue).apply()
-                    // The form is picked from an Int, the number shown as typed: %d formats the Long.
-                    val q = number.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                    val label = Plurals.text(this@SyncSettingsActivity, if (isInterval) R.plurals.label_minutes_format else R.plurals.label_days_format, q, number)
-                    onSelected(label)
-                }
+                val days = CardValueLabels.customDays(input.text) ?: return@setPositiveButton
+                prefs.edit().putString(prefKey, days.toString()).apply()
+                onSelected()
             }
             .setNegativeButton(getString(R.string.btn_cancel), null)
             .show()
+        val ok = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+        ok.isEnabled = false
+        input.doAfterTextChanged { ok.isEnabled = CardValueLabels.customDays(it) != null }
     }
 
     /**
@@ -3602,29 +3799,14 @@ class SyncSettingsActivity : AppCompatActivity() {
      * Fired on a scope that outlives this activity, because the user is about to leave the screen and
      * a revoke cancelled half way would be worse than one that never ran: the account would be gone
      * locally with the session still live on Proton.
+     *
+     * Read HERE, on the calling thread, before the caller tears the account down. The first version
+     * launched the coroutine and let it look the session up for itself, which lost the race every time:
+     * HTTP 401, and the session still listed on Proton afterwards. The same code as Android's removal in
+     * its Settings (ProtonAccountAuthenticator.getAccountRemovalAllowed, 2.2.10, B-022).
      */
     private fun revokeProtonSession(accountName: String) {
-        val deps = dagger.hilt.android.EntryPointAccessors.fromApplication(
-            applicationContext, me.proton.sync.backup.BackupDependenciesEntryPoint::class.java
-        )
-        // Read the session HERE, on the calling thread, before the caller tears the account down. The
-        // first version launched the coroutine and let it look the session up for itself, which lost the
-        // race every time: HTTP 401, and the session still listed on Proton afterwards.
-        // The account's own session as stored, with the in-memory tokens of that same session only (a re-authentication's
-        // attempt is held by its own screen, which ends it itself when it closes).
-        val session = sessionManager.getAccountsOwnSession(accountName)
-        if (session == null || session.uid.isEmpty() || (session.accessToken.isEmpty() && session.refreshToken.isEmpty())) {
-            SyncLog.w(
-                "UserAction",
-                "No usable session for the account being removed, so Proton cannot be told to end it; " +
-                    "it will expire on its own"
-            )
-            return
-        }
-        // Its own credentials, read above; on an expired access token it is refreshed once, with its own refresh token,
-        // only to end it (SessionRevoker). Up to 2.2.4 an expired token left the session valid until it expired. Recorded
-        // until the end is settled, so one that fails (no network) is tried again at the next start (PendingSessionEnds).
-        me.proton.sync.account.PendingSessionEnds.endRecorded(applicationContext, deps.apiClient(), session, "the removed account's session")
+        me.proton.sync.account.RemovedAccountSession.end(applicationContext, accountName)
     }
 
     /**
@@ -3647,10 +3829,15 @@ class SyncSettingsActivity : AppCompatActivity() {
         revokeProtonSession(account.name)
         am.removeAccountExplicitly(abAccount)
         am.removeAccountExplicitly(account)
-        // Unlocked private keys live in memory for the process lifetime; without this they outlive the
-        // account they belong to until the app is killed.
-        keyManager.clearKeyRing(account.name)
+        // The session goes BEFORE the keys, as in ImportManager's removal and the accounts listener (2.2.10, B-120
+        // review): a sync that waited for the keys reads the session again before it unlocks them and after, and finding
+        // none unlocks nothing or drops what it unlocked (SignedInUnlock). No session may be left to find once the keys
+        // are cleared: an unlock in between made a new ring for the removed account.
         sessionManager.removeSession(account.name)
+        // Unlocked private keys live in memory for the process lifetime; without this they outlive the
+        // account they belong to until the app is killed. With them the key cache's clock: an account added
+        // again under this name within half an hour took the sign-in's keys for a full load (SyncUtils.forgetKeys).
+        SyncUtils.forgetKeys(keyManager, account.name)
     }
 
     private fun showRemoveDialog(account: Account, abAccount: Account) {
@@ -3801,11 +3988,15 @@ class SyncSettingsActivity : AppCompatActivity() {
      * password is stored. Main thread.
      */
     private fun bindSignInNeeded(card: SettingsAccountCardBinding, account: Account) {
-        val needed = sessionManager.getSession(account).mailboxPassword == null ||
-            PreferenceManager.getDefaultSharedPreferences(this).getString(SyncPreferences.reLoginReasonKey(account.name), null) != null
+        val needed = signInNeeded(account)
         card.avatarSigninBadge.visibility = if (needed) View.VISIBLE else View.GONE
         card.accountSigninRow.visibility = if (needed) View.VISIBLE else View.GONE
     }
+
+    /** Whether [account] needs signing in again, as [bindSignInNeeded] says. */
+    private fun signInNeeded(account: Account): Boolean =
+        sessionManager.getSession(account).mailboxPassword == null ||
+            PreferenceManager.getDefaultSharedPreferences(this).getString(SyncPreferences.reLoginReasonKey(account.name), null) != null
 
     /**
      * The Contact filters row's value and the collapsed card's question row (B-107): "Waiting for your choice" and
@@ -3885,6 +4076,20 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * What TalkBack says of an account card's [header] (2.2.10): whether the card is [expanded] (its state description)
+     * and what a double-tap does ("Double-tap to collapse": its click label), as Android's accessibility guidance has a
+     * control that opens and closes. The arrow beside them is decorative. Until 2.2.10 it was named "Expand" whatever
+     * the state, so an open card was read as one to expand.
+     */
+    private fun showCardExpanded(header: View, expanded: Boolean) {
+        ViewCompat.setStateDescription(header, getString(if (expanded) R.string.label_state_expanded else R.string.label_state_collapsed))
+        ViewCompat.replaceAccessibilityAction(
+            header, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+            getString(if (expanded) R.string.label_collapse else R.string.label_expand), null,
+        )
+    }
+
     /** The card's deletion question while it is up, so a second one replaces it and the screen's end closes it. */
     private var deletionDialog: androidx.appcompat.app.AlertDialog? = null
 
@@ -3910,15 +4115,16 @@ class SyncSettingsActivity : AppCompatActivity() {
             SyncUtils.addressBookAccountName(accountManager, account),
             ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK
         )
-        // "Manual only" is the sentinel -1 SECONDS, and manual has to mean manual: applyPeriodicSync removes both
-        // periodic syncs for it, the hourly ones armed at provisioning included, which are what actually run the
-        // adapter. Any other value re-arms them at that period, for whichever types are switched on (arming one for
-        // a type the user turned off would bring back what the switch stops), and nothing while the subscription is
-        // inactive; the subscription observer arms them from the stored value when it turns active.
+        // "Manual only" is the sentinel -1 SECONDS (any period of 0 or below reads so: SyncPreferences.isManualOnlyInterval),
+        // and manual has to mean manual: applyPeriodicSync removes both periodic syncs for it, the hourly ones armed at
+        // provisioning included, which are what actually run the adapter. Any other value re-arms them at that period,
+        // for whichever types are switched on (arming one for a type the user turned off would bring back what the
+        // switch stops), and nothing while the subscription is inactive; the subscription observer arms them from the
+        // stored value when it turns active.
         SyncUtils.applyPeriodicSync(this, abAcct, SyncConstants.AUTHORITY_CONTACTS, account.name)
         SyncUtils.applyPeriodicSync(this, account, SyncConstants.AUTHORITY_CALENDAR, account.name)
         val outcome = when {
-            seconds < 0 -> "set to Manual only: both periodic syncs removed"
+            SyncPreferences.isManualOnlyInterval(seconds) -> "set to Manual only: both periodic syncs removed"
             SubscriptionGate.isSyncAllowedCached(this) -> "set to ${seconds}s; periodic syncs re-armed to match"
             else -> "set to ${seconds}s; not armed while the subscription is inactive"
         }
@@ -4026,9 +4232,10 @@ class SyncSettingsActivity : AppCompatActivity() {
      * The calendar sync that answers in the app's notifications asked for while [account]'s calendar full re-sync was
      * being prepared, asked for now, after the re-sync's own request, as those answers ask for it: the user's own sync,
      * answering the account's own sync, with [userSyncNow] when one of them was a collision's answer. Their decisions
-     * are stored already. A forced Local to Remote run uploads them too, but a forced Remote to Local run uploads nothing
-     * (rows made on the phone stay pending for the next sync), and a failed preparation starts no run: then this sync is
-     * the one that sends them, so it is asked for whatever the re-sync's direction or outcome.
+     * are stored already. Since 2.2.10 (B-092) the re-sync's own run of either direction uploads them too (through 2.2.9 a
+     * forced Remote to Local run uploaded nothing), and whichever of the two runs first applies the re-sync's record
+     * alike; a failed preparation starts no run: then this sync is the one that sends them, so it is asked for whatever
+     * the re-sync's direction or outcome.
      */
     private fun requestHeldAnswerSync(account: Account, userSyncNow: Boolean) {
         val bundle = SyncScheduling.userSyncExtras(applicationContext, account.name, userSyncNow = userSyncNow, answering = account)
@@ -4154,29 +4361,25 @@ class SyncSettingsActivity : AppCompatActivity() {
      * @return the section to act on, or null if nothing is left to do.
      */
     private fun sectionsStillEnabled(account: Account, abAccount: Account, section: String): String? {
+        fun allowed(vararg permissions: String) = permissions.all { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        val contactsAllowed = allowed(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.WRITE_CONTACTS)
+        val calendarAllowed = allowed(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR)
         val contactsOn = ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS)
         val calendarOn = ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR)
-        val wantContacts = (section == "contacts" || section == "all") && contactsOn
-        val wantCalendar = (section == "calendar" || section == "all") && calendarOn
-        val narrowed = when {
-            wantContacts && wantCalendar -> "all"
-            wantContacts -> "contacts"
-            wantCalendar -> "calendar"
-            else -> null
-        }
+        val narrowed = me.proton.sync.FullResyncPreparation.sectionOf(section, contactsOn, calendarOn, contactsAllowed, calendarAllowed)
         // Name what was actually skipped. The first version of this message said contacts and
         // calendar were "both switched off", which was wrong whenever only one of them was, and
         // it was long enough to be truncated in a toast. Reusing the type names the rest of the
         // screen already uses keeps it short and keeps it true.
         skippedSyncTypes = buildList {
-            if ((section == "contacts" || section == "all") && !contactsOn) add(getString(R.string.sync_contacts))
-            if ((section == "calendar" || section == "all") && !calendarOn) add(getString(R.string.sync_calendar))
+            if ((section == "contacts" || section == "all") && !(contactsOn && contactsAllowed)) add(getString(R.string.sync_contacts))
+            if ((section == "calendar" || section == "all") && !(calendarOn && calendarAllowed)) add(getString(R.string.sync_calendar))
         }.joinToString(getString(R.string.label_joiner))
         if (narrowed != section) {
             SyncLog.i(
                 "UserAction",
                 "Resync for '${account.name}' narrowed from '$section' to '${narrowed ?: "nothing"}': " +
-                    "contacts=${if (contactsOn) "on" else "off"}, calendar=${if (calendarOn) "on" else "off"}"
+                    "contacts=${if (!contactsAllowed) "not allowed" else if (contactsOn) "on" else "off"}, calendar=${if (!calendarAllowed) "not allowed" else if (calendarOn) "on" else "off"}"
             )
         }
         return narrowed
@@ -4190,13 +4393,23 @@ class SyncSettingsActivity : AppCompatActivity() {
         SyncLog.i("UserAction", "Force Remote→Local resync requested for '${account.name}' (section=$section)")
         markResyncStart(account.name, section)
         CoroutineScope(Dispatchers.IO).launch {
+            // The re-sync's record of each type, written before anything changes (B-092, 2.2.10): every sync that follows,
+            // whoever starts it, settles the downloaded entries the phone marks instead of uploading them, and only those.
+            val prepared = FullResyncPreparation.Prepared(account.name, SyncPreferences.FORCED_RESYNC_REMOTE_TO_LOCAL)
             try {
+                FullResyncPreparation.open(applicationContext, prepared, account, abAccount, section)
                 if (section == "contacts" || section == "all") {
+                    prepared.changing(FullResyncRecord.TYPE_CONTACTS)
                     // Read the mappings BEFORE clearing them: they are the only record of which
                     // rows came from Proton, and everything below depends on knowing that.
-                    val fromProton = syncDatabase.contactSyncDao().getAllByAccount(account.name)
-                        .mapNotNull { it.androidRawContactId }
+                    val mappings = syncDatabase.contactSyncDao().getAllByAccount(account.name)
+                    val fromProton = mappings.mapNotNull { it.androidRawContactId }
                     syncDatabase.contactSyncDao().deleteAllByAccount(account.name)
+                    // The collision answers and prompts about the rows wiped below go too (2.2.10, with review finding
+                    // SH-1): kept, an answer applied to the copy downloaded again, and "Use Proton's" dropped its next edit.
+                    me.proton.sync.contacts.ContactConflictPrompts.forgetRemovedCopies(
+                        this@SyncSettingsActivity, account.name, mappings.map { it.protonContactId }
+                    )
                     // The local rows any held deletion asked about are about to be wiped and re-downloaded,
                     // so the question is void. Both contact types; the kept sets stay, being user decisions.
                     me.proton.sync.RemoteDeletionGuard.forgetHolds(
@@ -4242,6 +4455,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
 
                 if (section == "calendar" || section == "all") {
+                    prepared.changing(FullResyncRecord.TYPE_CALENDAR)
                     // Same reasoning as the contacts branch: capture what came from Proton first.
                     val protonEventIds = syncDatabase.calendarEventSyncDao()
                         .androidEventIdsByAccount(account.name).toSet()
@@ -4253,8 +4467,10 @@ class SyncSettingsActivity : AppCompatActivity() {
                         this@SyncSettingsActivity, me.proton.sync.RemoteDeletionGuard.TYPE_CALENDAR, account.name
                     )
                     val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this@SyncSettingsActivity)
+                    // The account's own, not those of an account whose name starts with this one's and an underscore (2.2.10).
+                    val names = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).map { it.name }
                     prefs.edit().apply {
-                        prefs.all.keys.filter { it.startsWith(SyncPreferences.lastSyncRangeKey(account.name, "")) }.forEach { remove(it) }
+                        SyncPreferences.rangeKeysOf(prefs.all.keys, account.name, names).forEach { remove(it) }
                         apply()
                     }
                     val calCursor = contentResolver.query(
@@ -4317,6 +4533,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                     }
                 }
 
+                // Ready just before the request: a sync that started before this may apply the records, never end them.
+                FullResyncPreparation.readyAll(applicationContext, prepared)
                 withContext(Dispatchers.Main) {
                     val bundle = SyncScheduling.forcedResyncExtras(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL)
                     if (section == "contacts" || section == "all") {
@@ -4334,6 +4552,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 SyncLog.e("UserAction", "Force Remote→Local local-wipe/sync-request FAILED for '${account.name}' (section=$section): ${e.message} - mappings/events may persist and the next sync could unchanged-skip and re-download nothing", e)
+                FullResyncPreparation.failed(applicationContext, prepared)
                 withContext(Dispatchers.Main) {
                     // The error's own text has any length. This job outlives the screen: a gone one gets the toast.
                     AppDialogBuilder.showMessage(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: ""))
@@ -4341,6 +4560,74 @@ class SyncSettingsActivity : AppCompatActivity() {
             } finally {
                 withContext(Dispatchers.Main) { markResyncEnd(account.name) }
             }
+        }
+    }
+
+    /**
+     * The Local to Remote preparation's step before its stamps and again before its DIRTY mark, for the calendar (2.2.10, the
+     * other side of B-016): every event of [calIds] a calendar app saved in a shape the provider's clean-up of a sync
+     * adapter's write leaves without a length (a series with an end time and no length, a one-off event or a single edit with
+     * a length and no end time), given its length as Android keeps it for its kind (SeriesLengths), so the stamps and the
+     * mark that follow, the sync adapter's writes, leave it its length and as stamped; and every event an earlier version's
+     * write already left with neither, given the length its mapping's time record holds, which the re-sync would otherwise
+     * send Proton as none. The event mappings stay through the re-sync, so their baselines are kept in step. The second pass
+     * ([phase] "before the mark") takes an event a calendar app saved while the stamps were written: a row still as stamped
+     * keeps its standing (SeriesLengths.restamp). Logged when it did anything or failed; returns the pass, whose failure the
+     * first call throws, once the baselines of the rows it wrote followed them: the preparation stops before its stamps (a
+     * row written stays so, which changes nothing it shows). The second one's is only logged: the preparation has changed
+     * its rows by then, and a row it could not write loses its length at the mark, as before 2.2.10. Throws when there is
+     * no calendar provider.
+     */
+    private suspend fun convertSeriesForResync(account: Account, calIds: List<Long>, phase: String): SeriesLengths.Pass {
+        val client = contentResolver.acquireContentProviderClient(android.provider.CalendarContract.AUTHORITY)
+            ?: throw IllegalStateException("no calendar provider")
+        val pass = client.use { SeriesLengths.passCalendars(it, account, syncDatabase.calendarEventSyncDao(), calIds) }
+        if (pass.eventful) {
+            val line = "Full re-sync (calendar, Local to Remote) of '${account.name}': $phase, event lengths kept as Android " +
+                "expects: ${pass.summary()}"
+            if (pass.failure == null) SyncLog.i("UserAction", line) else SyncLog.w("UserAction", line)
+        }
+        return pass
+    }
+
+    /**
+     * The Local to Remote preparation's stamps (ResyncFingerprint.stampAll, B-092, 2.2.10): every event row of [calIds],
+     * with [record]'s id and the row's fingerprint, timed for the log, before any row is marked. Throws when one cannot be
+     * written: the preparation stops before it changes anything of the calendar.
+     */
+    private fun stampResyncEvents(account: Account, calIds: List<Long>, record: FullResyncRecord.Record) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val stamped = ResyncFingerprint.stampAll(contentResolver, account, calIds, record.id)
+        SyncLog.i(
+            "UserAction",
+            "Full re-sync record ${record.id} (calendar, Local to Remote): $stamped event row(s) of ${calIds.size} calendar(s) " +
+                "stamped in ${android.os.SystemClock.elapsedRealtime() - started} ms"
+        )
+    }
+
+    /**
+     * The answers the user gave in the app's notifications while this Local to Remote preparation ran, carried out on what it
+     * has just written (FullResyncHold; 2.2.10, review finding R9CAL-REV-5). [afterStamps]: the stamps come off the event rows
+     * an answer sends ("Keep mine" on a collision prompt, Move or Publish of a held new event; FullResyncCalendar.release), so
+     * they go up as in any sync, with their emails. Else, after the DIRTY mark: the mark comes off the rows whose edit an
+     * answer dropped ("Keep Proton's"; FullResyncCalendar.unmark), so the next download writes Proton's version. Written before
+     * the stamps or the mark, such an answer was undone by them. Nothing when none was given. A failure is logged and the
+     * preparation goes on: those events then go up as the re-sync's, or are asked about again. Logs ids and counts only.
+     */
+    private fun carryOutAnswers(account: Account, record: FullResyncRecord.Record, afterStamps: Boolean) {
+        val rows = if (afterStamps) FullResyncHold.takeReleased(account.name) else FullResyncHold.takeDropped(account.name)
+        if (rows.isEmpty()) return
+        val what = "Full re-sync record ${record.id} (calendar, Local to Remote): ${rows.size} event row(s) answered about during " +
+            "its preparation, " + if (afterStamps) "which go up as in any sync" else "whose version on Proton was chosen"
+        try {
+            val client = contentResolver.acquireContentProviderClient(android.provider.CalendarContract.AUTHORITY)
+                ?: throw IllegalStateException("no calendar provider")
+            val done = client.use {
+                if (afterStamps) FullResyncCalendar.release(it, account, record, rows) else FullResyncCalendar.unmark(it, account, record, rows)
+            }
+            SyncLog.i("UserAction", "$what: $done ${if (afterStamps) "stamp(s)" else "mark(s)"} taken off again")
+        } catch (e: Exception) {
+            SyncLog.w("UserAction", "$what: the ${if (afterStamps) "stamps" else "marks"} could not be taken off again (${e.javaClass.simpleName})")
         }
     }
 
@@ -4352,8 +4639,14 @@ class SyncSettingsActivity : AppCompatActivity() {
         SyncLog.i("UserAction", "Force Local→Remote resync requested for '${account.name}' (section=$section)")
         markResyncStart(account.name, section)
         CoroutineScope(Dispatchers.IO).launch {
+            // The re-sync's record of each type, written before anything changes (B-092, 2.2.10): the calendar's rows are
+            // stamped below, and every sync that follows, whoever starts it, sends a row as the re-sync's (no emails) only
+            // while it is still as stamped. The contacts' record has no rule of its own and keeps Android's retries going.
+            val prepared = FullResyncPreparation.Prepared(account.name, SyncPreferences.FORCED_RESYNC_LOCAL_TO_REMOTE)
             try {
+                FullResyncPreparation.open(applicationContext, prepared, account, abAccount, section)
                 if (section == "contacts" || section == "all") {
+                    prepared.changing(FullResyncRecord.TYPE_CONTACTS)
                     // Keep sync mappings so dirty contacts match existing remote contacts
                     // (update instead of create — deleting mappings would cause duplicates)
 
@@ -4372,21 +4665,12 @@ class SyncSettingsActivity : AppCompatActivity() {
                     )
 
                     // Trigger contact sync (will upload all dirty contacts)
+                    FullResyncPreparation.ready(applicationContext, prepared, FullResyncRecord.TYPE_CONTACTS)
                     val contactBundle = SyncScheduling.forcedResyncExtras(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE)
                     ContentResolver.requestSync(abAccount, SyncConstants.AUTHORITY_CONTACTS, contactBundle)
                 }
 
                 if (section == "calendar" || section == "all") {
-                    // Delete calendar sync mappings so all events appear as "new" dirty events
-                    syncDatabase.calendarSyncDao().deleteAllByAccount(account.name)
-                    // Every row is about to be uploaded. Make that sync check their stored times first: the
-                    // re-time pass only tags a row whose times differ (it writes nothing to the phone's
-                    // calendar), the upload sends Proton's own text for every time nobody edited (UploadTimes),
-                    // and the download re-applies the tagged row from Proton once its upload has gone.
-                    PreferenceManager.getDefaultSharedPreferences(this@SyncSettingsActivity).edit()
-                        .remove(SyncPreferences.timeZoneRetimeKey(account.name)).apply()
-
-                    // Mark all local calendar events as dirty so they get uploaded
                     val calIds = mutableListOf<Long>()
                     contentResolver.query(
                         android.provider.CalendarContract.Calendars.CONTENT_URI,
@@ -4397,7 +4681,34 @@ class SyncSettingsActivity : AppCompatActivity() {
                     )?.use { cursor ->
                         while (cursor.moveToNext()) calIds.add(cursor.getLong(0))
                     }
+                    // Events a calendar app saved in a shape the provider's clean-up of a sync adapter's write leaves without
+                    // a length (a series with an end time and no length, a one-off event with a length and no end time) get it
+                    // as Android keeps it for their kind first (SeriesLengths; 2.2.10, the other side of B-016): the stamps
+                    // below and the mark after them are the sync adapter's writes, which the provider tidies so, and such an
+                    // event went up with no length and, no longer as stamped, as an edit with its emails. And an event an
+                    // earlier version's write left with none gets back the one its mapping recorded. A failure stops the
+                    // preparation here.
+                    convertSeriesForResync(account, calIds, "before the stamps").failure?.let { throw it }
+                    // Every event row stamped with this re-sync and its fingerprint before anything is marked (B-092): a write
+                    // the phone refuses stops the preparation here, with nothing changed, never a fallback to rules for all.
+                    stampResyncEvents(account, calIds, prepared.recordOf(FullResyncRecord.TYPE_CALENDAR))
+                    // An answer given meanwhile found no stamp to take off its event's rows: they come off now (R9CAL-REV-5).
+                    carryOutAnswers(account, prepared.recordOf(FullResyncRecord.TYPE_CALENDAR), afterStamps = true)
+                    prepared.changing(FullResyncRecord.TYPE_CALENDAR)
 
+                    // Delete calendar sync mappings so all events appear as "new" dirty events
+                    syncDatabase.calendarSyncDao().deleteAllByAccount(account.name)
+                    // Every row is about to be uploaded. Make that sync check their stored times first: the
+                    // re-time pass only tags a row whose times differ (it writes nothing to the phone's
+                    // calendar), the upload sends Proton's own text for every time nobody edited (UploadTimes),
+                    // and the download re-applies the tagged row from Proton once its upload has gone.
+                    PreferenceManager.getDefaultSharedPreferences(this@SyncSettingsActivity).edit()
+                        .remove(SyncPreferences.timeZoneRetimeKey(account.name)).apply()
+
+                    // Mark all local calendar events as dirty so they get uploaded. An event a calendar app saved in such a
+                    // shape while the stamps were written gets its length first, as above, or the mark took it; a failure
+                    // there is logged and the mark goes on.
+                    convertSeriesForResync(account, calIds, "before the mark")
                     if (calIds.isNotEmpty()) {
                         val placeholders = calIds.joinToString(",") { "?" }
                         val values = android.content.ContentValues().apply {
@@ -4415,8 +4726,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                             calIds.map { it.toString() }.toTypedArray()
                         )
                     }
+                    // And the mark goes again from an event whose pending edit the user dropped meanwhile ("Keep Proton's").
+                    carryOutAnswers(account, prepared.recordOf(FullResyncRecord.TYPE_CALENDAR), afterStamps = false)
 
                     // Trigger calendar sync (will upload all dirty events)
+                    FullResyncPreparation.ready(applicationContext, prepared, FullResyncRecord.TYPE_CALENDAR)
                     val calBundle = SyncScheduling.forcedResyncExtras(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE)
                     ContentResolver.requestSync(account, android.provider.CalendarContract.AUTHORITY, calBundle)
                 }
@@ -4430,6 +4744,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                     Toast.makeText(this@SyncSettingsActivity, getString(R.string.toast_uploading, label), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
+                SyncLog.e("UserAction", "Force Local→Remote preparation FAILED for '${account.name}' (section=$section): ${e.message}", e)
+                FullResyncPreparation.failed(applicationContext, prepared)
                 withContext(Dispatchers.Main) {
                     // As in performFullResyncRemoteToLocal: a message, or the toast once the screen is gone.
                     AppDialogBuilder.showMessage(this@SyncSettingsActivity, getString(R.string.toast_resync_failed, e.message ?: ""))
@@ -4451,8 +4767,9 @@ class SyncSettingsActivity : AppCompatActivity() {
      * the value via another path (e.g. a different card on the same activity) before
      * tapping again — without the re-read the dialog would pre-select a stale value.
      *
-     * @param formatLabel Maps a stored pref value to its human-readable label (uses
-     *   [formatDaysLabel] / [formatIntervalLabel] as appropriate).
+     * @param read The row's reading of a stored value against [values] (CardValueLabels, B-122): the row shows it in
+     *   words, and the picker opens on the choice it shows. Read again after a choice, so a custom count that is one of
+     *   the picker's own (30 days) reads as its entry (1 month) at once, as after a rebuild.
      * @param onChanged Optional side-effect after a new value is persisted (called
      *   with the freshly-read value from prefs to keep semantics consistent with
      *   the inline code that re-reads after `showListDialog` saves).
@@ -4466,45 +4783,72 @@ class SyncSettingsActivity : AppCompatActivity() {
         prefKey: String,
         defaultValue: String,
         prefs: android.content.SharedPreferences,
-        formatLabel: (String) -> String,
+        read: (String) -> CardValueLabels.Shown,
         onChanged: (newValue: String) -> Unit = {},
-        /** With the value the picker opened with too: a card rebuilt while it was open holds an older one of its own. */
+        /**
+         * With the value the picker opened with too (a card rebuilt while it was open holds an older one of its own),
+         * only when the choice reads differently: choosing the entry a stored "030" shows (one month) stores "30", no
+         * change.
+         */
         onChangedFrom: (oldValue: String, newValue: String) -> Unit = { _, _ -> }
     ) {
-        labelView.text = formatLabel(SyncPreferences.getStringOrDefault(prefs, prefKey, defaultValue))
+        fun show(value: String) {
+            labelView.text = CardValueLabels.text(this, read(value), entries)
+        }
+        show(SyncPreferences.getStringOrDefault(prefs, prefKey, defaultValue))
         clickableRow.setOnClickListener {
             val live = SyncPreferences.getStringOrDefault(prefs, prefKey, defaultValue)
-            showListDialog(dialogTitle, entries, values, prefKey, prefs, live) { label ->
-                labelView.text = label
+            showListDialog(dialogTitle, entries, values, prefKey, prefs, CardValueLabels.checkedIndex(read(live), values.asList())) {
                 val chosen = SyncPreferences.getStringOrDefault(prefs, prefKey, defaultValue)
+                show(chosen)
                 onChanged(chosen)
-                onChangedFrom(live, chosen)
+                if (read(chosen) != read(live)) onChangedFrom(live, chosen)
             }
         }
     }
 
-    // --- Value formatting ---
-
-    private fun formatDaysLabel(value: String, entries: Array<String>, values: Array<String>): String {
-        val idx = values.indexOf(value)
-        if (idx >= 0 && values[idx] != "custom") return entries[idx]
-        val days = value.toLongOrNull() ?: return "6 months"
-        return if (days == 0L) getString(R.string.label_all) else Plurals.text(this@SyncSettingsActivity, R.plurals.label_days_format, days.toInt(), days.toInt())
-    }
-
-    private fun formatIntervalLabel(value: String, entries: Array<String>, values: Array<String>): String {
-        val idx = values.indexOf(value)
-        if (idx >= 0 && values[idx] != "custom") return entries[idx]
-        val seconds = value.toLongOrNull() ?: return "1 hour"
-        if (seconds < 0) return getString(R.string.label_manual_only)
-        val minutes = seconds / 60
-        return when {
-            minutes == 1L -> "1 minute"
-            minutes < 60 -> "$minutes minutes"
-            minutes == 60L -> "1 hour"
-            minutes < 1440 -> "${minutes / 60} hours"
-            minutes == 1440L -> "1 day"
-            else -> "${minutes / 1440} days"
+    /**
+     * A Fallback full sync row of [account] ([type] "contacts" or "calendar"): its value as the watchdog reads its
+     * switch ([enabledKey]) and interval ([intervalKey]), against its picker's [values] (Off, then the interval
+     * picker's periods: CardValueLabels.fallbackChoices), and the picker, which opens on the choice the row shows
+     * (B-122). Off stores -1 and the switch off; a period, the switch on and the watchdog armed at it while the
+     * subscription lets sync run (the subscription observer arms it from the stored value when it turns active).
+     */
+    private fun bindFallbackRow(
+        account: Account,
+        type: String,
+        labelView: android.widget.TextView,
+        clickableRow: View,
+        dialogTitle: String,
+        entries: Array<String>,
+        values: Array<String>,
+        enabledKey: String,
+        intervalKey: String,
+        prefs: android.content.SharedPreferences,
+    ) {
+        fun read() = CardValueLabels.fallbackInterval(
+            prefs.getBoolean(enabledKey, false),
+            prefs.getString(intervalKey, SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS),
+            values.asList(),
+        )
+        labelView.text = CardValueLabels.text(this, read(), entries)
+        clickableRow.setOnClickListener {
+            showListDialog(dialogTitle, entries, values, intervalKey, prefs, CardValueLabels.checkedIndex(read(), values.asList())) {
+                val selected = SyncPreferences.getStringOrDefault(prefs, intervalKey, "-1")
+                prefs.edit().putBoolean(enabledKey, selected != "-1").apply()
+                labelView.text = CardValueLabels.text(this, read(), entries)
+                if (selected == "-1") {
+                    SyncWorker.scheduleForAccount(this, account.name, type, -1)
+                    return@showListDialog
+                }
+                val seconds = selected.toLongOrNull() ?: 43200
+                if (SubscriptionGate.isSyncAllowedCached(this)) {
+                    SyncWorker.scheduleForAccount(this, account.name, type, SyncWorker.intervalMinutesFor(seconds))
+                } else {
+                    val which = type.replaceFirstChar { it.uppercase() }
+                    SyncLog.i("SyncSettings", "$which fallback for '${account.name}' set to ${seconds}s; not armed while the subscription is inactive")
+                }
+            }
         }
     }
 
@@ -4522,65 +4866,24 @@ class SyncSettingsActivity : AppCompatActivity() {
         startActivity(Intent(this, LicencesActivity::class.java))
     }
 
-    /**
-     * Compose a report e-mail with the debug log attached.
-     *
-     * Delegates to [me.proton.sync.DebugLog], so this produces byte-for-byte what the log
-     * viewer produces. It used to run its own `logcat` dump through a second, separately
-     * maintained tag allowlist that had drifted from the viewer copy, so the same fault
-     * reported from the same phone yielded different evidence depending on which screen the
-     * user happened to be on. There is also no longer an "empty log" branch to handle: the
-     * log no longer comes from logcat, so a ROM that restricts logcat cannot empty it.
-     */
-    private fun sendReport() {
-        val versionName = try {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        } catch (_: Exception) { "?" }
-        val body = getString(
-            R.string.send_report_body_template,
-            versionName,
-            if (SyncLog.isVerboseEnabled()) "on" else "off",
-            android.os.Build.MANUFACTURER,
-            android.os.Build.MODEL,
-            android.os.Build.VERSION.RELEASE
-        )
-        // Off the main thread: building the artefact shells out to logcat for the supplementary
-        // section, and the mail intent writes it to a file in the app's cache.
-        Thread {
-            try {
-                val intent = me.proton.sync.DebugLog.mailIntent(
-                    this,
-                    REPORT_EMAIL,
-                    getString(R.string.send_report_subject, versionName),
-                    body
-                )
-                runOnUiThread {
-                    startActivity(
-                        Intent.createChooser(intent, getString(R.string.send_report_chooser_title))
-                    )
-                }
-            } catch (_: me.proton.sync.DebugLog.NeedsPhoneRestart) {
-                // A log that only a phone restart lets through says so, not a mail app that could not open (B-096;
-                // DebugLog logs why).
-                runOnUiThread { AppDialogBuilder.showMessage(this, R.string.error_log_share_restart) }
-            } catch (e: Exception) {
-                SyncLog.w("SyncSettings", "Failed to compose report: ${e.message}")
-                // A message (the error's text has any length), or the toast if the screen closed meanwhile.
-                runOnUiThread { AppDialogBuilder.showMessage(this, getString(R.string.toast_send_report_failed, e.message ?: "")) }
-            }
-        }.apply { isDaemon = true }.start()
-    }
+    /** The Send report to developer button, and the send-report debug command ([SendReport], shared with the recovery screen). */
+    private fun sendReport() = SendReport.start(this)
 
     /**
      * DEBUG-ONLY. Reproduce the "events vanished without a tombstone" glitch the
      * bulk-deletion guard protects against ([me.proton.sync.calendar.BulkDeletionGuard]).
-     * Hard-deletes a chosen calendar's local event rows AS A SYNC ADAPTER (no tombstones)
-     * while keeping the Room mappings, then triggers a sync — so reconcileDeletedEvents sees
+     * Hard-deletes a chosen calendar's synced event rows AS A SYNC ADAPTER (no tombstones)
+     * while keeping the Room mappings, then triggers a sync, so reconcileDeletedEvents sees
      * mappings with no local rows and the guard should HOLD + post the confirm notification.
-     * Proton is never touched.
+     * Proton is never touched. Since 2.2.10 only the rows a mapping names (BulkDeletionDebug.simulateVanished, which
+     * the event-vanish verb's button mode runs too): the calendar's other rows exist only on this phone (never
+     * uploaded, or new events held in a shared calendar, waiting or kept), and deleting them lost them for good.
      */
     private fun showSimulateVanishedDialog() {
-        data class CalRow(val id: Long, val name: String, val account: String)
+        data class CalRow(val id: Long, val name: String, val account: String) {
+            /** Never the calendar's name (2.2.10, B-117); the dialog shows it from [name]. */
+            override fun toString(): String = "CalRow(id=$id, name=${me.proton.sync.SecretFields.shown(name)}, account=$account)"
+        }
         val cals = mutableListOf<CalRow>()
         try {
             contentResolver.query(
@@ -4612,8 +4915,9 @@ class SyncSettingsActivity : AppCompatActivity() {
                 AppDialogBuilder(this)
                     .setTitle("Simulate vanished events")
                     .setMessage(
-                        "Hard-delete ALL local events of '${cal.name}' WITHOUT tombstones (mimics a " +
-                        "Calendar-Storage glitch), keeping the sync mappings, then sync.\n\n" +
+                        "Hard-delete the synced events of '${cal.name}' WITHOUT tombstones (mimics a " +
+                        "Calendar-Storage glitch), keeping the sync mappings, then sync. Events only on " +
+                        "this phone (never uploaded, waiting or kept) stay.\n\n" +
                         "The bulk-deletion guard should HOLD the deletion and show the confirm " +
                         "notification - Proton is NOT touched.\n\nProceed?"
                     )
@@ -4628,27 +4932,25 @@ class SyncSettingsActivity : AppCompatActivity() {
     private fun runSimulateVanished(calId: Long, name: String, accountName: String) {
         val account = Account(accountName, ProtonSyncApp.ACCOUNT_TYPE)
         lifecycleScope.launch(Dispatchers.IO) {
-            var deleted = 0
-            try {
-                deleted = contentResolver.delete(
-                    SyncUtils.asCallerSyncAdapter(android.provider.CalendarContract.Events.CONTENT_URI, account),
-                    "${android.provider.CalendarContract.Events.CALENDAR_ID} = ?",
-                    arrayOf(calId.toString())
-                )
+            // The mapped rows only, then the calendar sync (2.2.10); the event-vanish verb's button mode runs the same.
+            val done = try {
+                BulkDeletionDebug.simulateVanished(applicationContext, syncDatabase, account, calId)
             } catch (e: Exception) {
                 SyncLog.e("SimVanished", "hard-delete failed", e)
+                null
             }
             withContext(Dispatchers.Main) {
-                if (!isFinishing && !isDestroyed) {
+                if (done == null) {
+                    AppDialogBuilder.showMessage(this@SyncSettingsActivity, "Could not remove the events of '$name': see the log")
+                } else if (!isFinishing && !isDestroyed) {
                     Toast.makeText(
                         this@SyncSettingsActivity,
-                        "Vanished $deleted local events from '$name' (mappings kept) - syncing…",
+                        "Vanished ${done.removed} synced events from '$name' (mappings kept, ${done.unmapped} only on " +
+                            "this phone left alone) - syncing…",
                         Toast.LENGTH_LONG
                     ).show()
                 }
             }
-            val bundle = SyncScheduling.userSyncExtras(this@SyncSettingsActivity, accountName, userSyncNow = true)
-            ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, bundle)
         }
     }
 
@@ -5001,10 +5303,13 @@ class SyncSettingsActivity : AppCompatActivity() {
         refreshFileLoggingUi()
     }
 
-    /** Open the system folder picker; the result callback persists the grant and starts logging. */
+    /**
+     * Open the system folder picker; the result callback persists the grant and starts logging. On a phone without an app
+     * for it FileDialogs says so and nothing opens: the switch goes back to what is so (2.2.10, review finding R13-UI-2).
+     */
     private fun launchLogFolderPicker() {
         try {
-            pickLogFolderLauncher.launch(null)
+            if (!FileDialogs.open(this, pickLogFolderLauncher, null)) refreshFileLoggingUi()
         } catch (e: Exception) {
             // No document UI available (rare). Don't leave the switch in a lying state.
             SyncLog.e("SyncSettings", "Could not open folder picker for log destination", e)
@@ -5027,35 +5332,9 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     private fun setupLanguageSelector() {
-        // Supported languages sorted alphabetically by native name.
+        // Supported languages sorted alphabetically by native name (AppLanguages).
         // "Auto (system default)" is always first.
-        val sortedLanguages = listOf(
-            "bg" to "\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438",  // Bulgarian
-            "cs" to "\u010Ce\u0161tina",       // Czech
-            "da" to "Dansk",                    // Danish
-            "de" to "Deutsch",                  // German
-            "et" to "Eesti",                    // Estonian
-            "en" to "English",                  // English
-            "es" to "Espa\u00f1ol",             // Spanish
-            "fr" to "Fran\u00e7ais",            // French
-            "ga" to "Gaeilge",                  // Irish
-            "hr" to "Hrvatski",                 // Croatian
-            "it" to "Italiano",                 // Italian
-            "lv" to "Latvie\u0161u",            // Latvian
-            "lt" to "Lietuvi\u0173",            // Lithuanian
-            "hu" to "Magyar",                   // Hungarian
-            "mt" to "Malti",                    // Maltese
-            "nl" to "Nederlands",               // Dutch
-            "nb" to "Norsk bokm\u00e5l",        // Norwegian Bokmål
-            "pl" to "Polski",                   // Polish
-            "pt" to "Portugu\u00eas",           // Portuguese
-            "ro" to "Rom\u00e2n\u0103",         // Romanian
-            "sk" to "Sloven\u010dina",          // Slovak
-            "sl" to "Sloven\u0161\u010dina",    // Slovenian
-            "fi" to "Suomi",                    // Finnish
-            "sv" to "Svenska",                  // Swedish
-            "el" to "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac"  // Greek
-        ).sortedBy { it.second.lowercase() }
+        val sortedLanguages = AppLanguages.BY_NAME
 
         val languageTags = arrayOf("") + sortedLanguages.map { it.first }.toTypedArray()
         val languageNames = arrayOf(getString(R.string.label_language_auto)) +

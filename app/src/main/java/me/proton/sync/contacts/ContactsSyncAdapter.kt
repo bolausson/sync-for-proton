@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.*
 import android.os.Bundle
 import android.provider.ContactsContract
+import me.proton.sync.FullResyncRecord
+import me.proton.sync.FullResyncRuns
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
@@ -14,23 +16,27 @@ import me.proton.sync.SyncScheduling
 import me.proton.sync.SyncTriggerType
 import me.proton.sync.SyncUtils
 import androidx.core.app.NotificationCompat
-import ezvcard.Ezvcard
 import ezvcard.VCard
 import ezvcard.property.StructuredName
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import me.proton.sync.ProtonSyncApp
 import me.proton.sync.SyncNotificationHelper
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.api.AuthInterceptor
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.ProtonApiError
+import me.proton.sync.api.UnauthorizedCodes
 import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.api.models.*
+import me.proton.sync.crypto.ContactCardSignature
 import me.proton.sync.crypto.ContactDecryptor
 import me.proton.sync.crypto.KeyManager
 import me.proton.sync.db.daos.ContactSyncDao
@@ -126,7 +132,7 @@ class ContactsSyncAdapter(
             // distinguishable, and makes the extra "differs by more than case" clause that used to
             // sit here unnecessary.
             if (foldPreservingCase(local) == foldPreservingCase(server)) {
-                return server
+                return serverFn
             }
             // Null on rows written before the columns existed. Not knowing what Proton held is a
             // reason to send what the phone has, not to overwrite it with a guess.
@@ -143,7 +149,8 @@ class ContactsSyncAdapter(
             // Anything else means somebody typed it, and a typed name is never overwritten.
             val derived = listOf(g, f).filter { it.isNotEmpty() }.joinToString(" ")
             if (local != derived) return null
-            return server
+            // Proton's name as recorded, byte for byte: compared trimmed above, never restored trimmed (2.2.10).
+            return serverFn
         }
 
         /**
@@ -183,35 +190,69 @@ class ContactsSyncAdapter(
 
         /**
          * The display names (FN) an upload sends, in order, as indexes into Proton's [serverFns], -1 for the phone's
-         * own; null when Proton has fewer than two or the phone has none, so the phone's one FN goes up as always
-         * (B-100). Proton keeps several FN and shows the first by PREF; the phone holds one. That one stands for the
-         * FN the last download recorded ([recordedServerFn]), or, without a record still on Proton's card, the one
-         * equal to the phone's, else Proton's first. Not renamed (the phone's equals it): Proton's order is kept with
-         * the phone's in its place, so a record made before this fix (the merge then kept Proton's least preferred FN)
-         * changes nothing on Proton. Renamed: the phone's goes first and Proton's others follow, without one equal to
-         * the phone's.
+         * own; null when Proton has none, or one the phone's is not, or the phone has none, so the phone's one FN goes up
+         * as always (B-100). Proton keeps several FN and shows the first by PREF; the phone holds one. That one stands for
+         * the FN the last download recorded ([recordedServerFn]), or, without a record still on Proton's card, the one
+         * equal to the phone's, else Proton's first. Not renamed (the phone's equals it, whitespace at either end aside):
+         * Proton's order is kept, Proton's own name in the phone's place, so a record made before this fix (the merge then
+         * kept Proton's least preferred FN) changes nothing on Proton, and the name goes up byte for byte as Proton has it
+         * (2.2.10, found on a device: one ending in a no-break space lost it, which Kotlin's trim() takes, as the merge
+         * did). The same for Proton's only name. Renamed: the phone's goes first and Proton's others follow, without one
+         * equal to the phone's.
          */
         internal fun displayNameOrder(serverFns: List<String?>, phoneFn: String?, recordedServerFn: String?): List<Int>? {
-            if (serverFns.size < 2) return null
+            if (serverFns.isEmpty()) return null
             val phone = phoneFn?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             val names = serverFns.map { it?.trim().orEmpty() }
+            if (names.size == 1) return if (names[0] == phone) listOf(0) else null
             val recorded = recordedServerFn?.trim()
             val owned = names.indexOfFirst { recorded != null && it == recorded }.takeIf { it >= 0 }
                 ?: names.indexOf(phone).takeIf { it >= 0 } ?: 0
             val others = names.indices.filter { it != owned && names[it].isNotEmpty() && names[it] != phone }
             return if (names[owned] == phone) {
-                names.indices.filter { it == owned || it in others }.map { if (it == owned) -1 else it }
+                names.indices.filter { it == owned || it in others }
             } else {
                 listOf(-1) + others
             }
         }
 
         /**
+         * [vCard], an upload built from the phone's rows, given the display names it sends (B-100): in [displayNameOrder]'s
+         * order of Proton's [serverFns] and the phone's own, Proton's text for each name the phone did not rename, byte for
+         * byte (2.2.10, found on a device: one ending in a no-break space went up without it), numbered PREF 1..n when
+         * there are several, as web numbers FN before every save (surgery.ts prepareForSaving); one goes up without PREF,
+         * as always. Proton keeps several FN per contact and web shows the first by PREF as the name, the rest under
+         * "Other names" (WebClients vcardProperties.ts fn '1*', ContactSummary.tsx); the phone holds one and FN is managed,
+         * so through 2.2.7 a phone-side edit deleted the others on Proton. Changes nothing where the order is null. The
+         * number of Proton's other names it put on the upload. Pure.
+         */
+        internal fun applyDisplayNameOrder(
+            vCard: VCard,
+            serverFns: List<ezvcard.property.FormattedName>,
+            recordedServerFn: String?,
+        ): Int {
+            val own = vCard.formattedName ?: return 0
+            val order = displayNameOrder(serverFns.map { it.value }, own.value, recordedServerFn) ?: return 0
+            val fns = order.map { if (it < 0) own else serverFns[it] }
+            if (fns.size < 2) {
+                // One name: Proton's own text where the phone did not rename it, without PREF.
+                own.value = fns.single().value
+                return 0
+            }
+            vCard.removeProperties(ezvcard.property.FormattedName::class.java)
+            fns.forEachIndexed { i, fn ->
+                fn.pref = i + 1
+                vCard.addFormattedName(fn)
+            }
+            return fns.size - 1
+        }
+
+        /**
          * Proton's phone numbers an upload keeps although the phone copy lacks them (B-100): those Proton holds as a tel:
          * URI (no text) that are not on the card yet, as many as the phone copy has phone rows without a number. Through
          * 2.2.7 such a number came down as an empty row, which the upload leaves out (TEL is the phone's to write), so an
-         * edit of the contact deleted the number on Proton. A contact the repair fetches again loses its empty rows, so
-         * this covers an edit made before that fetch (or a collision answered with Keep mine).
+         * edit of the contact deleted the number on Proton. LegacyPhoneCopies fills such rows in, from the same numbers in
+         * the same order; until it has, this keeps them on Proton.
          */
         internal fun unreadNumbersToCarry(
             serverTels: List<ezvcard.property.Telephone>,
@@ -226,6 +267,23 @@ class ContactsSyncAdapter(
 
         /** A contact's Proton groups as [ContactSyncEntity.serverLabels] records them: label ids sorted, comma-joined (B-110). */
         internal fun labelKey(labelIds: List<String>?): String = labelIds.orEmpty().sorted().joinToString(",")
+
+        /**
+         * The groups to record for a contact Proton just took from the phone (ContactSyncEntity.serverLabels; 2.2.10,
+         * R10B-REV-1), as Proton's [answer] lists them: the Contact in it is the one of the contact list, LabelIDs included
+         * (WebClients interfaces/contacts/Contact.ts ContactMetadata, go-proton-api contact_types.go). Through 2.2.9 an
+         * upload recorded none, so the next sync took the groups Proton listed by then for the phone's ([groupDrift]): a
+         * contact put into a group in Proton web between its upload and that sync never got there on the phone, and the phone's
+         * next edit took it out of the group again.
+         *
+         * Null, the record it left before, where the answer lists other groups than [named] says the upload put the contact
+         * in: Proton did not take one of them, or gave the groups from before the upload, which the next sync would take for a
+         * change and download the contact for.
+         */
+        internal fun labelsAfterUpload(answer: Map<*, *>?, named: (Set<String>) -> Boolean): String? {
+            val listed = (answer?.get("Contact") as? Map<*, *>)?.get("LabelIDs") as? List<*> ?: return null
+            return listed.filterIsInstance<String>().toSet().takeIf(named)?.let { labelKey(it.toList()) }
+        }
 
         /** What a sync does about a contact's groups (B-110; [groupDrift]). */
         internal enum class GroupDrift { NONE, ADOPT, FETCH }
@@ -245,10 +303,68 @@ class ContactsSyncAdapter(
          * recorded one while it is still one of the card's names ([cardFns]), as the phone still shows it, else the
          * card's first. Since 2.2.8 the merge puts Proton's preferred name first, while a phone written through 2.2.7
          * shows the least preferred; moving the record without the phone made the next upload read the phone's name as
-         * a rename and drop Proton's preferred one. Only a path that writes the phone records the first name.
+         * a rename and drop Proton's preferred one. Only a path that writes the phone records the first name. Whitespace
+         * is no difference ([sameButSpaces]).
          */
         internal fun recordedDisplayName(recorded: String?, cardFns: List<String?>): String? =
-            recorded?.takeIf { r -> cardFns.any { it?.trim() == r.trim() } } ?: cardFns.firstOrNull()
+            recorded?.takeIf { r -> cardFns.any { sameButSpaces(it, r) } } ?: cardFns.firstOrNull()
+
+        /**
+         * Whether Proton's [name] is the [recorded] one but for whitespace. Versions up to 2.2.9 read a name folded after a space
+         * without that space, and recorded and showed it so (LegacyPhoneCopies). Such a record stays until the contact's rows are
+         * made whole, and becomes whole with them (2.2.10, with R11-LOOK-CUT-RECORD): with the name whole in the record alone, as a
+         * contact rule left it that was judged again while an edit waited, that edit's upload took the phone's name for one the
+         * user typed, and sent Proton a first and last name nobody had entered.
+         */
+        private fun sameButSpaces(name: String?, recorded: String?): Boolean =
+            name != null && name.filterNot { it.isWhitespace() } == recorded?.filterNot { it.isWhitespace() }
+
+        /**
+         * The sync record of a contact with the names of Proton's card [vCard], for a path that leaves the phone's rows as they
+         * are: the display name by [recordedDisplayName], the first and last name as recorded while Proton's are the same
+         * ([sameButSpaces]).
+         */
+        internal fun ContactSyncEntity.withNamesOf(vCard: VCard): ContactSyncEntity {
+            fun part(recorded: String?, name: String?) = recordedNamePart(vCard, name).let { if (sameButSpaces(it, recorded)) recorded else it }
+            return copy(
+                serverFn = recordedDisplayName(serverFn, vCard.formattedNames.map { it.value }),
+                serverHasN = if (hasStructuredName(vCard)) 1 else 0,
+                serverGiven = part(serverGiven, vCard.structuredName?.given),
+                serverFamily = part(serverFamily, vCard.structuredName?.family),
+            )
+        }
+
+        /**
+         * Whether the card carries a real structured name, as opposed to none at all.
+         *
+         * Blank-aware on purpose: `buildVCardFromAndroid` adds empty strings for the middle name,
+         * prefix and suffix unconditionally, so a null check would call almost every uploaded card
+         * named and defeat the whole point of recording this.
+         */
+        internal fun hasStructuredName(vCard: VCard): Boolean {
+            val n = vCard.structuredName ?: return false
+            val parts = listOfNotNull(n.given, n.family) +
+                n.additionalNames.orEmpty() + n.prefixes.orEmpty() + n.suffixes.orEmpty()
+            return parts.any { it.isNotBlank() }
+        }
+
+        /**
+         * The vCard group each of an upload's addresses ([phone], the phone's, in order) takes from Proton's copy
+         * ([server]: each address with its group), null for one that takes none: Proton's grouped addresses of one value
+         * (compared without case and the whitespace at either end) give their groups to the phone's of that value in
+         * order, each group to one address. Until the seventh review of 2.2.10 (as R7C-FIELDFORMS-MATCH found for the
+         * types) the last of Proton's groups for a value went to every phone address of it, so of an address Proton holds
+         * twice, both took the second's group, the repeat lost it ([withoutGroupCollisions]), and the first's pinned key
+         * and encryption settings were dropped as those of an address gone. Pure.
+         */
+        internal fun addressGroups(phone: List<String?>, server: List<Pair<String?, String?>>): List<String?> {
+            val left = HashMap<String, MutableList<String>>()
+            for ((address, group) in server) {
+                if (group.isNullOrEmpty() || address.isNullOrBlank()) continue
+                left.getOrPut(address.trim().lowercase()) { mutableListOf() }.add(group)
+            }
+            return phone.map { address -> address?.trim()?.lowercase()?.let { left[it]?.removeFirstOrNull() } }
+        }
 
         /**
          * The addresses' vCard groups with every case-blind repeat cleared (null), so the upload gives that address a
@@ -271,10 +387,11 @@ class ContactsSyncAdapter(
         private const val TAG = "ContactsSync"
         private const val PAGE_SIZE = 100
         private const val PARALLEL_FETCHES = 5
-        private const val NOTIFICATION_ID_CONFLICT_BASE = 20000
 
-        /** ez-vcard escapes the comma in a data URI; the readers all undo it. */
-        private val ESCAPED_BASE64 = "base64" + "\\" + ","
+        /** How many contacts [fillEmptyNumbers] reads from Proton in one run, and those it tried in this process. */
+        private const val MAX_FILLED_PER_RUN = 20
+        private val emptyNumbersTried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
         /**
          * Samsung's ContactsProvider flips DIRTY=1 on rows we insert even through the
          * sync-adapter URI, and the resulting change notification makes the framework
@@ -298,30 +415,6 @@ class ContactsSyncAdapter(
         internal val FORBIDDEN_GROUP_NAMES = setOf(
             "inbox", "drafts", "sent", "starred", "archive", "spam", "trash", "outbox"
         )
-
-        /** Resolve a contact's Proton label ids to the Android group rows they were written as. */
-        internal fun resolveAndroidGroupIds(
-            contactMeta: ContactMeta,
-            labelMap: Map<String, Long>
-        ): List<Long> {
-            // Resolve contact's Proton label IDs to Android group IDs
-            val androidGroupIds = contactMeta.labelIds
-                ?.mapNotNull { labelMap[it] }
-                ?: emptyList()
-            // Verbose-only diagnostic: log when Proton has labels for this
-            // contact but we couldn't resolve them all. Shouldn't happen in
-            // steady state (syncContactLabels runs first, populates labelMap).
-            // If it does, the contact's GroupMembership rows get rewritten
-            // with fewer (or zero) groups, the prime suspect when groups
-            // turn up empty after a sync.
-            val protonLabelCount = contactMeta.labelIds?.size ?: 0
-            if (protonLabelCount > 0 && androidGroupIds.size < protonLabelCount &&
-                SyncLog.isVerboseEnabled()) {
-                val unresolved = contactMeta.labelIds!!.filter { it !in labelMap }
-                SyncLog.d(TAG, "Contact ${contactMeta.id}: ${unresolved.size}/${protonLabelCount} Proton labels missing from local labelMap (unresolved=$unresolved); GroupMembership rows will be incomplete")
-            }
-            return androidGroupIds
-        }
     }
 
     override fun onPerformSync(
@@ -331,6 +424,7 @@ class ContactsSyncAdapter(
         provider: ContentProviderClient,
         syncResult: SyncResult
     ) {
+        if (me.proton.sync.recovery.DataRecovery.endsSync(context, account, authority, extras, syncResult)) return // the app's data does not open (2.2.10)
         // Off means off, wherever the request came from, and BEFORE the ongoing notification or
         // any result is recorded. requestSync ignores setSyncAutomatically and a dozen places ask
         // for a sync, so the adapter is the only place this can be settled once. It sits here
@@ -380,9 +474,6 @@ class ContactsSyncAdapter(
             ?: account.name
         val parentAccount = Account(parentAccountName, ProtonSyncApp.ACCOUNT_TYPE)
         val triggerType = SyncTriggerType.fromExtras(extras)
-        // A full re-sync's forced run (its flag in the extras): a verification failure stays a soft error for it, so
-        // Android's retry, which carries the flag, finishes the re-sync (SyncUtils.savePostSyncResult).
-        val forcedResync = SyncUtils.forcedResyncOf(extras)
         SyncLog.i(TAG, "Starting contacts sync for ${account.name} (${triggerType.label})")
 
         val isManual = extras.getBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, false)
@@ -402,6 +493,11 @@ class ContactsSyncAdapter(
         }
 
         if (!isManual && isRedundantFollowUp(account, provider)) return
+        // The full re-sync record this run starts under (B-092, 2.2.10): a clean run ends it (SyncUtils.savePostSyncResult).
+        // A forced run keeps a verification failure a soft error, so Android's retry finishes the re-sync, only while it is
+        // open: a late retry of a re-sync whose job is done fails like any run.
+        val resyncAtStart = FullResyncRuns.idAtStart(context, parentAccountName, FullResyncRecord.TYPE_CONTACTS, TAG)
+        val forcedResync = if (resyncAtStart != null) SyncUtils.forcedResyncOf(extras) else null
         // The address book's row in the Contacts provider's Settings when the provider holds none yet (B-108): written
         // before this sync's first contact makes the provider create one with "All other contacts" off (contacts
         // permission missing when the account was added, Contacts Storage cleared). A row that exists stays.
@@ -410,15 +506,22 @@ class ContactsSyncAdapter(
         // Run sync uninterruptibly — framework thread interrupts must not cancel API calls
         val err = SyncUtils.runUninterruptible {
             AuthInterceptor.withAccount(parentAccountName) {
-                performContactsSync(account, parentAccountName, provider, syncResult, triggerType)
+                performContactsSync(account, parentAccountName, provider, syncResult)
+                // Once per account, after the whole sync and its upload: the encrypted cards versions up to 2.2.7 signed over
+                // another text (B-100). Here rather than in performContactsSync, which it would grow (the ART limits).
+                resignLegacyCards(account, parentAccountName, provider, syncResult, syncSessionUid)
             }
         }
+        // The run's notes, Proton's contact list among them, go with it: the next one has none until its own header pass.
+        val notes = runNotes
+        runNotes = null
 
         if (err == null) {
             val key = "${account.type}:${account.name}"
             // Snapshot first: an unreadable signature must leave no stale entry behind, or the
             // next echo would compare against a fingerprint from an older run.
-            val signature = localUploadSignature(account, provider)
+            // Nor may one that holds an edit made while this run worked: the next sync is that edit's (2.2.10, the notes).
+            val signature = localUploadSignature(account, provider, notes)
             if (signature != null) lastUploadSignature[key] = signature else lastUploadSignature.remove(key)
             lastCompletedAt[key] = System.currentTimeMillis()
         }
@@ -434,6 +537,7 @@ class ContactsSyncAdapter(
             syncStartedMs = syncStartedMs,
             forcedResync = forcedResync,
             sessionStillCurrent = sessionManager.isAccountsSession(parentAccountName, syncSessionUid),
+            resyncRecordId = resyncAtStart,
         )
     }
 
@@ -468,20 +572,26 @@ class ContactsSyncAdapter(
      * Fingerprint of everything in the provider a sync would push upward. Null if it cannot be
      * read, which callers must treat as "run the sync".
      *
+     * Null too, with the [notes] of a run that is over, while the phone holds an edit made during that run which it did not
+     * deal with (ContactsRunNotes.leavesEdit, 2.2.10): Android asks for that edit's sync about half a minute after it, and
+     * through 2.2.9 a run that ended in between had signed the edit off as its own, so that sync was taken for the
+     * provider's echo and the edit waited for the next scheduled one, or on Manual only for the user's. A contact the run
+     * tried to send and left dirty may hold such an edit too, a refused one the user corrected say, which only its rows tell.
+     *
      * Compares as a *set*, not a count, because both halves have a trap:
      *
      * - Dirty raw contacts: [uploadDirtyContacts] deliberately leaves DIRTY=1 on rows the user
      *   answered "Skip" for, and that decision is persisted, so a count would stay non-zero
      *   forever and silently disable the debounce for the account. The same row staying dirty
      *   leaves the signature unchanged, which is the behaviour we want.
-     * - Group titles: deleting a group sets DIRTY on no raw contact at all (see
-     *   [markContactsDirtyForDeletedGroups]), so group work is invisible to the dirty set and
-     *   needs its own channel. Live titles rather than tombstones, because nothing ever hard-
-     *   deletes a Groups row, so counting tombstones would pin this non-zero permanently.
+     * - Group titles: deleting or renaming a group sets DIRTY on no raw contact at all (see
+     *   syncContactLabels), so group work is invisible to the dirty set and needs its own
+     *   channel. Live titles rather than tombstones: a tombstone stays until a sync sends its
+     *   deletion, and through 2.2.9 none was ever removed.
      */
-    private fun localUploadSignature(account: Account, provider: ContentProviderClient): String? {
+    private fun localUploadSignature(account: Account, provider: ContentProviderClient, notes: ContactsRunNotes? = null): String? {
         return try {
-            val dirtyIds = StringBuilder()
+            val dirtyIds = ArrayList<Long>()
             provider.query(
                 ContactsContract.RawContacts.CONTENT_URI,
                 arrayOf(ContactsContract.RawContacts._ID),
@@ -491,8 +601,12 @@ class ContactsSyncAdapter(
                 arrayOf(account.name, account.type),
                 "${ContactsContract.RawContacts._ID} ASC"
             )?.use { c ->
-                while (c.moveToNext()) dirtyIds.append(c.getLong(0)).append(',')
+                while (c.moveToNext()) dirtyIds.add(c.getLong(0))
             } ?: return null
+            if (notes?.leavesEdit(dirtyIds, PhoneCopyStore(provider, account)::changedSince) == true) {
+                SyncLog.i(TAG, "A contact was edited on the phone while this sync ran; the next sync is not taken for an echo of this one")
+                return null
+            }
 
             val titles = sortedSetOf<String>()
             provider.query(
@@ -507,7 +621,7 @@ class ContactsSyncAdapter(
                 while (c.moveToNext()) c.getString(0)?.let { titles.add(it) }
             } ?: return null
 
-            "$dirtyIds|${titles.joinToString(",")}"
+            "${dirtyIds.joinToString(",")}|${titles.joinToString(",")}"
         } catch (e: Exception) {
             SyncLog.w(TAG, "Could not read local state, running sync anyway: ${e.message}")
             null
@@ -518,12 +632,11 @@ class ContactsSyncAdapter(
         account: Account,
         parentAccountName: String,
         provider: ContentProviderClient,
-        syncResult: SyncResult,
-        triggerType: SyncTriggerType
+        syncResult: SyncResult
     ) {
-        // Fetch Proton contact labels/groups and sync to Android groups
+        // Fetch Proton contact labels/groups and sync to Android groups. An open Remote-to-Local full re-sync takes Proton's
+        // side for a group deleted or renamed on the phone before the press too (B-111, B-092).
         val contactLabels = syncContactLabels(parentAccountName, account, provider)
-        val labelMap = contactLabels.groupRowIds
 
         // Contact filter. Verdicts are acted on: contacts the rules exclude are not downloaded or
         // uploaded, and removing excluded ones already on the phone waits for the user's
@@ -546,6 +659,10 @@ class ContactsSyncAdapter(
         if (nameModeReapply) {
             SyncLog.i(TAG, "Contact name mode is now $nameMode for $parentAccountName; re-applying it to existing contacts")
         }
+        // The contacts an earlier pass of the re-apply did not reach (B-113, 2.2.10), fetched again until written with it.
+        val nameModeOwed = ContactNameReapply.owed(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName
+        )
 
         // Fetch all contacts from Proton (paginated)
         val allContacts = fetchAllContacts(parentAccountName)
@@ -555,13 +672,25 @@ class ContactsSyncAdapter(
             return
         }
         SyncLog.i(TAG, "Fetched ${allContacts.size} contact headers from Proton for $parentAccountName")
+        // Not without the groups while the contacts come down again after a start-over (2.2.10): ended like one whose contact list
+        // could not be read. After that list, which names the reason where the connection, Proton or the session is why.
+        if (StartOverContacts.waitsForGroups(context, parentAccountName, contactLabels.fetched) { allContacts.any { !it.labelIds.isNullOrEmpty() } }) {
+            SyncLog.w(TAG, "Proton's contact groups could not be read, so the contacts of $parentAccountName wait for the next sync: they would come down without them")
+            syncResult.stats.numIoExceptions++
+            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, "Failed to fetch contacts from server")
+            return
+        }
+
+        // Groups whose label Proton no longer has leave the phone, once this listing confirms it (B-111), and so do the
+        // groups an older version left. Before the mappings are read: their members are fetched again in this run. Those
+        // that stay this sync are left out of the uploads below (ContactLabels.staleGroupRows).
+        removeGroupsGoneFromProton(account, parentAccountName, provider, contactLabels, allContacts)
 
         // Before the mappings are read: it can unlink a mapping from a dead row, and the download
         // below must see that to bring the contact back in this same run.
         purgeAbandonedTombstones(account, parentAccountName, provider)
         purgePartialWrites(account, provider)
-        adoptPendingCreates(account, parentAccountName, provider, allContacts)
-        refetchEmptyNumbers(account, parentAccountName, provider)
+        settleLostAnswers(account, parentAccountName, provider, allContacts)
 
         // Get existing sync mappings (keyed by parentAccountName for DB consistency)
         val existingMappings = contactSyncDao.getAllByAccount(parentAccountName)
@@ -591,7 +720,7 @@ class ContactsSyncAdapter(
 
         val plan = planHeaders(
             account, parentAccountName, provider, allContacts, existingMappings, dirtyRawContactIds,
-            downloadHolds, filterSession, nameModeReapply,
+            downloadHolds, filterSession, nameModeReapply, nameModeOwed,
             groupDrift = contactsWithGroupDrift(
                 parentAccountName, allContacts, existingMappings, dirtyRawContactIds, contactLabels.fetched
             )
@@ -614,48 +743,43 @@ class ContactsSyncAdapter(
 
         val fetched = fetchContactDetails(parentAccountName, toFetch)
 
+        // The contacts the name mode has reached in this pass, or never will (B-113), and those this pass wrote (B-092).
+        val nameLayoutSettled = HashSet<String>()
+        val written = HashSet<String>()
         val synced = applyFetchedContacts(
-            account, parentAccountName, provider, syncResult, fetched, existingMappings, labelMap, nameMode,
-            filterSession, downloadHolds, newlyHeld, activeConflictIds, backfillOnly, rejudgeNoWrite
+            account, parentAccountName, provider, syncResult, fetched, existingMappings, contactLabels, nameMode,
+            filterSession, downloadHolds, newlyHeld, activeConflictIds, backfillOnly, rejudgeNoWrite, nameLayoutSettled, written
         )
 
         reportTooLargeContacts(parentAccountName, allContacts, newlyHeld, downloadHolds.keys)
 
         SyncLog.i(TAG, "Contact sync done: synced=$synced, skipped=$skipped, total=${allContacts.size}")
 
-        applyServerDeletions(account, parentAccountName, provider, syncResult, serverContactIds, existingMappings)
+        // The raw contacts this run could not remove from the phone although Proton no longer has them (B-018).
+        val removalFailures = HashSet<Long>()
+        // The contacts Proton deleted, then those a filter rule would remove (applyRemovals says why in this order): before
+        // the orphan sweep below, so that sweep still sees these mappings with their android id intact.
+        applyRemovals(account, parentAccountName, provider, syncResult, serverContactIds, existingMappings, removalFailures, filterSession)
 
-        // Removal step: contacts a filter rule would remove from the phone.
-        //
-        // Sits here on purpose: after the server-deletion path above, so the two prompts cannot
-        // interleave, and before the orphan sweep below, so that sweep still sees these mappings
-        // with their android id intact and leaves them alone.
-        //
-        // Unlike a server deletion this is never applied unprompted, however few contacts are
-        // involved. There the destructive input is a glitch in someone else's data and the guard's
-        // job is to catch an implausible shrink; here it is a rule the user typed, and a rule that
-        // is one condition away from correct can quietly empty an address book.
-        applyFilterRemovals(account, parentAccountName, provider, filterSession, existingMappings)
-
-        // The re-apply is done once the whole download pass has run. Cleared here rather than at
+        // The re-apply is done once the whole download pass has run. Settled here rather than at
         // the top so a sync that dies halfway tries again next time instead of leaving half the
-        // address book in the old layout.
-        if (nameModeReapply) {
-            ContactNameMode.clearReapply(context, parentAccountName)
-            SyncLog.i(TAG, "Contact name mode re-applied for $parentAccountName")
+        // address book in the old layout; what the pass did not reach is kept by contact (B-113).
+        if (nameModeReapply || nameModeOwed.isNotEmpty()) {
+            settleNameModeReapply(parentAccountName, nameMode, nameModeReapply, plan.nameLayoutScope, nameLayoutSettled)
         }
 
-        sweepOrphanedLocalContacts(account, parentAccountName, provider, syncResult, filterSession)
+        sweepOrphanedLocalContacts(account, parentAccountName, provider, syncResult, filterSession, removalFailures)
+        settleRemovalFailures(parentAccountName, provider, removalFailures)
 
-        val existingLabelNames = prepareUploadLabels(account, parentAccountName, provider)
+        val uploadGroups = prepareUploadLabels(parentAccountName, contactLabels)
+
+        // An open full re-sync's record, whatever started this run (B-092, 2.2.10): under Remote to Local the contacts this
+        // run downloaded that the phone marked as changed are settled, ahead of the held-uploads check; every other change
+        // goes up below as in any sync.
+        settleResyncContacts(account, parentAccountName, provider, written, dirtyRawContactIds)
 
         // Two-way sync: upload locally modified contacts
-        if (triggerType == SyncTriggerType.ManualForceRemoteToLocal) {
-            // Ahead of the held-uploads check: a forced run uploads nothing either way, but it
-            // must still clear the flags its own writes raised, or the next normal sync uploads
-            // every contact it just downloaded.
-            clearDirtyAfterForcedDownload(account, provider, pendingLocal = dirtyRawContactIds)
-        } else if (me.proton.sync.contacts.filter.ContactFilterSession
+        if (me.proton.sync.contacts.filter.ContactFilterSession
                 .uploadsUnsafe(context, parentAccountName, contactLabels.fetched)
         ) {
             SyncLog.w(
@@ -666,7 +790,7 @@ class ContactsSyncAdapter(
             )
         } else {
             rewriteBasicFormContactDates(account, parentAccountName, provider, allContacts, activeConflictIds)
-            uploadDirtyContacts(account, parentAccountName, provider, syncResult, activeConflictIds, existingLabelNames, filterSession)
+            uploadDirtyContacts(account, parentAccountName, provider, syncResult, activeConflictIds, uploadGroups, filterSession)
         }
 
         filterSession?.logSummary(parentAccountName)
@@ -678,18 +802,42 @@ class ContactsSyncAdapter(
     }
 
     /**
+     * The one-time re-sign of the encrypted cards versions up to 2.2.7 signed over another text than they encrypted
+     * (2.2.10, B-100, the owner's "Re-sign them once"; ContactCardResignPass), once the sync and its upload are done
+     * (doPerformSync, after performContactsSync returned): a contact edited on the phone is signed by its own upload, and
+     * one whose edit is still on the phone ([rawContactDirty]) is left to it. Only after a run that went through: one that
+     * failed for the connection or the session (or Proton's contact list could not be read) leaves it to the next sync.
+     */
+    private suspend fun resignLegacyCards(
+        account: Account,
+        parentAccountName: String,
+        provider: ContentProviderClient,
+        syncResult: SyncResult,
+        syncSessionUid: String,
+    ) {
+        // What the pass keeps stays only while the account holds the session this sync started with (review finding
+        // R7-ACC-REV-2): a backup restored over the account meanwhile may be another Proton identity.
+        val phone = PhoneCopyStore(provider, account)
+        ContactCardResignPass(context, apiClient, contactDecryptor, contactSyncDao, phone).runInSync(
+            parentAccountName, { rawContactDirty(provider, account, it) == 1 }, syncResult
+        ) { sessionManager.isAccountsSession(parentAccountName, syncSessionUid) }
+        if (syncResult.stats.numIoExceptions == 0L) fillEmptyNumbers(parentAccountName, phone)
+    }
+
+    /**
      * Re-spells this account's birthdays and anniversaries still in the basic form ("19900215") to the extended one the
      * download writes since 2.2.1, in place and as the sync adapter ([ContactDateRewrite]). Called just before the
      * upload, so a provider that marks such a contact as edited after all sends it in this same run, rather than
-     * holding it for a later conflict check. Skipped in a forced Remote-to-Local run (which rewrites every row anyway)
-     * and while uploads are held. Never fails the sync: what is left is tried again next time, and a halt recorded for
+     * holding it for a later conflict check. Skipped while uploads are held. Since 2.2.10 (B-092) a Remote-to-Local full
+     * re-sync's runs reach it too, after their settle: its download wrote every contact in the extended form, so it finds
+     * nothing to re-spell there. Never fails the sync: what is left is tried again next time, and a halt recorded for
      * this app version waits for an update.
      *
      * Only contacts whose phone copy is Proton's current one ([headers] through [ContactDateRewrite.isCurrent]) and that
      * are in no open conflict ([activeConflictIds]) are re-spelled: should one upload because of the provider, it then
-     * sends what Proton already has, never an older copy over a newer edit. That holds while the phone's clock is
-     * within [ContactDateRewrite.CURRENT_SLACK_S] of Proton's and no edit reaches Proton during this sync, as for any
-     * upload.
+     * sends what Proton already has, never an older copy over a newer edit. That holds while no edit reaches Proton
+     * during this sync, as for any upload, and, for a record an upload up to 2.2.9 took from the phone's clock, while
+     * that clock was within [ContactDateRewrite.CURRENT_SLACK_S] of Proton's.
      */
     private suspend fun rewriteBasicFormContactDates(
         account: Account,
@@ -722,7 +870,7 @@ class ContactsSyncAdapter(
             }
             val plan = ContactDateRewrite.plan(rows, current)
             // The rows plan() left out: their contact is in an open conflict, waits for a download or an upload, or has
-            // a record the phone's clock cannot vouch for.
+            // a record an older version took from a phone clock far ahead of Proton's, which vouches for nothing.
             val held = rows.size - plan.size
             val heldText = "$held held while the phone's copy is not Proton's current one"
             if (plan.isEmpty()) {
@@ -784,7 +932,8 @@ class ContactsSyncAdapter(
      *
      * Never into a deleted row, where Proton's card would sit invisible. A deleted row that is still
      * DIRTY holds a deletion made on the phone after this sync took its snapshot, so nothing is
-     * written and the upload sends that deletion. One that is not dirty is a deletion nobody will
+     * written and the upload sends that deletion, or, where Proton's copy changed as well, leaves it
+     * to the next sync, which asks ([passesConflictGate]). One that is not dirty is a deletion nobody will
      * send any more (typically "use Proton's version" on a conflict for a contact deleted on the
      * phone, whose flag was cleared to discard the local change), so it is removed and the contact
      * is written as a new row: the user's choice takes effect in this run. Writing into it instead
@@ -795,6 +944,11 @@ class ContactsSyncAdapter(
      * never receive Proton's card). If the row cannot be read or removed, nothing is written this
      * run: the mapping keeps its old modify time, so the next sync fetches the contact again, and a
      * dead row left behind is restored by [purgeAbandonedTombstones].
+     *
+     * Nor into a live row that is DIRTY (2.2.10): the header pass sends none of those here, so it was
+     * edited on the phone since, in the seconds to minutes its fetch took. Through 2.2.9 Proton's
+     * version was written over that edit, and its flag cleared, with no sign to the user. Noted for
+     * the run ([runNotes]); [passesConflictGate] and [leaveToItsEdit] say what becomes of the edit.
      */
     private fun downloadTargetFor(provider: ContentProviderClient, account: Account, rawContactId: Long?): Long? {
         if (rawContactId == null) return NEW_ROW
@@ -817,9 +971,14 @@ class ContactsSyncAdapter(
             SyncLog.w(TAG, "Raw contact $rawContactId belongs to another account; writing the contact as a new row")
             return NEW_ROW
         }
-        if (state.deleted == 0) return rawContactId
+        if (state.deleted == 0 && state.dirty != 1) return rawContactId
         if (state.dirty == 1) {
-            SyncLog.i(TAG, "Not writing raw contact $rawContactId: deleted on the phone during this sync; the deletion uploads instead")
+            if (state.deleted == 0) runNotes?.foundEdited(rawContactId)
+            SyncLog.i(
+                TAG,
+                "Not writing raw contact $rawContactId: " +
+                    (if (state.deleted == 0) "edited" else "deleted") + " on the phone while this sync fetched it from Proton"
+            )
             return null
         }
         return try {
@@ -907,132 +1066,197 @@ class ContactsSyncAdapter(
     }
 
     /**
-     * After a forced Remote→Local download: clear DIRTY on the contacts the download wrote, and keep
-     * it on contacts created on the phone that have not reached Proton yet.
+     * The Remote to Local settle of a full re-sync's record, when one of the contacts is open (FullResyncContacts.settle,
+     * B-092, 2.2.10): the contacts this run downloaded ([writtenIds], Proton ids, read as their rows through the mappings)
+     * that the phone marked as changed since, and that were not dirty when the run started ([dirtyAtStart]), have their
+     * marks cleared instead of being uploaded back, unless they no longer hold what their download left (R10-REV-2): the user
+     * edited one that was back on the phone, minutes before the rest of the address book, and through 2.2.9 that edit was
+     * signed off with the provider's marks and never sent. It goes up below. Of a contact whose photo the provider had not
+     * stored yet when its download was done, the photo aside (R10B-REV-3): once stored, late, it read as an edit, and the
+     * phone's smaller copy went up and replaced Proton's photo. A contact created on the phone during the run
+     * keeps its mark: through 2.2.9 the forced run cleared it, and the next sync's orphan sweep then deleted it. Under a
+     * Local to Remote record nothing happens here.
      *
-     * Remote→Local re-fetches every contact from Proton, and Samsung's ContactsProvider flips DIRTY=1
-     * on rows we just inserted (even via the sync-adapter URI). Left alone, the framework's
-     * auto-queued follow-up sync, which runs as a normal sync, uploads every one of them back
-     * (v1.4.17 skipped the upload, v1.4.18 added clearing the flags).
-     *
-     * [pendingLocal] is the set of rows that were dirty when this sync STARTED. The local wipe has
-     * hard-deleted every contact that came from Proton before the sync is requested, so those rows
-     * are contacts created or edited on the phone and not uploaded yet; contacts carry no Proton id
-     * of their own to tell them apart any later. Clearing their flag as well, as this used to, hid
-     * them from every later upload, which only selects dirty rows: kept on the phone, never on
-     * Proton, with nothing to say so. Pending edits to contacts that came from Proton are still
-     * discarded, by the wipe, as the user asked.
+     * Remote to Local re-fetches every contact, and Samsung's ContactsProvider flipped DIRTY=1 on rows the sync adapter
+     * inserted (v1.4.17; a display photo's write marks its contact some 70 ms later, which the download waits for since
+     * 1.10.61): left alone, the next sync uploads every one of them back. The wipe has already hard-deleted every contact
+     * that came from Proton, so the rows dirty at the start are contacts created or edited on the phone and not uploaded
+     * yet: they go up below, in this run (through 2.2.9 at the next sync).
      */
-    private fun clearDirtyAfterForcedDownload(account: Account, provider: ContentProviderClient, pendingLocal: Set<Long>) {
-        val rawContacts = SyncUtils.asCallerSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, account)
-        var cleared = 0
-        var keptLocal = 0
-        try {
-            val dirtyNow = mutableListOf<Long>()
-            provider.query(
-                rawContacts,
-                arrayOf(ContactsContract.RawContacts._ID),
-                // DELETED = 0: a deletion made on the phone while this run was downloading keeps its
-                // flag, so the next sync still deletes the contact on Proton. Clearing it left a
-                // tombstone that no upload ever processes.
-                "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
-                    "${ContactsContract.RawContacts.DIRTY} = 1 AND ${ContactsContract.RawContacts.DELETED} = 0",
-                arrayOf(account.name, account.type),
-                null
-            )?.use { c -> while (c.moveToNext()) dirtyNow.add(c.getLong(0)) }
-            val (kept, downloaded) = dirtyNow.partition { it in pendingLocal }
-            keptLocal = kept.size
-            for (chunk in downloaded.chunked(400)) {
-                cleared += provider.update(
-                    rawContacts,
-                    ContentValues().apply { put(ContactsContract.RawContacts.DIRTY, 0) },
-                    "${ContactsContract.RawContacts._ID} IN (${chunk.joinToString(",") { "?" }})",
-                    chunk.map { it.toString() }.toTypedArray()
-                )
-            }
-        } catch (e: Exception) {
-            SyncLog.w(TAG, "Bulk-clear DIRTY failed: ${e.message}")
+    private suspend fun settleResyncContacts(
+        account: Account,
+        parentAccountName: String,
+        provider: ContentProviderClient,
+        writtenIds: Set<String>,
+        dirtyAtStart: Set<Long>
+    ) {
+        val record = FullResyncRuns.open(context, parentAccountName, FullResyncRecord.TYPE_CONTACTS, TAG) ?: return
+        if (!record.remoteToLocal) return
+        val written = if (writtenIds.isEmpty()) emptySet() else contactSyncDao.getAllByAccount(parentAccountName)
+            .filter { it.protonContactId in writtenIds }.mapNotNullTo(HashSet()) { it.androidRawContactId }
+        val phone = PhoneCopyStore(provider, account)
+        FullResyncContacts.settle(provider, account, record, written, dirtyAtStart, TAG) { rawContactId ->
+            runNotes?.downloadLeft(rawContactId)?.let { phone.holds(rawContactId, it) } == true
         }
-        SyncLog.i(
-            TAG,
-            "Skipping dirty-contact upload (forced Remote→Local - cleared DIRTY on $cleared downloaded contacts; " +
-                "pending edits to Proton contacts are intentionally discarded; $keptLocal contact(s) created on " +
-                "the phone and not uploaded yet stay pending and upload on the next sync)"
-        )
     }
 
-    /** Apply the deletions the server reports, behind [me.proton.sync.RemoteDeletionGuard]. */
+    /**
+     * The contacts to take off the phone: those Proton no longer has ([applyServerDeletions]), then those a filter rule
+     * would remove ([applyFilterRemovals]). One step of performContactsSync since 2.2.10, so that the filter removals'
+     * failures reach the run's stats without that big suspend function passing one more argument (its dex size).
+     *
+     * The filter removals sit here on purpose: after the server-deletion path, so the two prompts cannot interleave, and
+     * before the orphan sweep (performContactsSync), so that sweep still sees these mappings with their android id intact
+     * and leaves them alone.
+     *
+     * Unlike a server deletion a filter removal is never applied unprompted, however few contacts are involved. There the
+     * destructive input is a glitch in someone else's data and the guard's job is to catch an implausible shrink; here it
+     * is a rule the user typed, and a rule that is one condition away from correct can quietly empty an address book.
+     */
+    private suspend fun applyRemovals(
+        account: Account,
+        parentAccountName: String,
+        provider: ContentProviderClient,
+        syncResult: SyncResult,
+        serverContactIds: Set<String>,
+        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>,
+        removalFailures: MutableSet<Long>,
+        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?
+    ) {
+        applyServerDeletions(account, parentAccountName, provider, syncResult, serverContactIds, existingMappings, removalFailures)
+        applyFilterRemovals(account, parentAccountName, provider, filterSession, existingMappings, syncResult)
+    }
+
+    /**
+     * Apply the deletions the server reports, behind [me.proton.sync.RemoteDeletionGuard]. A contact the phone could not
+     * remove keeps its mapping, so the next sync tries again, and is reported ([reportRemovalFailed]) and added to
+     * [removalFailures] (B-018). One the user confirmed with "Delete from phone" stays confirmed until it is removed or no
+     * longer needs removing, so it is never asked about again (2.2.10, related to B-020): until then the answer was
+     * cleared after the run whatever the removals did, and ten or more failed removals that were still half the mappings
+     * were asked about again. The decision is the pure RemoteDeletionGuard.planRemovals.
+     */
     private suspend fun applyServerDeletions(
         account: Account,
         parentAccountName: String,
         provider: ContentProviderClient,
         syncResult: SyncResult,
         serverContactIds: Set<String>,
-        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>
+        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>,
+        removalFailures: MutableSet<Long>
     ) {
-        // Delete contacts no longer on server — but CONFIRM before a *suspicious* shrink instead of
+        // Delete contacts no longer on server, but CONFIRM before a *suspicious* shrink instead of
         // silently skipping (which left genuinely-deleted contacts stuck on the phone forever). A
         // small/normal shrink deletes immediately; a large one (server empty, or >=10 AND >=50%) is
         // held and the user is asked: Delete from phone / Keep on phone. See RemoteDeletionGuard.
         val gType = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS
-        me.proton.sync.RemoteDeletionGuard.prunePending(context, gType, parentAccountName, serverContactIds)
-        me.proton.sync.RemoteDeletionGuard.pruneKept(context, gType, parentAccountName, serverContactIds)
-        val keptContacts = me.proton.sync.RemoteDeletionGuard.keptIds(context, gType, parentAccountName)
-        val toDelete = existingMappings.filter { (protonId, m) ->
-            protonId !in serverContactIds && m.androidRawContactId != null && protonId !in keptContacts
-        }
-        if (toDelete.isEmpty()) {
-            me.proton.sync.RemoteDeletionGuard.clearPending(context, gType, parentAccountName)
-            SyncNotificationHelper.cancelRemoteDeletionPrompt(context, parentAccountName, gType)
-        } else {
-            val approved = me.proton.sync.RemoteDeletionGuard.isApproved(context, gType, parentAccountName)
-            if (!approved && me.proton.sync.RemoteDeletionGuard.isSuspicious(toDelete.size, serverContactIds.size, existingMappings.size)) {
-                me.proton.sync.RemoteDeletionGuard.addPending(context, gType, parentAccountName, toDelete.keys)
-                SyncNotificationHelper.showRemoteDeletionPrompt(context, parentAccountName, gType, toDelete.size)
-                val stillOnServer = existingMappings.keys.count { it in serverContactIds }
-                SyncLog.w(
-                    TAG,
-                    "Held ${toDelete.size} server-side contact deletion(s) for confirmation " +
-                        "(of ${existingMappings.size} mapped, $stillOnServer still on the server; " +
-                        "server now lists ${serverContactIds.size})"
-                )
-            } else {
-                // approved → delete ONLY the confirmed (pending) ids that are still gone, so a stale
-                // approval can't let a later transient glitch over-delete; normal small shrink → all.
-                val confirmed = if (approved) me.proton.sync.RemoteDeletionGuard.pendingIds(context, gType, parentAccountName) else null
-                val target = if (confirmed != null) toDelete.filterKeys { it in confirmed } else toDelete
-                for ((protonId, mapping) in target) {
-                    val rawId = mapping.androidRawContactId ?: continue
-                    try {
-                        provider.delete(
-                            SyncUtils.asCallerSyncAdapter(
-                                ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawId),
-                                account
-                            ),
-                            null, null
-                        )
-                        contactSyncDao.deleteByProtonId(parentAccountName, protonId)
-                        syncResult.stats.numDeletes++
-                    } catch (e: Exception) {
-                        SyncLog.e(TAG, "Failed to delete contact $protonId", e)
-                    }
-                }
-                me.proton.sync.RemoteDeletionGuard.clearPending(context, gType, parentAccountName)
-                SyncNotificationHelper.cancelRemoteDeletionPrompt(context, parentAccountName, gType)
+        val toDelete = contactsToRemove(parentAccountName, serverContactIds, existingMappings)
+        val confirmed = me.proton.sync.RemoteDeletionGuard.confirmedIds(context, gType, parentAccountName)
+        val plan = me.proton.sync.RemoteDeletionGuard.planRemovals(
+            toDelete.keys, confirmed, me.proton.sync.RemoteDeletionGuard.pendingIds(context, gType, parentAccountName),
+            serverContactIds.size, existingMappings.size
+        )
+        settleServerDeletionQuestion(parentAccountName, plan.hold, existingMappings.size, serverContactIds, confirmed, toDelete.size)
+        val failed = HashSet<String>()
+        for ((protonId, mapping) in toDelete) {
+            if (protonId !in plan.remove) continue
+            val rawId = mapping.androidRawContactId ?: continue
+            try {
+                // Deleted on Proton = deleted on the phone, also with an unsent edit (owner, 2026-12-10). A row
+                // this account no longer has (0) is gone already: the mapping goes either way.
+                val removed = removeRawContact(provider, account, rawId, onlyClean = false)
+                contactSyncDao.deleteByProtonId(parentAccountName, protonId)
+                if (removed > 0) syncResult.stats.numDeletes++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Until 2.2.10 only logged, and tried again at every sync while every sync reported success.
+                SyncLog.e(TAG, "Failed to delete contact $protonId", e)
+                reportRemovalFailed(parentAccountName, syncResult, rawId, e)
+                removalFailures += rawId
+                failed += protonId
             }
         }
+        // The confirmed ones not removed stay confirmed; the others were removed or no longer need removing.
+        me.proton.sync.RemoteDeletionGuard.settleConfirmed(context, gType, parentAccountName, confirmed, failed)
+        // A collision prompt about one of the removed contacts, and its answer, go with it (2.2.10).
+        ContactConflictPrompts.forgetContacts(context, parentAccountName, plan.remove - failed)
     }
 
-    /** Remove from the phone the contacts a filter rule now excludes, never without asking first. */
+    /**
+     * The mapped contacts Proton no longer lists, with a row on the phone and not kept on it with "Keep on phone", after
+     * the guard's sets were brought in line with Proton's list: held, kept and confirmed ids Proton lists again go from
+     * them, after a "Delete from phone" given before 2.2.10 was made confirmed ids (RemoteDeletionGuard
+     * .adoptLegacyApproval). A held contact no longer among them (its row went meanwhile) leaves the question too (2.2.10):
+     * the question's count and its answer cover only contacts still to be removed, as the calendar's stale-hold sweep keeps
+     * its own; until then it stayed held, counted on the account card, and a "Keep on phone" kept its id for good.
+     */
+    private fun contactsToRemove(
+        parentAccountName: String,
+        serverContactIds: Set<String>,
+        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>
+    ): Map<String, me.proton.sync.db.entities.ContactSyncEntity> {
+        val gType = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS
+        me.proton.sync.RemoteDeletionGuard.adoptLegacyApproval(context, gType, parentAccountName)
+        me.proton.sync.RemoteDeletionGuard.prunePending(context, gType, parentAccountName, serverContactIds)
+        me.proton.sync.RemoteDeletionGuard.pruneKept(context, gType, parentAccountName, serverContactIds)
+        me.proton.sync.RemoteDeletionGuard.pruneConfirmed(context, gType, parentAccountName, serverContactIds)
+        val keptContacts = me.proton.sync.RemoteDeletionGuard.keptIds(context, gType, parentAccountName)
+        val gone = existingMappings.filter { (protonId, m) ->
+            protonId !in serverContactIds && m.androidRawContactId != null && protonId !in keptContacts
+        }
+        val stale = me.proton.sync.RemoteDeletionGuard.pendingIds(context, gType, parentAccountName) - gone.keys
+        if (stale.isNotEmpty()) me.proton.sync.RemoteDeletionGuard.forgetPending(context, gType, parentAccountName, stale)
+        return gone
+    }
+
+    /**
+     * The question about [hold], the contacts deleted on Proton that this sync holds for the user's answer: asked while
+     * there are any, else settled (no question waits, the prompt goes). The prompt shows the question as stored after the
+     * hold (RemoteDeletionGuard.promptStoredQuestion, 2.2.10): an answer given since this sync planned leaves nothing of
+     * [hold] to ask, and a prompt with this sync's count came back with nothing behind it. Logs counts only.
+     */
+    private fun settleServerDeletionQuestion(
+        parentAccountName: String,
+        hold: Set<String>,
+        mapped: Int,
+        serverContactIds: Set<String>,
+        confirmed: Set<String>,
+        gone: Int
+    ) {
+        val gType = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS
+        if (hold.isEmpty()) {
+            me.proton.sync.RemoteDeletionGuard.clearPending(context, gType, parentAccountName)
+            SyncNotificationHelper.cancelRemoteDeletionPrompt(context, parentAccountName, gType)
+            return
+        }
+        me.proton.sync.RemoteDeletionGuard.addPending(context, gType, parentAccountName, hold)
+        me.proton.sync.RemoteDeletionGuard.promptStoredQuestion(context, gType, parentAccountName)
+        SyncLog.w(
+            TAG,
+            "Held ${hold.size} server-side contact deletion(s) for confirmation (of $mapped mapped; $gone gone from " +
+                "Proton, ${confirmed.size} confirmed with Delete from phone before; server now lists ${serverContactIds.size})"
+        )
+    }
+
+    /**
+     * Remove from the phone the contacts a filter rule now excludes, never without asking first. Since 2.2.10 a "Delete
+     * from phone" confirms exactly the contacts it was given for (RemoteDeletionGuard.confirmedIds): a removal that fails
+     * keeps that answer and is tried again at the next sync without asking, until its third failure gives it up
+     * ([settleFilterRemovals]), and the contacts no answer covers are asked about in the same sync.
+     */
     private suspend fun applyFilterRemovals(
         account: Account,
         parentAccountName: String,
         provider: ContentProviderClient,
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
-        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>
+        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>,
+        syncResult: SyncResult
     ) {
         if (filterSession != null && filterSession.applies) {
             val filterType = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
+            // A "Delete from phone" given before 2.2.10 (a flag over the held contacts): confirmed ids from now on.
+            me.proton.sync.RemoteDeletionGuard.adoptLegacyApproval(context, filterType, parentAccountName)
+            val confirmed = me.proton.sync.RemoteDeletionGuard.confirmedIds(context, filterType, parentAccountName)
             // The complete "are these still excluded?" answer, rescued contacts included, which is what
             // may release a hold. It is deliberately NOT the set to ask about; see planFilterRemovals.
             val stillExcluded = filterSession.stillExcluded
@@ -1045,26 +1269,26 @@ class ContactsSyncAdapter(
                 pending = me.proton.sync.RemoteDeletionGuard.pendingIds(context, filterType, parentAccountName),
                 stillExcluded = stillExcluded,
                 toAsk = filterSession.pendingRemovals.keys,
-                approved = me.proton.sync.RemoteDeletionGuard.isApproved(context, filterType, parentAccountName)
+                confirmed = confirmed
             )
             if (plan.prune.isNotEmpty()) {
                 me.proton.sync.RemoteDeletionGuard.prunePending(context, filterType, parentAccountName, plan.prune)
             }
-
-            if (plan.delete.isEmpty() && plan.clear) {
-                // Nothing left to ask: every excluded contact is one the user rescued, or the rules
-                // released them all. The prompt must go away rather than be re-posted saying zero.
-                me.proton.sync.RemoteDeletionGuard.clearPending(context, filterType, parentAccountName)
-                SyncNotificationHelper.cancelRemoteDeletionPrompt(context, parentAccountName, filterType)
-            } else if (plan.delete.isNotEmpty()) {
+            val failed = if (plan.delete.isEmpty()) emptyMap() else {
                 removeApprovedFilterContacts(account, parentAccountName, provider, plan.delete, existingMappings)
+            }
+            settleFilterRemovals(parentAccountName, syncResult, confirmed, failed)
+
+            if (plan.clear) {
+                // Nothing left to ask: every excluded contact is one the user rescued, or confirmed, or the rules
+                // released them all. The prompt must go away rather than be re-posted saying zero.
                 me.proton.sync.RemoteDeletionGuard.clearPending(context, filterType, parentAccountName)
                 SyncNotificationHelper.cancelRemoteDeletionPrompt(context, parentAccountName, filterType)
             } else {
                 me.proton.sync.RemoteDeletionGuard.addPending(context, filterType, parentAccountName, plan.ask)
-                SyncNotificationHelper.showRemoteDeletionPrompt(
-                    context, parentAccountName, filterType, plan.ask.size
-                )
+                // As stored (2.2.10): an answer given while this sync removed the confirmed ones holds nothing more,
+                // and a prompt with this sync's count came back with nothing behind it.
+                me.proton.sync.RemoteDeletionGuard.promptStoredQuestion(context, filterType, parentAccountName)
                 // The count only. This used to append up to eight display names, which put contact
                 // names into the log on every sync until the prompt was answered.
                 SyncLog.w(
@@ -1073,15 +1297,14 @@ class ContactsSyncAdapter(
                 )
             }
         } else if (
-            me.proton.sync.RemoteDeletionGuard
-                .pendingIds(context, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER, parentAccountName)
-                .isNotEmpty() &&
+            filterQuestionOrAnswerStands(parentAccountName) &&
             me.proton.sync.contacts.filter.ContactFilterStore.load(context, parentAccountName).isInactive
         ) {
             // The rules that asked the question are gone, so the question goes with them. Everything
             // above is reached only while rules apply, so switching filtering off used to strand the
             // prompt: it went on asking to remove contacts that nothing excludes any more, and it could
             // not be answered either, because approving it sets a flag that only the branch above reads.
+            // Since 2.2.10 the removals already confirmed go too: nothing excludes those contacts any more.
             //
             // Deliberately not on filterSession == null alone. A session suppressed because the contact
             // labels could not be read is also null, and withdrawing on that would throw away a pending
@@ -1090,10 +1313,62 @@ class ContactsSyncAdapter(
                 .pendingIds(context, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER, parentAccountName)
             me.proton.sync.RemoteDeletionGuard
                 .clearPending(context, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER, parentAccountName)
+            forgetFilterConfirmations(parentAccountName)
             SyncNotificationHelper.cancelRemoteDeletionPrompt(
                 context, parentAccountName, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
             )
             SyncLog.i(TAG, "Contact filtering is off; withdrew the prompt asking about ${stranded.size} contact(s)")
+        }
+    }
+
+    /** Whether a filter removal question waits, or a "Delete from phone" given to one is not carried out yet (2.2.10). */
+    private fun filterQuestionOrAnswerStands(parentAccountName: String): Boolean {
+        val t = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
+        return me.proton.sync.RemoteDeletionGuard.pendingIds(context, t, parentAccountName).isNotEmpty() ||
+            me.proton.sync.RemoteDeletionGuard.confirmedIds(context, t, parentAccountName).isNotEmpty()
+    }
+
+    /** The filter removals "Delete from phone" confirmed, and their failure counts, dropped: filtering is off (2.2.10). */
+    private fun forgetFilterConfirmations(parentAccountName: String) {
+        val t = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
+        val confirmed = me.proton.sync.RemoteDeletionGuard.confirmedIds(context, t, parentAccountName)
+        me.proton.sync.RemoteDeletionGuard.settleConfirmed(context, t, parentAccountName, confirmed, emptySet())
+        me.proton.sync.contacts.filter.FilterRemovalFailures.forgetAll(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName
+        )
+    }
+
+    /**
+     * After the confirmed filter removals of this sync ([failed]: those it could not carry out, Proton id to raw contact
+     * id): each failure fails the run with its reason and counts a strike (FilterRemovalFailures). A failed one stays
+     * confirmed and is tried again at the next sync without asking, until its third failure gives it up: then the question
+     * comes back, which is this flow's only notice. The others of [confirmed] were removed, or no longer need removing
+     * (the rules released them, the row went, or it holds an edit not sent yet, whose answer B-107 spends). Logs counts
+     * and ids only. Off the suspend functions, for the ART limits.
+     */
+    private fun settleFilterRemovals(
+        parentAccountName: String,
+        syncResult: SyncResult,
+        confirmed: Set<String>,
+        failed: Map<String, Long>
+    ) {
+        val t = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
+        val outcome = me.proton.sync.contacts.filter.FilterRemovalFailures.settle(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, failed
+        )
+        if (failed.isNotEmpty()) {
+            syncResult.stats.numIoExceptions += failed.size
+            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, me.proton.sync.contacts.filter.FilterRemovalFailures.REASON)
+        }
+        me.proton.sync.RemoteDeletionGuard.settleConfirmed(context, t, parentAccountName, confirmed, outcome.stillConfirmed)
+        if (failed.isNotEmpty()) {
+            SyncLog.w(
+                TAG,
+                "Contact filter could not remove ${failed.size} confirmed contact(s) from the phone: " +
+                    "${outcome.stillConfirmed.size} tried again at the next sync without asking, " +
+                    "${outcome.givenUp.size} given up after ${me.proton.sync.contacts.filter.FilterRemovalFailures.GIVE_UP_AT} " +
+                    "failures and asked about again"
+            )
         }
     }
 
@@ -1105,11 +1380,15 @@ class ContactsSyncAdapter(
      * Proton has not had yet: DIRTY = 0 is part of the delete's own selection, so an edit made after this sync's
      * snapshot is not deleted unsent either. A row with such an edit (a phone deletion too: a tombstone is DIRTY)
      * stays linked for the upload below, which sends it, and its recorded verdict goes: the next sync judges the
-     * contact again from Proton's copy, the edit included, and asks again only if a rule still excludes it. The
-     * approval is spent either way; it was given for the contact as it was. Through 2.2.7 such an edit was deleted
-     * with the row, unsent.
+     * contact again from Proton's copy, the edit included, and asks again only if a rule still excludes it. That
+     * approval is spent; it was given for the contact as it was. Through 2.2.7 such an edit was deleted with the row,
+     * unsent.
      *
      * The count is read, not assumed: a delete that matched nothing used to be logged as a removal (B-049).
+     *
+     * Returns the removals that failed, Proton id to raw contact id (2.2.10): one that threw, or matched nothing although
+     * the row is there with no edit. Their approval stays, and the next sync tries them again without asking
+     * ([settleFilterRemovals]); until 2.2.10 it was spent after the run whatever happened, and the same question came back.
      */
     private suspend fun removeApprovedFilterContacts(
         account: Account,
@@ -1117,12 +1396,15 @@ class ContactsSyncAdapter(
         provider: ContentProviderClient,
         approved: Set<String>,
         existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>
-    ) {
-        var removed = 0
+    ): Map<String, Long> {
+        val removed = mutableListOf<String>()
         val leftOnPhone = mutableListOf<String>()
+        val failed = LinkedHashMap<String, Long>()
         for (protonId in approved) {
             val rawId = existingMappings[protonId]?.androidRawContactId ?: continue
             try {
+                // The removal-fault fixture of B-018's device check reaches these removals too (debug builds only).
+                ContactRemovalFailures.failIfDebugFault(rawId)
                 // The directory URI with a selection: the provider ignores the selection on a row URI, and the
                 // DIRTY guard would silently go.
                 val deleted = provider.delete(
@@ -1142,20 +1424,23 @@ class ContactsSyncAdapter(
                         val current = contactSyncDao.getByProtonId(parentAccountName, protonId)
                             ?: existingMappings[protonId]
                         if (current != null) contactSyncDao.upsert(current.copy(androidRawContactId = null))
-                        removed++
+                        removed += protonId
                     }
                     me.proton.sync.contacts.filter.FilterRowOutcome.EDITED -> leftOnPhone += protonId
                     me.proton.sync.contacts.filter.FilterRowOutcome.UNMATCHED -> {
-                        leftOnPhone += protonId
+                        failed[protonId] = rawId
                         SyncLog.w(
                             TAG,
                             "Filtered contact $protonId: raw contact $rawId is on the phone with no pending edit, " +
-                                "but the delete matched nothing; it stays and is asked about again at every sync"
+                                "but the delete matched nothing; it is tried again at the next sync"
                         )
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 SyncLog.e(TAG, "Failed to remove filtered contact $protonId from the phone", e)
+                failed[protonId] = rawId
             }
         }
         if (leftOnPhone.isNotEmpty()) {
@@ -1166,7 +1451,10 @@ class ContactsSyncAdapter(
                     "yet; asked about again after the upload"
             )
         }
-        SyncLog.i(TAG, "Contact filter removed $removed contact(s) from the phone (still on Proton)")
+        SyncLog.i(TAG, "Contact filter removed ${removed.size} contact(s) from the phone (still on Proton)")
+        // A collision prompt about one of them, and its answer, asked about the copy that went (2.2.10).
+        ContactConflictPrompts.forgetContacts(context, parentAccountName, removed)
+        return failed
     }
 
     /**
@@ -1186,17 +1474,86 @@ class ContactsSyncAdapter(
     }
 
     /**
+     * Remove raw contact [rawId] of [account] as the sync adapter (no tombstone): the number of rows removed, 0 when this
+     * account has no such row. Through the RawContacts directory with a selection, as the purge of abandoned rows does,
+     * never RawContacts/<id>, which ContactsProvider2 deletes whatever account the row belongs to: a stale id after the
+     * Contacts storage was cleared can name another account's contact (2.2.10, B-018). [onlyClean]: only while the row
+     * holds no edit not sent yet (DIRTY = 0), for a row that exists nowhere else once removed.
+     */
+    private fun removeRawContact(provider: ContentProviderClient, account: Account, rawId: Long, onlyClean: Boolean): Int {
+        ContactRemovalFailures.failIfDebugFault(rawId)
+        return provider.delete(
+            SyncUtils.asCallerSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, account),
+            "${ContactsContract.RawContacts._ID} = ? AND ${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
+                "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?" +
+                if (onlyClean) " AND ${ContactsContract.RawContacts.DIRTY} = 0" else "",
+            arrayOf(rawId.toString(), account.name, account.type)
+        )
+    }
+
+    /**
+     * A contact this phone could not remove although Proton no longer has it ([cause]: the provider's failure). It is
+     * tried again at the next sync, as before; since 2.2.10 its first [ContactRemovalFailures.MAX_REPORTED_FAILURES]
+     * failures fail their run with the reason, and the later ones are logged and named by the lasting notice
+     * ([settleRemovalFailures]) instead (B-018). Off the suspend functions that call it, for the ART limits.
+     */
+    private fun reportRemovalFailed(parentAccountName: String, syncResult: SyncResult, rawContactId: Long, cause: Exception) {
+        val failures = ContactRemovalFailures.recordFailure(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, rawContactId
+        )
+        if (ContactRemovalFailures.failsRun(failures)) {
+            syncResult.stats.numIoExceptions++
+            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, ContactRemovalFailures.REASON, cause)
+        } else {
+            SyncLog.w(
+                TAG,
+                "Raw contact $rawContactId could not be removed from the phone $failures times; it is tried again at every " +
+                    "sync, and no longer fails it after ${ContactRemovalFailures.MAX_REPORTED_FAILURES}"
+            )
+        }
+    }
+
+    /**
+     * After this run's removals ([failedNow]: the raw contacts it could not remove): the failures of the others are
+     * forgotten (removed, or no longer to be removed), and the lasting notice is posted when one reached its third
+     * failure since a sync last settled it, brought up to date while still shown when one left, and withdrawn once none
+     * is left (ContactDeletionFailures.notice), naming each contact as the refused-deletions notice does (B-018). Names
+     * appear in the notification only, never in the log.
+     */
+    private fun settleRemovalFailures(parentAccountName: String, provider: ContentProviderClient, failedNow: Set<Long>) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        ContactRemovalFailures.retain(prefs, parentAccountName) { it in failedNow }
+        val now = ContactRemovalFailures.failedForGood(prefs, parentAccountName)
+        val notice = ContactDeletionFailures.notice(ContactRemovalFailures.noticedIds(prefs, parentAccountName), now) {
+            SyncNotificationHelper.isContactRemovalsFailedShown(context, parentAccountName)
+        }
+        if (notice == ContactDeletionFailures.Notice.CANCEL) {
+            SyncNotificationHelper.cancelContactRemovalsFailed(context, parentAccountName)
+        } else if (notice == ContactDeletionFailures.Notice.POST) {
+            SyncNotificationHelper.notifyContactRemovalsFailed(
+                context, parentAccountName, now.sorted().map { displayNameOf(provider, it) }
+            )
+        }
+        ContactRemovalFailures.rememberNoticed(prefs, parentAccountName, now)
+    }
+
+    /**
      * Delete local rows that belong to nothing: no mapping, not held back by a rule, not refused.
      *
      * Reads the mappings fresh rather than taking the caller's snapshot, because the download pass has
      * just written new ones and a stale snapshot would delete contacts it had only now created.
+     *
+     * A row the phone could not remove is tried again at the next sync, as before, and since 2.2.10 reported
+     * ([reportRemovalFailed]) and added to [removalFailures] (B-018). Only while it is still clean: a row the user edited
+     * after this sweep read the rows is left for the upload, which sends it as a new contact.
      */
     private suspend fun sweepOrphanedLocalContacts(
         account: Account,
         parentAccountName: String,
         provider: ContentProviderClient,
         syncResult: SyncResult,
-        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?
+        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
+        removalFailures: MutableSet<Long>
     ) {
         // Remove local contacts that have no sync mapping and don't exist on the server.
         // These are orphaned contacts from failed uploads or deleted remote contacts.
@@ -1211,9 +1568,8 @@ class ContactsSyncAdapter(
         )?.use { c ->
             while (c.moveToNext()) allLocalIds.add(c.getLong(0))
         }
-        val mappedAndroidIds = contactSyncDao.getAllByAccount(parentAccountName)
-            .mapNotNull { it.androidRawContactId }
-            .toSet()
+        val mappings = contactSyncDao.getAllByAccount(parentAccountName)
+        val mappedAndroidIds = mappings.mapNotNull { it.androidRawContactId }.toSet()
 
         // Contacts the upload filter declined to send. They have no mapping (they were never on
         // Proton) and they are not dirty (the upload path cleared the flag), which is exactly the
@@ -1264,51 +1620,65 @@ class ContactsSyncAdapter(
         // And contacts created on the phone that Proton kept refusing: they exist nowhere else.
         val refusedIds = refusedCreateIds(account, parentAccountName, provider)
         val unmappedIds = allLocalIds.filter { it !in mappedAndroidIds && it !in keptLocalIds && it !in refusedIds }
+            .let { StartOverContacts.mayGo(context, provider, account, parentAccountName, it, mappedAndroidIds) { copiesByUid(account, provider, mappings) } }
         if (unmappedIds.isNotEmpty()) {
             SyncLog.i(TAG, "Removing ${unmappedIds.size} orphaned local contacts (no mapping, not on server)")
             for (id in unmappedIds) {
                 try {
-                    provider.delete(
-                        SyncUtils.asCallerSyncAdapter(
-                            ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, id),
-                            account
-                        ),
-                        null, null
-                    )
-                    syncResult.stats.numDeletes++
+                    if (removeRawContact(provider, account, id, onlyClean = true) > 0) syncResult.stats.numDeletes++
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Failed to delete orphaned contact $id", e)
+                    reportRemovalFailed(parentAccountName, syncResult, id, e)
+                    removalFailures += id
                 }
             }
         }
     }
 
     /**
-     * The names of the labels Proton has, plus the group deletions that follow from them.
+     * The names of the labels Proton has, which the upload phase uses to make a label for a group made on the phone.
+     * Read again here, as the download pass can take minutes; when that read fails, the names this sync read at its start
+     * ([labels]), and none when both failed, as before.
      *
-     * @return those names, which the upload phase reuses instead of fetching them again.
+     * Until 2.2.10 this step also deleted on Proton every label whose name no live phone group had, and marked every
+     * contact of the account for upload. By name: a group the sync could not make on the phone (a provider error) had
+     * its label deleted on Proton too, and a label Proton web made later under the name of a group deleted on the phone
+     * was deleted at every sync. A group deleted on the phone is now sent by its id at the start of the sync
+     * (syncContactLabels, B-111), and Proton takes the label off its contacts itself, so nothing is uploaded for it.
+     * Since 2.2.10 it also hands on the groups an older version made that this sync left on the phone
+     * (ContactLabels.staleGroupRows), which the uploads leave out ([UploadGroups]).
      */
-    private suspend fun prepareUploadLabels(
-        account: Account,
-        parentAccountName: String,
-        provider: ContentProviderClient
-    ): MutableSet<String> {
-        // Build set of existing Proton labels for group deletion detection and label creation
-        val existingLabelNames = mutableSetOf<String>()
-        val protonLabels = mutableListOf<ProtonContactLabel>()
+    private suspend fun prepareUploadLabels(parentAccountName: String, labels: ContactLabels): UploadGroups {
+        val existingLabelNames = mutableMapOf<String, String>()
         try {
-            val labelsResp = apiClient.getContactLabels(parentAccountName)
-            labelsResp.body()?.labels?.let { labels ->
-                protonLabels.addAll(labels)
-                labels.forEach { existingLabelNames.add(it.name) }
+            val response = apiClient.getContactLabels(parentAccountName)
+            val list = response.body()?.labels
+            if (response.isSuccessful && list != null) {
+                list.forEach { existingLabelNames[it.name] = it.id }
+                return UploadGroups(existingLabelNames, labels.staleGroupRows)
             }
-        } catch (_: Exception) { /* Intentional: label fetch failure is non-fatal — proceed with empty label set (treat as no server-side groups) */ }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Non-fatal: the names read at the start of the sync stand in.
+        }
+        labels.names.forEach { (id, name) -> existingLabelNames[name] = id }
+        return UploadGroups(existingLabelNames, labels.staleGroupRows)
+    }
 
-        // Detect deleted groups: delete Proton labels and mark contacts dirty.
-        // Android removes GroupMembership rows when a group is deleted but does NOT
-        // set DIRTY=1 on the affected contacts, so group removal goes undetected.
-        markContactsDirtyForDeletedGroups(account, parentAccountName, provider, existingLabelNames, protonLabels)
-        return existingLabelNames
+    /**
+     * What the uploads of one sync know of the groups (B-111, 2.2.10): [labelNames], the names of the labels Proton has, each
+     * with its id (createMissingLabels makes a label for any other group an upload names, and adds it), and [staleGroupRows],
+     * the groups an older version made that this sync left on the phone, which an upload leaves out of CATEGORIES
+     * ([resolveGroupTitle]). One object, so the large upload functions carry no more variables than before (the ART
+     * and coroutine limits).
+     */
+    private class UploadGroups(val labelNames: MutableMap<String, String>, val staleGroupRows: Set<Long>) {
+        /**
+         * Proton refused a new label in this sync with Code 2027 ("Cannot edit contact groups": a plan without contact
+         * groups, 2.2.10): createMissingLabels asks for no other one, and a group made on the phone stays on it.
+         */
+        var labelsRefused = false
     }
 
 
@@ -1397,8 +1767,13 @@ class ContactsSyncAdapter(
      *
      * Holds the download-path protections: an unsent local edit is never overwritten, a contact too large
      * for the provider is held instead of half-written, and a cancelled sync stops without clearing
-     * anything. [newlyHeld] and [activeConflictIds] are the caller's own collections and are added to
-     * here, because the phases after this one read them.
+     * anything. [newlyHeld] and [activeConflictIds] are the caller's own collections, because the phases
+     * after this one read them: a contact this pass writes leaves [activeConflictIds] (2.2.10, R10-REV-1),
+     * the phone having taken Proton's newer version, and any other keeps its upload waiting. So is
+     * [nameLayoutSettled] (B-113): every contact
+     * written, and every one there is nothing to write for, ever (no card, a rule keeps it off the phone, a card
+     * that does not decrypt with every key loaded). A contact whose card did not decrypt for want of a key, that
+     * holds an unsent edit, or that the pass did not reach is not in it.
      *
      * @return how many contacts were written.
      */
@@ -1409,15 +1784,18 @@ class ContactsSyncAdapter(
         syncResult: SyncResult,
         fetched: List<FetchedContact>,
         existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>,
-        /** Proton label id to the Android group row it was written as, from [syncContactLabels]. */
-        labelMap: Map<String, Long>,
+        /** Proton's groups and the phone group each was written as, from [syncContactLabels]. */
+        contactLabels: ContactLabels,
         nameMode: ContactNameMode,
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
         downloadHolds: Map<String, ContactDownloadHolds.Hold>,
         newlyHeld: MutableList<String>,
         activeConflictIds: MutableSet<String>,
         backfillOnly: Set<String>,
-        rejudgeNoWrite: Set<String>
+        rejudgeNoWrite: Set<String>,
+        nameLayoutSettled: MutableSet<String>,
+        /** The contacts this pass wrote to the phone: a Remote-to-Local full re-sync settles only those (B-092). */
+        written: MutableSet<String>
     ): Int {
         // Apply fetched contacts to Android (must be sequential for ContentProvider)
         var synced = 0
@@ -1427,56 +1805,155 @@ class ContactsSyncAdapter(
                 SyncLog.i(TAG, "Sync interrupted after applying $synced contacts, will resume next sync")
                 break
             }
-            val existing = existingMappings[contactMeta.id]
+            val step = applyFetchedContact(
+                account, parentAccountName, provider, syncResult, contactMeta, contactDetail, existingMappings,
+                contactLabels, nameMode, filterSession, downloadHolds, newlyHeld, activeConflictIds, backfillOnly,
+                rejudgeNoWrite
+            )
+            if (step == ContactStep.STOPPED) break
+            if (step == ContactStep.WRITTEN) {
+                synced++
+                syncResult.stats.numInserts++
+                written += contactMeta.id
+                activeConflictIds -= contactMeta.id
+            }
+            if (step.settlesNameLayout) nameLayoutSettled += contactMeta.id
             // Every contact this pass handles, written or not, has Proton's groups recorded (B-110): a group change is
             // looked at once, not fetched again at every sync because a write was declined or the card did not read.
             // Except a card that did not decrypt for want of a key (2.2.9, noteUndecryptableContact): the next sync,
-            // with the key back, fetches it again for that group change.
-            var stopped = false
-            var retryForKey = false
-            try {
-                val vCard = decodeFetchedCard(parentAccountName, contactDetail) ?: continue
+            // with the key back, fetches it again for that group change, as it does one the phone's storage failed for,
+            // one edited on the phone meanwhile and one a rule holds for the user's answer (2.2.10, ContactStep). A
+            // contact written records them with its own row (writeFetchedContact), as far as this sync could write
+            // them (2.2.10). And only in a sync that could read the labels (R10B-REV-2): in another no group change was
+            // looked for (contactsWithGroupDrift), so one recorded here never came down, and the phone's next edit undid it.
+            if (step.recordsGroups && contactLabels.fetched) recordServerLabels(parentAccountName, contactMeta)
+        }
+        runNotes?.aheadSummary()?.let { SyncLog.i(TAG, it) }
+        reportDownloadFailure(parentAccountName, syncResult)
+        return synced
+    }
 
-                val androidGroupIds = resolveAndroidGroupIds(contactMeta, labelMap)
+    /**
+     * Fails the run, once, when a contact did not come down because Proton did not answer for it or the phone's contacts
+     * storage failed (ContactsRunNotes.downloadFailed, 2.2.10, R10-REV-6). Until then it was only logged and the run reported
+     * success: an address book whose download broke off at an HTTP 503 was short of hundreds of contacts, and the account's
+     * card showed a sync that had gone through. Such a contact comes down with the next sync, which Android now asks for.
+     * Non-suspend, off applyFetchedContacts.
+     */
+    private fun reportDownloadFailure(parentAccountName: String, syncResult: SyncResult) {
+        val failure = runNotes?.downloadFailure ?: return
+        syncResult.stats.numIoExceptions++
+        if (failure.reason != null) SyncUtils.recordSwallowedFailure("contacts", parentAccountName, failure.reason, failure.cause)
+    }
 
-                if (recordWithoutWriting(
-                        parentAccountName, contactMeta, vCard, existing, existingMappings, filterSession,
-                        backfillOnly, rejudgeNoWrite
-                    )
-                ) continue
+    /**
+     * How one fetched contact ended ([applyFetchedContact]): whether the pass records Proton's groups for it (B-110: a
+     * written contact's own row does that, a card that did not decrypt for want of a key and a stopped pass do not) and
+     * whether the name mode has reached it, or never will (B-113).
+     */
+    private enum class ContactStep(val recordsGroups: Boolean, val settlesNameLayout: Boolean) {
+        /** Written to the phone. */
+        WRITTEN(recordsGroups = false, settlesNameLayout = true),
+        /** Nothing to write, for good: no card, a rule keeps it off the phone, a card no key of the account opens, the phone holds it all. */
+        LEFT(recordsGroups = true, settlesNameLayout = true),
+        /** Not written this time: an edit from before this sync, a write the phone declined, a failure. */
+        HELD(recordsGroups = true, settlesNameLayout = false),
+        /**
+         * Not written: the user edited it on the phone while it was fetched (2.2.10). What the download was to bring it, a
+         * group or a name the repair took off, stays recorded as owed until that edit is dealt with.
+         */
+        EDITED(recordsGroups = false, settlesNameLayout = false),
+        /**
+         * Not written: a contact rule excludes it, and whether it may go from the phone waits for the user's answer (B-107).
+         * As [LEFT] until the review of round 10 (R10-REV-5), Proton's groups counted as taken and the name mode as applied,
+         * so after "Keep on phone" the contact kept its old groups there, and a name the repair took off on Proton, for good.
+         */
+        HELD_FOR_ANSWER(recordsGroups = false, settlesNameLayout = false),
+        /** Not looked at ([lookAgain]): whether a rule keeps the phone's copy from Proton cannot be judged this run. The next sync looks again. */
+        HELD_FOR_RULES(recordsGroups = false, settlesNameLayout = false),
+        /** Its card did not decrypt while a key was missing: the next sync, with the key back, tries again. */
+        RETRY_FOR_KEY(recordsGroups = false, settlesNameLayout = false),
+        /**
+         * The phone's contacts storage or the connection failed, not this contact (a provider that died mid-sync, 2.2.10):
+         * the next sync tries again, and this one says that it failed ([reportDownloadFailure]). As [HELD] through 2.2.9, a
+         * group change on Proton counted as looked at though nothing was written, so the phone kept the old groups, and its
+         * next edit of the contact sent those to Proton.
+         */
+        RETRY(recordsGroups = false, settlesNameLayout = false),
+        /** The sync was stopped: the pass ends here. */
+        STOPPED(recordsGroups = false, settlesNameLayout = false),
+    }
 
-                if (!writeFetchedContact(
-                        account, parentAccountName, provider, syncResult, contactMeta, vCard, existing,
-                        androidGroupIds, nameMode, filterSession, downloadHolds, newlyHeld, activeConflictIds
-                    )
-                ) continue
+    /**
+     * Decrypt one fetched contact and write it to the phone, or record it without writing ([recordWithoutWriting]);
+     * [applyFetchedContacts]' loop body, split out in 2.2.10 so that loop stays small (the ART and coroutine limits).
+     * Never throws but for an Error: every failure is logged and counted here, and comes back as its [ContactStep].
+     */
+    private suspend fun applyFetchedContact(
+        account: Account,
+        parentAccountName: String,
+        provider: ContentProviderClient,
+        syncResult: SyncResult,
+        contactMeta: ContactMeta,
+        contactDetail: me.proton.sync.api.models.ContactDetail,
+        existingMappings: Map<String, me.proton.sync.db.entities.ContactSyncEntity>,
+        contactLabels: ContactLabels,
+        nameMode: ContactNameMode,
+        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
+        downloadHolds: Map<String, ContactDownloadHolds.Hold>,
+        newlyHeld: MutableList<String>,
+        activeConflictIds: MutableSet<String>,
+        backfillOnly: Set<String>,
+        rejudgeNoWrite: Set<String>
+    ): ContactStep {
+        val existing = existingMappings[contactMeta.id]
+        return try {
+            val card = decodeFetchedCard(parentAccountName, contactDetail) ?: return leaveUnread(parentAccountName, contactMeta)
 
-                synced++
-                syncResult.stats.numInserts++
-            } catch (e: NotImplementedError) {
-                SyncLog.w(TAG, "Crypto not implemented, skipping contact ${contactMeta.id}: ${e.message}")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                SyncLog.d(TAG, "Sync cancelled during contact ${contactMeta.id}")
-                stopped = true
-                break
-            } catch (e: Exception) {
-                if (e is InterruptedException || e.cause is InterruptedException
-                    || e.cause is kotlinx.coroutines.CancellationException) {
-                    SyncLog.d(TAG, "Sync interrupted during contact apply phase")
-                    stopped = true
-                    break
-                }
-                if (e is me.proton.sync.crypto.ContactDecryptionFailed) {
-                    retryForKey = noteUndecryptableContact(parentAccountName, contactMeta.id, e, syncResult)
-                } else {
-                    SyncLog.e(TAG, "Failed to sync contact ${contactMeta.id}", e)
-                    syncResult.stats.numSkippedEntries++
-                }
-            } finally {
-                if (!stopped && !retryForKey) recordServerLabels(parentAccountName, contactMeta)
+            val memberships = ContactGroupLinks.memberships(
+                contactMeta.labelIds, contactLabels.groupRowIds, contactLabels.fetched, contactLabels.groupless
+            )
+
+            // Recorded ahead of Proton (2.2.10): its card settles the record first, by which everything below goes.
+            val mapping = if (existing == null || runNotes?.recordedAhead(contactMeta.id) != true) existing
+                else lookAgain(account, parentAccountName, provider, contactMeta, card, existing, nameMode, filterSession, activeConflictIds)
+                    ?: return ContactStep.HELD_FOR_RULES
+
+            val held = recordWithoutWriting(
+                parentAccountName, contactMeta, card.vCard, mapping, existingMappings, filterSession,
+                backfillOnly, rejudgeNoWrite
+            )
+            if (held != null) return held
+            // Fetched for that alone, and the phone holds all Proton has: its rows stay.
+            if (runNotes?.onlyRecordedAhead(contactMeta.id) == true && mapping?.lastModified == contactMeta.modifyTime) return ContactStep.LEFT
+            writeFetchedContact(
+                account, parentAccountName, provider, syncResult, contactMeta, card.vCard, mapping,
+                memberships, nameMode, filterSession, downloadHolds, newlyHeld, activeConflictIds
+            )
+        } catch (e: NotImplementedError) {
+            SyncLog.w(TAG, "Crypto not implemented, skipping contact ${contactMeta.id}: ${e.message}")
+            ContactStep.HELD
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            SyncLog.d(TAG, "Sync cancelled during contact ${contactMeta.id}")
+            ContactStep.STOPPED
+        } catch (e: Exception) {
+            if (e is InterruptedException || e.cause is InterruptedException
+                || e.cause is kotlinx.coroutines.CancellationException) {
+                SyncLog.d(TAG, "Sync interrupted during contact apply phase")
+                return ContactStep.STOPPED
+            }
+            if (e is me.proton.sync.crypto.ContactDecryptionFailed) {
+                // Every key loaded: it never decrypts here, so the name mode has nothing to wait for (B-113).
+                if (noteUndecryptableContact(parentAccountName, contactMeta.id, e, syncResult)) ContactStep.RETRY_FOR_KEY
+                else leaveUnread(parentAccountName, contactMeta)
+            } else {
+                SyncLog.e(TAG, "Failed to sync contact ${contactMeta.id}", e)
+                syncResult.stats.numSkippedEntries++
+                if (!ContactUploadRefusals.isPassingThrow(e)) return ContactStep.HELD
+                runNotes?.downloadFailed("A contact from Proton could not be written to this phone", e)
+                ContactStep.RETRY
             }
         }
-        return synced
     }
 
     /**
@@ -1484,8 +1961,11 @@ class ContactsSyncAdapter(
      * 2.2.9 it was only skipped, and the run reported success, also while a user key was missing. When a key is missing
      * (DecryptionFailures.reported) it is now a failure of the run, which says so, and the account's keys are read again
      * by the next sync; with every key loaded it is skipped with a log line, as one encrypted to a key the account no
-     * longer has. A reported one keeps Proton's groups unrecorded, so a group change brings it back; a new contact has
-     * no mapping and is fetched again anyway. Logged without the stack: a missing key fails every contact encrypted to it.
+     * longer has. A reported one is fetched again by the next sync for whatever brought it: a change on Proton keeps its
+     * old recorded modify time, a group change keeps Proton's groups unrecorded, a new name mode keeps it owed (since
+     * 2.2.10, ContactNameReapply, B-113: through 2.2.9 the mode's flag went at the end of the pass and it kept its old
+     * layout), and a new contact has no mapping yet. Logged without the stack: a missing key fails every contact
+     * encrypted to it.
      */
     private fun noteUndecryptableContact(parentAccountName: String, contactId: String, e: Exception, syncResult: SyncResult): Boolean {
         if (!me.proton.sync.DecryptionFailures.reported(SyncUtils.keysIncomplete(parentAccountName))) {
@@ -1501,10 +1981,36 @@ class ContactsSyncAdapter(
     }
 
     /**
+     * The end of a pass that re-applied the name mode [mode] ([flagSet]: the account's flag asked for it, else only the
+     * contacts still owed): what of [scope] it did not settle ([settled]) is kept for the next sync (ContactNameReapply,
+     * B-113, 2.2.10), and the flag goes, unless the user chose another mode while this pass ran: that one is re-applied by
+     * the next sync. Through 2.2.9 the flag went at the end of the pass whatever became of each contact, so a contact
+     * whose card did not decrypt for want of a key kept its old layout. Not suspend, for the ART limits.
+     */
+    private fun settleNameModeReapply(
+        parentAccountName: String,
+        mode: ContactNameMode,
+        flagSet: Boolean,
+        scope: Set<String>,
+        settled: Set<String>
+    ) {
+        val owed = ContactNameReapply.next(scope, settled)
+        ContactNameReapply.store(androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, owed)
+        if (flagSet && ContactNameMode.of(context, parentAccountName) == mode) ContactNameMode.clearReapply(context, parentAccountName)
+        SyncLog.i(
+            TAG,
+            "Contact name mode $mode: done with ${scope.size - owed.size} contact(s) of $parentAccountName" +
+                if (owed.isEmpty()) "" else "; ${owed.size} left for a later sync (not fetched, not decrypted for want " +
+                    "of a key, an edit not sent yet, a contact rule's question not answered yet, or the sync stopped)"
+        )
+    }
+
+    /**
      * What the header pass decided for every contact on the server, before anything is fetched.
      *
-     * [activeConflictIds] stays mutable on purpose: the apply pass adds the contacts it holds, and the
-     * upload pass then skips exactly those.
+     * [activeConflictIds]: the contacts on the phone of which Proton has a version the phone has not taken. It stays
+     * mutable on purpose: the apply pass takes out each one it writes and adds those it holds, and the upload pass then
+     * skips exactly the ones left.
      */
     private data class HeaderPlan(
         val toFetch: List<ContactMeta>,
@@ -1513,7 +2019,9 @@ class ContactsSyncAdapter(
         val conflictUseRemote: List<ContactMeta>,
         val activeConflictIds: MutableSet<String>,
         val skipped: Int,
-        val conflicts: Int
+        val conflicts: Int,
+        /** The contacts this run had to re-apply the name mode to (B-113; ContactNameReapply.next). */
+        val nameLayoutScope: Set<String> = emptySet()
     )
 
     /**
@@ -1532,6 +2040,8 @@ class ContactsSyncAdapter(
         downloadHolds: Map<String, ContactDownloadHolds.Hold>,
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
         nameModeReapply: Boolean,
+        /** The contacts an earlier pass of the name mode's re-apply did not reach (B-113, ContactNameReapply). */
+        nameModeOwed: Set<String>,
         /** Contacts whose groups on the phone differ from Proton's (B-110; [contactsWithGroupDrift]). */
         groupDrift: Set<String>
     ): HeaderPlan {
@@ -1543,19 +2053,30 @@ class ContactsSyncAdapter(
         // written to the phone. See the header-phase branch that fills this.
         val rejudgeNoWrite = mutableSetOf<String>()
         val conflictUseRemote = mutableListOf<ContactMeta>() // User chose "use remote"
-        val activeConflictIds = mutableSetOf<String>() // Proton IDs with unresolved conflicts
+        val activeConflictIds = mutableSetOf<String>() // Proton ids the upload leaves alone (passesConflictGate)
         val tally = HeaderTally()
+        val nameLayoutScope = HashSet<String>()
         for (contactMeta in allContacts) {
             val existing = existingMappings[contactMeta.id]
+            // Changed on Proton since the phone last took it: its upload waits until this run has written that version
+            // (applyFetchedContacts), whatever keeps it from that, unless the user said "Keep mine" (routeHeader). Until
+            // the review of round 10 (R10-REV-1) only a collision or a declined write held it, so an edit made while this run
+            // worked replaced, unasked, a version whose fetch had failed or that waited behind a contact rule's question.
+            if (existing?.androidRawContactId != null && existing.lastModified < contactMeta.modifyTime) activeConflictIds += contactMeta.id
             val step = judgeHeaderFilter(
                 parentAccountName, contactMeta, existing, filterSession,
                 localEditPending = existing?.androidRawContactId?.let { it in dirtyRawContactIds } == true
             )
-            if (step == HeaderFilterStep.CONSUMED) continue
 
+            // The mode reaches the contacts Proton has no structured name for: every one after a change of the mode, and
+            // since 2.2.10 those an earlier pass did not reach (B-113), until written with it. One on the phone that a contact
+            // rule holds for the user's answer stays owed, for a "Keep on phone" (R10-REV-5).
+            val reapplyName = (nameModeReapply || contactMeta.id in nameModeOwed) && existing != null && existing.serverHasN != 1
+            if (reapplyName && (step != HeaderFilterStep.CONSUMED || existing.androidRawContactId != null)) nameLayoutScope += contactMeta.id
+            if (step == HeaderFilterStep.CONSUMED) continue
             routeHeader(
                 parentAccountName, provider, contactMeta, existing, dirtyRawContactIds, downloadHolds,
-                filterStale = step == HeaderFilterStep.STALE, nameModeReapply = nameModeReapply,
+                filterStale = step == HeaderFilterStep.STALE, nameModeReapply = reapplyName,
                 groupsDrifted = contactMeta.id in groupDrift,
                 toFetch = toFetch, backfillOnly = backfillOnly, rejudgeNoWrite = rejudgeNoWrite,
                 conflictUseRemote = conflictUseRemote, activeConflictIds = activeConflictIds, tally = tally
@@ -1563,63 +2084,82 @@ class ContactsSyncAdapter(
         }
         // Add "use remote" conflicts to the fetch list — they'll be downloaded and overwrite local
         toFetch.addAll(conflictUseRemote)
+        if (tally.regrouped > 0) {
+            SyncLog.i(
+                TAG,
+                "Fetching ${tally.regrouped} contact(s) again: their groups changed on Proton, or their phone copy is owed Proton's " +
+                    "(a group an older version left, a name the repair took off)"
+            )
+        }
+        if (tally.aheadOfProton.isNotEmpty()) {
+            SyncLog.i(
+                TAG,
+                "Fetching ${tally.aheadOfProton.size} contact(s) again, once: an upload of a version before 2.2.10 recorded them by " +
+                    "this phone's clock, which ran ahead of Proton's, so an edit made on Proton since may not have come down"
+            )
+        }
+        runNotes = ContactsRunNotes(allContacts, asked = tally.inConflict, ahead = tally.aheadOfProton)
+        // Every collision still open is known now, and each has its prompt, posted again above, or its "Skip": every other
+        // prompt and answer of the account goes (2.2.10), one about a contact that is gone included, but for the "Keep mine"
+        // this run applies. Here and not when the sync is done: nothing after this pass posts another, and a sync that fails
+        // later has swept all the same.
+        ContactConflictPrompts.sweep(context, parentAccountName, tally.inConflict, tally.answered)
         return HeaderPlan(
             toFetch, backfillOnly, rejudgeNoWrite, conflictUseRemote, activeConflictIds,
-            tally.skipped, tally.conflicts
+            tally.skipped, tally.conflicts, nameLayoutScope
         )
     }
 
     /** Running totals of one upload pass, shared with the per-contact helpers. */
     private class UploadTally {
         var processedUpdates = 0
+
+        /**
+         * The phone copy of the contact being sent, as it was before its card was built, with what its upload leaves for
+         * the step after Proton took it (2.2.10). Kept here for the same reason as [unexpectedEdits].
+         */
+        var phone = PhoneCopy(null, false, null)
+
+        /**
+         * The edits that failed this pass for a reason the phone did not expect (raw contact id, exception), counted once
+         * the loop is done (settleUnexpectedEdits, 2.2.10, B-017's rule). Kept here rather than in a local of the upload,
+         * whose suspend function would save it at each of its suspension points (the ART limits).
+         */
+        val unexpectedEdits = ArrayList<Pair<Long, Exception>>()
     }
 
     /**
-     * Whether this contact may be uploaded at all, given the conflicts of this run and any decision
-     * the user has already made.
+     * Whether this contact may be uploaded at all, its deletion included: not while Proton has a version of it the phone has
+     * not taken ([activeConflictIds]: changed on both sides, or changed on Proton and not written by this run, its download
+     * failed, declined or held; R10-REV-1). A version Proton gets later still is found by the upload itself
+     * ([listedCopy]).
+     *
+     * The user's answers are the header pass's alone ([routeHeader]), which applies one or, for a "Skip", holds the contact
+     * here. Through 2.2.9 one still stored was applied here too: by definition about a contact this run did not find changed
+     * on both sides, so a "Use Proton's" given to a prompt whose collision was over dropped an edit nobody had asked about.
+     *
+     * One held without a question was edited or deleted on the phone while this run worked. The next sync finds it changed on
+     * both sides and asks, so the sync Android starts for the edit must not be taken for an echo of this one.
      *
      * @return false when the contact is to be skipped; the caller moves on to the next one.
      */
-    private fun passesConflictGate(
-        account: Account,
-        parentAccountName: String,
-        provider: ContentProviderClient,
-        rawContactId: Long,
-        mapping: ContactSyncEntity?,
-        activeConflictIds: Set<String>
-    ): Boolean {
-        // Check if this contact has an active conflict from this sync run
-        if (mapping != null && mapping.protonContactId in activeConflictIds) {
-            SyncLog.i(TAG, "Skipping dirty contact $rawContactId (active conflict, awaiting user decision)")
-            return false
+    private fun passesConflictGate(contact: DirtyContact, mapping: ContactSyncEntity?, activeConflictIds: Set<String>): Boolean {
+        if (mapping == null || mapping.protonContactId !in activeConflictIds) return true
+        if (runNotes?.askedAbout(mapping.protonContactId) == true) {
+            SyncLog.i(TAG, "Skipping dirty contact ${contact.rawContactId} (active conflict, awaiting user decision)")
+        } else {
+            runNotes?.foundEdited(contact.rawContactId)
+            SyncLog.i(TAG, "Skipping dirty contact ${contact.rawContactId}: Proton has a newer version of it that this sync did not take; the next sync asks which to keep")
         }
-
-        // Check if there's a stored conflict decision for this contact
-        if (mapping != null) {
-            val decision = ConflictResolutionReceiver.getDecision(
-                context, parentAccountName, mapping.protonContactId
-            )
-            if (decision == ConflictResolutionReceiver.DECISION_SKIP) {
-                SyncLog.i(TAG, "Skipping dirty contact $rawContactId (conflict decision: skip)")
-                return false
-            }
-            if (decision == ConflictResolutionReceiver.DECISION_REMOTE) {
-                // User chose remote — discard local changes by clearing dirty flag
-                SyncLog.i(TAG, "Discarding local changes for $rawContactId (conflict decision: use remote)")
-                SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG)
-                ConflictResolutionReceiver.clearDecision(context, parentAccountName, mapping.protonContactId)
-                return false
-            }
-            if (decision == ConflictResolutionReceiver.DECISION_LOCAL) {
-                // User chose local — proceed with upload and clear the decision
-                SyncLog.i(TAG, "Uploading local version for $rawContactId (conflict decision: use local)")
-                ConflictResolutionReceiver.clearDecision(context, parentAccountName, mapping.protonContactId)
-            }
-        }
-        return true
+        return false
     }
 
-    /** Send a contact deleted on the phone to Proton, and drop the local tombstone once it is gone. */
+    /**
+     * Send a contact deleted on the phone to Proton, and drop the local tombstone once it is gone. Gone means Proton's
+     * answer for this contact said so ([ContactDeletionFailures.answerOf]), not the HTTP status alone (B-014, 2.2.10): a
+     * contact Proton refused inside a 200 lost its mapping and its tombstone, and came back with the next sync. One changed
+     * on Proton after this run listed it waits ([changedBeforeDeletion], 2.2.10).
+     */
     private suspend fun uploadLocalDeletion(
         account: Account,
         parentAccountName: String,
@@ -1628,16 +2168,102 @@ class ContactsSyncAdapter(
         rawContactId: Long,
         mapping: ContactSyncEntity
     ) {
+        if (changedBeforeDeletion(parentAccountName, rawContactId, mapping.protonContactId)) {
+            syncResult.stats.numSkippedEntries++
+            return
+        }
         // Contact was deleted locally — delete on server
         val response = apiClient.deleteContacts(
             parentAccountName,
             DeleteContactsRequest(ids = listOf(mapping.protonContactId))
         )
-        if (response.isSuccessful) {
+        val answer = if (response.isSuccessful) ContactDeletionFailures.answerOf(response.body(), mapping.protonContactId) else null
+        if (answer != null && answer.verdict == ContactDeletionFailures.Verdict.REFUSED) {
+            // The request went through, and Proton kept the contact: a refusal of the deletion itself, which stays
+            // pending as an HTTP refusal does. Its Code and Error, as delete answers are logged (ProtonApiError).
+            SyncLog.w(
+                TAG,
+                "Proton did not delete contact ${mapping.protonContactId}" +
+                    me.proton.sync.api.ProtonApiError.format(answer.code, answer.error) + "; it stays pending"
+            )
+            reportDeletionNotSent(parentAccountName, syncResult, rawContactId, response.code(), null, answer.code)
+        } else if (answer != null) {
+            if (answer.verdict == ContactDeletionFailures.Verdict.ALREADY_GONE) {
+                SyncLog.i(TAG, "Contact ${mapping.protonContactId} was already gone from Proton (Code ${answer.code}); removing its record here")
+            }
             ContactDeletionFailures.forget(
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, rawContactId
             )
             contactSyncDao.deleteByProtonId(parentAccountName, mapping.protonContactId)
+            removeSentTombstone(account, provider, rawContactId)
+            // Gone on both sides: a collision prompt about it, and its answer, go too (2.2.10).
+            ContactConflictPrompts.forgetContacts(context, parentAccountName, listOf(mapping.protonContactId))
+            syncResult.stats.numDeletes++
+        } else {
+            deletionNotTaken(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response)
+        }
+    }
+
+    /**
+     * Whether contact [protonContactId], deleted on the phone ([rawContactId]), was changed on Proton after this run listed it,
+     * minutes ago in a large upload: as for an edit ([listedCopy], R10-REV-1), nobody has asked about that change yet, so the
+     * deletion waits, and the next sync asks. Through 2.2.9 it took the change with it. A copy that cannot be read holds
+     * nothing: the deletion's own answer says what became of the contact.
+     */
+    private suspend fun changedBeforeDeletion(parentAccountName: String, rawContactId: Long, protonContactId: String): Boolean {
+        val copy = apiClient.getContact(parentAccountName, protonContactId).body()?.contact ?: return false
+        if (runNotes?.changedSinceListed(protonContactId, copy.modifyTime) != true) return false
+        SyncLog.i(TAG, "Contact $protonContactId changed on Proton after this sync listed it: the deletion of contact $rawContactId waits for the next sync, which asks which to keep")
+        recordAtMostListed(parentAccountName, protonContactId)
+        runNotes?.foundEdited(rawContactId)
+        return true
+    }
+
+    /**
+     * The record of contact [protonContactId], changed on Proton after this run listed it, at most the time it was listed with
+     * (2.2.10, R10B-REV-4), so that the next sync finds it changed on both sides and asks. One an upload of 2.2.9 left ahead of
+     * Proton's time, by a phone clock running ahead, was at or after the new version's time too: with an edit or a deletion
+     * waiting its card settles no such record ([lookAgain]), so the next sync took the contact for unchanged, and the edit or
+     * the deletion replaced Proton's change after all, unasked.
+     */
+    private suspend fun recordAtMostListed(parentAccountName: String, protonContactId: String) {
+        val listed = runNotes?.modifyTimeOf(protonContactId) ?: return
+        contactSyncDao.lowerLastModified(parentAccountName, protonContactId, listed)
+    }
+
+    /**
+     * A deletion Proton answered with a failure ([response], not a success). Silent until 2.0.2, while the tombstone stayed
+     * and the delete was simply retried; the run then reported success until 2.2.0. Now it fails with the text the status
+     * gives, for a refusal of the deletion itself on its first few syncs only (reportDeletionNotSent). The error body is
+     * read once, for the log and for its Code: a human verification (422 with Code 9001) is the session's, not a refusal of
+     * this deletion (2.2.10, ContactDeletionFailures.isRefusal). Non-suspend, off uploadLocalDeletion.
+     */
+    private fun deletionNotTaken(
+        parentAccountName: String,
+        syncResult: SyncResult,
+        rawContactId: Long,
+        protonContactId: String,
+        response: retrofit2.Response<*>
+    ) {
+        val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
+        SyncLog.w(
+            TAG,
+            "Could not delete contact $protonContactId on Proton: HTTP ${response.code()}" +
+                me.proton.sync.api.ProtonApiError.describe(errorBody) + "; it stays pending"
+        )
+        reportDeletionNotSent(
+            parentAccountName, syncResult, rawContactId, response.code(), null,
+            errorCode = me.proton.sync.api.ProtonApiError.parse(errorBody)?.first
+        )
+    }
+
+    /**
+     * Remove the tombstone of a contact whose deletion reached Proton. A failure here is the phone's, after the deletion
+     * went (2.2.10): it was taken for a deletion not sent ("retrying next sync"), while the tombstone, its mapping gone,
+     * is removed by the next upload with the other unmapped tombstones.
+     */
+    private fun removeSentTombstone(account: Account, provider: ContentProviderClient, rawContactId: Long) {
+        try {
             provider.delete(
                 SyncUtils.asCallerSyncAdapter(
                     ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawContactId),
@@ -1645,16 +2271,8 @@ class ContactsSyncAdapter(
                 ),
                 null, null
             )
-            syncResult.stats.numDeletes++
-        } else {
-            // Silent until 2.0.2, while the tombstone stayed and the delete was simply retried.
-            SyncLog.w(
-                TAG,
-                "Could not delete contact ${mapping.protonContactId} on Proton: HTTP ${response.code()}${response.protonErrorSuffix()}; it stays pending"
-            )
-            // The run then reported success until 2.2.0. Now it fails with the text the status gives, for a refusal of
-            // the deletion itself on its first few syncs only (reportDeletionNotSent).
-            reportDeletionNotSent(parentAccountName, syncResult, rawContactId, response.code(), null)
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Deleted contact $rawContactId on Proton, but its deleted row stays until the next sync (${e.javaClass.simpleName})")
         }
     }
 
@@ -1663,27 +2281,32 @@ class ContactsSyncAdapter(
      * threw [cause] (and [httpCode] is null). It stays pending either way, as before. The run fails with the reason where
      * ContactDeletionFailures says so: every time for a request the network broke or a status about the connection or
      * the session, and on its first few syncs only for a refusal of the deletion itself, which is still sent again at
-     * every sync but fails no further run. Off the suspend functions that call it, for the ART limits.
+     * every sync but fails no further run. [protonCode]: the code Proton gave this contact in an answer whose status
+     * was a success (B-014), a refusal of the deletion itself too. [errorCode]: the Code of Proton's error answer, which
+     * tells a human verification from a refusal (2.2.10). Off the suspend functions that call it, for the ART limits.
      */
     private fun reportDeletionNotSent(
         parentAccountName: String,
         syncResult: SyncResult,
         rawContactId: Long,
         httpCode: Int?,
-        cause: Throwable?
+        cause: Throwable?,
+        protonCode: Int? = null,
+        errorCode: Int? = null
     ) {
-        val refusals = if (httpCode != null && ContactDeletionFailures.isRefusal(httpCode)) {
+        val refusals = if (httpCode != null && ContactDeletionFailures.isRefusal(httpCode, errorCode)) {
             ContactDeletionFailures.recordRefusal(
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, rawContactId
             )
         } else 0
-        if (ContactDeletionFailures.failsRun(httpCode, cause, refusals)) {
+        if (ContactDeletionFailures.failsRun(httpCode, cause, refusals, errorCode)) {
             syncResult.stats.numIoExceptions++
-            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, ContactDeletionFailures.reason(httpCode), cause)
+            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, ContactDeletionFailures.reason(httpCode, protonCode), cause)
         } else if (refusals > 0) {
             SyncLog.w(
                 TAG,
-                "Proton refused the deletion of contact $rawContactId $refusals times (HTTP $httpCode); it stays pending, " +
+                "Proton refused the deletion of contact $rawContactId $refusals times (HTTP $httpCode" +
+                    (protonCode?.let { ", Code $it" } ?: "") + "); it stays pending, " +
                     "and no longer fails the sync after ${ContactDeletionFailures.MAX_REPORTED_REFUSALS}"
             )
         }
@@ -1752,8 +2375,8 @@ class ContactsSyncAdapter(
      * Build the card of a contact changed on the phone and send it to Proton, as an update or as part of
      * the next batch create.
      *
-     * Returns early where the loop used to `continue`: no card could be built, or a filter rule excludes
-     * the contact on the way up. Both leave the same state behind as before.
+     * Returns early where the loop used to `continue`: the contact was deleted on the phone meanwhile
+     * ([nothingToSend], 2.2.10), or a filter rule excludes it on the way up.
      */
     private suspend fun uploadModifiedContact(
         account: Account,
@@ -1764,19 +2387,19 @@ class ContactsSyncAdapter(
         mapping: ContactSyncEntity?,
         nameMode: ContactNameMode,
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
-        existingLabelNames: MutableSet<String>,
+        uploadGroups: UploadGroups,
         pendingCreates: MutableList<Pair<Long, List<ContactCard>>>,
         refusedCreates: MutableList<Pair<Long, String>>,
         tally: UploadTally,
         totalDirty: Int
     ) {
-        // Contact was modified — build vCard and upload
-        val vCard = buildVCardFromAndroid(provider, rawContactId, account, nameMode)
+        // Contact was modified: build its vCard and upload it. Its phone copy is read first, so an edit made on the phone
+        // while this upload runs is told from the one it sends (PhoneCopy, 2.2.10).
+        tally.phone = copyToSend(provider, account, rawContactId, nameMode, mapping)
+        val vCard = buildVCardFromAndroid(provider, rawContactId, account, tally.phone, uploadGroups.staleGroupRows)
             ?.also { built -> stripInventedName(built, mapping) }
             ?.also { built -> preserveServerDisplayName(built, mapping) }
-        if (vCard == null) {
-            SyncLog.w(TAG, "No vCard data for contact $rawContactId, clearing dirty flag")
-            SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
+        if (nothingToSend(provider, account, rawContactId, vCard, tally.phone) || vCard == null) {
             syncResult.stats.numSkippedEntries++
             return
         }
@@ -1787,10 +2410,11 @@ class ContactsSyncAdapter(
             filterSession.uploadVerdict(vCard) == me.proton.sync.contacts.filter.RuleAction.EXCLUDE
         ) {
             // Clear DIRTY rather than leaving it set. The conflict-skip path above
-            // deliberately leaves it, but a permanently dirty row pins
-            // localUploadSignature non-zero, which disables the follow-up-sync
-            // debounce for the whole account, and rebuilds the vCard (full data
-            // cursor, photo read, Samsung portrait) on every sync forever.
+            // deliberately leaves it, but a row a rule keeps out for good would
+            // rebuild its vCard (full data cursor, photo read, Samsung portrait) on
+            // every sync forever. (A row that stays dirty does not stop the
+            // follow-up-sync debounce, which compares the dirty set: 2.2.10 keeps
+            // edits Proton refuses pending that way, ContactEditRefusals.)
             SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
             if (mapping == null) {
                 // Never uploaded, so no mapping exists, so the orphan sweep below
@@ -1818,38 +2442,15 @@ class ContactsSyncAdapter(
             // Proton already has keeps the UID Proton stores for it, which preserveServerOnlyProperties
             // sets below; minting one here gave it a new UID at every phone-side edit.
             if (vCard.uid == null && mapping == null) {
-                vCard.uid = ezvcard.property.Uid(pendingCreateUid(provider, account, rawContactId) ?: newContactUid())
+                vCard.uid = ezvcard.property.Uid(pendingCreateUid(provider, account, rawContactId, vCard, tally.phone) ?: newContactUid())
             }
             vCard.version = ezvcard.VCardVersion.V4_0
 
             // Create any missing Proton labels for CATEGORIES
-            vCard.categories?.values?.forEach { catName ->
-                if (catName !in existingLabelNames) {
-                    try {
-                        val resp = apiClient.createContactLabel(
-                            parentAccountName,
-                            CreateLabelRequest(name = catName, color = me.proton.sync.calendar.ProtonColors.ACCENT_HEX.random())
-                        )
-                        if (resp.isSuccessful) {
-                            existingLabelNames.add(catName)
-                            SyncLog.i(TAG, "Created Proton label '$catName'")
-                        } else {
-                            SyncLog.w(TAG, "Failed to create label '$catName': HTTP ${resp.code()}${resp.protonErrorSuffix()}")
-                        }
-                    } catch (e: Exception) {
-                        SyncLog.w(TAG, "Error creating label '$catName': ${e.message}")
-                    }
-                }
-            }
+            createMissingLabels(parentAccountName, account, provider, vCard, uploadGroups, tally.phone)
 
-            // The phone's own display name, recorded below: preserveServerOnlyProperties can put Proton's other
-            // display names before it (B-100).
-            val ownFn = vCard.formattedName?.value
             if (mapping != null) {
-                preserveServerOnlyProperties(
-                    vCard, parentAccountName, mapping.protonContactId, mapping.serverFn,
-                    emptyNumberRows(provider, rawContactId)
-                )
+                preserveServerOnlyProperties(vCard, parentAccountName, mapping.protonContactId, mapping.serverFn, tally.phone)
             }
             // Deliberately NOT repaired, unlike the backup builder.
             //
@@ -1865,80 +2466,25 @@ class ContactsSyncAdapter(
             // A card that will not serialise is HELD instead: see the
             // IllegalArgumentException catch below, which leaves the dirty flag set
             // so the edit waits rather than being discarded.
-            val vCardString = Ezvcard.write(vCard).go()
+            val vCardString = VCardText.of(vCard)
             // Left dirty on purpose when the keys are not usable: the contact tries
             // again on the next sync rather than going up in the clear.
             val cards = contactDecryptor.encryptContactCards(parentAccountName, vCardString)
 
             if (mapping != null) {
-                // Update existing — log progress every 50 instead of per-contact
-                // (saves ~600 lines of noise on a forced full re-sync).
-                val response = apiClient.updateContact(
-                    parentAccountName,
-                    mapping.protonContactId,
-                    UpdateContactRequest(cards = cards)
-                )
+                val response = sendUpdate(provider, account, mapping, cards, tally.phone)
                 if (response.isSuccessful) {
-                    // Update lastModified so next sync doesn't re-download
-                    contactSyncDao.upsert(
-                        ContactSyncEntity(
-                            accountName = parentAccountName,
-                            protonContactId = mapping.protonContactId,
-                            androidRawContactId = rawContactId,
-                            lastModified = System.currentTimeMillis() / 1000,
-                            syncTag = mapping.syncTag,
-                            // The server card is now the one we just sent, so the
-                            // record follows it instead of the old download.
-                            serverFn = ownFn,
-                            serverHasN = if (hasStructuredName(vCard)) 1 else 0,
-                            serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
-                            serverFamily = recordedNamePart(vCard, vCard.structuredName?.family)
-                        )
-                    )
-                    // Spares a row deleted on the phone while this upload ran, so the
-                    // deletion still goes out next sync. The loop works from a snapshot
+                    contactSyncDao.upsert(recordAfterUpload(mapping, rawContactId, vCard, response.body(), tally.phone))
+                    // Spares a row deleted or edited again on the phone while this upload ran,
+                    // so that change still goes out next sync. The loop works from a snapshot
                     // taken before it started, and it can run for minutes.
-                    SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
+                    settleUpload(provider, account, rawContactId, tally.phone)
+                    // The edit reached Proton: its earlier failures go, and with them its line in the notice (2.2.10).
+                    editReachedProton(parentAccountName, rawContactId, mapping.protonContactId)
                     syncResult.stats.numUpdates++
-                    tally.processedUpdates++
-                    if (tally.processedUpdates % 50 == 0) {
-                        SyncLog.i(TAG, "Uploaded ${tally.processedUpdates} contact updates...")
-                        SyncNotificationHelper.updateProgress(
-                            context, parentAccountName, "contacts",
-                            "uploading", tally.processedUpdates, totalDirty
-                        )
-                    }
+                    countUpdate(parentAccountName, tally, totalDirty)
                 } else {
-                    // A refused update used to be handled by doing nothing at all: no log, no count,
-                    // and a sync that reported itself clean. The edit does survive, because the dirty
-                    // flag is only cleared on the success path above, but nothing anywhere said that
-                    // the contact had not reached Proton, so an edit could sit unsent indefinitely
-                    // while every sync looked healthy. Reported the same way a refused create is.
-                    val code = response.code()
-                    val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
-                    val protonCode = me.proton.sync.api.protonErrorCode(errorBody)
-                    // The Code only, never Proton's Error: a refused card write can quote the card, and no
-                    // log holds contact contents (see recordCreateRefusal).
-                    val detail = "HTTP $code" + (protonCode?.let { ", Proton code $it" } ?: "")
-                    if (ContactUploadRefusals.isTransientHttp(code)) {
-                        SyncLog.w(
-                            TAG,
-                            "Could not update contact ${mapping.protonContactId} on Proton ($detail); it stays pending for the next sync"
-                        )
-                        syncResult.stats.numIoExceptions++
-                        // Its HTTP status as the run's reason (B-019), which picks the text shown; not a 401, which
-                        // the session's own handling answers (its text would ask for a sign-in nothing asks for).
-                        if (code != 401) {
-                            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, "Could not send an edited contact to Proton: HTTP $code")
-                        }
-                    } else {
-                        SyncLog.e(
-                            TAG,
-                            "Proton refused the update to contact ${mapping.protonContactId} ($detail)" +
-                                "; the edit stays on the phone and this sync will try again"
-                        )
-                        syncResult.stats.numSkippedEntries++
-                    }
+                    settleUpdateFailure(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response)
                 }
             } else {
                 // Queue for batch create (max 10 per API call, as Proton's web client batches them)
@@ -1952,6 +2498,499 @@ class ContactsSyncAdapter(
                 }
             }
         }
+    }
+
+    /**
+     * Whether raw contact [rawContactId] was deleted on the phone since the upload took its list, minutes ago in a long one
+     * (2.2.10): it is marked so by now, or had no row left when its [card] was built ([phone]). Such a card says "Unknown" and
+     * nothing else, and through 2.2.9 it went up: Proton's contact was emptied until a later sync deleted it, for good where
+     * the user had changed it in web by then and kept that version, and a new one was created under that name. Now nothing is
+     * sent, and the deletion goes with the sync Android starts for it, which is no echo of this one ([localUploadSignature]).
+     * Nothing goes up either of a contact whose rows the provider did not give ([card] null). Each is left as it is, its flag
+     * too, by which an edit waits for that sync; an unread one's was cleared through 2.2.9. Non-suspend, off uploadModifiedContact.
+     */
+    private fun nothingToSend(provider: ContentProviderClient, account: Account, rawContactId: Long, card: VCard?, phone: PhoneCopy): Boolean {
+        val deleted = PhoneCopyStore(provider, account).isDeleted(rawContactId)
+        if (card != null && !deleted && !phone.noRows) return false
+        runNotes?.foundEdited(rawContactId)
+        SyncLog.i(TAG, "Not sending raw contact $rawContactId: " + when {
+            deleted -> "it was deleted on the phone while this sync worked through its list; the next sync sends the deletion"
+            card == null -> "its rows could not be read; its edit waits for the next sync"
+            else -> "it holds nothing"
+        })
+        return true
+    }
+
+    /**
+     * The phone copy of raw contact [rawContactId] as its upload finds it (PhoneCopyStore.read), with where its name can be
+     * ([namesOf]), and noted for the run: whether Proton takes it or not, an edit the user makes after this is one the run has
+     * not dealt with ([recordCreateRefusal], [localUploadSignature]; R10-REV-7). Non-suspend, off uploadModifiedContact.
+     */
+    private fun copyToSend(
+        provider: ContentProviderClient, account: Account, rawContactId: Long, nameMode: ContactNameMode, mapping: ContactSyncEntity?
+    ): PhoneCopy = PhoneCopyStore(provider, account).read(rawContactId).also {
+        it.names = namesOf(nameMode, mapping)
+        runNotes?.sending(rawContactId, it.digest)
+    }
+
+    /** Where the display name of [mapping]'s contact can be on the phone, for its upload under the name mode [nameMode] (2.2.10, R8E-NAME-MODE-LOSS). */
+    private fun namesOf(nameMode: ContactNameMode, mapping: ContactSyncEntity?) = PhoneCopy.Names(
+        nicknameMode = nameMode == ContactNameMode.NICKNAME,
+        modeOwed = mapping != null && ContactNameReapply.isOwed(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), mapping.accountName, mapping.protonContactId
+        ),
+        mapping = mapping,
+    )
+
+    /**
+     * Sends [cards], the edit of [mapping]'s contact, to Proton. Its record notes first what goes out (SentCards, 2.2.10), with
+     * what [phone], the copy the edit is built from, shows of Proton's fields once Proton took it. The record its answer makes
+     * ([recordAfterUpload]) has no note any more, so one left over is an update whose answer never came ([takeLostAnswers]).
+     * Without an answer that says Proton took it, its edit waits ([wholeWithoutAnswer]).
+     */
+    private suspend fun sendUpdate(
+        provider: ContentProviderClient, account: Account, mapping: ContactSyncEntity, cards: List<ContactCard>, phone: PhoneCopy
+    ): retrofit2.Response<Map<String, Any>> {
+        contactSyncDao.setSentCards(mapping.accountName, mapping.protonContactId, SentCards.noteOf(cards, phone.after))
+        var taken = false
+        try {
+            val answer = apiClient.updateContact(mapping.accountName, mapping.protonContactId, UpdateContactRequest(cards = cards))
+            SentCards.loseAnswerIfDebug(mapping.protonContactId)
+            taken = answer.isSuccessful
+            return answer
+        } finally {
+            if (!taken) wholeWithoutAnswer(provider, account, mapping, phone)
+        }
+    }
+
+    /**
+     * What a version before 2.2.10 left short in the rows of [mapping]'s contact, whose edit waits as Proton gave no answer to
+     * its update, made whole all the same, and the names in its sync record with it (PhoneCopyStore.makeWhole, R10B-REV-5,
+     * R11-NO-ANSWER-NAMES), never one without the other for a run that is cancelled. The record is read anew: it has the note of
+     * what was sent by now. The run then notes what the rows hold, so that this counts as no edit made meanwhile
+     * ([localUploadSignature]).
+     */
+    private suspend fun wholeWithoutAnswer(provider: ContentProviderClient, account: Account, mapping: ContactSyncEntity, phone: PhoneCopy) {
+        val rawContactId = mapping.androidRawContactId?.takeIf { !phone.current } ?: return
+        withContext(NonCancellable) {
+            try {
+                contactSyncDao.getByProtonId(mapping.accountName, mapping.protonContactId)
+                    ?.let { record -> PhoneCopyStore(provider, account).makeWhole(rawContactId, phone, record) { contactSyncDao.upsert(it) } }
+                    ?.let { runNotes?.sending(rawContactId, it) }
+            } catch (e: Exception) {
+                // The run reports what the update met, not this.
+                SyncLog.w(TAG, "Could not make the copy of raw contact $rawContactId whole after an update without an answer (${e.javaClass.simpleName})")
+            }
+        }
+    }
+
+    /**
+     * One more update of a contact reached Proton, of [totalDirty] to send: logged and shown every 50 instead of per contact
+     * (saves ~600 lines of noise on a forced full re-sync). Non-suspend, off uploadModifiedContact.
+     */
+    private fun countUpdate(parentAccountName: String, tally: UploadTally, totalDirty: Int) {
+        tally.processedUpdates++
+        if (tally.processedUpdates % 50 != 0) return
+        SyncLog.i(TAG, "Uploaded ${tally.processedUpdates} contact updates...")
+        SyncNotificationHelper.updateProgress(context, parentAccountName, "contacts", "uploading", tally.processedUpdates, totalDirty)
+    }
+
+    /**
+     * The sync record of [mapping]'s contact once Proton took the update of raw contact [rawContactId], sent as [vCard]
+     * (2.2.10; non-suspend, off uploadModifiedContact). It takes Proton's modify time of this update, from its [answer], so the
+     * next sync sees the contact unchanged. Proton's card is now the one just sent, so the names follow it instead of the
+     * old download: the phone's own display name (PhoneCopy.ownFn of [phone], the copy it was built from), which another of
+     * Proton's can stand before (B-100). Its groups are those the answer lists, where the upload named the same
+     * ([labelsAfterUpload], B-110). But a name the repair took off on Proton is still in the phone's rows, which this upload
+     * left out ([stripInventedName]): that mark stays, and the next sync writes the contact without it
+     * (ContactNameRepair.STALE_NAME).
+     */
+    private fun recordAfterUpload(
+        mapping: ContactSyncEntity, rawContactId: Long, vCard: VCard, answer: Map<String, Any>?, phone: PhoneCopy
+    ) = ContactSyncEntity(
+        accountName = mapping.accountName,
+        protonContactId = mapping.protonContactId,
+        androidRawContactId = rawContactId,
+        lastModified = timeAfterUpdate(mapping, answer),
+        syncTag = mapping.syncTag,
+        serverFn = phone.ownFn,
+        serverHasN = if (hasStructuredName(vCard)) 1 else 0,
+        serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
+        serverFamily = recordedNamePart(vCard, vCard.structuredName?.family),
+        serverLabels = mapping.serverLabels.takeIf { it == ContactNameRepair.STALE_NAME } ?: labelsAfterUpload(answer) { it == phone.sentLabels }
+    )
+
+    /**
+     * The time the record of [mapping]'s contact takes once Proton took a phone edit of it ([answer], the update's;
+     * ContactRecordTimes.afterUpdate, 2.2.10): Proton's own. An answer without one is logged, as the next sync then downloads
+     * the contact once more. Non-suspend, off uploadModifiedContact.
+     */
+    private fun timeAfterUpdate(mapping: ContactSyncEntity, answer: Map<String, Any>?): Long {
+        if (ContactRecordTimes.modifyTimeOf(answer) == null) {
+            SyncLog.w(TAG, "Proton's answer to the update of contact ${mapping.protonContactId} gave no modify time; the next sync downloads it again")
+        }
+        return ContactRecordTimes.afterUpdate(answer, runNotes?.modifyTimeOf(mapping.protonContactId), mapping.lastModified)
+    }
+
+    /**
+     * The sync record of new contact [protonContactId], which Proton created from raw contact [rawContactId], by its [response]
+     * in the create's answer: with Proton's time ([timeAfterCreate]) and the groups it lists for the contact
+     * ([labelsAfterUpload]). Of these only whether the cards named any is known here ([withGroups]). Its names come with the
+     * next sync's backfill. Non-suspend, off flushBatchCreate.
+     */
+    private fun recordAfterCreate(
+        parentAccountName: String, protonContactId: String, rawContactId: Long, response: Map<*, *>?, withGroups: Boolean
+    ) = ContactSyncEntity(
+        accountName = parentAccountName,
+        protonContactId = protonContactId,
+        androidRawContactId = rawContactId,
+        lastModified = timeAfterCreate(protonContactId, response),
+        serverLabels = labelsAfterUpload(response) { it.isNotEmpty() == withGroups }
+    )
+
+    /**
+     * The time the record of new contact [protonContactId] takes, from its [response] in the create's answer
+     * (ContactRecordTimes.afterCreate, 2.2.10): Proton's own, never the phone's clock, which it was through 2.2.9. Non-suspend,
+     * off flushBatchCreate.
+     */
+    private fun timeAfterCreate(protonContactId: String, response: Map<*, *>?): Long = ContactRecordTimes.afterCreate(response).also {
+        if (it == 0L) SyncLog.w(TAG, "Proton's answer to the create of contact $protonContactId gave no time; the next sync downloads it")
+    }
+
+    /**
+     * An update of the contact [rawContactId] ([protonContactId] on Proton) that Proton answered with a failure ([response]).
+     * Until 2.2.0 a refused update did nothing at all: no log, no count, and a sync that reported itself clean. Through
+     * 2.2.9 it was logged and counted as skipped, and sent again at every sync for ever while every sync looked healthy.
+     * Since 2.2.10 a refusal of the edit itself (ContactEditRefusals.isRefusal) goes to [reportEditNotSent]: the edit stays
+     * pending, its first three refusals fail their run, and then the lasting notice names the contact. An answer about the
+     * connection or the session fails every run it comes in, with its HTTP status as the reason (B-019), as before; a
+     * human verification is one of those now, where it counted as a refusal. A contact Proton no longer has (not found) is
+     * no refusal at all ([skipEditOfDeletedContact]). The edit stays on the phone either way: the
+     * dirty flag goes only once Proton takes it. The log gets the Code only, never Proton's Error: a refused card write can
+     * quote the card, and no log holds contact contents (see recordCreateRefusal); the notice shows the Error. Non-suspend,
+     * off uploadModifiedContact.
+     */
+    private fun settleUpdateFailure(
+        parentAccountName: String,
+        syncResult: SyncResult,
+        rawContactId: Long,
+        protonContactId: String,
+        response: retrofit2.Response<*>
+    ) {
+        val code = response.code()
+        val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
+        val error = me.proton.sync.api.ProtonApiError.parse(errorBody)
+        val protonCode = error?.first
+        val detail = "HTTP $code" + (protonCode?.let { ", Proton code $it" } ?: "")
+        if (ContactEditRefusals.isGone(code, protonCode)) {
+            skipEditOfDeletedContact(parentAccountName, syncResult, rawContactId, "Proton no longer has contact $protonContactId ($detail)")
+            return
+        }
+        if (!ContactEditRefusals.isRefusal(code, protonCode)) {
+            SyncLog.w(TAG, "Could not update contact $protonContactId on Proton ($detail); it stays pending for the next sync")
+            syncResult.stats.numIoExceptions++
+            // Its HTTP status as the run's reason (B-019), which picks the text shown; not a 401, which the session's own
+            // handling answers (its text would ask for a sign-in nothing asks for).
+            if (code != 401) {
+                SyncUtils.recordSwallowedFailure("contacts", parentAccountName, "Could not send an edited contact to Proton: HTTP $code")
+            }
+            return
+        }
+        SyncLog.e(TAG, "Proton refused the update to contact $protonContactId ($detail); the edit stays on the phone and goes again at the next sync")
+        reportEditNotSent(parentAccountName, syncResult, rawContactId, code, ContactEditRefusals.noticeReason(code, protonCode, error?.second))
+    }
+
+    /**
+     * An edit of the contact [rawContactId] that did not reach Proton for a reason of that contact's own
+     * (ContactEditRefusals, 2.2.10): Proton refused it ([httpCode], its status), or it could not be prepared on the phone
+     * ([httpCode] null; [cause] what went wrong, which the reason recorded then names where it is the network's). It stays
+     * pending: the dirty flag is left as it is, so the phone keeps the user's version and sends it again at every sync. The
+     * run fails with the reason on the first three failures only; from the third on the lasting notice names the contact
+     * with [noticeReason] (settleEditRefusals), and later failures are only logged. Non-suspend, off the suspend functions
+     * that call it, for the ART limits.
+     */
+    private fun reportEditNotSent(
+        parentAccountName: String,
+        syncResult: SyncResult,
+        rawContactId: Long,
+        httpCode: Int?,
+        noticeReason: String?,
+        cause: Throwable? = null
+    ) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val refusals = ContactEditRefusals.recordRefusal(prefs, parentAccountName, rawContactId, noticeReason)
+        if (ContactEditRefusals.failsRun(refusals)) {
+            syncResult.stats.numIoExceptions++
+            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, ContactEditRefusals.reason(httpCode), cause)
+        } else {
+            syncResult.stats.numSkippedEntries++
+            SyncLog.w(
+                TAG,
+                "The edit of contact $rawContactId did not reach Proton $refusals times; it stays pending, and no longer " +
+                    "fails the sync after ${ContactEditRefusals.MAX_REPORTED_REFUSALS} (the notice names it)"
+            )
+        }
+    }
+
+    /**
+     * After the upload's loop: the edits that failed this run for a reason the phone did not expect ([failed]: raw contact
+     * id and exception, in the order they failed), counted by B-017's rule (ContactUploadRefusals.countsLocalFailures,
+     * 2.2.10, the review of the refused edits). One such edit counts like a refused update ([reportEditNotSent]): an edit
+     * whose upload never prepares fails three syncs, then the lasting notice names it. Two or more fail the run without a
+     * strike, every time: one fault of the app or of the keys that breaks every edit (an answer the app can no longer
+     * read, a key ring that does not sign) would otherwise give every pending edit up to the notice after three runs, and
+     * every later sync would report success. Either way each edit stays pending. Non-suspend, off the upload loop.
+     */
+    private fun settleUnexpectedEdits(parentAccountName: String, syncResult: SyncResult, failed: List<Pair<Long, Exception>>) {
+        val byContact = failed.distinctBy { it.first }
+        if (byContact.isEmpty()) return
+        if (ContactUploadRefusals.countsLocalFailures(byContact.size)) {
+            val (rawContactId, e) = byContact.single()
+            reportEditNotSent(parentAccountName, syncResult, rawContactId, null, localEditReason(), e)
+            return
+        }
+        SyncLog.w(
+            TAG,
+            "${byContact.size} edited contacts could not be sent for a reason this phone did not expect; they stay pending, " +
+                "and the sync fails without counting them toward the notice"
+        )
+        syncResult.stats.numIoExceptions += byContact.size
+        SyncUtils.recordSwallowedFailure("contacts", parentAccountName, ContactEditRefusals.reason(null), byContact.first().second)
+    }
+
+    /**
+     * A contact whose card the account's keys could not sign or encrypt this run ([e], ContactDecryptor
+     * .EncryptionUnavailable): it is never sent unencrypted, and never dropped, as the loop has kept it since that
+     * exception was made fatal. Through 2.2.9 that was all: a log line, and a run that reported success at every sync for
+     * as long as the keys failed (2.2.10, the review of the refused edits). An edit of a contact Proton has ([mapped]) is
+     * now one the phone did not expect, counted once the loop is done ([UploadTally.unexpectedEdits],
+     * [settleUnexpectedEdits]); a new contact fails the run with no strike, since the keys are the account's and a strike
+     * gives a new contact up after three (ContactUploadRefusals). Non-suspend, off the upload loop.
+     */
+    private fun holdUnencryptable(
+        e: Exception,
+        parentAccountName: String,
+        syncResult: SyncResult,
+        rawContactId: Long,
+        mapped: Boolean,
+        tally: UploadTally
+    ) {
+        SyncLog.w(TAG, "Holding contact $rawContactId for a later sync: ${e.message} (${e.cause?.javaClass?.simpleName})")
+        if (mapped) {
+            tally.unexpectedEdits += rawContactId to e
+        } else {
+            syncResult.stats.numIoExceptions++
+            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, "Could not send a new contact to Proton", e)
+        }
+        syncResult.stats.numSkippedEntries++
+    }
+
+    /**
+     * A contact's upload that threw [e] in the upload's loop (uploadDirtyContacts), none of the exceptions it catches
+     * apart: [deleted] for a deletion, [mapped] for a contact Proton has. Settled here, off that suspend function, since
+     * 2.2.10 (the ART limits). Whatever happened, the contact stays pending:
+     *  - A deletion that could not be sent (a dropped connection or a timeout throws out of the API call) is retried next
+     *    sync, as the calendar does. Clearing the flag here lost it: the contact was gone from the phone, still on Proton,
+     *    and the tombstone was invisible to every later upload. The run says so when the network is why, with the
+     *    network's text (2.2.0, reportDeletionNotSent).
+     *  - A new contact or an edit that the connection or the device did not carry (ContactUploadRefusals.isPassingThrow:
+     *    the update's PUT, the read of Proton's copy, the contacts provider) counts no strike and fails the run with its
+     *    cause, as a batch of new contacts does. Clearing the flag lost an edit: later syncs took the contact for
+     *    unchanged. Until 2.2.10 a new contact failed no run this way, and an edit only for a network cause.
+     *  - A new contact that failed otherwise counts a strike ([recordCreateRefusal]): clearing its flag handed it to the
+     *    orphan sweep, which deleted the only copy on the next sync.
+     *  - An edit of a contact Proton has that failed for a reason the phone did not expect cleared its dirty flag through
+     *    2.2.9: the edit was never sent again, and the next change on Proton replaced it on the phone, with a log line
+     *    only. It is counted once the loop is done now, by B-017's rule ([settleUnexpectedEdits]), so the user hears of it
+     *    and nothing is lost.
+     * Non-suspend.
+     */
+    private fun contactUploadThrew(
+        e: Exception,
+        account: Account,
+        parentAccountName: String,
+        provider: ContentProviderClient,
+        syncResult: SyncResult,
+        rawContactId: Long,
+        deleted: Int,
+        mapped: Boolean,
+        refusedCreates: MutableList<Pair<Long, String>>,
+        tally: UploadTally
+    ) {
+        if (deleted == 1) {
+            SyncLog.e(TAG, "Failed to send the deletion of contact $rawContactId; retrying next sync", e)
+            reportDeletionNotSent(parentAccountName, syncResult, rawContactId, null, e)
+        } else if (ContactUploadRefusals.isPassingThrow(e)) {
+            SyncLog.w(TAG, "Could not send contact $rawContactId to Proton (${e.javaClass.simpleName}); it stays pending for the next sync")
+            syncResult.stats.numIoExceptions++
+            SyncUtils.recordSwallowedFailure(
+                "contacts", parentAccountName,
+                if (mapped) "Could not send an edited contact to Proton" else "Could not send a new contact to Proton", e
+            )
+        } else if (!mapped) {
+            SyncLog.e(TAG, "Failed to prepare new contact $rawContactId for Proton", e)
+            recordCreateRefusal(
+                provider, account, parentAccountName, rawContactId, e.javaClass.simpleName,
+                context.getString(me.proton.sync.R.string.notification_contacts_rejected_local_reason),
+                refusedCreates
+            )
+        } else {
+            SyncLog.e(TAG, "Failed to send the edit of contact $rawContactId; it stays pending", e)
+            tally.unexpectedEdits += rawContactId to e
+        }
+        syncResult.stats.numSkippedEntries++
+    }
+
+    /**
+     * The edit of [rawContactId] reached Proton ([protonContactId] there): its failures and its line in the notice go
+     * (ContactEditRefusals), and with them the "Keep mine" it was sent for, if it was (R10-REV-8; [routeHeader]).
+     */
+    private fun editReachedProton(parentAccountName: String, rawContactId: Long, protonContactId: String) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        ContactEditRefusals.forget(prefs, parentAccountName, rawContactId)
+        ConflictResolutionReceiver.clearDecisions(prefs, parentAccountName, listOf(protonContactId))
+    }
+
+    /**
+     * An edit held because Proton's copy of the contact could not be read ([e]): the upload needs it for the KEY, X-PM-*
+     * and UID only that copy has, so the edit waits rather than going up without them. A failure about the connection or
+     * the session is an I/O error, which the sync reports, with its HTTP status as the reason (B-019), and retries.
+     * Anything else (Proton refused the read, or its copy holds no readable card) was counted as skipped through 2.2.9,
+     * and the edit waited at every sync for ever with nothing said; since 2.2.10 it counts like a refused update
+     * ([reportEditNotSent]), with Proton's own error as the notice's line where it gave one. A read answered not found is
+     * a contact Proton no longer has, no refusal ([skipEditOfDeletedContact]), and a copy changed on Proton while this run
+     * worked is a collision the next sync asks about ([listedCopy]): no failure and no strike. Non-suspend, off the upload loop.
+     */
+    private fun holdEditOfUnreadableCopy(e: ServerCardUnavailable, parentAccountName: String, syncResult: SyncResult, rawContactId: Long) {
+        if (e.gone) {
+            skipEditOfDeletedContact(parentAccountName, syncResult, rawContactId, e.message)
+            return
+        }
+        if (e.newer) {
+            SyncLog.i(TAG, "${e.message}: the edit of contact $rawContactId waits for the next sync, which asks which to keep")
+            runNotes?.foundEdited(rawContactId)
+            syncResult.stats.numSkippedEntries++
+            return
+        }
+        SyncLog.w(TAG, "Holding contact $rawContactId for a later sync: ${e.message}")
+        if (e.transient) {
+            syncResult.stats.numIoExceptions++
+            if (e.httpCode != 401) {
+                SyncUtils.recordSwallowedFailure("contacts", parentAccountName, e.message, e)
+            }
+        } else {
+            reportEditNotSent(
+                parentAccountName, syncResult, rawContactId, e.httpCode,
+                e.httpCode?.let { ContactEditRefusals.noticeReason(it, e.protonCode, e.protonError) } ?: localEditReason()
+            )
+        }
+    }
+
+    /**
+     * An edit of a contact Proton no longer has (2.2.10, review finding R2-CNP-3 of the round-2 merge): the read of its copy
+     * or its update answered not found (ContactEditRefusals.isGone; [what] says which, for the log). No refusal of the
+     * edit: the first 2.2.10 round counted it as one, so while the question about a large deletion on Proton waited every
+     * sync failed with "Proton did not save a contact edited on this phone", and the lasting notice said Proton still had
+     * the earlier version, of a contact Proton no longer has at all. Skipped as through 2.2.9: no strike, no failed run,
+     * and a count it met before Proton deleted it goes, with its line in that notice. The edit stays pending on the phone,
+     * and the deletion on Proton is the deletion rules' (the question, Keep on phone, a removal that failed, B-018).
+     * Non-suspend.
+     */
+    private fun skipEditOfDeletedContact(parentAccountName: String, syncResult: SyncResult, rawContactId: Long, what: String?) {
+        SyncLog.i(TAG, "$what: the edit of contact $rawContactId is not sent, and waits for the deletion on Proton to be applied or answered")
+        ContactEditRefusals.forget(androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, rawContactId)
+        syncResult.stats.numSkippedEntries++
+    }
+
+    /** The notice's line for an edit that could not be prepared on the phone (the refused new contacts' own text). */
+    private fun localEditReason(): String =
+        context.getString(me.proton.sync.R.string.notification_contacts_rejected_local_reason)
+
+    /**
+     * After the upload's loop (ContactEditRefusals, 2.2.10): the failures of edits no longer pending go, then the lasting
+     * notice of the edits that failed for good is settled from what is left. Pending: a live raw contact among this run's
+     * dirty ones ([dirtyContacts]); one that is not was deleted, or its edit was settled otherwise (Proton's version taken
+     * in a two-sided edit), and its count must not go on to a row a cleared contacts storage gives the same id. Then the
+     * notice is posted when one joined since an upload last settled it, naming each contact with its line as the refused
+     * new contacts' notice names them, brought up to date while still shown when one left, and withdrawn once none is
+     * left (ContactDeletionFailures.noticeOf). What it names is kept at the end, so an upload that stopped between a third
+     * failure and this step leaves the next one to post it. Names appear in the notification only, never in the log.
+     */
+    private fun settleEditRefusals(parentAccountName: String, provider: ContentProviderClient, dirtyContacts: List<DirtyContact>) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val pending = HashSet<Long>()
+        for (dc in dirtyContacts) if (dc.deleted == 0) pending.add(dc.rawContactId)
+        ContactEditRefusals.retain(prefs, parentAccountName) { it in pending }
+        val now = ContactEditRefusals.refusedForGood(prefs, parentAccountName)
+        val notice = ContactEditRefusals.notice(ContactEditRefusals.noticedIds(prefs, parentAccountName), now) {
+            SyncNotificationHelper.isContactEditsRefusedShown(context, parentAccountName)
+        }
+        if (notice == ContactDeletionFailures.Notice.CANCEL) {
+            SyncNotificationHelper.cancelContactEditsRefused(context, parentAccountName)
+        } else if (notice == ContactDeletionFailures.Notice.POST) {
+            val lines = ContactEditRefusals.reasonsOf(prefs, parentAccountName)
+            SyncNotificationHelper.notifyContactEditsRefused(
+                context, parentAccountName, now.sorted().map { displayNameOf(provider, it) to lines[it] }
+            )
+        }
+        ContactEditRefusals.rememberNoticed(prefs, parentAccountName, now)
+    }
+
+    /**
+     * Make on Proton the label of each group in [vCard]'s CATEGORIES that Proton does not have yet ([existingLabelNames]):
+     * a group made on the phone reaches Proton with the first contact uploaded in it. Since 2.2.10 the group is linked to
+     * the label at once by the id in Proton's answer (ContactGroupRows.linkMadeOnPhone, B-111), and the log names the
+     * label by its id, never the group's name. A plan without contact groups refuses the first one with HTTP 401 Code
+     * 2027 ([UploadGroups.labelsRefused]): no other is asked for in that sync, and the session is not refreshed for it
+     * (UnauthorizedCodes, 2.2.10). [phone] keeps the label ids of the groups [vCard] names, of those Proton has then
+     * ([labelsAfterUpload]).
+     */
+    private suspend fun createMissingLabels(
+        parentAccountName: String,
+        account: Account,
+        provider: ContentProviderClient,
+        vCard: VCard,
+        groups: UploadGroups,
+        phone: PhoneCopy
+    ) {
+        val existingLabelNames = groups.labelNames
+        for (catName in vCard.categories?.values.orEmpty()) {
+            if (catName in existingLabelNames || groups.labelsRefused) continue
+            try {
+                val resp = apiClient.createContactLabel(
+                    parentAccountName,
+                    CreateLabelRequest(name = catName, color = me.proton.sync.calendar.ProtonColors.ACCENT_HEX.random())
+                )
+                if (resp.isSuccessful) {
+                    val labelId = (resp.body()?.get("Label") as? Map<*, *>)?.get("ID") as? String
+                    existingLabelNames[catName] = labelId.orEmpty()
+                    val linked = labelId != null && try {
+                        ContactGroupRows.linkMadeOnPhone(provider, account, catName, labelId)
+                    } catch (e: Exception) {
+                        false
+                    }
+                    SyncLog.i(
+                        TAG,
+                        "Created Proton contact group ${labelId ?: "(no id in the answer)"} for a group made on this phone" +
+                            if (linked) "" else "; linked by its name at the next sync"
+                    )
+                } else {
+                    val body = try { resp.errorBody()?.string() } catch (_: Exception) { null }
+                    if (ProtonApiError.parse(body)?.first == UnauthorizedCodes.CANNOT_EDIT_CONTACT_GROUPS) {
+                        groups.labelsRefused = true
+                        SyncLog.i(TAG, "Proton offers no contact groups on this account's plan (Code 2027): groups made on " +
+                            "this phone stay on it, and this sync asks for no other")
+                    } else {
+                        SyncLog.w(TAG, "Failed to create a contact group: HTTP ${resp.code()}${ProtonApiError.describe(body, withError = false)}")
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Error creating a contact group: ${e.javaClass.simpleName}")
+            }
+        }
+        phone.sentLabels = vCard.categories?.values.orEmpty().mapNotNullTo(HashSet()) { existingLabelNames[it] }
     }
 
     /** What the header-phase filter verdict decided for one contact. */
@@ -1970,7 +3009,34 @@ class ContactsSyncAdapter(
     private class HeaderTally {
         var skipped = 0
         var conflicts = 0
+
+        /** Contacts looked at again for their groups (B-110, [contactsWithGroupDrift]). */
+        var regrouped = 0
+
+        /**
+         * Contacts looked at again because their record is ahead of Proton's time (ContactRecordTimes.aheadOfProton, 2.2.10),
+         * by Proton id, each with whether that is all they are fetched for.
+         */
+        val aheadOfProton = HashMap<String, Boolean>()
+
+        /**
+         * The contacts counted in [conflicts], by Proton id: changed on both sides and left so, waiting for the user, their
+         * prompt posted again by this run or held back by a "Skip" ([routeHeader]).
+         */
+        val inConflict = HashSet<String>()
+
+        /** Those changed on both sides whose "Keep mine" this run applies: the answer stays stored until Proton took it (R10-REV-8). */
+        val answered = HashSet<String>()
     }
+
+    /**
+     * What this run keeps for its later steps ([ContactsRunNotes], 2.2.10), null until its header pass ([planHeaders]) is
+     * through and once the run is done (doPerformSync). Kept here and not in a local of the suspend functions, which would
+     * carry it across every suspension point (the ART limits), as CalendarSyncAdapter keeps its run's state; one sync at a
+     * time (allowParallelSyncs = false).
+     */
+    @Volatile
+    private var runNotes: ContactsRunNotes? = null
 
     /**
      * Apply the contact filter rules to one header, before anything is fetched or decrypted.
@@ -2024,12 +3090,11 @@ class ContactsSyncAdapter(
                     filterSession.inputsHash(metaLabelIds, contactMeta.name, contactMeta.size.toLong())
                 )
             ) {
-                contactSyncDao.upsert(
-                    existing.copy(
-                        syncTag = filterSession.tagFor(
-                            me.proton.sync.contacts.filter.RuleAction.SYNC,
-                            metaLabelIds, contactMeta.name, contactMeta.size.toLong()
-                        )
+                contactSyncDao.setSyncTag(
+                    parentAccountName, contactMeta.id,
+                    filterSession.tagFor(
+                        me.proton.sync.contacts.filter.RuleAction.SYNC,
+                        metaLabelIds, contactMeta.name, contactMeta.size.toLong()
                     )
                 )
                 return HeaderFilterStep.FRESH
@@ -2057,26 +3122,18 @@ class ContactsSyncAdapter(
                             headerVerdict.action == me.proton.sync.contacts.filter.RuleAction.EXCLUDE)
                 if (excludedNow) {
                     filterSession.recordPendingRemoval(contactMeta.id, contactMeta.name)
-                    contactSyncDao.upsert(
-                        me.proton.sync.db.entities.ContactSyncEntity(
-                            accountName = parentAccountName,
-                            protonContactId = contactMeta.id,
-                            androidRawContactId = existing?.androidRawContactId,
-                            // The old time on purpose. This contact is being held for a prompt,
-                            // not downloaded, so recording the server's time would mark an edit
-                            // as applied that never reached the phone: answer "keep on phone"
-                            // and the change made on Proton in the meantime was gone for good.
-                            lastModified = existing?.lastModified ?: 0L,
-                            syncTag = filterSession.tagFor(
-                                me.proton.sync.contacts.filter.RuleAction.EXCLUDE,
-                                metaLabelIds, contactMeta.name, contactMeta.size.toLong()
-                            ),
-                            // Carried across: an upsert replaces the whole row, so a column not
-                            // restated here would be silently dropped.
-                            serverFn = existing?.serverFn,
-                            serverHasN = existing?.serverHasN,
-                            serverGiven = existing?.serverGiven,
-                            serverFamily = existing?.serverFamily,
+                    // The verdict alone, and the rest of its record as it is. This contact is being held for a
+                    // prompt, not downloaded, so recording Proton's time would mark an edit as applied that
+                    // never reached the phone: answer "keep on phone" and the change made on Proton in the
+                    // meantime was gone for good. The same for its groups (R10-REV-5): written as a whole row
+                    // through 2.2.9 without that column, a hold took Proton's groups, or the mark that its name
+                    // is owed to the phone, for taken; after "keep on phone" the phone never got them, and its
+                    // next edit took the contact out of the group on Proton.
+                    contactSyncDao.setSyncTag(
+                        parentAccountName, contactMeta.id,
+                        filterSession.tagFor(
+                            me.proton.sync.contacts.filter.RuleAction.EXCLUDE,
+                            metaLabelIds, contactMeta.name, contactMeta.size.toLong()
                         )
                     )
                     // A held contact with a phone edit Proton has not had yet goes on to routeHeader, as any
@@ -2187,7 +3244,17 @@ class ContactsSyncAdapter(
         // backfill below, which decrypts but writes nothing to the phone.
         // Group drift is a "look again" too (B-110): Proton does not move a contact's ModifyTime when it joins or leaves
         // a group, so the unchanged check below would keep the phone's old groups for good.
-        val nameModeStale = (nameModeReapply && existing?.serverHasN != 1) || groupsDrifted
+        //
+        // And so is a record ahead of Proton's time, which an upload up to 2.2.9 took from a phone clock running ahead
+        // (ContactRecordTimes, 2.2.10): the unchanged check below reads it as current whatever Proton changed since. Not
+        // with an unsent edit on the phone: its upload records Proton's time. Fetched for that alone, it is written only
+        // when Proton has something the phone lacks (lookAgain).
+        val recordAhead = existing?.androidRawContactId != null && existing.androidRawContactId !in dirtyRawContactIds &&
+            ContactRecordTimes.aheadOfProton(existing.lastModified, contactMeta.modifyTime)
+        val rewritten = (nameModeReapply && existing?.serverHasN != 1) || groupsDrifted
+        if (recordAhead) tally.aheadOfProton[contactMeta.id] = !filterStale && !rewritten
+        if (groupsDrifted) tally.regrouped++
+        val nameModeStale = rewritten || recordAhead
         // Two generations of this bookkeeping, and both have to be able to fill themselves
         // in. The second clause is the one that is easy to miss: schema 10 added the given and
         // family columns, but every row already carried serverHasN from schema 9, so a trigger
@@ -2214,6 +3281,11 @@ class ContactsSyncAdapter(
         // contact again", and routing it to the conflict branch told the user it had been
         // changed in both places when the server copy had not moved, then withheld its upload.
         val serverUnchanged = existing != null && existing.lastModified >= contactMeta.modifyTime
+        if (ContactDownloadHolds.isOver(downloadHolds[contactMeta.id], serverUnchanged && !missingLocally)) {
+            ContactDownloadHolds.release(
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, contactMeta.id
+            )
+        }
         if (serverUnchanged && !missingLocally && (filterStale || nameModeStale)) {
             // Re-judging needs the card, and taking this branch ahead of the conflict branch is
             // what stops a rules edit raising a false "changed in both places". But the card
@@ -2241,15 +3313,16 @@ class ContactsSyncAdapter(
             }
         } else if (existing?.androidRawContactId != null &&
             existing.androidRawContactId in dirtyRawContactIds) {
-            // Conflict detected — check if user already made a decision
-            val decision = ConflictResolutionReceiver.getDecision(
-                context, parentAccountName, contactMeta.id
-            )
-            when (decision) {
+            // Changed on both sides: has the user answered already?
+            when (answerTo(parentAccountName, contactMeta, existing.androidRawContactId, provider)) {
                 ConflictResolutionReceiver.DECISION_LOCAL -> {
-                    // User chose local — skip download, upload will push local version
+                    // User chose local: no download, and the upload pushes the phone's version. The answer stays stored
+                    // until Proton took that version (editReachedProton) or the contact's deletion (uploadLocalDeletion):
+                    // through 2.2.9 it was used up here, so an upload that did not go through in this run left nothing of
+                    // it, and every following sync asked the same question again (R10-REV-8).
                     SyncLog.i(TAG, "Conflict resolved (local wins): ${contactMeta.id}")
-                    ConflictResolutionReceiver.clearDecision(context, parentAccountName, contactMeta.id)
+                    activeConflictIds -= contactMeta.id
+                    tally.answered += contactMeta.id
                 }
                 ConflictResolutionReceiver.DECISION_REMOTE -> {
                     // User chose remote — download server version, clear dirty flag
@@ -2262,11 +3335,13 @@ class ContactsSyncAdapter(
                     SyncLog.i(TAG, "Conflict skipped by user: ${contactMeta.id}")
                     activeConflictIds.add(contactMeta.id)
                     tally.conflicts++
+                    tally.inConflict += contactMeta.id
                 }
                 else -> {
                     // No decision yet — show notification and skip for now
                     activeConflictIds.add(contactMeta.id)
                     tally.conflicts++
+                    tally.inConflict += contactMeta.id
                     showConflictNotification(contactMeta, parentAccountName, existing.androidRawContactId, provider)
                 }
             }
@@ -2276,6 +3351,32 @@ class ContactsSyncAdapter(
     }
 
     /**
+     * The user's answer about contact [contactMeta], changed on both sides, or null while there is none. A "Keep mine" given
+     * about an older version of Proton's than the one listed now is none (ConflictResolutionReceiver.answerAbout): the
+     * contact changed on Proton again since, before the phone's version got there, and the user is asked about that change.
+     * Nor is a "Use Proton's" given about another version of the phone's than raw contact [rawContactId] holds now: that edit
+     * was made after the prompt asked, and is not dropped unasked (R10B-REV-6).
+     */
+    private fun answerTo(parentAccountName: String, contactMeta: ContactMeta, rawContactId: Long, provider: ContentProviderClient): String? {
+        val stored = ConflictResolutionReceiver.getDecision(context, parentAccountName, contactMeta.id) ?: return null
+        val answer = ConflictResolutionReceiver.answerAbout(stored, contactMeta.modifyTime) { phoneCopyOf(parentAccountName, provider, rawContactId) }
+        if (answer == null) {
+            val since = if (stored.startsWith(ConflictResolutionReceiver.DECISION_REMOTE)) "was edited on the phone again after its Use Proton's, which no sync had applied yet"
+                else "changed on Proton again after its Keep mine, which has not reached Proton"
+            SyncLog.i(TAG, "Contact ${contactMeta.id} $since: asking again")
+            ConflictResolutionReceiver.clearDecision(context, parentAccountName, contactMeta.id)
+        }
+        return answer
+    }
+
+    /** What raw contact [rawContactId] of the account's address book holds now (PhoneCopy.digestOf); null when it cannot be read. */
+    private fun phoneCopyOf(parentAccountName: String, provider: ContentProviderClient, rawContactId: Long): String? =
+        PhoneCopy.digestOf(PhoneCopyStore(provider, Account(parentAccountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)).rows(rawContactId))
+
+    /** One fetched contact's cards: merged and parsed ([vCard]), and as the decryptor read them ([read]). */
+    private class FetchedCard(val vCard: VCard, val read: ContactDecryptor.ReadCards)
+
+    /**
      * Decrypt and parse the cards of one fetched contact.
      *
      * @return null where the loop used to skip the contact: nothing decrypted, or no vCard in the result.
@@ -2283,21 +3384,128 @@ class ContactsSyncAdapter(
     private fun decodeFetchedCard(
         parentAccountName: String,
         contactDetail: me.proton.sync.api.models.ContactDetail
-    ): VCard? {
+    ): FetchedCard? {
         // Decrypt contact cards
-        val vCardString = contactDecryptor.decryptAndMergeCards(
+        val read = contactDecryptor.readCards(
             parentAccountName,
+            contactDetail.id,
             contactDetail.cards
         )
 
-        // Unescape vCard escaped commas in data URIs (PHOTO, LOGO)
-        val fixedVCardString = vCardString.replace("base64\\,", "base64,")
-
         // Parse vCard
-        val vCards = Ezvcard.parse(fixedVCardString).all()
-        if (vCards.isEmpty()) return null
+        return parsedCard(read.vCard)?.let { FetchedCard(it, read) }
+    }
 
-        return vCards.first()
+    /**
+     * What the record of contact [contactMeta] should have said: it was ahead of Proton's time, as an upload up to 2.2.9 left
+     * it on a phone whose clock ran ahead (ContactRecordTimes.aheadOfProton, 2.2.10), and so said nothing of which version of
+     * Proton's the phone holds. Now that Proton's copy is here ([card]):
+     *  - the phone holds all of it ([phoneHoldsAll]): nothing changed on Proton since that upload, or nothing the phone is
+     *    without. The record takes Proton's time, and the contact's rows stay as they are, but for what a version before
+     *    2.2.10 left short in them, made whole in place (LegacyPhoneCopies.repair). Until round 10's review (round 8's last
+     *    finding) such a contact was downloaded, which deleted what only the phone has: what those versions never sent, a post
+     *    office box typed on the phone, the first of two organisations, a second nickname, the labels as typed;
+     *  - it lacks something: a change made on Proton within the clock's lead, which 2.2.9 never saw. The record goes back
+     *    before it (ContactRecordTimes.behind), so that this run and every later one treat the contact as any other changed
+     *    on Proton: written, held where it is too large for the phone (R10-REV-9), or asked about once it is edited there
+     *    ([activeConflictIds]);
+     *  - it lacks something, and one of the user's rules keeps the phone's copy from Proton ([keptByRule]): an edit the rule
+     *    held back, which changed or took away a value Proton has, and left the contact clean. The record takes Proton's
+     *    time, and the rows stay as they are, as 2.2.9 left them (2.2.10, R13-CON-3: they were written over); a change made
+     *    on Proton within the clock's lead stays unseen, as it was then;
+     *  - it lacks something, and the rules cannot be judged this run: nothing is settled, and the next sync looks again. An edit
+     *    of it made meanwhile waits for that ([activeConflictIds]).
+     * A contact whose rows cannot be read keeps its record for the next sync.
+     *
+     * @return the record as it is now, which the rest of the download goes by; null when nothing was settled.
+     */
+    private suspend fun lookAgain(
+        account: Account,
+        parentAccountName: String,
+        provider: ContentProviderClient,
+        contactMeta: ContactMeta,
+        card: FetchedCard,
+        existing: ContactSyncEntity,
+        nameMode: ContactNameMode,
+        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
+        activeConflictIds: MutableSet<String>
+    ): ContactSyncEntity? {
+        val rawContactId = existing.androidRawContactId ?: return existing
+        val trimmed = card.read.trimmedVCard()?.let(::parsedCard)
+        val look = phoneHoldsAll(provider, account, rawContactId, existing, card.vCard, trimmed, nameMode, filterSession)
+        if (look == ContactsRunNotes.Look.UNJUDGED) {
+            activeConflictIds += contactMeta.id
+            runNotes?.lookedAgain(look)
+            return null
+        }
+        // Read fresh: this sync may have recorded its groups since the pass began.
+        val row = contactSyncDao.getByProtonId(parentAccountName, contactMeta.id) ?: existing
+        val settled = if (look == ContactsRunNotes.Look.HOLDS_ALL) {
+            val whole = LegacyPhoneCopies.repairWithNames(PhoneCopyStore(provider, account), row, card.vCard, trimmed) { contactSyncDao.upsert(it) }
+                ?.let { LegacyPhoneCopies.recorded(row, card.vCard, trimmed) } ?: row
+            whole.copy(lastModified = contactMeta.modifyTime).withNamesOf(card.vCard)
+        } else if (look == ContactsRunNotes.Look.KEPT) {
+            row.copy(lastModified = contactMeta.modifyTime).withNamesOf(card.vCard)
+        } else {
+            activeConflictIds += contactMeta.id
+            row.copy(lastModified = ContactRecordTimes.behind(contactMeta.modifyTime))
+        }
+        contactSyncDao.upsert(settled)
+        runNotes?.lookedAgain(look)
+        SyncLog.d(TAG, "Contact ${contactMeta.id} was recorded ahead of Proton's time: ${look.found}")
+        return settled
+    }
+
+    /**
+     * Whether raw contact [rawContactId], with the sync record [existing], holds all that Proton's copy [server] does
+     * (ProtonFieldForms.holdsAll; [trimmed] and the recorded display name as for an edit's upload,
+     * [preserveServerOnlyProperties]), and where not, whether one of the account's rules keeps its copy from Proton
+     * ([keptByRule], [filterSession]). Throws when the phone's rows cannot be read. Non-suspend, off [lookAgain].
+     */
+    private fun phoneHoldsAll(
+        provider: ContentProviderClient, account: Account, rawContactId: Long, existing: ContactSyncEntity, server: VCard, trimmed: VCard?, nameMode: ContactNameMode,
+        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
+    ): ContactsRunNotes.Look {
+        val phone = PhoneCopyStore(provider, account).read(rawContactId)
+        phone.names = namesOf(nameMode, existing)
+        val upload = buildVCardFromAndroid(provider, rawContactId, account, phone)
+        if (phone.rows == null || upload == null) throw IllegalStateException("the rows of raw contact $rawContactId could not be read")
+        // As its upload judges it, before what follows puts Proton's fields on it.
+        val sent = VCard(upload)
+        val holdsAll = ProtonFieldForms.holdsAll(upload, server, trimmed, phone, existing.serverFn, phone.names.nicknameLayout, ContactsMapper::isShowable)
+        return ContactsRunNotes.Look.of(holdsAll) { keptByRule(sent, existing, filterSession) }
+    }
+
+    /**
+     * Whether one of the account's rules keeps [card], the copy of [mapping]'s contact an upload would build, from Proton
+     * (R13-CON-3), judged as [uploadModifiedContact] judges it, after the two steps on its name. Null where the rules cannot be
+     * judged this run (the session is off, for want of Proton's groups) and one of them can hold an edit back. Non-suspend,
+     * off [lookAgain].
+     */
+    private fun keptByRule(card: VCard, mapping: ContactSyncEntity, filterSession: me.proton.sync.contacts.filter.ContactFilterSession?): Boolean? {
+        if (filterSession == null) {
+            return if (StartOverContacts.holdsEdits(me.proton.sync.contacts.filter.ContactFilterStore.load(context, mapping.accountName))) null else false
+        }
+        stripInventedName(card, mapping)
+        preserveServerDisplayName(card, mapping)
+        return filterSession.keepsFromProton(card)
+    }
+
+    /**
+     * Contact [contactMeta] left as it is on the phone for good, as nothing readable came of its cards: no vCard, or none any
+     * key of the account opens. One recorded ahead of Proton takes Proton's time all the same (2.2.10, R10-REV-9), or every
+     * sync would fetch it "again, once". That hides nothing: an edit of it on the phone is built on Proton's copy, which its
+     * upload cannot read either, so it waits and is reported (ContactEditRefusals).
+     */
+    private suspend fun leaveUnread(parentAccountName: String, contactMeta: ContactMeta): ContactStep {
+        if (runNotes?.recordedAhead(contactMeta.id) == true) try {
+            contactSyncDao.getByProtonId(parentAccountName, contactMeta.id)?.let { contactSyncDao.upsert(it.copy(lastModified = contactMeta.modifyTime)) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not record Proton's time of ${contactMeta.id} (${e.javaClass.simpleName})")
+        }
+        return ContactStep.LEFT
     }
 
     /**
@@ -2305,7 +3513,7 @@ class ContactsSyncAdapter(
      * contact a filter rule excludes, and one fetched only to be judged again while it carries an unsent
      * local edit.
      *
-     * @return true when the contact is finished and the caller moves on to the next one.
+     * @return how the contact ends when it is finished here and the caller moves on to the next one, else null.
      */
     private suspend fun recordWithoutWriting(
         parentAccountName: String,
@@ -2316,19 +3524,12 @@ class ContactsSyncAdapter(
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
         backfillOnly: Set<String>,
         rejudgeNoWrite: Set<String>
-    ): Boolean {
+    ): ContactStep? {
         if (contactMeta.id in backfillOnly) {
             existingMappings[contactMeta.id]?.let { row ->
-                contactSyncDao.upsert(
-                    row.copy(
-                        serverFn = recordedDisplayName(row.serverFn, vCard.formattedNames.map { it.value }),
-                        serverHasN = if (hasStructuredName(vCard)) 1 else 0,
-                        serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
-                        serverFamily = recordedNamePart(vCard, vCard.structuredName?.family)
-                    )
-                )
+                contactSyncDao.upsert(row.withNamesOf(vCard))
             }
-            return true
+            return ContactStep.LEFT
         }
 
         // Card phase: filter verdict with the decrypted card, the only place field-shape rules
@@ -2364,28 +3565,21 @@ class ContactsSyncAdapter(
             // Excluded, and already on the phone. Collected for confirmation; the existing
             // contact is left exactly as it is and is not overwritten by this download.
             filterSession.recordPendingRemoval(contactMeta.id, contactMeta.name)
+            // Held for a prompt, not downloaded, so Proton's time and its groups would mark a change
+            // as applied that never reached the phone. Same reasoning as the header-phase hold above
+            // (judgeHeaderFilter); read fresh, as this sync may have recorded its groups since.
+            val row = contactSyncDao.getByProtonId(parentAccountName, contactMeta.id) ?: existing
             contactSyncDao.upsert(
-                me.proton.sync.db.entities.ContactSyncEntity(
-                    accountName = parentAccountName,
-                    protonContactId = contactMeta.id,
-                    androidRawContactId = existing.androidRawContactId,
-                    // Held for a prompt, not downloaded, so the server's time would mark
-                    // an edit as applied that never reached the phone. Same reasoning as
-                    // the header-phase hold above.
-                    lastModified = existing.lastModified,
+                row.copy(
                     syncTag = filterSession.tagFor(
                         me.proton.sync.contacts.filter.RuleAction.EXCLUDE,
                         contactMeta.labelIds ?: emptyList(),
                         contactMeta.name,
                         contactMeta.size.toLong(),
                     ),
-                    serverFn = recordedDisplayName(existing.serverFn, vCard.formattedNames.map { it.value }),
-                    serverHasN = if (hasStructuredName(vCard)) 1 else 0,
-                    serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
-                    serverFamily = recordedNamePart(vCard, vCard.structuredName?.family),
-                )
+                ).withNamesOf(vCard)
             )
-            return true
+            return ContactStep.HELD_FOR_ANSWER
         }
 
         // Never for a kept contact (B-107): "Keep on phone" outlives the row that a Remote-to-Local resync, contacts
@@ -2413,7 +3607,7 @@ class ContactsSyncAdapter(
                 )
             )
             filterSession.countAppliedExclusion()
-            return true
+            return ContactStep.LEFT
         }
 
         if (contactMeta.id in rejudgeNoWrite) {
@@ -2430,17 +3624,14 @@ class ContactsSyncAdapter(
                             contactMeta.name,
                             contactMeta.size.toLong(),
                         ) ?: row.syncTag,
-                        serverFn = recordedDisplayName(row.serverFn, vCard.formattedNames.map { it.value }),
-                        serverHasN = if (hasStructuredName(vCard)) 1 else 0,
-                        serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
-                        serverFamily = recordedNamePart(vCard, vCard.structuredName?.family),
-                    )
+                    ).withNamesOf(vCard)
                 )
             }
             SyncLog.d(TAG, "Re-judged ${contactMeta.id} without writing; it has an unsent local edit")
-            return true
+            // It keeps the old name layout until its edit is uploaded; the name mode reaches it after that.
+            return ContactStep.HELD
         }
-        return false
+        return null
     }
 
     /**
@@ -2449,7 +3640,12 @@ class ContactsSyncAdapter(
      * [newlyHeld] and [activeConflictIds] are the caller's own collections, because the phases after the
      * download read what this adds to them.
      *
-     * @return false when nothing was written and the caller moves on without counting the contact.
+     * Its groups are [memberships] as far as this sync has a phone group for each (ContactGroupLinks.membershipWrite,
+     * 2.2.10): a contact one of whose Proton groups has none this sync (the labels could not be read, or a group could
+     * not be made) keeps the groups it has on the phone, where through 2.2.9 it lost them all, and its row records what
+     * it was written with, so a later sync writes the rest (B-110).
+     *
+     * @return [ContactStep.WRITTEN], or why nothing was written.
      */
     private suspend fun writeFetchedContact(
         account: Account,
@@ -2459,24 +3655,36 @@ class ContactsSyncAdapter(
         contactMeta: ContactMeta,
         vCard: VCard,
         existing: me.proton.sync.db.entities.ContactSyncEntity?,
-        androidGroupIds: List<Long>,
+        memberships: ContactGroupLinks.Memberships,
         nameMode: ContactNameMode,
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession?,
         downloadHolds: Map<String, ContactDownloadHolds.Hold>,
         newlyHeld: MutableList<String>,
         activeConflictIds: MutableSet<String>
-    ): Boolean {
+    ): ContactStep {
         val target = downloadTargetFor(provider, account, existing?.androidRawContactId)
-        if (target == null) return false // downloadTargetFor logged why
+            ?: return leaveToItsEdit(provider, account, existing, memberships) // downloadTargetFor logged why
+        val groupsWritten = ContactGroupLinks.membershipWrite(
+            memberships, contactMeta.labelIds, newRow = target == NEW_ROW, recorded = existing?.serverLabels
+        )
+        if (!memberships.known) {
+            SyncLog.d(TAG, "Contact ${contactMeta.id}: not every Proton group of it has a phone group this sync; its groups on the phone are left as they are")
+        }
 
         val outcome = ContactsMapper.writeContact(
             provider = provider,
             vCard = vCard,
             account = account,
             existingRawContactId = target.takeIf { it != NEW_ROW },
-            androidGroupIds = androidGroupIds,
+            androidGroupIds = groupsWritten.first,
             nameMode = nameMode
         )
+        if (outcome is ContactsMapper.WriteOutcome.RowChanged) {
+            // Edited or deleted on the phone between that look at its row and the write (R10-REV-3): as if the look had found
+            // it. The second look logs which it was; a row that is as it was then was refused for another reason.
+            if (downloadTargetFor(provider, account, target) == target) throw outcome.cause
+            return leaveToItsEdit(provider, account, existing, memberships)
+        }
         if (outcome is ContactsMapper.WriteOutcome.TooLarge) {
             // Nothing written. When held, the phone's copy, if any, still counts as older than
             // Proton's, and its upload waits for the conflict check (see the header loop).
@@ -2485,9 +3693,11 @@ class ContactsSyncAdapter(
                 activeConflictIds += contactMeta.id
             }
             syncResult.stats.numSkippedEntries++
-            return false
+            return ContactStep.HELD
         }
         val rawContactId = (outcome as ContactsMapper.WriteOutcome.Written).rawContactId
+        // What an edit made from here on is told by, once the photo is stored (settleDownload).
+        val writtenCopy = PhoneCopyStore(provider, account).written(rawContactId)
         if (contactMeta.id in downloadHolds) {
             ContactDownloadHolds.release(
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(context),
@@ -2499,15 +3709,14 @@ class ContactsSyncAdapter(
         // The batch above only wrote the small Photo.PHOTO thumbnail (which Android
         // hard-caps at ~96x96); without this call, a high-res photo would round-trip
         // as a postage stamp on the device. Cheap no-op when the vCard has no photo.
-        ContactsMapper.writeDisplayPhotoFromVCard(provider, rawContactId, vCard, account)
-
-        // Restore Samsung's profile_card portrait row if the vCard carries a
+        //
+        // And restore Samsung's profile_card portrait row if the vCard carries a
         // second PHOTO marked with X-SAMSUNG-PORTRAIT=1. No-op when the vCard
-        // has no portrait — leaves any pre-existing local row untouched, which
+        // has no portrait: it leaves any pre-existing local row untouched, which
         // also handles the migration case where a user upgraded after setting
         // a portrait offline (we won't accidentally erase a row that hasn't yet
         // been mirrored to the cloud).
-        ContactsMapper.writeSamsungProfileCardFromVCard(provider, rawContactId, vCard, account)
+        val photoStored = ContactsMapper.writePhotos(provider, rawContactId, vCard, account, nameMode)
 
         // Update sync mapping. The filter verdict rides along in sync_tag so the next sync
         // can tell "already judged, nothing changed" from "needs judging again", and so a
@@ -2530,15 +3739,55 @@ class ContactsSyncAdapter(
                 serverFn = vCard.formattedName?.value,
                 serverHasN = if (hasStructuredName(vCard)) 1 else 0,
                 serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
-                serverFamily = recordedNamePart(vCard, vCard.structuredName?.family)
+                serverFamily = recordedNamePart(vCard, vCard.structuredName?.family),
+                // Proton's groups as the phone now holds them (B-110): the upsert replaces the whole row.
+                serverLabels = groupsWritten.second
             )
         )
 
-        // Clear dirty flag so we don't try to upload back what we just synced. Not on a row
-        // the user deleted while this sync was fetching (the dirty snapshot is taken before
-        // the fetch, which can take a minute): clearing it lost that deletion for good.
-        SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
-        return true
+        settleDownload(provider, account, rawContactId, writtenCopy, photoStored)
+        return ContactStep.WRITTEN
+    }
+
+    /**
+     * The end of a contact's download (PhoneCopyStore.settleDownload, 2.2.10; non-suspend, off writeFetchedContact): its edit
+     * flag cleared, so that nothing goes up that just came down, unless the user edited or deleted it on the phone since its
+     * rows were written ([writtenCopy]: what they held then). What the rows hold now is noted for the run, without the photos
+     * where the provider had not stored one yet ([photoStored] false): under a Remote to Local full re-sync it tells an edit
+     * from a mark the provider sets later ([settleResyncContacts]).
+     */
+    private fun settleDownload(provider: ContentProviderClient, account: Account, rawContactId: Long, writtenCopy: String?, photoStored: Boolean) {
+        val left = PhoneCopyStore(provider, account).settleDownload(rawContactId, writtenCopy, photoStored)
+        if (left.edited) {
+            runNotes?.foundEdited(rawContactId)
+            SyncLog.i(TAG, "Raw contact $rawContactId was changed on the phone while its download was finished; that change goes up as an edit")
+        }
+        runNotes?.downloaded(rawContactId, left)
+    }
+
+    /**
+     * How a contact ends that [downloadTargetFor], or the batch's own look, kept from being written (2.2.10): for an edit
+     * made on the phone meanwhile, [ContactStep.EDITED]. Where Proton's copy changed as well, both versions stay as they are,
+     * and the upload leaves the contact to the next sync, which finds it changed on both sides and asks which version to keep
+     * ([passesConflictGate]). Fetched only to be looked at again (a rule, the name mode, its groups), its edit goes up in this
+     * run, as that of a contact edited before the run does: with Proton's groups ([memberships]) added on the phone where this
+     * download was to bring them after a group an older version left had gone (ContactGroupLinks.STALE_GROUPS), or its upload
+     * would take the contact out of them ([carryEdits]). Not where it was to take off a name the repair took off on Proton
+     * (ContactNameRepair.STALE_NAME, R10-REV-4): its groups are as they were, and adding Proton's undid an edit that took it
+     * out of one. Non-suspend.
+     */
+    private fun leaveToItsEdit(
+        provider: ContentProviderClient,
+        account: Account,
+        existing: ContactSyncEntity?,
+        memberships: ContactGroupLinks.Memberships
+    ): ContactStep {
+        val rawContactId = existing?.androidRawContactId ?: return ContactStep.HELD
+        if (runNotes?.editedMeanwhile(rawContactId) != true) return ContactStep.HELD
+        val memberOf = if (existing.serverLabels != ContactGroupLinks.STALE_GROUPS) null
+            else ContactGroupRows.groupsOf(provider, account, rawContactId)
+        if (memberOf != null) ContactGroupRows.addMemberships(provider, account, rawContactId, memberships.groupRowIds - memberOf)
+        return ContactStep.EDITED
     }
 
     private suspend fun uploadDirtyContacts(
@@ -2547,13 +3796,13 @@ class ContactsSyncAdapter(
         provider: ContentProviderClient,
         syncResult: SyncResult,
         activeConflictIds: Set<String> = emptySet(),
-        existingLabelNames: MutableSet<String> = mutableSetOf(),
+        uploadGroups: UploadGroups = UploadGroups(mutableMapOf(), emptySet()),
         filterSession: me.proton.sync.contacts.filter.ContactFilterSession? = null,
         /** Read here rather than passed from the caller so a manual upload-only run agrees with it. */
         nameMode: ContactNameMode = ContactNameMode.of(context, parentAccountName)
     ) {
-        // A forced Remote→Local run never gets here: performContactsSync calls
-        // clearDirtyAfterForcedDownload instead.
+        // Under a Remote-to-Local full re-sync's record, the downloaded contacts the phone marked are settled before this
+        // (performContactsSync, settleResyncContacts, B-092): what is dirty here are the phone's own changes.
         val dirtyContacts = snapshotDirtyContacts(account, provider) ?: return
         val orphanedDeletedIds = mutableListOf<Long>()
 
@@ -2577,9 +3826,7 @@ class ContactsSyncAdapter(
                     continue
                 }
 
-                if (!passesConflictGate(account, parentAccountName, provider, rawContactId, mapping, activeConflictIds)) {
-                    continue
-                }
+                if (!passesConflictGate(dc, mapping, activeConflictIds)) continue
 
                 try {
                     if (deleted == 1 && mapping != null) {
@@ -2587,30 +3834,19 @@ class ContactsSyncAdapter(
                     } else {
                         uploadModifiedContact(
                             account, parentAccountName, provider, syncResult, rawContactId, mapping, nameMode,
-                            filterSession, existingLabelNames, pendingCreates, refusedCreates, tally,
+                            filterSession, uploadGroups, pendingCreates, refusedCreates, tally,
                             dirtyContacts.size
                         )
                     }
                 } catch (e: ServerCardUnavailable) {
                     // Proton's copy could not be read, so the edit waits rather than going up without the
-                    // KEY, X-PM-* and UID only that copy has. Counted like a refused update: a passing
-                    // failure is an I/O error, which the sync reports and retries; anything else is skipped.
-                    SyncLog.w(TAG, "Holding contact $rawContactId for a later sync: ${e.message}")
-                    if (e.transient) {
-                        syncResult.stats.numIoExceptions++
-                        // Its HTTP status (in the message) as the run's reason (B-019).
-                        if (!e.message.orEmpty().contains("HTTP 401")) {
-                            SyncUtils.recordSwallowedFailure("contacts", parentAccountName, e.message, e)
-                        }
-                    } else {
-                        syncResult.stats.numSkippedEntries++
-                    }
+                    // KEY, X-PM-* and UID only that copy has. Counted like a refused update (2.2.10).
+                    holdEditOfUnreadableCopy(e, parentAccountName, syncResult, rawContactId)
                 } catch (e: ContactDecryptor.EncryptionUnavailable) {
-                    // Deliberately does NOT clear the dirty flag, unlike the general case below.
-                    // The keys were unusable this run; the edit is still good and belongs on Proton,
-                    // so it waits for a sync that can encrypt it rather than being dropped.
-                    SyncLog.w(TAG, "Holding contact $rawContactId for a later sync: ${e.message} (${e.cause?.javaClass?.simpleName})")
-                    syncResult.stats.numSkippedEntries++
+                    // Never cleared: the keys were unusable this run; the edit is still good and belongs on
+                    // Proton, so it waits for a sync that can encrypt it rather than being dropped. Since
+                    // 2.2.10 the user hears of it (holdUnencryptable).
+                    holdUnencryptable(e, parentAccountName, syncResult, rawContactId, mapping != null, tally)
                 } catch (e: IllegalArgumentException) {
                     // A card that cannot be SERIALISED is not a card that should be thrown away.
                     // This lands here when even a repaired vCard is refused, and clearing the dirty
@@ -2625,48 +3861,21 @@ class ContactsSyncAdapter(
                             context.getString(me.proton.sync.R.string.notification_contacts_rejected_local_reason),
                             refusedCreates
                         )
+                    } else if (deleted == 0) {
+                        // An edit held this way was too (until 2.2.10): it stays pending, and counts like a refused
+                        // update, so the user hears about it (ContactEditRefusals).
+                        reportEditNotSent(parentAccountName, syncResult, rawContactId, null, localEditReason())
                     }
                     syncResult.stats.numSkippedEntries++
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     // Latent today, because runUninterruptible's scope is never cancelled, but the generic catch
-                    // below CLEARS THE DIRTY FLAG for a mapped contact, so a cancellation arriving here would
-                    // throw the user's edit away silently. flushBatchCreate already rethrows for the same reason.
+                    // below counts a failure of the contact (a new one's strikes give it up), so a cancellation
+                    // arriving here would be taken for the contact's own. flushBatchCreate already rethrows for the
+                    // same reason.
                     throw e
                 } catch (e: Exception) {
-                    if (deleted == 1) {
-                        // A deletion that could not be sent (a dropped connection or a timeout throws
-                        // out of the API call) stays pending and is retried next sync, as the calendar
-                        // does. Clearing the flag here lost it: the contact was gone from the phone,
-                        // still on Proton, and the tombstone was invisible to every later upload.
-                        SyncLog.e(TAG, "Failed to send the deletion of contact $rawContactId; retrying next sync", e)
-                        // The run says so when the network is why, with the network's text (2.2.0).
-                        reportDeletionNotSent(parentAccountName, syncResult, rawContactId, null, e)
-                    } else if (mapping == null) {
-                        // A contact created on the phone. Clearing its flag here handed it to the orphan
-                        // sweep, which deleted the only copy on the next sync.
-                        if (e is android.os.RemoteException || e is java.io.IOException) {
-                            // The contacts provider or the connection, not the contact: no strike.
-                            SyncLog.w(TAG, "New contact $rawContactId could not be prepared (${e.javaClass.simpleName}); it stays pending for the next sync")
-                        } else {
-                            SyncLog.e(TAG, "Failed to prepare new contact $rawContactId for Proton", e)
-                            recordCreateRefusal(
-                                provider, account, parentAccountName, rawContactId, e.javaClass.simpleName,
-                                context.getString(me.proton.sync.R.string.notification_contacts_rejected_local_reason),
-                                refusedCreates
-                            )
-                        }
-                    } else if (me.proton.sync.NetworkCause.of(e) != null) {
-                        // An edit of a contact Proton has, which the connection did not carry (the update's PUT threw).
-                        // It stays pending, as a deletion does, and fails the run with its cause, as a batch of new
-                        // contacts does. Clearing the flag here lost the edit: later syncs took the contact for unchanged.
-                        SyncLog.w(TAG, "Could not send the edit of contact $rawContactId to Proton (${e.javaClass.simpleName}); it stays pending for the next sync")
-                        syncResult.stats.numIoExceptions++
-                        SyncUtils.recordSwallowedFailure("contacts", parentAccountName, "Could not send an edited contact to Proton", e)
-                    } else {
-                        SyncLog.e(TAG, "Failed to process dirty contact $rawContactId, clearing dirty flag", e)
-                        SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
-                    }
-                    syncResult.stats.numSkippedEntries++
+                    // Settled off this suspend function since 2.2.10, for the ART limits (contactUploadThrew).
+                    contactUploadThrew(e, account, parentAccountName, provider, syncResult, rawContactId, deleted, mapping != null, refusedCreates, tally)
                 }
             }
 
@@ -2676,6 +3885,8 @@ class ContactsSyncAdapter(
             pendingCreates.clear()
         }
         notifyRefusedCreates(parentAccountName, provider, refusedCreates)
+        settleUnexpectedEdits(parentAccountName, syncResult, tally.unexpectedEdits)
+        settleEditRefusals(parentAccountName, provider, dirtyContacts)
         if (tally.processedUpdates > 0 && tally.processedUpdates % 50 != 0) {
             SyncLog.i(TAG, "Uploaded ${tally.processedUpdates} contact updates total")
         }
@@ -2698,6 +3909,8 @@ class ContactsSyncAdapter(
         provider: ContentProviderClient
     ): List<DirtyContact>? {
         SyncLog.d(TAG, "Checking dirty contacts for account=${account.name} type=${account.type}")
+        // A photo the provider stored only after its contact's download was done marks that contact, but is no edit.
+        for ((rawContactId, left) in runNotes?.latePhotos().orEmpty()) PhoneCopyStore(provider, account).settleLatePhoto(rawContactId, left)
         val cursor = provider.query(
             ContactsContract.RawContacts.CONTENT_URI,
             arrayOf(
@@ -2724,6 +3937,7 @@ class ContactsSyncAdapter(
         } finally {
             cursor.close()
         }
+        runNotes?.uploading(dirtyContacts.map { it.rawContactId })
         return dirtyContacts
     }
 
@@ -2836,7 +4050,10 @@ class ContactsSyncAdapter(
             val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
             val protonCode = me.proton.sync.api.protonErrorCode(errorBody)
             val detail = "HTTP $code" + (protonCode?.let { ", Proton code $it" } ?: "")
-            if (ContactUploadRefusals.isTransientHttp(code)) {
+            // A human verification (422 with Code 9001) is the session's too since 2.2.10: taken for a refusal, it sent each
+            // contact alone, counted strikes and gave the new contacts up at the third sync, with no run failing, so the
+            // verification was never asked for (ContactUploadRefusals.isTransient).
+            if (ContactUploadRefusals.isTransient(code, protonCode)) {
                 SyncLog.w(TAG, "Batch contact create failed ($detail); ${creates.size} contact(s) stay pending for the next sync")
                 syncResult.stats.numIoExceptions++
                 // Its HTTP status as the run's reason (B-019); not a 401 (see the update above).
@@ -2879,14 +4096,7 @@ class ContactsSyncAdapter(
                 val contact = innerResp?.get("Contact") as? Map<*, *>
                 val protonContactId = contact?.get("ID") as? String
                 if (protonContactId != null) {
-                    contactSyncDao.upsert(
-                        me.proton.sync.db.entities.ContactSyncEntity(
-                            accountName = parentAccountName,
-                            protonContactId = protonContactId,
-                            androidRawContactId = rawContactId,
-                            lastModified = System.currentTimeMillis() / 1000
-                        )
-                    )
+                    contactSyncDao.upsert(recordAfterCreate(parentAccountName, protonContactId, rawContactId, innerResp, withGroups))
                 } else {
                     // Created, but the reply carries no id to map it by. The next sync links this row to
                     // Proton's copy by the uid stored in SYNC1 (adoptPendingCreates); keeping it dirty
@@ -2894,7 +4104,7 @@ class ContactsSyncAdapter(
                     SyncLog.w(TAG, "Proton created contact $rawContactId but returned no id; the next sync links it to Proton's copy")
                 }
                 ContactUploadRefusals.forget(prefs, parentAccountName, rawContactId)
-                SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
+                createdOnProton(provider, account, rawContactId)
                 syncResult.stats.numInserts++
             } else if (withGroups && innerCode != null) {
                 // Refused with its groups: sent again without them below (only a real answer; a missing one could
@@ -2925,6 +4135,11 @@ class ContactsSyncAdapter(
      * Giving up clears the dirty flag and records the contact in [ContactUploadRefusals], which is
      * what keeps the orphan sweep from deleting it. The contact stays on the phone.
      *
+     * Not one the user edited while that third attempt ran (2.2.10, R10-REV-7): the notice of the
+     * second had just named it, Proton refused the version from before the correction, and giving up
+     * then left the corrected contact on this phone for good, unsent. It stays pending and gets its
+     * attempts anew.
+     *
      * @param reason codes only, for the log.
      * @param userReason Proton's own message where it sent one, for the notification only: it can
      *   quote what the contact holds, so it never goes to the log.
@@ -2941,6 +4156,12 @@ class ContactsSyncAdapter(
     ) {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
         val attempt = ContactUploadRefusals.recordStrike(prefs, parentAccountName, rawContactId, userReason)
+        if (attempt >= ContactUploadRefusals.MAX_ATTEMPTS && PhoneCopyStore(provider, account).changedSince(rawContactId, runNotes?.sentCopy(rawContactId))) {
+            ContactUploadRefusals.forget(prefs, parentAccountName, rawContactId)
+            runNotes?.foundEdited(rawContactId)
+            SyncLog.w(TAG, "Proton refused new contact $rawContactId ($reason), attempt $attempt, but it was changed on the phone meanwhile: it stays pending, and its attempts start again")
+            return
+        }
         if (attempt >= ContactUploadRefusals.MAX_ATTEMPTS) {
             // Protect first, synchronously, then clear the flag: the other order, or a protection still
             // waiting to be written, leaves a clean, unmapped, unprotected row, which the sweep deletes.
@@ -2991,21 +4212,89 @@ class ContactsSyncAdapter(
      * contact's SYNC1 column, or made and stored there on the first attempt. Null if it cannot be
      * stored, in which case the caller uses a one-off uid (no loss, only no protection against a
      * duplicate after a lost reply). This app writes nothing else to SYNC1.
+     *
+     * With it, before each attempt, go the marks of a phone copy that is what Proton gets (2.2.10): its rows
+     * are no older download's (ContactsMapper.ROWS_VERSION), and the phone shows all of [vCard], built from
+     * [phone] (ShownFields). Before, not once Proton took it: a create whose reply was lost is linked by the
+     * next sync ([adoptPendingCreates]), whose upload then needs them (R8C-REV-7), and nothing is left to
+     * write after the edit is cleared ([createdOnProton]).
      */
-    private fun pendingCreateUid(provider: ContentProviderClient, account: Account, rawContactId: Long): String? = try {
+    private fun pendingCreateUid(
+        provider: ContentProviderClient,
+        account: Account,
+        rawContactId: Long,
+        vCard: VCard,
+        phone: PhoneCopy
+    ): String? = try {
         val itemUri = ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawContactId)
         val stored = provider.query(itemUri, arrayOf(ContactsContract.RawContacts.SYNC1), null, null, null)
-            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        stored?.takeIf { it.isNotBlank() } ?: newContactUid().takeIf { uid ->
-            provider.update(
-                SyncUtils.asCallerSyncAdapter(itemUri, account),
-                ContentValues().apply { put(ContactsContract.RawContacts.SYNC1, uid) },
-                null, null
-            ) > 0
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }?.takeIf { it.isNotBlank() }
+        val uid = stored ?: newContactUid()
+        val shown = ShownFields.ofCreate(vCard, PhoneCopy.digestOf(phone.rows), phone.photoRows, phone.borrowed)
+        val values = ContentValues().apply {
+            put(ContactsContract.RawContacts.SYNC1, uid)
+            put(ContactsContract.RawContacts.SYNC2, ContactsMapper.ROWS_VERSION)
+            put(ContactsContract.RawContacts.SYNC3, shown.text())
         }
+        val written = try {
+            provider.update(SyncUtils.asCallerSyncAdapter(itemUri, account), values, null, null) > 0
+        } catch (e: Exception) {
+            if (stored == null) throw e else false
+        }
+        if (written) uid else stored
     } catch (e: Exception) {
         SyncLog.w(TAG, "Could not keep a stable uid for new contact $rawContactId: ${e.javaClass.simpleName}")
         null
+    }
+
+    /**
+     * What an earlier sync sent and never heard back about, settled before this one reads its records: new contacts Proton
+     * created ([adoptPendingCreates]), and updates it took ([takeLostAnswers], 2.2.10).
+     */
+    private suspend fun settleLostAnswers(
+        account: Account, parentAccountName: String, provider: ContentProviderClient, headers: List<ContactMeta>
+    ) {
+        adoptPendingCreates(account, parentAccountName, provider, headers)
+        takeLostAnswers(PhoneCopyStore(provider, account), parentAccountName, headers)
+    }
+
+    /**
+     * The contacts with an update whose answer never came (SentCards, 2.2.10) that Proton lists as changed since: Proton's copy
+     * of each is read, and where it is the one that update sent, its record takes Proton's time ([tookUpdate]). The header pass
+     * then finds it unchanged there, and its edit goes up in this run, with whatever the user changed since, where it asked
+     * which of the two versions to keep, both the same edit. One that did not reach Proton goes up like any edit, and one
+     * changed there by somebody else is asked about. A connection that breaks here fails the run, as its next read would.
+     */
+    private suspend fun takeLostAnswers(phone: PhoneCopyStore, parentAccountName: String, headers: List<ContactMeta>) {
+        val unanswered = contactSyncDao.withSentCards(parentAccountName).associateBy { it.protonContactId }
+        if (unanswered.isEmpty()) return
+        var taken = 0
+        for (header in headers) {
+            val mapping = unanswered[header.id]?.takeIf { it.lastModified < header.modifyTime } ?: continue
+            if (tookUpdate(phone, mapping)) taken++
+        }
+        if (taken > 0) SyncLog.i(TAG, "Proton had taken $taken contact update(s) whose answer never came; they count as sent, not as changed there")
+    }
+
+    /**
+     * Whether Proton's copy of [mapping]'s contact is the one this app sent last ([takeLostAnswers]); its record then says so,
+     * and the phone's record of what it shows ([phone]) is the one that update was to leave. Another copy ends the note. One
+     * that cannot be read leaves it to the next sync.
+     */
+    private suspend fun tookUpdate(phone: PhoneCopyStore, mapping: ContactSyncEntity): Boolean {
+        val id = mapping.protonContactId
+        val note = SentCards.read(mapping.sentCards) ?: return false
+        val response = apiClient.getContact(mapping.accountName, id)
+        val detail = response.body()?.contact
+        if (detail == null) {
+            SyncLog.w(TAG, "Could not read contact $id, whose last update had no answer (HTTP ${response.code()})")
+            return false
+        }
+        val took = SentCards.digestOf(detail.cards) == note.digest
+        if (took && note.shown != null) mapping.androidRawContactId?.let { phone.showing(it, note.shown) }
+        contactSyncDao.upsert(mapping.copy(lastModified = if (took) detail.modifyTime else mapping.lastModified, sentCards = null))
+        SyncLog.d(TAG, "Contact $id: the last update sent had no answer, and Proton " + if (took) "had taken it" else "has another copy")
+        return took
     }
 
     /**
@@ -3016,6 +4305,12 @@ class ContactsSyncAdapter(
      * stores in SYNC1; runs before the mappings are read. A copy untouched since its create is recorded
      * as current, so the upload sends the phone's version as an update; a copy changed on Proton since
      * then is recorded at its create time, so the download sees that change instead of hiding it.
+     *
+     * Not so after a start-over, for a clean row whose copy changed on Proton since its create (2.2.10, R13-CON-2): that
+     * download wrote over the same row what only the phone had, an edit one of the user's rules held back, a post office
+     * box 2.2.9 never sent, its place in a group made here. Proton's copy comes down beside it, and StartOverContacts
+     * judges the row as it does every contact of before ([StartOverContacts.linksByUid]), its copy found by the UID
+     * ([copiesByUid]).
      */
     private suspend fun adoptPendingCreates(
         account: Account,
@@ -3024,18 +4319,7 @@ class ContactsSyncAdapter(
         headers: List<ContactMeta>
     ) {
         try {
-            val pending = HashMap<String, Long>()
-            provider.query(
-                ContactsContract.RawContacts.CONTENT_URI,
-                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.SYNC1),
-                "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
-                    // Live rows, and rows deleted on the phone whose deletion is still pending: linked,
-                    // the upload sends that deletion to Proton; unlinked, Proton's copy came back.
-                    "(${ContactsContract.RawContacts.DELETED} = 0 OR ${ContactsContract.RawContacts.DIRTY} = 1) AND " +
-                    "${ContactsContract.RawContacts.SYNC1} IS NOT NULL",
-                arrayOf(account.name, account.type),
-                null
-            )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { uid -> pending[uid] = c.getLong(0) } }
+            val pending = pendingCreates(account, provider)
             if (pending.isEmpty()) return
             // A few seconds between Proton's create and modify times still count as the create itself.
             val createTolerance = 5L
@@ -3043,11 +4327,15 @@ class ContactsSyncAdapter(
             val mappedRaw = mappings.mapNotNullTo(HashSet()) { it.androidRawContactId }
             val mappedProton = mappings.mapTo(HashSet()) { it.protonContactId }
             val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+            val startOver = prefs.getBoolean(SyncPreferences.startOverContactsKey(parentAccountName), false)
             var adopted = 0
             for (header in headers) {
                 if (header.id in mappedProton) continue
-                val rawId = pending[header.uid] ?: continue
+                val row = pending[header.uid] ?: continue
+                val rawId = row.rawId
                 if (rawId in mappedRaw) continue
+                val created = header.modifyTime - header.createTime <= createTolerance
+                if (!StartOverContacts.linksByUid(startOver, row.clean, changedSinceCreate = !created)) continue
                 contactSyncDao.upsert(
                     ContactSyncEntity(
                         accountName = parentAccountName,
@@ -3058,8 +4346,7 @@ class ContactsSyncAdapter(
                         // that edit looked already applied: no download, no conflict, and the phone's
                         // version then overwrote it on upload. With the create time a clean row downloads
                         // the edit and a row with pending changes raises the usual conflict prompt.
-                        lastModified = if (header.modifyTime - header.createTime <= createTolerance) header.modifyTime
-                            else header.createTime
+                        lastModified = if (created) header.modifyTime else header.createTime
                     )
                 )
                 mappedRaw.add(rawId)
@@ -3072,6 +4359,45 @@ class ContactsSyncAdapter(
         } catch (e: Exception) {
             SyncLog.w(TAG, "Could not check pending contacts against Proton: ${e.javaClass.simpleName}")
         }
+    }
+
+    /** A raw contact made on this phone, by its [rawId], with the UID its upload gave it; [clean]: no edit or deletion waits. */
+    private class PendingCreate(val rawId: Long, val clean: Boolean)
+
+    /**
+     * The account's raw contacts that carry the UID an upload gave them ([pendingCreateUid]), by that UID: live ones, and
+     * those deleted on the phone whose deletion is still pending (linked, the upload sends that deletion to Proton; unlinked,
+     * Proton's copy came back). Non-suspend, off [adoptPendingCreates].
+     */
+    private fun pendingCreates(account: Account, provider: ContentProviderClient): Map<String, PendingCreate> {
+        val pending = HashMap<String, PendingCreate>()
+        provider.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.SYNC1, ContactsContract.RawContacts.DIRTY),
+            "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
+                "(${ContactsContract.RawContacts.DELETED} = 0 OR ${ContactsContract.RawContacts.DIRTY} = 1) AND " +
+                "${ContactsContract.RawContacts.SYNC1} IS NOT NULL",
+            arrayOf(account.name, account.type),
+            null
+        )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { uid -> pending[uid] = PendingCreate(c.getLong(0), c.getInt(2) == 0) } }
+        return pending
+    }
+
+    /**
+     * Of each contact made on this phone ([pendingCreates]) that Proton lists by its UID, the raw contact that copy came down as
+     * ([mappings]), where that is another one: as after a start-over, for one [adoptPendingCreates] did not link
+     * (StartOverContacts.linksByUid). Non-suspend, off [sweepOrphanedLocalContacts].
+     */
+    private fun copiesByUid(account: Account, provider: ContentProviderClient, mappings: List<ContactSyncEntity>): Map<Long, Long> {
+        val made = pendingCreates(account, provider)
+        val rawIds = mappings.associate { it.protonContactId to it.androidRawContactId }
+        val copies = HashMap<Long, Long>()
+        for ((protonId, uid) in runNotes?.listedWith(made.keys).orEmpty()) {
+            val own = made[uid]?.rawId ?: continue
+            val copy = rawIds[protonId] ?: continue
+            if (copy != own) copies[own] = copy
+        }
+        return copies
     }
 
     /**
@@ -3099,17 +4425,17 @@ class ContactsSyncAdapter(
         if (onPhone && existing != null && existing.lastModified >= contactMeta.modifyTime) {
             contactSyncDao.upsert(
                 existing.copy(
+                    // Proton's own time, for a record an older version left some seconds ahead of it. One further ahead has
+                    // been settled by the card (lookAgain): here only when the phone holds all of it, and held below when it
+                    // does not (R10-REV-9).
+                    lastModified = contactMeta.modifyTime,
                     syncTag = filterSession?.takeIf { it.applies }?.tagFor(
                         me.proton.sync.contacts.filter.RuleAction.SYNC,
                         contactMeta.labelIds ?: emptyList(),
                         contactMeta.name,
                         contactMeta.size.toLong(),
                     ) ?: existing.syncTag,
-                    serverFn = recordedDisplayName(existing.serverFn, vCard.formattedNames.map { it.value }),
-                    serverHasN = if (hasStructuredName(vCard)) 1 else 0,
-                    serverGiven = recordedNamePart(vCard, vCard.structuredName?.given),
-                    serverFamily = recordedNamePart(vCard, vCard.structuredName?.family),
-                )
+                ).withNamesOf(vCard)
             )
             SyncLog.d(TAG, "Contact ${contactMeta.id} is unchanged on Proton but too large to rewrite ($sizes); the phone keeps it as it is")
             return false
@@ -3201,6 +4527,60 @@ class ContactsSyncAdapter(
     }
 
     /**
+     * Gives the phone's addresses the vCard groups Proton's copy ties their pinned keys and encryption settings to, and
+     * answers the groups the upload's addresses hold: [preserveServerOnlyProperties] carries KEY and X-PM-* only for those.
+     * Off that suspend function (2.2.10, B-120 review F3, which added to it), as it suspends nowhere.
+     */
+    private fun alignAddressGroups(vCard: VCard, serverCard: VCard, protonContactId: String): Set<String> {
+        // These properties are bound to one address by their vCard group: Proton stores
+        // "item1.EMAIL" alongside "item1.X-PM-ENCRYPT", and the group is the only thing tying the
+        // setting to the address. addExtendedProperty(name, value) makes an ungrouped property, so
+        // copying them that way detached every per-address preference from its address, which is
+        // the loss preserveServerOnlyProperties was added to prevent. The group is carried across, and the local
+        // Email carrying the same address is given the same group so the pairing survives the
+        // renumbering that ContactDecryptor.addItemGroups would otherwise do by position. One of Proton's to one of the
+        // phone's ([addressGroups]).
+        val proton = addressGroups(vCard.emails.map { it.value }, serverCard.emails.map { it.value to it.group })
+        vCard.emails.forEachIndexed { i, email -> proton[i]?.let { email.group = it } }
+        val groups = withoutGroupCollisions(vCard.emails.map { it.group })
+        vCard.emails.forEachIndexed { i, email ->
+            if (email.group != groups[i]) {
+                SyncLog.i(TAG, "An address of $protonContactId shared a group with another; it gets one of its own")
+                email.group = groups[i]
+            }
+        }
+        return vCard.emails.mapNotNull { it.group }.toSet()
+    }
+
+    /**
+     * The text of Proton's copy of contact [protonContactId] that its phone edit is built on ([preserveServerOnlyProperties]),
+     * as the owner decided on 2026-12-19 for B-120 ("Leave those keys out"; ContactCardSignature.keyFieldsUse): with every
+     * pinned key and encryption setting when each card that holds some verified (a signed card versions up to 2.2.7 signed
+     * included, ContactCardSignature.keyFieldsVerdict); without those of a card that failed its signature check (no user
+     * key verifies it with every user key of the account loaded, or no signature covers it), which this upload would
+     * otherwise sign with the primary user key for Proton Mail to use without asking, while it uses none of them as long as
+     * that card fails; and when such a card could not be checked (no user key open, its signature dated after this phone's
+     * clock, or a user key of the account missing here that may be the one that signed: SyncUtils.userKeysIncomplete, the
+     * address keys sign no card), nothing is dropped: the edit waits for a sync that can check it, as an edit waits for a
+     * missing key ([ServerCardUnavailable], transient: the run fails, no strike, the key cache is read again). Logged by
+     * the contact's id, once per upload. Non-suspend, off preserveServerOnlyProperties.
+     */
+    private fun keyFieldsToCarry(accountName: String, protonContactId: String, read: ContactDecryptor.ReadCards): String {
+        val userKeysIncomplete = SyncUtils.userKeysIncomplete(accountName)
+        return when (ContactCardSignature.keyFieldsUse(read.keyFieldCards.map { it.second }, userKeysIncomplete)) {
+            ContactCardSignature.KeyFieldsUse.CARRY -> read.vCard
+            ContactCardSignature.KeyFieldsUse.LEAVE_OUT -> {
+                SyncLog.w(TAG, ContactCardSignature.leftOutLine(protonContactId, read.keyFieldCards))
+                read.vouchedVCard
+            }
+            ContactCardSignature.KeyFieldsUse.WAIT -> {
+                SyncUtils.invalidateKeyCache(accountName)
+                throw ServerCardUnavailable(ContactCardSignature.waitReason(protonContactId, userKeysIncomplete), transient = true)
+            }
+        }
+    }
+
+    /**
      * Copies back the properties Proton keeps and this app has no home for on Android.
      *
      * An upload replaces the contact's whole card set with one rebuilt from provider rows, and the
@@ -3216,24 +4596,17 @@ class ContactsSyncAdapter(
         vCard: VCard,
         accountName: String,
         protonContactId: String,
-        /** The display name the last download gave the phone (mapping.serverFn); see [carryOtherDisplayNames]. */
+        /** The display name the last download gave the phone (mapping.serverFn); see [applyDisplayNameOrder]. */
         recordedServerFn: String?,
-        /** The phone copy's phone rows without a number (B-100; see [unreadNumbersToCarry]). */
-        emptyNumberRows: Int = 0,
+        /** The phone copy the edit is made on, which takes what the step after the upload needs ([keepProtonsForms]). */
+        phone: PhoneCopy,
     ) {
-        val (storedUid, serverCard) = try {
-            val response = apiClient.getContact(accountName, protonContactId)
-            // A refused or empty reply is no more skippable than an exception below: returning here
-            // uploaded the card without KEY and X-PM-* after all, and now it would lose the UID too.
-            val detail = response.body()?.contact ?: throw ServerCardUnavailable(
-                "Proton's copy of contact $protonContactId could not be read (HTTP ${response.code()}${response.protonErrorSuffix()})",
-                transient = ContactUploadRefusals.isTransientHttp(response.code())
-            )
-            val merged = contactDecryptor.decryptAndMergeCards(accountName, detail.cards)
-            val card = Ezvcard.parse(merged.replace(ESCAPED_BASE64, "base64,")).first()
-                ?: throw ServerCardUnavailable("Proton's copy of contact $protonContactId has no readable card", transient = false)
-            detail.uid to card
+        val (storedUid, serverCard, trimmedCard) = try {
+            val detail = listedCopy(protonContactId, apiClient.getContact(accountName, protonContactId))
+            val read = contactDecryptor.readCards(accountName, protonContactId, detail.cards)
+            serverCopyOf(accountName, protonContactId, detail.uid, read)
         } catch (e: ServerCardUnavailable) {
+            if (e.newer) recordAtMostListed(accountName, protonContactId)
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -3241,39 +4614,20 @@ class ContactsSyncAdapter(
             // Not skippable. Carrying on would upload a card with no KEY and no X-PM-*, which is
             // exactly the loss this function exists to prevent, just triggered by a dropped
             // connection instead of by design. The contact waits for a sync that can read it.
-            throw ContactDecryptor.EncryptionUnavailable(e)
+            // Through 2.2.9 every such failure went to the loop as "keys unusable", which held the
+            // edit with a log line only (2.2.10: serverCopyUnreadable says what it was).
+            throw serverCopyUnreadable(accountName, protonContactId, e)
         }
         vCard.uid = ezvcard.property.Uid(uploadUidFor(storedUid, serverCard.uid?.value))
-        carryOtherDisplayNames(vCard, serverCard, recordedServerFn)
+        keepProtonsForms(vCard, serverCard, trimmedCard, recordedServerFn, protonContactId, phone)
         val unread = unreadNumbersToCarry(
-            serverCard.telephoneNumbers, vCard.telephoneNumbers.mapNotNull { ContactsMapper.phoneNumberOf(it) }.toSet(), emptyNumberRows
+            serverCard.telephoneNumbers, vCard.telephoneNumbers.mapNotNull { ContactsMapper.phoneNumberOf(it) }.toSet(), phone.emptyNumbers
         )
         if (unread.isNotEmpty()) {
             unread.forEach { vCard.addTelephoneNumber(it) }
             SyncLog.i(TAG, "Kept ${unread.size} phone number(s) of $protonContactId that reached this phone empty")
         }
-        // These properties are bound to one address by their vCard group: Proton stores
-        // "item1.EMAIL" alongside "item1.X-PM-ENCRYPT", and the group is the only thing tying the
-        // setting to the address. addExtendedProperty(name, value) makes an ungrouped property, so
-        // copying them that way detached every per-address preference from its address, which is
-        // the loss this function was added to prevent. The group is carried across, and the local
-        // Email carrying the same address is given the same group so the pairing survives the
-        // renumbering that ContactDecryptor.addItemGroups would otherwise do by position.
-        val groupByAddress = serverCard.emails
-            .filter { !it.group.isNullOrEmpty() && !it.value.isNullOrBlank() }
-            .associate { it.value.trim().lowercase() to it.group }
-        for (email in vCard.emails) {
-            val group = groupByAddress[email.value?.trim()?.lowercase()] ?: continue
-            email.group = group
-        }
-        val groups = withoutGroupCollisions(vCard.emails.map { it.group })
-        vCard.emails.forEachIndexed { i, email ->
-            if (email.group != groups[i]) {
-                SyncLog.i(TAG, "An address of $protonContactId shared a group with another; it gets one of its own")
-                email.group = groups[i]
-            }
-        }
-        val liveGroups = vCard.emails.mapNotNull { it.group }.toSet()
+        val liveGroups = alignAddressGroups(vCard, serverCard, protonContactId)
 
         for (key in serverCard.keys) {
             // An orphaned pin is worse than none: it would claim to encrypt to an address the
@@ -3290,7 +4644,8 @@ class ContactsSyncAdapter(
             val ours = name.startsWith("X-PM-") ||
                 name.startsWith("X-PHONETIC-") || name == "X-ABDATE" || name == "X-SIP"
             if (!ours && name.isNotEmpty()) {
-                vCard.addExtendedProperty(property.propertyName, property.value).group = property.group
+                // Whole, its parameters too since 2.2.10: an X-SOCIALPROFILE without its TYPE names no service.
+                vCard.addProperty(property.copy())
                 continue
             }
             if (!name.startsWith("X-PM-")) continue
@@ -3308,7 +4663,9 @@ class ContactsSyncAdapter(
         // client was destroyed by an unrelated phone-side edit, silently and on the first sync
         // after it. Carried by exclusion rather than by a list of names, so a property nobody has
         // thought of yet survives too. The managed set below is what the upload builder writes;
-        // re-adding any of those would resurrect the very rows the user just deleted.
+        // re-adding any of those would resurrect the very rows the user just deleted. Those of them
+        // the phone never showed (a second TITLE, ROLE, ORG, NICKNAME or PHOTO, a date it cannot
+        // write) are put back by keepProtonsForms (2.2.10), not here.
         val managed = setOf(
             ezvcard.property.FormattedName::class.java,
             ezvcard.property.StructuredName::class.java,
@@ -3328,7 +4685,6 @@ class ContactsSyncAdapter(
             ezvcard.property.Related::class.java,
             ezvcard.property.Uid::class.java,
             ezvcard.property.Key::class.java,
-            ezvcard.property.Kind::class.java,
             ezvcard.property.ProductId::class.java,
             ezvcard.property.Revision::class.java,
             ezvcard.property.RawProperty::class.java,
@@ -3345,24 +4701,73 @@ class ContactsSyncAdapter(
     }
 
     /**
-     * Puts Proton's other display names on an upload, numbered by PREF (B-100). Proton keeps several FN per contact
-     * and web shows the first by PREF as the name, the rest under "Other names" (WebClients vcardProperties.ts fn '1*',
-     * ContactSummary.tsx). The phone holds one and FN is managed, so through 2.2.7 a phone-side edit deleted the others
-     * on Proton. The order: [displayNameOrder]. PREF 1..n, as web numbers FN before every save (surgery.ts
-     * prepareForSaving); a card with one FN goes up without PREF, as always.
+     * The contact in Proton's answer [response] to an edit's read of contact [protonContactId], which the upload replaces.
+     * A refused or empty reply is no more skippable than an exception: going on without it uploaded the card without KEY and
+     * X-PM-*, and would lose the UID too ([serverCardRefused]). Nor is a copy newer than the one this run listed (2.2.10,
+     * R10-REV-1): somebody changed it on Proton while the run worked, minutes in a large upload, and through 2.2.9 the edit
+     * replaced that change unasked. The edit waits ([holdEditOfUnreadableCopy]), and the next sync asks which to keep. A
+     * change that reaches Proton between this read and the update that follows it is still replaced: Proton's API takes no
+     * condition with an update. Non-suspend, off preserveServerOnlyProperties.
      */
-    private fun carryOtherDisplayNames(vCard: VCard, serverCard: VCard, recordedServerFn: String?) {
-        val own = vCard.formattedName ?: return
-        val serverFns = serverCard.formattedNames
-        val order = displayNameOrder(serverFns.map { it.value }, own.value, recordedServerFn) ?: return
-        if (order.size < 2) return
-        val fns = order.map { if (it < 0) own else serverFns[it] }
-        vCard.removeProperties(ezvcard.property.FormattedName::class.java)
-        fns.forEachIndexed { i, fn ->
-            fn.pref = i + 1
-            vCard.addFormattedName(fn)
+    private fun listedCopy(protonContactId: String, response: retrofit2.Response<ContactDetailResponse>): ContactDetail {
+        val detail = response.body()?.contact ?: throw serverCardRefused(protonContactId, response)
+        if (runNotes?.changedSinceListed(protonContactId, detail.modifyTime) == true) {
+            throw ServerCardUnavailable("Contact $protonContactId changed on Proton after this sync listed it", transient = false, newer = true)
         }
-        SyncLog.d(TAG, "Kept ${fns.size - 1} other display name(s) from Proton")
+        return detail
+    }
+
+    /**
+     * Proton's copy of a contact as an edit's upload reads it ([serverCopyOf]): the [uid] Proton stores for it, its [card],
+     * and [trimmed], the same cards as a download read them until 2.2.10 (ContactDecryptor.trimmedReading), null where that
+     * reads the same.
+     */
+    private data class ServerCopy(val uid: String?, val card: VCard, val trimmed: VCard?) {
+        /** Never the contact's fields (B-117): the cards hold its name, addresses and notes. */
+        override fun toString(): String = "ServerCopy(uid=$uid)"
+    }
+
+    /** A merged card's text as every reader of Proton's copy reads it (VCardText.read), null when it holds none. */
+    private fun parsedCard(text: String): VCard? = VCardText.read(text)
+
+    /**
+     * [read], Proton's copy of contact [protonContactId] whose stored UID is [uid], as [preserveServerOnlyProperties] builds
+     * the edit's upload on it (non-suspend, off that function): the card without the KEY and X-PM-* of a card that failed
+     * its signature check, and none at all while one could not be checked (2.2.10, B-120, the owner's "Leave those keys
+     * out"; [keyFieldsToCarry]), and the card as read before 2.2.10, whose texts alone are read
+     * (ProtonFieldForms.restoreTrimmed; a reading that fails costs only that).
+     */
+    private fun serverCopyOf(accountName: String, protonContactId: String, uid: String?, read: ContactDecryptor.ReadCards): ServerCopy {
+        val card = parsedCard(keyFieldsToCarry(accountName, protonContactId, read))
+            ?: throw ServerCardUnavailable("Proton's copy of contact $protonContactId has no readable card", transient = false)
+        val trimmed = try {
+            read.trimmedVCard()?.let(::parsedCard)
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not read contact $protonContactId as versions before 2.2.10 did (${e.javaClass.simpleName})")
+            null
+        }
+        return ServerCopy(uid, card, trimmed)
+    }
+
+    /**
+     * What an upload keeps of Proton's own copy [serverCard] where the phone changed nothing (ProtonFieldForms.keepAll,
+     * 2.2.10; non-suspend, off preserveServerOnlyProperties), [trimmedCard] being that copy as downloads up to 2.2.9 read
+     * it. [phone] takes what the step after the upload needs ([settleUpload]). Logged by the contact's id and counts only.
+     */
+    private fun keepProtonsForms(
+        vCard: VCard,
+        serverCard: VCard,
+        trimmedCard: VCard?,
+        recordedServerFn: String?,
+        protonContactId: String,
+        phone: PhoneCopy,
+    ) {
+        val kept = ProtonFieldForms.keepAll(vCard, serverCard, trimmedCard, phone, recordedServerFn, phone.names.nicknameLayout, ContactsMapper::isShowable)
+        if (kept.texts > 0) SyncLog.i(TAG, "Kept Proton's text of ${kept.texts} field(s) of $protonContactId that a version before 2.2.10 cut on the way to this phone")
+        if (kept.otherNames > 0) SyncLog.d(TAG, "Kept ${kept.otherNames} other display name(s) from Proton")
+        if (kept.forms > 0) SyncLog.d(TAG, "Kept Proton's form of ${kept.forms} field(s) of $protonContactId the phone did not change")
+        if (kept.listed > 0) SyncLog.d(TAG, "Kept ${kept.listed} job title(s), role(s), organisation(s), nickname(s) and photo(s) of $protonContactId as Proton has them")
+        if (kept.notDownloaded > 0) SyncLog.d(TAG, "Kept ${kept.notDownloaded} SIP address(es) and date(s) of $protonContactId that never reached this phone")
     }
 
     /**
@@ -3389,10 +4794,12 @@ class ContactsSyncAdapter(
      * sync fetches and rewrites them. Proton web puts a contact into a group, or takes it out, by labelling its
      * addresses, and leaves the contact's ModifyTime and Size as they were (checked 2026-12-10), so the download, which
      * compares ModifyTime, never brought such a change to the phone. Compared with the list recorded at that download
-     * (ContactSyncEntity.serverLabels), never with the phone's group rows, which would undo a group Proton cannot hold
-     * or a change an upload rule keeps off Proton. A contact without a record (from before 2.2.8, or uploaded since)
-     * takes the header's list here without a fetch. Only contacts on the phone without an unsent edit (an upload sends
-     * the phone's groups); nothing when the labels could not be read this sync.
+     * or upload (ContactSyncEntity.serverLabels, [labelsAfterUpload]), never with the phone's group rows, which would undo
+     * a group Proton cannot hold or a change an upload rule keeps off Proton. A contact without a record (from before 2.2.8,
+     * uploaded by a version before 2.2.10, or by an upload whose answer did not say) takes the header's list here without a
+     * fetch. Only contacts on the phone without an unsent edit (an upload sends the phone's groups); nothing when the labels
+     * could not be read this sync. One a contact rule holds for the user's answer is among them at every sync, and fetched
+     * only once the answer is "Keep on phone" ([judgeHeaderFilter]).
      */
     private suspend fun contactsWithGroupDrift(
         parentAccountName: String,
@@ -3418,7 +4825,6 @@ class ContactsSyncAdapter(
             }
         }
         if (adopted > 0) SyncLog.d(TAG, "Recorded Proton's groups of $adopted contact(s)")
-        if (drifted.isNotEmpty()) SyncLog.i(TAG, "Fetching ${drifted.size} contact(s) again: their groups changed on Proton")
         return drifted
     }
 
@@ -3433,56 +4839,132 @@ class ContactsSyncAdapter(
         }
     }
 
-    /** How many phone rows of raw contact [rawContactId] hold no number (B-100); 0 when they cannot be read. */
-    private fun emptyNumberRows(provider: ContentProviderClient, rawContactId: Long): Int = try {
-        provider.query(
-            ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data._ID),
-            "${ContactsContract.Data.RAW_CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ? AND " +
-                "(${ContactsContract.CommonDataKinds.Phone.NUMBER} IS NULL OR ${ContactsContract.CommonDataKinds.Phone.NUMBER} = '')",
-            arrayOf(rawContactId.toString(), ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE),
-            null
-        )?.use { it.count } ?: 0
-    } catch (e: Exception) {
-        0
+    /**
+     * The phone copy of raw contact [rawContactId] once Proton took the update built on it (PhoneCopyStore.settle,
+     * 2.2.10; non-suspend, off uploadModifiedContact): its edit cleared, its rows made whole and marked, all in one
+     * step. One edited on the phone while the update ran keeps that edit for the next sync.
+     */
+    private fun settleUpload(provider: ContentProviderClient, account: Account, rawContactId: Long, phone: PhoneCopy) {
+        if (!PhoneCopyStore(provider, account).settle(rawContactId, phone)) keepLaterEdit(rawContactId)
+    }
+
+    /** [settleUpload] for a new contact Proton created (flushBatchCreate; non-suspend, off it). */
+    private fun createdOnProton(provider: ContentProviderClient, account: Account, rawContactId: Long) {
+        if (!PhoneCopyStore(provider, account).settleCreate(rawContactId)) keepLaterEdit(rawContactId)
     }
 
     /**
-     * Fetches again, in this run, the contacts whose phone copy has a phone row without a number (B-100). Through 2.2.7
-     * a number Proton holds as a tel: URI (`TEL;VALUE=uri:tel:...`, as vCard files other apps export write it) came
-     * down as such a row (ContactsMapper.phoneNumberOf reads it since), and the next upload of the contact left the
-     * number out, deleting it on Proton. Their sync record is set back to "never downloaded", so the header pass
-     * fetches and rewrites them like any contact Proton changed. A contact with an unsent edit is left alone: it goes
-     * up as the phone has it, and a fetch would only make it a conflict. A download writes no such row any more, so a
-     * contact is found once. Runs before the sync records are read; a failed query costs only the repair.
+     * An edit made on the phone while its contact's upload ran stays pending. Through 2.2.9 it was cleared with the edit that
+     * was sent, and never reached Proton. The sync Android starts for it is then no echo of this run (ContactsRunNotes,
+     * [isRedundantFollowUp]), though the phone looks to that sync as this run left it.
      */
-    private suspend fun refetchEmptyNumbers(account: Account, parentAccountName: String, provider: ContentProviderClient) {
-        val rawIds = try {
-            provider.query(
-                ContactsContract.Data.CONTENT_URI,
-                arrayOf(ContactsContract.Data.RAW_CONTACT_ID),
-                "${ContactsContract.Data.MIMETYPE} = ? AND ${ContactsContract.CommonDataKinds.Phone.NUMBER} IS NULL AND " +
-                    "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
-                    "${ContactsContract.RawContacts.DIRTY} = 0",
-                arrayOf(ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE, account.name, account.type),
-                null
-            )?.use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
-        } catch (e: Exception) {
-            SyncLog.w(TAG, "Could not look for phone rows without a number (${e.javaClass.simpleName})")
-            return
-        }
-        var refetch = 0
-        for (rawId in rawIds) {
-            val mapping = contactSyncDao.getByAndroidId(parentAccountName, rawId) ?: continue
-            if (mapping.lastModified == 0L) continue
-            contactSyncDao.upsert(mapping.copy(lastModified = 0L))
-            refetch++
-        }
-        if (refetch > 0) SyncLog.i(TAG, "Fetching $refetch contact(s) again: their phone numbers reached the phone empty")
+    private fun keepLaterEdit(rawContactId: Long) {
+        runNotes?.foundEdited(rawContactId)
+        SyncLog.i(TAG, "Raw contact $rawContactId was changed on the phone while its upload ran; that change goes up with the next sync")
     }
 
-    /** Proton's copy of a contact could not be read, so its upload waits; [transient] ones the sync retries. */
-    private class ServerCardUnavailable(message: String, val transient: Boolean) : Exception(message)
+    /**
+     * What the one-time look of the re-sign pass leaves of B-100: the contacts whose phone copy has a phone row without
+     * a number. Through 2.2.7 a number Proton holds as a tel: URI (`TEL;VALUE=uri:tel:...`, as vCard files other apps
+     * export write it) came down as such a row (ContactsMapper.phoneNumberOf reads it since). The look fills those rows
+     * from the cards it reads anyway (LegacyPhoneCopies); this does it for an account whose look is not made, for want
+     * of a user key say, from Proton's copy of each, a few at a time and each once per process. In place, and only
+     * while no edit waits: 2.2.8 and 2.2.9 set their sync record back to "never downloaded" at the start of a sync, so
+     * that it downloaded them again, and when that download did not come through, the next phone edit was taken for one
+     * on both sides (R8C-REV-6).
+     */
+    private suspend fun fillEmptyNumbers(accountName: String, phone: PhoneCopyStore) {
+        var filled = 0
+        // As a sequence, so that only those this run takes count as tried.
+        val untried = phone.withEmptyNumbers().asSequence().filter { emptyNumbersTried.add("$accountName|$it") }
+        for (rawId in untried.take(MAX_FILLED_PER_RUN).toList()) {
+            try {
+                val mapping = contactSyncDao.getByAndroidId(accountName, rawId) ?: continue
+                val detail = apiClient.getContact(accountName, mapping.protonContactId).body()?.contact ?: continue
+                val read = contactDecryptor.readCards(accountName, mapping.protonContactId, detail.cards)
+                val server = parsedCard(read.vCard) ?: continue
+                val completion = LegacyPhoneCopies.repairWithNames(phone, mapping, server, read.trimmedVCard()?.let(::parsedCard)) { contactSyncDao.upsert(it) }
+                if (completion?.short == true) filled++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not fill the phone rows without a number of raw contact $rawId (${e.javaClass.simpleName})")
+            }
+        }
+        if (filled > 0) SyncLog.i(TAG, "Filled in the phone number(s) of $filled contact(s) that reached this phone empty (B-100)")
+    }
+
+    /**
+     * Proton's copy of a contact could not be read, so its upload waits; [transient] ones the sync retries. [httpCode],
+     * [protonCode] and [protonError]: Proton's answer to the read, where it gave one (the refused edits' notice line,
+     * ContactEditRefusals, 2.2.10); null for a copy Proton gave that holds no readable card, or that does not decrypt
+     * ([serverCopyUnreadable]).
+     */
+    private class ServerCardUnavailable(
+        message: String,
+        val transient: Boolean,
+        val httpCode: Int? = null,
+        val protonCode: Int? = null,
+        val protonError: String? = null,
+        /** Proton answered not found: the contact is gone from Proton (ContactEditRefusals.isGone, review finding R2-CNP-3). */
+        val gone: Boolean = false,
+        /** Proton's copy is a later version than the one this run listed ([listedCopy], R10-REV-1). */
+        val newer: Boolean = false
+    ) : Exception(message)
+
+    /**
+     * [ServerCardUnavailable] for Proton's answer [response] to the read of contact [protonContactId], which gave no
+     * contact: transient when the answer is about the connection or the session (ContactUploadRefusals.isTransient, a
+     * human verification included since 2.2.10). The error body is read once, here.
+     */
+    private fun serverCardRefused(protonContactId: String, response: retrofit2.Response<*>): ServerCardUnavailable {
+        val code = response.code()
+        val error = if (response.isSuccessful) null
+            else me.proton.sync.api.ProtonApiError.parse(try { response.errorBody()?.string() } catch (_: Exception) { null })
+        return ServerCardUnavailable(
+            "Proton's copy of contact $protonContactId could not be read (HTTP $code" +
+                me.proton.sync.api.ProtonApiError.format(error?.first, error?.second) + ")",
+            transient = ContactUploadRefusals.isTransient(code, error?.first),
+            httpCode = code,
+            protonCode = error?.first,
+            protonError = error?.second,
+            gone = !response.isSuccessful && ContactEditRefusals.isGone(code, error?.first)
+        )
+    }
+
+    /**
+     * What the upload makes of [e], which the read of Proton's copy of contact [protonContactId] threw: the copy an edit is
+     * built on (ContactEditRefusals.unreadableCopy, 2.2.10, the review of the refused edits). Through 2.2.9 every such
+     * exception became EncryptionUnavailable, "keys unusable this run", which the upload loop only logged and skipped: a
+     * dropped connection let the run report success while the edit stayed on the phone, and a card that never decrypts
+     * held the edit at every sync for ever with nothing said. Now:
+     *  - the connection or the device: [e] itself, which the loop's own branch fails the run with, naming its cause, as for
+     *    the update's PUT;
+     *  - a card that did not decrypt while a key of the account is missing: the account's keys, read again by the next sync
+     *    (the key cache goes), as the download treats such a card (DecryptionFailures): the run fails, no strike;
+     *  - one that did not decrypt with every key loaded, encrypted to a key the account no longer has: counted like a read
+     *    Proton refused ([holdEditOfUnreadableCopy]), three failing syncs and then the lasting notice;
+     *  - anything else: an error the phone did not expect, which the loop counts by B-017's rule
+     *    (ContactUploadRefusals.countsLocalFailures). Wrapped, so the loop never takes it for a card that will not write.
+     * Logged by id only. Non-suspend, off preserveServerOnlyProperties.
+     */
+    private fun serverCopyUnreadable(accountName: String, protonContactId: String, e: Exception): Exception =
+        when (ContactEditRefusals.unreadableCopy(e, SyncUtils.keysIncomplete(accountName))) {
+            ContactEditRefusals.UnreadableCopy.PASSING -> e
+            ContactEditRefusals.UnreadableCopy.KEY_MISSING -> {
+                SyncUtils.invalidateKeyCache(accountName)
+                ServerCardUnavailable(
+                    "Proton's copy of contact $protonContactId ${me.proton.sync.DecryptionFailures.MARKER} while a key of the account is missing",
+                    transient = true
+                )
+            }
+            ContactEditRefusals.UnreadableCopy.UNDECRYPTABLE -> ServerCardUnavailable(
+                "Proton's copy of contact $protonContactId ${me.proton.sync.DecryptionFailures.MARKER} with any key of the account",
+                transient = false
+            )
+            ContactEditRefusals.UnreadableCopy.UNEXPECTED ->
+                IllegalStateException("Proton's copy of contact $protonContactId could not be read (${e.javaClass.simpleName})", e)
+        }
 
     /**
      * Keep Proton's display name when the phone's is only Android's shortening of it.
@@ -3578,27 +5060,16 @@ class ContactsSyncAdapter(
         SyncLog.d(TAG, "Not uploading a structured name Android derived for ${mapping.protonContactId}")
         vCard.structuredName = null
         // Put back the display name the card actually had, so a name the provider reassembled with
-        // a space where the dot was does not overwrite the real one on Proton.
-        if (localFn != serverFn) {
+        // a space where the dot was does not overwrite the real one on Proton. As recorded, byte for byte (2.2.10): the
+        // two are compared trimmed, and Kotlin's trim() takes a no-break space at a name's end, which restoring the
+        // trimmed name would have taken off on Proton.
+        val recorded = mapping.serverFn ?: return
+        if (vCard.formattedName?.value != recorded) {
             SyncLog.d(TAG, "Restoring the display name Android rewrote for ${mapping.protonContactId}")
-            vCard.setFormattedName(serverFn)
+            vCard.setFormattedName(recorded)
         }
     }
 
-
-    /**
-     * Whether the card carries a real structured name, as opposed to none at all.
-     *
-     * Blank-aware on purpose: `buildVCardFromAndroid` adds empty strings for the middle name,
-     * prefix and suffix unconditionally, so a null check would call almost every uploaded card
-     * named and defeat the whole point of recording this.
-     */
-    private fun hasStructuredName(vCard: VCard): Boolean {
-        val n = vCard.structuredName ?: return false
-        val parts = listOfNotNull(n.given, n.family) +
-            n.additionalNames.orEmpty() + n.prefixes.orEmpty() + n.suffixes.orEmpty()
-        return parts.any { it.isNotBlank() }
-    }
 
     /**
      * Build a VCard from Android's ContactsContract for a given raw contact.
@@ -3608,7 +5079,10 @@ class ContactsSyncAdapter(
         provider: ContentProviderClient,
         rawContactId: Long,
         account: Account,
-        nameMode: ContactNameMode = ContactNameMode.ANDROID
+        /** The contact as read just before (PhoneCopyStore.read): which version wrote its rows, and where its name is. */
+        phone: PhoneCopy,
+        /** Groups an older version made that this sync left on the phone: no CATEGORIES ([resolveGroupTitle]). */
+        staleGroupRows: Set<Long> = emptySet()
     ): VCard? {
         val vCard = VCard()
 
@@ -3619,167 +5093,16 @@ class ContactsSyncAdapter(
             arrayOf(rawContactId.toString()),
             null
         ) ?: return null
+        phone.noRows = cursor.count == 0
 
+        // What each row holds, and the TYPE its type becomes (since v1.4.27, so that home and work survive a round
+        // trip), is PhoneFields' to say, as for the download. Proton's own TYPE and form go back up for a field the
+        // phone left as the download made it (ProtonFieldForms.keep, 2.2.10: a typeless address went up as TYPE=other).
+        val row = PhoneFields.Row { column -> cursor.getString(cursor.getColumnIndexOrThrow(column)) }
         try {
             while (cursor.moveToNext()) {
                 val mimeType = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.MIMETYPE))
                 when (mimeType) {
-                    ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE -> {
-                        val sn = StructuredName()
-                        sn.given = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME))
-                        sn.family = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME))
-                        sn.additionalNames.add(cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.MIDDLE_NAME)) ?: "")
-                        sn.prefixes.add(cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PREFIX)) ?: "")
-                        sn.suffixes.add(cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.SUFFIX)) ?: "")
-                        vCard.structuredName = sn
-                        val displayName = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME))
-                        if (displayName != null) {
-                            vCard.setFormattedName(displayName)
-                        }
-                        // Phonetic names
-                        val phoneticGiven = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_GIVEN_NAME))
-                        val phoneticMiddle = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_MIDDLE_NAME))
-                        val phoneticFamily = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredName.PHONETIC_FAMILY_NAME))
-                        if (phoneticGiven != null) vCard.addExtendedProperty("X-PHONETIC-FIRST-NAME", phoneticGiven)
-                        if (phoneticMiddle != null) vCard.addExtendedProperty("X-PHONETIC-MIDDLE-NAME", phoneticMiddle)
-                        if (phoneticFamily != null) vCard.addExtendedProperty("X-PHONETIC-LAST-NAME", phoneticFamily)
-                    }
-                    ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE -> {
-                        val email = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.ADDRESS))
-                        if (email != null && email.contains("@") && email.contains(".")) {
-                            // v1.4.27: read TYPE column and translate to vCard EmailType.
-                            // Without this every uploaded address came back labelled
-                            // "Other" on the round-trip because Proton stored it
-                            // type-less.
-                            val typeInt = cursor.getInt(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.TYPE))
-                            val emailProp = ezvcard.property.Email(email)
-                            when (typeInt) {
-                                ContactsContract.CommonDataKinds.Email.TYPE_HOME ->
-                                    emailProp.types.add(ezvcard.parameter.EmailType.HOME)
-                                ContactsContract.CommonDataKinds.Email.TYPE_WORK ->
-                                    emailProp.types.add(ezvcard.parameter.EmailType.WORK)
-                                ContactsContract.CommonDataKinds.Email.TYPE_MOBILE ->
-                                    emailProp.types.add(ezvcard.parameter.EmailType.get("CELL"))
-                                ContactsContract.CommonDataKinds.Email.TYPE_OTHER ->
-                                    emailProp.types.add(ezvcard.parameter.EmailType.get("OTHER"))
-                                ContactsContract.CommonDataKinds.Email.TYPE_CUSTOM -> {
-                                    val label = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Email.LABEL))
-                                    if (!label.isNullOrEmpty()) emailProp.types.add(ezvcard.parameter.EmailType.get(label))
-                                }
-                                // else: no TYPE_* known — leave untyped, downstream defaults to OTHER
-                            }
-                            vCard.addEmail(emailProp)
-                        }
-                    }
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> {
-                        val phone = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER))
-                        if (phone != null) {
-                            // v1.4.27: read TYPE column and translate to vCard TelephoneType.
-                            val typeInt = cursor.getInt(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.TYPE))
-                            val phoneProp = ezvcard.property.Telephone(phone)
-                            when (typeInt) {
-                                ContactsContract.CommonDataKinds.Phone.TYPE_HOME ->
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.HOME)
-                                ContactsContract.CommonDataKinds.Phone.TYPE_WORK ->
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.WORK)
-                                ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE ->
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.CELL)
-                                ContactsContract.CommonDataKinds.Phone.TYPE_FAX_HOME -> {
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.HOME)
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.FAX)
-                                }
-                                ContactsContract.CommonDataKinds.Phone.TYPE_FAX_WORK -> {
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.WORK)
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.FAX)
-                                }
-                                ContactsContract.CommonDataKinds.Phone.TYPE_PAGER ->
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.PAGER)
-                                ContactsContract.CommonDataKinds.Phone.TYPE_MAIN ->
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.get("MAIN"))
-                                ContactsContract.CommonDataKinds.Phone.TYPE_OTHER ->
-                                    phoneProp.types.add(ezvcard.parameter.TelephoneType.get("OTHER"))
-                                ContactsContract.CommonDataKinds.Phone.TYPE_CUSTOM -> {
-                                    val label = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.LABEL))
-                                    if (!label.isNullOrEmpty()) phoneProp.types.add(ezvcard.parameter.TelephoneType.get(label))
-                                }
-                                // else: leave untyped
-                            }
-                            vCard.addTelephoneNumber(phoneProp)
-                        }
-                    }
-                    ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE -> {
-                        val note = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Note.NOTE))
-                        if (note != null) vCard.addNote(note)
-                    }
-                    ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE -> {
-                        val addr = ezvcard.property.Address()
-                        addr.streetAddress = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.STREET))
-                        addr.locality = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.CITY))
-                        addr.region = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.REGION))
-                        addr.postalCode = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.POSTCODE))
-                        addr.country = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.COUNTRY))
-                        // v1.4.27: read TYPE column and translate to vCard AddressType.
-                        val typeInt = cursor.getInt(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.TYPE))
-                        when (typeInt) {
-                            ContactsContract.CommonDataKinds.StructuredPostal.TYPE_HOME ->
-                                addr.types.add(ezvcard.parameter.AddressType.HOME)
-                            ContactsContract.CommonDataKinds.StructuredPostal.TYPE_WORK ->
-                                addr.types.add(ezvcard.parameter.AddressType.WORK)
-                            ContactsContract.CommonDataKinds.StructuredPostal.TYPE_OTHER ->
-                                addr.types.add(ezvcard.parameter.AddressType.get("OTHER"))
-                            ContactsContract.CommonDataKinds.StructuredPostal.TYPE_CUSTOM -> {
-                                val label = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.StructuredPostal.LABEL))
-                                if (!label.isNullOrEmpty()) addr.types.add(ezvcard.parameter.AddressType.get(label))
-                            }
-                            // else: leave untyped
-                        }
-                        vCard.addAddress(addr)
-                    }
-                    ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE -> {
-                        val company = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Organization.COMPANY))
-                        val dept = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Organization.DEPARTMENT))
-                        if (company != null || dept != null) {
-                            val org = ezvcard.property.Organization()
-                            if (company != null) org.values.add(company)
-                            if (dept != null) org.values.add(dept)
-                            vCard.organization = org
-                        }
-                        val title = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Organization.TITLE))
-                        if (title != null) vCard.addTitle(title)
-                        val jobDesc = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Organization.JOB_DESCRIPTION))
-                        if (jobDesc != null) vCard.addRole(jobDesc)
-                    }
-                    ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE -> {
-                        val url = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Website.URL))
-                        if (url != null) vCard.addUrl(url)
-                    }
-                    ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE -> {
-                        val nick = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Nickname.NAME))
-                        if (nick != null) {
-                            vCard.nickname = ezvcard.property.Nickname().apply { values.add(nick) }
-                        }
-                    }
-                    ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE -> {
-                        val date = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE))
-                        val type = cursor.getInt(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.TYPE))
-                        if (date != null) {
-                            when (type) {
-                                ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY -> {
-                                    vCard.birthday = ezvcard.property.Birthday(date)
-                                }
-                                ContactsContract.CommonDataKinds.Event.TYPE_ANNIVERSARY -> {
-                                    vCard.anniversary = ezvcard.property.Anniversary(date)
-                                }
-                                else -> {
-                                    // Custom/other events — store as X-ABDATE
-                                    val label = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.LABEL))
-                                    vCard.addExtendedProperty("X-ABDATE", date).apply {
-                                        if (label != null) setParameter("X-ABLABEL", label)
-                                    }
-                                }
-                            }
-                        }
-                    }
                     ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE -> {
                         // Prefer the full-resolution display photo over the auto-generated thumbnail.
                         // Photo.PHOTO is hard-capped at ~96x96 by Android's ContactsProvider; the
@@ -3832,39 +5155,9 @@ class ContactsSyncAdapter(
                             vCard.addPhoto(photo)
                         }
                     }
-                    ContactsContract.CommonDataKinds.Relation.CONTENT_ITEM_TYPE -> {
-                        val name = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Relation.NAME))
-                        val type = cursor.getInt(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Relation.TYPE))
-                        if (name != null) {
-                            val relType = when (type) {
-                                ContactsContract.CommonDataKinds.Relation.TYPE_SPOUSE -> "spouse"
-                                ContactsContract.CommonDataKinds.Relation.TYPE_CHILD -> "child"
-                                ContactsContract.CommonDataKinds.Relation.TYPE_PARENT -> "parent"
-                                ContactsContract.CommonDataKinds.Relation.TYPE_RELATIVE,
-                                ContactsContract.CommonDataKinds.Relation.TYPE_BROTHER,
-                                ContactsContract.CommonDataKinds.Relation.TYPE_SISTER -> "sibling"
-                                ContactsContract.CommonDataKinds.Relation.TYPE_FRIEND -> "friend"
-                                ContactsContract.CommonDataKinds.Relation.TYPE_ASSISTANT,
-                                ContactsContract.CommonDataKinds.Relation.TYPE_MANAGER -> "colleague"
-                                else -> "contact"
-                            }
-                            val related = ezvcard.property.Related()
-                            related.text = name
-                            related.types.add(ezvcard.parameter.RelatedType.get(relType))
-                            vCard.addRelated(related)
-                        }
-                    }
-                    @Suppress("DEPRECATION")
-                    ContactsContract.CommonDataKinds.SipAddress.CONTENT_ITEM_TYPE -> {
-                        @Suppress("DEPRECATION")
-                        val sip = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.SipAddress.SIP_ADDRESS))
-                        if (sip != null) {
-                            vCard.addExtendedProperty("X-SIP", sip)
-                        }
-                    }
                     ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE -> {
                         val groupRowId = cursor.getLong(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.GroupMembership.GROUP_ROW_ID))
-                        val groupTitle = resolveGroupTitle(provider, groupRowId)
+                        val groupTitle = resolveGroupTitle(provider, groupRowId, staleGroupRows)
                         if (groupTitle != null && groupTitle.lowercase() !in FORBIDDEN_GROUP_NAMES) {
                             val cat = vCard.categories
                             if (cat != null) {
@@ -3874,6 +5167,7 @@ class ContactsSyncAdapter(
                             }
                         }
                     }
+                    else -> PhoneFields.addTo(vCard, mimeType, row, phone.current)
                 }
             }
         } finally {
@@ -3891,19 +5185,10 @@ class ContactsSyncAdapter(
             SyncLog.i(TAG, "Added Samsung portrait as second PHOTO for raw contact $rawContactId: ${portraitBytes.size} bytes")
         }
 
-        // Nickname mode borrows the nickname row to hold the display name, and writes no
-        // structured name at all so the provider has nothing to split. Read straight back, that
-        // card has no FN, so the fallback below would reach past it to the email address and rename
-        // the contact on Proton to their own address, with their real name left behind as a
-        // NICKNAME nobody entered. The mapper only borrows the slot when the card had no nickname
-        // of its own, so a missing structured name here is a reliable sign that it did.
-        if (nameMode == ContactNameMode.NICKNAME && vCard.structuredName == null) {
-            val borrowed = vCard.nickname?.values?.firstOrNull()?.takeIf { it.isNotBlank() }
-            if (borrowed != null && vCard.formattedName?.value.isNullOrBlank()) {
-                vCard.setFormattedName(borrowed)
-                vCard.nickname = null
-            }
-        }
+        // The Nickname name mode borrows the nickname row to hold the display name, and writes no
+        // structured name at all so the provider has nothing to split. Before the fallback below, which
+        // would reach past that row to the email address.
+        PhoneFields.takeNameFromNickname(vCard, phone)
 
         // FN fallback: ensure FN is always present (Proton requires it)
         if (vCard.formattedName == null || vCard.formattedName.value.isNullOrBlank()) {
@@ -3928,28 +5213,6 @@ class ContactsSyncAdapter(
         if (sn != null) {
             if ((sn.given ?: "").length > SyncConstants.MAX_CONTACT_NAME_PART_LENGTH) sn.given = sn.given?.take(SyncConstants.MAX_CONTACT_NAME_PART_LENGTH)
             if ((sn.family ?: "").length > SyncConstants.MAX_CONTACT_NAME_PART_LENGTH) sn.family = sn.family?.take(SyncConstants.MAX_CONTACT_NAME_PART_LENGTH)
-        }
-
-        // Birthday/anniversary dates go to Proton as text yyyyMMdd, as they always have. The phone spells them with
-        // dashes since 2.2.1 (ContactDates); stripping them here sends a re-spelled full date as the very text Proton
-        // already stores. Pinned by ContactDateRewriteTest.
-        vCard.birthday?.let { bday ->
-            val text = bday.text
-            if (text != null) {
-                val normalized = text.replace("-", "").replace("/", "").take(8)
-                if (normalized.length == 8 && normalized.all { it.isDigit() }) {
-                    vCard.birthday = ezvcard.property.Birthday(normalized)
-                }
-            }
-        }
-        vCard.anniversary?.let { ann ->
-            val text = ann.text
-            if (text != null) {
-                val normalized = text.replace("-", "").replace("/", "").take(8)
-                if (normalized.length == 8 && normalized.all { it.isDigit() }) {
-                    vCard.anniversary = ezvcard.property.Anniversary(normalized)
-                }
-            }
         }
 
         // Add PREF parameter to first email, phone, address
@@ -4165,189 +5428,453 @@ class ContactsSyncAdapter(
      * contact header carries only ids. [fetched] matters more: this function swallows its own
      * exceptions and returns empty maps on failure, which downstream reads as "this contact is in
      * no groups". A filter must be able to tell that apart from a genuinely ungrouped contact, or
-     * one failed request could propose an entire address book for removal.
+     * one failed request could propose an entire address book for removal, and since 2.2.10 a download
+     * keeps a contact's phone groups while it is false (ContactGroupLinks.membershipWrite).
+     *
+     * [groupless]: labels that have no phone group by design (a system label's name, or one whose group the phone
+     * deleted while its deletion has not reached Proton); [gone], [legacyStale] and [legacyTombstones]: groups to take
+     * off the phone once the contact listing confirms it ([removeGroupsGoneFromProton], B-111).
      */
     private data class ContactLabels(
         val groupRowIds: Map<String, Long>,
         val names: Map<String, String>,
         val fetched: Boolean,
-    )
+        val groupless: Set<String> = emptySet(),
+        val gone: List<ContactGroupLinks.Gone> = emptyList(),
+        val legacyStale: List<Long> = emptyList(),
+        val legacyTombstones: List<ContactGroupLinks.LegacyTombstone> = emptyList(),
+        /** Filled by [removeGroupsGoneFromProton]: the groups of [legacyStale] still on the phone, left out of uploads. */
+        val staleGroupRows: MutableSet<Long> = HashSet(),
+    ) {
+        /** The group names only as a count (2.2.10, B-117): the user chose them. */
+        override fun toString(): String =
+            "ContactLabels(groupRowIds=$groupRowIds, names=${names.size}, fetched=$fetched, groupless=$groupless, " +
+                "gone=$gone, legacyStale=$legacyStale, legacyTombstones=$legacyTombstones, staleGroupRows=$staleGroupRows)"
+    }
 
     /**
-     * Fetch Proton contact labels and create/update matching Android contact groups.
-     * Returns a map of Proton label ID → Android group row ID.
+     * Fetch Proton's contact groups and bring the phone's groups in step with them (ContactGroupLinks, B-111, 2.2.10):
+     * link each group to its label by id (Groups.SOURCE_ID), a group of an older version by its exact name; send a group
+     * deleted or renamed on the phone to Proton, or, while a Remote-to-Local full re-sync is open and the group is still as
+     * its preparation saw it, take Proton's instead (FullResyncContacts.groupsTakingProtons, B-092); take a name changed in
+     * Proton web; make a group for each new label. Through 2.2.9 groups were found by name only, so a group deleted in
+     * Proton web stayed on the phone, and a deletion on the phone also deleted a label
+     * of the same name made in Proton web later. A group deleted on the phone under an older version (no link) is never
+     * sent (ContactGroupLinks.LegacyTombstone). Groups whose label is gone, and those an older version left, are removed
+     * after the contact listing, by [removeGroupsGoneFromProton]. Nothing of it when the labels or the phone's groups
+     * cannot be read: the download then keeps every contact's phone groups. Logs ids, never group names.
      */
     private suspend fun syncContactLabels(
         accountName: String,
         account: Account,
         provider: ContentProviderClient
     ): ContactLabels {
-        val labelMap = mutableMapOf<String, Long>()
-        val nameMap = mutableMapOf<String, String>()
-        try {
+        val unread = ContactLabels(emptyMap(), emptyMap(), fetched = false)
+        val labels = try {
             val response = apiClient.getContactLabels(accountName)
             if (!response.isSuccessful) {
                 SyncLog.w(TAG, "Failed to fetch contact labels: HTTP ${response.code()}${response.protonErrorSuffix()}")
-                return ContactLabels(labelMap, nameMap, fetched = false)
+                return unread
             }
-            val labels = response.body()?.labels
-                ?: return ContactLabels(labelMap, nameMap, fetched = false)
-            SyncLog.d(TAG, "Fetched ${labels.size} contact labels")
-
-            for (label in labels) {
-                nameMap[label.id] = label.name
-                // Check if Android group already exists for this label
-                val groupId = findOrCreateGroup(provider, account, label.name)
-                if (groupId != null) {
-                    labelMap[label.id] = groupId
-                }
-            }
+            response.body()?.labels ?: return unread
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            SyncLog.w(TAG, "Error syncing contact labels: ${e.message}")
-            return ContactLabels(labelMap, nameMap, fetched = false)
+            SyncLog.w(TAG, "Error fetching contact labels: ${e.javaClass.simpleName}")
+            return unread
         }
-        return ContactLabels(labelMap, nameMap, fetched = true)
+        SyncLog.d(TAG, "Fetched ${labels.size} contact labels")
+        val groups = ContactGroupRows.read(provider, account) ?: run {
+            SyncLog.w(TAG, "Could not read the phone's contact groups; groups are left as they are this sync")
+            return unread
+        }
+        // The groups an open Remote-to-Local full re-sync brings back as Proton has them: those still as its preparation
+        // saw them (B-092, 2.2.10), never a deletion or rename made after the press.
+        val takesProtons = FullResyncContacts.groupsTakingProtons(
+            groups, FullResyncRuns.open(context, accountName, FullResyncRecord.TYPE_CONTACTS, TAG)
+        )
+        val plan = ContactGroupLinks.plan(
+            labels.map { ContactGroupLinks.Label(it.id, it.name, it.color) }, groups
+        ) { it.rowId in takesProtons }
+        val names = labels.associateTo(HashMap()) { it.id to it.name }
+        val links = HashMap(plan.links)
+        val groupless = labels.filterNot { ContactGroupLinks.usableName(it.name) }.mapTo(HashSet()) { it.id }
+        sendGroupDeletions(accountName, account, provider, plan.protonDeletes, names, groupless)
+        sendGroupRenames(accountName, account, provider, plan.renames, names)
+        applyGroupPlan(account, provider, plan, links)
+        return ContactLabels(links, names, fetched = true, groupless, plan.gone, plan.legacyStale, plan.legacyTombstones)
     }
 
     /**
-     * Detect groups deleted locally but still present on Proton.
-     * Deletes the Proton label and marks contacts dirty so CATEGORIES get re-uploaded.
+     * Groups deleted on the phone whose label is still on Proton ([deletes], linked ones only: one an older version left
+     * is never sent, ContactGroupLinks.LegacyTombstone): the label is deleted on Proton, as a deletion on the phone did
+     * through 2.2.9, now by its id, then the phone's tombstone goes. A label already gone
+     * (HTTP 404, or Code 2501) counts as deleted. One Proton refuses or that the connection did not carry keeps its
+     * tombstone and is sent again by the next sync; meanwhile its label has no phone group ([groupless]). [names] loses
+     * each deleted label. Logs the Code only: Proton's Error can quote the group's name.
      */
-    private suspend fun markContactsDirtyForDeletedGroups(
+    private suspend fun sendGroupDeletions(
+        accountName: String,
+        account: Account,
+        provider: ContentProviderClient,
+        deletes: List<ContactGroupLinks.ProtonDelete>,
+        names: MutableMap<String, String>,
+        groupless: MutableSet<String>
+    ) {
+        for (d in deletes) {
+            groupless += d.labelId
+            val answer = try {
+                apiClient.deleteContactLabel(accountName, d.labelId).let { r ->
+                    if (r.isSuccessful) 200 to null
+                    else r.code() to me.proton.sync.api.ProtonApiError.parse(r.errorBody()?.string())?.first
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not send the deletion of contact group ${d.labelId} to Proton (${e.javaClass.simpleName}); tried again next sync")
+                continue
+            }
+            if (answer.first != 200 && answer.first != 404 && answer.second != 2501) {
+                SyncLog.w(
+                    TAG,
+                    "Proton did not delete contact group ${d.labelId}: HTTP ${answer.first}" +
+                        me.proton.sync.api.ProtonApiError.format(answer.second, null) + "; tried again next sync"
+                )
+                continue
+            }
+            names.remove(d.labelId)
+            SyncLog.i(TAG, "Deleted contact group ${d.labelId} on Proton: it was deleted on this phone")
+            try {
+                ContactGroupRows.purge(provider, account, d.rowId)
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not remove the deleted group row ${d.rowId} (${e.javaClass.simpleName}); the next sync removes it")
+            }
+        }
+    }
+
+    /**
+     * Groups renamed on the phone ([renames]): the new name goes to Proton with the label's own colour (a PUT without it
+     * recolours the group), as Proton web's group editor sends it. One Proton refuses (a name another group has, say)
+     * takes Proton's name back on the phone; one the connection did not carry, or that Proton answers with a passing
+     * status (a human verification included since 2.2.10, ContactUploadRefusals.isTransient), is sent again by the next
+     * sync, and meanwhile uploads name the group as Proton has it (ContactGroupLinks.categoryName).
+     */
+    private suspend fun sendGroupRenames(
+        accountName: String,
+        account: Account,
+        provider: ContentProviderClient,
+        renames: List<ContactGroupLinks.PushRename>,
+        names: MutableMap<String, String>
+    ) {
+        for (r in renames) {
+            // A label without a colour (Proton always gives one) cannot be renamed without recolouring it: Proton's name.
+            val color = r.label.color
+            // The answer's status, and its Code where it failed: a human verification (422 with Code 9001) is the session's,
+            // not a refusal of the name (2.2.10). Taken for one through 2.2.9, it put Proton's name back on the phone, and
+            // the user's rename was lost.
+            val answer = if (color == null) 0 to null else try {
+                apiClient.updateContactLabel(accountName, r.label.id, UpdateLabelRequest(name = r.newName, color = color))
+                    .let { if (it.isSuccessful) 200 to null else it.code() to me.proton.sync.api.protonErrorCode(it.errorBody()?.string()) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not send the new name of contact group ${r.label.id} to Proton (${e.javaClass.simpleName}); tried again next sync")
+                continue
+            }
+            val code = answer.first
+            val sent = code == 200
+            if (!sent && ContactUploadRefusals.isTransient(code, answer.second)) {
+                SyncLog.w(TAG, "Could not rename contact group ${r.label.id} on Proton: HTTP $code; tried again next sync")
+                continue
+            }
+            val name = if (sent) r.newName else r.label.name
+            if (sent) names[r.label.id] = r.newName
+            val record = ContactGroupLinks.Record(r.rowId, r.label.id, name, retitle = !sent, expectTitle = r.newName)
+            val kept = try {
+                ContactGroupRows.record(provider, account, record)
+            } catch (e: Exception) {
+                false
+            }
+            SyncLog.i(
+                TAG,
+                if (sent) "Renamed contact group ${r.label.id} on Proton: it was renamed on this phone"
+                else "Proton refused the new name of contact group ${r.label.id} (" +
+                    (if (code == 0) "no colour to send with it" else "HTTP $code") + "); " +
+                    if (kept) "its name on Proton is back on this phone" else "tried again next sync"
+            )
+        }
+    }
+
+    /**
+     * The phone's side of [plan]: links recorded and names Proton changed taken ([ContactGroupLinks.Plan.records]),
+     * tombstones with nothing left to send removed, and a group made for each label without one, added to [links]. A
+     * row a write misses (changed meanwhile, or a provider error) is left for the next sync.
+     */
+    private fun applyGroupPlan(
+        account: Account,
+        provider: ContentProviderClient,
+        plan: ContactGroupLinks.Plan,
+        links: MutableMap<String, Long>
+    ) {
+        var recorded = 0
+        var retitled = 0
+        for (r in plan.records) {
+            val ok = try {
+                ContactGroupRows.record(provider, account, r)
+            } catch (e: Exception) {
+                false
+            }
+            if (ok) recorded++
+            if (ok && r.retitle) retitled++
+        }
+        var purged = 0
+        for (rowId in plan.purge) {
+            purged += try {
+                ContactGroupRows.purge(provider, account, rowId)
+            } catch (e: Exception) {
+                0
+            }
+        }
+        var created = 0
+        for (label in plan.create) {
+            val rowId = try {
+                ContactGroupRows.create(provider, account, label)
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not make a phone group for contact group ${label.id} (${e.javaClass.simpleName}); its contacts keep their groups")
+                null
+            } ?: continue
+            links[label.id] = rowId
+            created++
+        }
+        if (recorded + purged + created > 0) {
+            SyncLog.i(
+                TAG,
+                "Contact groups of ${account.name}: $recorded linked or brought in step (of which $retitled took Proton's " +
+                    "name), $created made, $purged deleted group row(s) removed"
+            )
+        }
+    }
+
+    /**
+     * Take off the phone the groups whose label Proton no longer has, and the groups an older version left (B-111,
+     * 2.2.10): a linked group once no contact of [allContacts] lists its label any more; a group an older version made
+     * whose name no label has (one Proton web deleted or renamed before 2.2.10); and a group deleted on the phone under an
+     * older version (a tombstone, never sent to Proton: ContactGroupLinks.LegacyTombstone). None while Proton lists no
+     * contact at all and the phone has synced ones, the shape RemoteDeletionGuard holds for the user's answer. As the
+     * sync adapter, so Android removes the group and its memberships for good.
+     *
+     * Before a group an older version left goes, its contacts are brought into the groups Proton has for them: a group
+     * Proton web renamed before 2.2.10 kept them in the group of the old name, 2.2.9 wrote downloads into a tombstone of
+     * the label's name (findOrCreateGroup matched it), and a group deleted on the phone whose label stayed on Proton took
+     * its memberships along. One holding an unsent edit gets them added on the phone ([carryEdits]), so its upload
+     * carries them; the others are fetched again, in this run and until a download writes every group of theirs
+     * (ContactGroupLinks.STALE_GROUPS). The groups an older version made that stay on the phone this sync go into
+     * [ContactLabels.staleGroupRows]: the uploads leave them out ([resolveGroupTitle]). Logs ids only.
+     */
+    private suspend fun removeGroupsGoneFromProton(
         account: Account,
         parentAccountName: String,
         provider: ContentProviderClient,
-        protonLabelNames: MutableSet<String>,
-        protonLabels: List<ProtonContactLabel>
+        labels: ContactLabels,
+        allContacts: List<ContactMeta>
     ) {
-        if (protonLabelNames.isEmpty()) return
-
-        // Get all local group titles for this account. FAIL-CLOSED: a null/throwing read — or an
-        // empty read while Proton still has labels — is indistinguishable from "the user deleted
-        // every group", and acting on it would delete every Proton label (the calendar
-        // reconcileDeletedEvents absence bug, applied to labels). So skip rather than mass-delete.
-        val localGroupTitles = mutableSetOf<String>()
-        val readOk = try {
-            val cursor = provider.query(
-                ContactsContract.Groups.CONTENT_URI,
-                arrayOf(ContactsContract.Groups.TITLE),
-                "${ContactsContract.Groups.ACCOUNT_NAME} = ? AND ${ContactsContract.Groups.ACCOUNT_TYPE} = ? AND ${ContactsContract.Groups.DELETED} = 0",
-                arrayOf(account.name, account.type),
-                null
+        if (!labels.fetched || (labels.gone.isEmpty() && labels.legacyStale.isEmpty() && labels.legacyTombstones.isEmpty())) return
+        val listed = allContacts.flatMapTo(HashSet()) { it.labelIds.orEmpty() }
+        val mappings = contactSyncDao.getAllByAccount(parentAccountName)
+        val looksEmpty = allContacts.isEmpty() && mappings.any { it.androidRawContactId != null }
+        // Each contact on the phone that Proton lists, by its raw contact.
+        val headers = allContacts.associateBy { it.id }
+        val onPhone = HashMap<Long, ContactMeta>()
+        for (m in mappings) {
+            val raw = m.androidRawContactId ?: continue
+            onPhone[raw] = headers[m.protonContactId] ?: continue
+        }
+        val outcome = removalPlan(
+            account, provider, labels, listed, looksEmpty, labelsAgree = labels.names.keys.containsAll(listed),
+            labelsOf = onPhone.mapValues { it.value.labelIds }
+        )
+        var refetch = 0
+        for (raw in outcome.refetch) {
+            val id = onPhone[raw]?.id ?: continue
+            if (contactSyncDao.setServerLabels(parentAccountName, id, ContactGroupLinks.STALE_GROUPS) > 0) refetch++
+        }
+        if (outcome.removed + outcome.purged + outcome.carried + refetch > 0) {
+            SyncLog.i(
+                TAG,
+                "Removed ${outcome.removed} contact group(s) Proton no longer has and ${outcome.purged} group(s) an older " +
+                    "version deleted on the phone; ${outcome.carried} contact(s) with an unsent edit given their Proton " +
+                    "groups, $refetch fetched again"
             )
-            if (cursor == null) false else cursor.use { c ->
-                while (c.moveToNext()) c.getString(0)?.let { localGroupTitles.add(it) }
-                true
-            }
-        } catch (_: Exception) { false }
-
-        if (!readOk) {
-            SyncLog.w(TAG, "Group-deletion detection skipped: local group read failed/null - not deleting any Proton labels this cycle")
-            return
         }
-        if (localGroupTitles.isEmpty()) {
-            SyncLog.w(TAG, "Group-deletion detection skipped: 0 local groups read but ${protonLabelNames.size} Proton label(s) exist - likely a glitch, not a real bulk delete")
-            return
-        }
-
-        // Find Proton labels that no longer exist locally
-        val deletedGroupNames = protonLabelNames - localGroupTitles
-        if (deletedGroupNames.isEmpty()) return
-
-        SyncLog.i(TAG, "Detected ${deletedGroupNames.size} locally deleted groups: $deletedGroupNames")
-
-        // Delete the Proton labels so they don't get re-detected next sync
-        for (name in deletedGroupNames) {
-            val label = protonLabels.firstOrNull { it.name == name } ?: continue
-            try {
-                val resp = apiClient.deleteContactLabel(parentAccountName, label.id)
-                if (resp.isSuccessful) {
-                    SyncLog.i(TAG, "Deleted Proton label '$name' (${label.id})")
-                    protonLabelNames.remove(name)
-                } else {
-                    SyncLog.w(TAG, "Failed to delete Proton label '$name': HTTP ${resp.code()}${resp.protonErrorSuffix()}")
-                }
-            } catch (e: Exception) {
-                SyncLog.w(TAG, "Error deleting Proton label '$name': ${e.message}")
-            }
-        }
-
-        // Mark ALL contacts as dirty so CATEGORIES get re-uploaded without deleted groups
-        val values = ContentValues().apply { put(ContactsContract.RawContacts.DIRTY, 1) }
-        try {
-            val updated = provider.update(
-                SyncUtils.asCallerSyncAdapter(ContactsContract.RawContacts.CONTENT_URI, account),
-                values,
-                "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND ${ContactsContract.RawContacts.DELETED} = 0",
-                arrayOf(account.name, account.type)
-            )
-            SyncLog.i(TAG, "Marked $updated contacts as dirty for group deletion re-sync")
-        } catch (e: Exception) {
-            SyncLog.w(TAG, "Failed to mark contacts dirty for group deletion: ${e.message}")
-        }
+        labels.staleGroupRows += outcome.stillThere
     }
 
-    private fun resolveGroupTitle(provider: ContentProviderClient, groupRowId: Long): String? {
-        return try {
-            provider.query(
-                ContactsContract.Groups.CONTENT_URI,
-                arrayOf(ContactsContract.Groups.TITLE),
-                // A group deleted on the phone (DELETED=1, kept until synced) uploads no CATEGORIES: a membership left
-                // in it must not bring the group back to Proton (B-110 review).
-                "${ContactsContract.Groups._ID} = ? AND ${ContactsContract.Groups.DELETED} = 0",
-                arrayOf(groupRowId.toString()),
-                null
-            )?.use { c ->
-                if (c.moveToFirst()) c.getString(0) else null
-            }
-        } catch (_: Exception) { null }
+    /** What [removalPlan] did. [stillThere]: the groups an older version made that stay on the phone this sync. */
+    private class GroupRemoval {
+        var removed = 0
+        var purged = 0
+        var carried = 0
+        var held = 0
+        val refetch = HashSet<Long>()
+        val stillThere = HashSet<Long>()
     }
 
     /**
-     * Find an existing Android contact group by title, or create one.
+     * [removeGroupsGoneFromProton]'s provider part. [labelsAgree]: every group the listing names is among the labels this
+     * sync read, without which no group an older version left goes, being known by its name only: a label read that came
+     * back short would otherwise take groups whose contacts are still in them. [labelsOf]: Proton's groups of each
+     * contact on the phone, by raw contact. Not suspend, for the ART limits.
      */
-    private fun findOrCreateGroup(
-        provider: ContentProviderClient,
+    private fun removalPlan(
         account: Account,
-        groupTitle: String
-    ): Long? {
-        // Skip forbidden group names
-        if (groupTitle.lowercase() in FORBIDDEN_GROUP_NAMES) {
-            SyncLog.w(TAG, "Skipping forbidden group name: $groupTitle")
-            return null
-        }
-        // Search for existing group
-        val cursor = provider.query(
-            ContactsContract.Groups.CONTENT_URI,
-            arrayOf(ContactsContract.Groups._ID),
-            "${ContactsContract.Groups.ACCOUNT_NAME} = ? AND ${ContactsContract.Groups.ACCOUNT_TYPE} = ? AND ${ContactsContract.Groups.TITLE} = ?",
-            arrayOf(account.name, account.type, groupTitle),
-            null
-        )
-        cursor?.use {
-            if (it.moveToFirst()) {
-                return it.getLong(0)
+        provider: ContentProviderClient,
+        labels: ContactLabels,
+        listed: Set<String>,
+        looksEmpty: Boolean,
+        labelsAgree: Boolean,
+        labelsOf: Map<Long, List<String>?>
+    ): GroupRemoval {
+        val out = GroupRemoval()
+        for (g in labels.gone) {
+            if (!ContactGroupLinks.removableGone(g.labelId, listed, looksEmpty)) {
+                out.held++
+                continue
+            }
+            out.removed += try {
+                ContactGroupRows.removeLinked(provider, account, g.rowId, g.labelId)
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not remove group row ${g.rowId} of contact group ${g.labelId} (${e.javaClass.simpleName}); tried again next sync")
+                0
             }
         }
-
-        // Create new group
-        val values = android.content.ContentValues().apply {
-            put(ContactsContract.Groups.ACCOUNT_NAME, account.name)
-            put(ContactsContract.Groups.ACCOUNT_TYPE, account.type)
-            put(ContactsContract.Groups.TITLE, groupTitle)
-            put(ContactsContract.Groups.GROUP_VISIBLE, 1)
-            put(ContactsContract.Groups.SHOULD_SYNC, 1)
+        // The groups an older version left go only where removableLegacy allows it; until then none of their contacts is
+        // touched (null: held this sync).
+        val edited = ContactGroupRows.editedRows(provider, account)
+            ?.takeIf { ContactGroupLinks.removableLegacy(looksEmpty, labelsAgree, editsCarried = true) }
+        for (rowId in labels.legacyStale) removeLegacyGroup(account, provider, rowId, edited, labels.groupRowIds, labelsOf, out)
+        for (t in labels.legacyTombstones) purgeLegacyTombstone(account, provider, t, edited, labels.groupRowIds, labelsOf, out)
+        if (out.held > 0) {
+            SyncLog.i(TAG, "Kept ${out.held} contact group(s) whose label is not listed, or that an older version left, until Proton's contacts confirm it")
         }
-        val groupUri = provider.insert(
-            SyncUtils.asCallerSyncAdapter(ContactsContract.Groups.CONTENT_URI, account),
-            values
-        )
-        val groupId = groupUri?.let { ContentUris.parseId(it) }
-        if (groupId != null) {
-            SyncLog.d(TAG, "Created Android group '$groupTitle' (id=$groupId)")
-        }
-        return groupId
+        return out
     }
+
+    /**
+     * A group an older version made whose name no label has ([removalPlan]): its members with an unsent edit get their
+     * Proton groups ([carryEdits]), then it goes and the others are fetched again. It stays this sync ([edited] null, a
+     * provider read or write failed) with every member as it is, and the uploads leave it out.
+     */
+    private fun removeLegacyGroup(
+        account: Account,
+        provider: ContentProviderClient,
+        rowId: Long,
+        edited: Set<Long>?,
+        links: Map<String, Long>,
+        labelsOf: Map<Long, List<String>?>,
+        out: GroupRemoval
+    ) {
+        val inGroup = ContactGroupRows.members(provider, account, rowId)
+        val carried = if (inGroup != null && edited != null) carryEdits(account, provider, inGroup, edited, links, labelsOf, null) else null
+        if (inGroup == null || edited == null || carried == null) {
+            out.held++
+            out.stillThere += rowId
+            return
+        }
+        val gone = try {
+            ContactGroupRows.removeLegacy(provider, account, rowId)
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not remove group row $rowId (${e.javaClass.simpleName}); tried again next sync")
+            0
+        }
+        out.carried += carried
+        if (gone > 0) {
+            out.removed += gone
+            out.refetch += inGroup - edited
+        } else {
+            out.stillThere += rowId
+        }
+    }
+
+    /**
+     * A group deleted on the phone under an older version (ContactGroupLinks.LegacyTombstone, [removalPlan]), whose
+     * deletion is never sent: its members, which 2.2.9 wrote there, and the contacts Proton lists under the label of its
+     * name that are not in that label's group (ContactGroupLinks.strays: the deletion took their memberships along) get
+     * their Proton groups, by [carryEdits] where they hold an unsent edit and by a new fetch otherwise. Then the row goes.
+     * It stays this sync ([edited] null, a provider read or write failed) with every contact as it is.
+     */
+    private fun purgeLegacyTombstone(
+        account: Account,
+        provider: ContentProviderClient,
+        t: ContactGroupLinks.LegacyTombstone,
+        edited: Set<Long>?,
+        links: Map<String, Long>,
+        labelsOf: Map<Long, List<String>?>,
+        out: GroupRemoval
+    ) {
+        val inGroup = ContactGroupRows.members(provider, account, t.rowId)
+        val labelGroup = t.labelId?.let { links[it] }
+        val inLabelGroup = if (labelGroup == null) emptySet() else ContactGroupRows.members(provider, account, labelGroup)
+        if (inGroup == null || inLabelGroup == null || edited == null) {
+            out.held++
+            return
+        }
+        val strays = t.labelId?.let { ContactGroupLinks.strays(it, labelsOf, inLabelGroup) }.orEmpty() - inGroup
+        val carried = carryEdits(account, provider, inGroup, edited, links, labelsOf, null)
+            ?.let { n -> carryEdits(account, provider, strays, edited, links, labelsOf, t.labelId)?.plus(n) }
+        if (carried == null) {
+            out.held++
+            return
+        }
+        out.purged += try {
+            ContactGroupRows.purge(provider, account, t.rowId)
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not remove the deleted group row ${t.rowId} (${e.javaClass.simpleName}); the next sync removes it")
+            0
+        }
+        out.carried += carried
+        // Fetched again whether or not the row went: a download rewrites their memberships, that row's among them.
+        out.refetch += (inGroup + strays) - edited
+    }
+
+    /**
+     * Give each of [rows] that holds an unsent edit ([edited]) the phone groups of its Proton groups ([labelsOf]; of
+     * [only] alone, when given) it is not in (ContactGroupLinks.groupsToAdd), before a group an older version left goes:
+     * its upload then carries them, where it would have taken them off Proton. Returns how many got any, or null when the
+     * provider failed, which keeps that group this sync.
+     */
+    private fun carryEdits(
+        account: Account,
+        provider: ContentProviderClient,
+        rows: Set<Long>,
+        edited: Set<Long>,
+        links: Map<String, Long>,
+        labelsOf: Map<Long, List<String>?>,
+        only: String?
+    ): Int? {
+        var carried = 0
+        for (raw in rows) {
+            val labelIds = labelsOf[raw]
+            if (raw !in edited || labelIds.isNullOrEmpty()) continue
+            val memberOf = ContactGroupRows.groupsOf(provider, account, raw) ?: return null
+            val add = ContactGroupLinks.groupsToAdd(labelIds, links, memberOf, only)
+            if (add.isEmpty()) continue
+            if (!ContactGroupRows.addMemberships(provider, account, raw, add)) return null
+            carried++
+        }
+        return carried
+    }
+
+    /**
+     * What an upload puts into CATEGORIES for group row [groupRowId] (ContactGroupRows.categoryName): a group deleted on
+     * the phone (DELETED=1, kept until synced) uploads none, so a membership left in it does not bring the group back to
+     * Proton (B-110 review); a linked group whose new name has not reached Proton yet is named as Proton has it (B-111);
+     * and a group an older version made that this sync left on the phone ([staleGroupRows]: its name no label has, and
+     * it could not go yet) uploads none either. Named, it made a label of that old name again on Proton, which undid a
+     * deletion in Proton web or split a renamed group in two, and the upload linked the group to it for good (B-111
+     * review, 2.2.10).
+     */
+    private fun resolveGroupTitle(provider: ContentProviderClient, groupRowId: Long, staleGroupRows: Set<Long>): String? =
+        if (groupRowId in staleGroupRows) null else ContactGroupRows.categoryName(provider, groupRowId)
 
     private suspend fun fetchAllContacts(accountName: String): List<ContactMeta>? {
         val allContacts = mutableListOf<ContactMeta>()
@@ -4378,11 +5905,24 @@ class ContactsSyncAdapter(
 
     private suspend fun fetchContactDetail(accountName: String, contactId: String): me.proton.sync.api.models.ContactDetail? {
         val response = apiClient.getContact(accountName, contactId)
-        if (!response.isSuccessful) {
-            SyncLog.e(TAG, "Failed to fetch contact detail $contactId: HTTP ${response.code()}${response.protonErrorSuffix()}")
-            return null
-        }
+        if (!response.isSuccessful) noteNotFetched(contactId, response)
         return response.body()?.contact
+    }
+
+    /**
+     * Proton's failed answer [response] to the download's read of contact [contactId]. One about the connection or the session
+     * (ContactUploadRefusals.isTransient) says nothing about the contact, and fails the run with the wording of the contact
+     * list's own read ([reportDownloadFailure]; no text for a 401, which the session's own handling answers). Any other is
+     * only logged: a contact not found was deleted on Proton since the list was read, and one Proton refuses to give would
+     * fail every sync for good. Non-suspend.
+     */
+    private fun noteNotFetched(contactId: String, response: retrofit2.Response<*>) {
+        val code = response.code()
+        val error = ProtonApiError.parse(try { response.errorBody()?.string() } catch (_: Exception) { null })
+        SyncLog.e(TAG, "Failed to fetch contact detail $contactId: HTTP $code${ProtonApiError.format(error?.first, error?.second)}")
+        if (ContactUploadRefusals.isTransient(code, error?.first)) {
+            runNotes?.downloadFailed(if (code == 401) null else "Failed to fetch contacts from server: HTTP $code")
+        }
     }
 
     private fun showConflictNotification(
@@ -4391,6 +5931,13 @@ class ContactsSyncAdapter(
         rawContactId: Long,
         provider: ContentProviderClient
     ) {
+        // Never for an account that is gone (2.2.10, SH-1): removed while this sync ran, after the accounts listener took
+        // its prompts down, a prompt posted now would stay up and be answered for an account signed in again under that
+        // name (ContactConflictPrompts).
+        if (!ContactConflictPrompts.accountExists(context, accountName)) {
+            SyncLog.i(TAG, "Conflict notification for contact ${contactMeta.id} not shown: its account no longer exists")
+            return
+        }
         // Get contact display name from Android
         val contactName = try {
             val cursor = provider.query(
@@ -4404,7 +5951,11 @@ class ContactsSyncAdapter(
         } catch (e: Exception) { null }
             ?: context.getString(me.proton.sync.R.string.notification_contact_conflict_unnamed)
 
-        val notificationId = (NOTIFICATION_ID_CONFLICT_BASE + contactMeta.id.hashCode())
+        val notificationId = ContactConflictPrompts.idOf(contactMeta.id)
+        // Under a tag naming the account (2.2.10, SH-1), so that its removal and a rename can take the prompt down
+        // (ContactConflictPrompts); the buttons carry the tag to take it down themselves.
+        val notificationTag = ContactConflictPrompts.tagOf(accountName)
+        val phoneCopy = phoneCopyOf(accountName, provider, rawContactId)
 
         fun makeActionIntent(action: String): PendingIntent {
             val intent = Intent(context, ConflictResolutionReceiver::class.java).apply {
@@ -4412,6 +5963,11 @@ class ContactsSyncAdapter(
                 putExtra(ConflictResolutionReceiver.EXTRA_ACCOUNT_NAME, accountName)
                 putExtra(ConflictResolutionReceiver.EXTRA_ACTION, action)
                 putExtra(ConflictResolutionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(ConflictResolutionReceiver.EXTRA_NOTIFICATION_TAG, notificationTag)
+                // The version of Proton's this prompt asks about: "Keep mine" stands for that one (2.2.10).
+                putExtra(ConflictResolutionReceiver.EXTRA_MODIFY_TIME, contactMeta.modifyTime)
+                // And the phone's version: "Use Proton's" drops that one, not an edit made since (2.2.10).
+                putExtra(ConflictResolutionReceiver.EXTRA_PHONE_COPY, phoneCopy)
                 // Unique action string to prevent PendingIntent reuse
                 this.action = "me.proton.sync.CONFLICT_${action}_${contactMeta.id}"
             }
@@ -4433,6 +5989,8 @@ class ContactsSyncAdapter(
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(false)
             .setOngoing(true)
+            // Every sync posts it again while the collision stands: only one no longer on screen alerts anew (2.2.10).
+            .setOnlyAlertOnce(true)
             .addAction(
                 0, context.getString(me.proton.sync.R.string.notification_conflict_keep_remote),
                 makeActionIntent(ConflictResolutionReceiver.ACTION_USE_REMOTE)
@@ -4449,7 +6007,7 @@ class ContactsSyncAdapter(
 
         try {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm?.notify(notificationId, notification)
+            nm?.notify(notificationTag, notificationId, notification)
         } catch (e: SecurityException) {
             SyncLog.w(TAG, "Cannot post conflict notification: ${e.message}")
         }

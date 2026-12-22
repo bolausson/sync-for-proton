@@ -1,13 +1,14 @@
 package me.proton.sync.calendar
 
 /**
- * The two decisions an upload makes once the server has answered. Pure, so they can be tested
+ * The decisions an upload makes once the server has answered. Pure, so they can be tested
  * without a Context, a ContentProviderClient or android.util.Base64, none of which exist on the JVM.
  *
- * Both were written as private methods inside CalendarSyncAdapter and could not be reached by a
- * test at all. Both fail SILENTLY when they are wrong, which is the argument for pulling them out:
+ * They were written as private methods inside CalendarSyncAdapter and could not be reached by a
+ * test at all. They fail SILENTLY when they are wrong, which is the argument for pulling them out:
  * nothing crashes, nothing is logged by the code itself, and the damage only shows up later as an
- * edit that never went up or a server change that never came down.
+ * edit that never went up or a server change that never came down. Whether the row's DIRTY flag may
+ * go once it is settled is EventAsRead.changedSince's (2.2.10, round 11).
  */
 
 /**
@@ -21,8 +22,9 @@ package me.proton.sync.calendar
  * the local stamp was already newer than anything the server would report. A phone running behind
  * merely re-applied its own upload once, which is why only one direction of this was ever noticed.
  *
- * Returning null is the fallback to the phone clock, which reinstates exactly that bug, so the shape
- * of the response matters and is worth pinning down in tests. Device-verified on 2026-09-21 that
+ * Null leaves the mapping at the last time of Proton's it knew ([uploadStamp]), which costs the next sync one
+ * more read of the event, so the shape of the response matters and is worth pinning down in tests. Through 2.2.9
+ * null fell back to the phone's clock, which reinstated exactly that bug. Device-verified on 2026-09-21 that
  * Proton does send it: `Stamped the mapping with the server's LastEditTime (1789996039)`.
  *
  * Deliberately tolerant about the NUMBER: gson hands back a Double for a JSON number when the target
@@ -38,6 +40,17 @@ internal fun serverLastEditTime(responseBody: Map<String, Any>?): Long? {
         ?.takeIf { it > 0 }
 }
 
+/**
+ * The stamp an upload leaves on its event's mapping (CalendarEventSyncEntity.lastModified): [answered], Proton's own change
+ * time of the event from the answer ([serverLastEditTime]), else the last time of Proton's the mapping held ([recorded], null
+ * for an event just created). Never the phone's clock (2.2.10, as a contact's record: contacts.ContactRecordTimes), which was
+ * the fallback through 2.2.9: ahead of Proton's it hid every change made to the event on Proton within the lead. A time
+ * before Proton's hides nothing: the next sync reads the event once more. Never the repair's mark either
+ * (RepairHold.RESET_STAMP), which would hold the event's next edit back until a download had written it.
+ */
+internal fun uploadStamp(answered: Long?, recorded: Long?): Long =
+    answered ?: (recorded ?: 0L).coerceAtLeast(RepairHold.RESET_STAMP + 1)
+
 /** The ModifyTime of the event an events/sync response just wrote, for CalendarEventSyncEntity.cachedModifyTime; null if absent. */
 @Suppress("UNCHECKED_CAST")
 internal fun serverModifyTime(responseBody: Map<String, Any>?): Long? {
@@ -46,6 +59,30 @@ internal fun serverModifyTime(responseBody: Map<String, Any>?): Long? {
     val event = eventResp["Event"] as? Map<String, Any> ?: return null
     return (event["ModifyTime"] as? Number)?.toLong()?.takeIf { it > 0 }
 }
+
+/**
+ * The time an invitation's answer goes up with, in seconds (the UpdateTime of PUT .../attendees/{id}; 2.2.10, round 11): now
+ * by Proton's clock ([serverSeconds], the Date of its answer to the read of the event right before; the phone's, [phoneSeconds],
+ * should it be missing), and in any case later than the answer Proton has of this guest ([stored], null or 0 for none).
+ *
+ * Proton stores what it is sent, and a copy of the event that is open elsewhere, a Proton web tab or the organiser's
+ * calendar, keeps the answer it has unless another one's time is later (WebClients upsertCalendarEventStoreRecord: "if
+ * (oldUpdateTime >= newUpdateTime) return oldAttendee"). Through round 10 the answer carried the phone's clock, as Proton's
+ * own Android calendar's does: behind Proton's, a changed answer did not show there; ahead of it, the next answer given on
+ * Proton web did not. Web itself sends its server time.
+ */
+internal fun answerTime(serverSeconds: Long?, phoneSeconds: Long, stored: Long?): Long =
+    maxOf(serverSeconds ?: phoneSeconds, (stored ?: 0L) + 1)
+
+/**
+ * Whether an invitation's upload sends the phone's answer ([answer], Proton's Attendees[].Status) where Proton has [stored]
+ * for this guest (null: not known; 2.2.10, round 11). An invitation goes up for any change of its row, a reminder's too, and
+ * its answer went with each. An answer given on Proton web, or in a mail there, does not come down by itself (it moves no
+ * LastEditTime), so the phone may still have the invitation unanswered: its "no answer yet" then took the answer back on
+ * Proton. No calendar app offers that as an answer, so it is never sent; nor is the answer Proton has already, which would
+ * only change its time. An answer that differs goes, as the phone cannot tell which of the two was given last.
+ */
+internal fun answerGoes(answer: Int, stored: Int?): Boolean = answer != PROTON_STATUS_NEEDS_ACTION && answer != stored
 
 /**
  * Whether an entry of the windowed fetch's MetaDataOnly listing says the event changed since its mapping was written
@@ -67,20 +104,3 @@ internal fun listingSaysChanged(
     else -> mappingModifyTime < listedModifyTime
 }
 
-/**
- * Whether the dirty flag may be cleared after an upload whose invitation emails have gone out.
- *
- * Sending takes seconds: a draft per recipient, an attachment upload, a send, and a settle between
- * them. An edit the user makes in that window sets DIRTY again, and clearing it unconditionally
- * threw that edit away with no log, no retry and nothing the user could see.
- *
- * [before] is the fingerprint taken before the mail went out and [now] the one taken after. They are
- * the collision guard's fingerprints, which cover only user-visible content columns, never
- * `_SYNC_ID` or `DIRTY`, so the app's own write-back after a create cannot trip this and pin a row
- * dirty for ever.
- *
- * A null on either side means the row could not be read, and then clearing is the safe answer: a row
- * left dirty for ever is re-uploaded on every sync, and mails its guests every time.
- */
-internal fun mayClearDirtyAfterInvites(before: String?, now: String?): Boolean =
-    before == null || now == null || before == now

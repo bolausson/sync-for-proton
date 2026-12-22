@@ -11,7 +11,12 @@ import android.database.Cursor
 import android.provider.CalendarContract
 import android.text.BidiFormatter
 import androidx.preference.PreferenceManager
+import me.proton.sync.FullResyncHold
+import me.proton.sync.FullResyncRecord
+import me.proton.sync.FullResyncRuns
 import me.proton.sync.R
+import me.proton.sync.SecretFields
+import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncNotificationHelper
 import me.proton.sync.SyncUtils
@@ -58,7 +63,11 @@ internal object NewEventHolds {
     private val postedPromptIds = HashMap<String, Set<Int>>()
 
     /** Where Move puts an event: the account's default calendar, its name without the account prefix, its owner. */
-    data class MoveTarget(val calendarId: Long, val name: String, val ownerAccount: String?)
+    data class MoveTarget(val calendarId: Long, val name: String, val ownerAccount: String?) {
+        /** Never the calendar's name or its owner's address, only whether they are there (2.2.10, B-117). */
+        override fun toString(): String =
+            "MoveTarget(calendarId=$calendarId, name=${SecretFields.shown(name)}, ownerAccount=${SecretFields.shown(ownerAccount)})"
+    }
 
     /**
      * What a prompt about [entry] shows: the event's [title] (null or blank: untitled), its calendar's [calendarName],
@@ -75,10 +84,20 @@ internal object NewEventHolds {
         val allDay: Boolean,
         val canPublish: Boolean,
         val moveTarget: MoveTarget?,
-    )
+    ) {
+        /** Never the event's title or the calendar's name, only whether they are there (2.2.10, B-117). */
+        override fun toString(): String =
+            "Prompt(entry=$entry, title=${SecretFields.shown(title)}, calendarName=${SecretFields.shown(calendarName)}, " +
+                "startMillis=$startMillis, endMillis=$endMillis, allDay=$allDay, canPublish=$canPublish, moveTarget=$moveTarget)"
+    }
 
     /** One calendar row of the account: its name without the account prefix, its access level and OWNER_ACCOUNT. */
-    data class CalendarRow(val id: Long, val name: String, val accessLevel: Int, val ownerAccount: String?)
+    data class CalendarRow(val id: Long, val name: String, val accessLevel: Int, val ownerAccount: String?) {
+        /** Never the calendar's name or its owner's address, only whether they are there (2.2.10, B-117). */
+        override fun toString(): String =
+            "CalendarRow(id=$id, name=${SecretFields.shown(name)}, accessLevel=$accessLevel, " +
+                "ownerAccount=${SecretFields.shown(ownerAccount)})"
+    }
 
     /**
      * The prompt's text, the notification's and the dialog's: who added what to which calendar. The title and the
@@ -141,7 +160,9 @@ internal object NewEventHolds {
      * calendar ([NewEventHoldRules.mayPassOn]), the question passes to the oldest of them ([Settled.PASSED_ON]; its
      * prompt follows at the next refresh); else the entry goes ([Settled.DROPPED]). Either way the old prompt comes down.
      * A failed read of those rows keeps the entry as it is ([Settled.KEPT]). For the sweep, the upload's plan (a
-     * parent's tombstone, NewEventHoldRules.Plan.dropEntries), and an answer that finds the parent gone.
+     * parent's tombstone, NewEventHoldRules.Plan.dropEntries), and an answer that finds the parent gone. A parent a calendar
+     * app moved to another calendar of this account (NewEventHoldRules.movedAway) goes up from there as a new event once its
+     * question ends, so an open Local to Remote full re-sync's stamps come off it first ([releaseMovedSeries]).
      */
     fun passOnOrDrop(
         context: Context,
@@ -152,6 +173,7 @@ internal object NewEventHolds {
         row: NewEventHoldRules.PresentRow?,
         mappedEventIds: Set<Long>,
     ): Settled {
+        if (NewEventHoldRules.movedAway(entry, row, mappedEventIds)) releaseMovedSeries(context, provider, account, entry.eventId)
         if (NewEventHoldRules.mayPassOn(entry, row)) {
             val followers = uidRows(provider, account, entry, mappedEventIds) ?: return Settled.KEPT
             val next = NewEventHoldRules.passedOn(entry, followers)
@@ -171,23 +193,73 @@ internal object NewEventHolds {
     }
 
     /**
-     * The live rows of [entry]'s calendar with its UID and no ORIGINAL_ID that carry nothing of Proton's: the rows of
-     * its series that follow it by UID. Null when they could not be read.
+     * The parent row [parentId] of a held series that a calendar app moved to another calendar of [account], and its changed
+     * dates: the stamps an open Local to Remote full re-sync put on them, while still as it stamped them, come off
+     * (FullResyncCalendar.release, ResyncFingerprint.unstampOps; 2.2.10, with review finding RV-1 of the round-2
+     * merge), as Move and Publish take them off (NewEventHoldActions). A move between calendars leaves what the stamp covers
+     * as it was, so the event went up from there as the re-sync's, with no invitation, while the record was open. Nothing
+     * without such a record. A failure is logged: the event then goes up as the re-sync's while the record is open. While a
+     * full re-sync of the calendar is being prepared the rows are noted before the record and their stamps are read, as Move
+     * and Publish note them (FullResyncHold.noteReleased; review finding R9CAL-REV-5): the preparation takes off the stamps it
+     * writes later.
      */
-    private fun uidRows(provider: ContentProviderClient, account: Account, entry: Entry, mappedEventIds: Set<Long>): List<Long>? {
-        val uid = entry.uid?.takeIf { it.isNotBlank() } ?: return emptyList()
-        return try {
+    private fun releaseMovedSeries(context: Context, provider: ContentProviderClient, account: Account, parentId: Long) {
+        fun open() = FullResyncRuns.open(context, account.name, FullResyncRecord.TYPE_CALENDAR, TAG)?.takeIf { it.localToRemote }
+        if (open() == null && !FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)) return
+        try {
+            val ids = ArrayList<Long>()
             provider.query(
                 SyncUtils.asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, account),
                 arrayOf(CalendarContract.Events._ID),
+                "(${CalendarContract.Events._ID} = ? OR ${CalendarContract.Events.ORIGINAL_ID} = ?) AND ${CalendarContract.Events.DELETED} = 0",
+                arrayOf(parentId.toString(), parentId.toString()),
+                null
+            )?.use { c -> while (c.moveToNext()) ids.add(c.getLong(0)) } ?: throw IllegalStateException("no cursor")
+            FullResyncHold.noteReleased(account.name, ids)
+            val record = open() ?: return
+            val released = FullResyncCalendar.release(provider, account, record, ids)
+            if (released == 0) return
+            SyncLog.i(
+                TAG,
+                "New event $parentId of ${account.name} is in another calendar now: $released stamp(s) of full re-sync " +
+                    "record ${record.id} taken off, so it goes up as any new event"
+            )
+        } catch (e: Exception) {
+            SyncLog.w(
+                TAG,
+                "New event $parentId of ${account.name} is in another calendar now: the stamps of the full re-sync could not be " +
+                    "taken off (${e.javaClass.simpleName}); while its record is open the event goes up as its own"
+            )
+        }
+    }
+
+    /**
+     * The live rows of [entry]'s calendar with its UID and no ORIGINAL_ID that carry nothing of Proton's: the rows of
+     * its series that follow it by UID. Null when they could not be read. The UIDs compare as the upload's plan compares
+     * them (NewEventHoldRules.sameUid, the new event's cut, B-033, 2.2.10): by the exact UID where that finds them all
+     * (NewEventHoldRules.exactUidFinds), else from the calendar's rows without a parent, filtered here. Through 2.2.9 this
+     * read took the exact UID while the plan compared UIDs cut (then to their first 191 characters), so a row the plan
+     * held in the series by its cut UID never got the question passed on.
+     */
+    private fun uidRows(provider: ContentProviderClient, account: Account, entry: Entry, mappedEventIds: Set<Long>): List<Long>? {
+        val uid = entry.uid?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val exact = NewEventHoldRules.exactUidFinds(uid)
+        return try {
+            provider.query(
+                SyncUtils.asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, account),
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.UID_2445),
                 "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.DELETED} = 0 AND " +
-                    "${CalendarContract.Events.ORIGINAL_ID} IS NULL AND ${CalendarContract.Events.UID_2445} = ? AND " +
-                    PhoneOnlyRows.PHONE_ONLY_SQL,
-                arrayOf(entry.calendarId.toString(), uid),
+                    "${CalendarContract.Events.ORIGINAL_ID} IS NULL AND " +
+                    (if (exact) "${CalendarContract.Events.UID_2445} = ? AND " else "") + PhoneOnlyRows.PHONE_ONLY_SQL,
+                if (exact) arrayOf(entry.calendarId.toString(), uid) else arrayOf(entry.calendarId.toString()),
                 null
             )?.use { c ->
                 val out = ArrayList<Long>()
-                while (c.moveToNext()) c.getLong(0).takeIf { it !in mappedEventIds }?.let { out.add(it) }
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    val rowUid = if (c.getType(1) == Cursor.FIELD_TYPE_STRING) c.getString(1) else null
+                    if (id !in mappedEventIds && NewEventHoldRules.sameUid(rowUid, uid)) out.add(id)
+                }
                 out
             }
         } catch (e: Exception) {
@@ -249,6 +321,8 @@ internal object NewEventHolds {
      * sweep or upload ends its question. [mappedCalendarIds] are the account's mapped Android calendar ids: Publish
      * needs the calendar mapped, and Move a mapped default calendar, and a series whose changed dates all sit in its
      * own calendar or that one ([exceptionCalendars], NewEventHoldRules.moveKeepsTogether): Move refuses any other.
+     * [mappedEventIds] are the account's mapped Android event ids, by which Move leaves a row of Proton's where it is
+     * (NewEventHoldActions.moveRows); the check reads the series' rows by the same ids (2.2.10, the review of B-121).
      * Move is checked only for the entries [checkMoveOf] picks out of those a prompt can be drawn for (given in
      * [entries]' order; all of them unless a caller says otherwise), and the others name no Move target: the check reads
      * the rows of each series, and a refresh, with hundreds of series waiting, posts a prompt for only a few of them.
@@ -258,6 +332,7 @@ internal object NewEventHolds {
         provider: ContentProviderClient,
         account: Account,
         mappedCalendarIds: Set<Long>,
+        mappedEventIds: Set<Long>,
         entries: List<Entry>,
         checkMoveOf: (List<Entry>) -> List<Entry> = { it },
     ): List<Prompt>? {
@@ -266,7 +341,7 @@ internal object NewEventHolds {
         val drawn = entries.filter { e -> details[e.eventId]?.let { it.calendarId == e.calendarId && !it.deleted } == true }
         val target = primaryTarget(provider, account, mappedCalendarIds)
         val checked = if (target == null) emptyList() else checkMoveOf(drawn)
-        val exceptionsIn = if (checked.isEmpty()) emptyMap() else exceptionCalendars(provider, account, checked)
+        val exceptionsIn = if (checked.isEmpty()) emptyMap() else exceptionCalendars(provider, account, checked, mappedEventIds)
         val checkedIds = checked.mapTo(HashSet()) { it.eventId }
         return drawn.map { e ->
             val d = details.getValue(e.eventId)
@@ -290,13 +365,21 @@ internal object NewEventHolds {
      * The calendars that hold a live exception of each entry's series, by its parent row id: exceptions of the parent
      * and of the rows of its calendar with its UID and no ORIGINAL_ID that carry nothing of Proton's, the rows Move takes
      * along. Read through the plain Events URI, as Move's closing assert counts them, so a calendar of another account
-     * counts too. A failed read leaves an entry out (Move stays offered, and its own assert still refuses).
+     * counts too. A failed read leaves an entry out (Move stays offered, and its own assert still refuses). A row of
+     * [mappedEventIds] (the account's mapped event ids) is Proton's, as Move takes it (2.2.10, the review of B-121): until
+     * then this read took none, so a mapped row without a _SYNC_ID (its id not written back) counted as a row Move takes
+     * along, and an exception of it in a third calendar hid Move although Move leaves that row and succeeds.
      */
-    private fun exceptionCalendars(provider: ContentProviderClient, account: Account, entries: List<Entry>): Map<Long, Set<Long>> {
+    private fun exceptionCalendars(
+        provider: ContentProviderClient,
+        account: Account,
+        entries: List<Entry>,
+        mappedEventIds: Set<Long>
+    ): Map<Long, Set<Long>> {
         val seriesOf = HashMap<Long, Long>()
         for (e in entries) {
             seriesOf[e.eventId] = e.eventId
-            uidRows(provider, account, e, emptySet())?.forEach { seriesOf.putIfAbsent(it, e.eventId) }
+            uidRows(provider, account, e, mappedEventIds)?.forEach { seriesOf.putIfAbsent(it, e.eventId) }
         }
         val out = HashMap<Long, MutableSet<Long>>()
         try {
@@ -338,9 +421,11 @@ internal object NewEventHolds {
                     while (c.moveToNext()) {
                         val start = number(2)
                         val duration = text(4)?.takeIf { it.isNotBlank() }
+                        // A series' length read exactly, as the upload reads it (UploadTimes.endMillis, 2.2.10): "P0S", which a
+                        // series saved with its end at its start keeps (SeriesLengths), is no length, not the old parser's hour.
                         val end = number(3) ?: if (start != null && duration != null) {
                             try {
-                                start + ICalUtils.parseDurationToMillis(duration)
+                                UploadTimes.endMillis(start, start, duration, series = true)
                             } catch (e: Exception) {
                                 null
                             }
@@ -441,9 +526,10 @@ internal object NewEventHolds {
         provider: ContentProviderClient,
         account: Account,
         mappedCalendarIds: Set<Long>,
+        mappedEventIds: Set<Long>,
         alertId: Long?,
     ) {
-        synchronized(promptLock) { postPrompts(context, provider, account, mappedCalendarIds, alertId) }
+        synchronized(promptLock) { postPrompts(context, provider, account, mappedCalendarIds, mappedEventIds, alertId) }
     }
 
     /** [refreshPrompts]' work, under its lock. Never throws. */
@@ -452,6 +538,7 @@ internal object NewEventHolds {
         provider: ContentProviderClient,
         account: Account,
         mappedCalendarIds: Set<Long>,
+        mappedEventIds: Set<Long>,
         alertId: Long?,
     ) {
         try {
@@ -467,7 +554,7 @@ internal object NewEventHolds {
                 return
             }
             // Move is checked only for the series that get a prompt of their own: the same plan as below, from the same list.
-            val prompts = prompts(context, provider, account, mappedCalendarIds, waiting) { drawn -> NewEventHoldRules.promptPlan(drawn, alertId).shown }
+            val prompts = prompts(context, provider, account, mappedCalendarIds, mappedEventIds, waiting) { drawn -> NewEventHoldRules.promptPlan(drawn, alertId).shown }
             if (prompts == null) {
                 SyncLog.w(NOTIFY_TAG, "No prompt posted for the ${waiting.size} event(s) of ${account.name} waiting in a shared calendar: their rows could not be read; the account card lists them")
                 return
@@ -543,7 +630,7 @@ internal object NewEventHolds {
             val client = context.contentResolver.acquireContentProviderClient(CalendarContract.AUTHORITY) ?: return
             try {
                 sweep(context, client, account, mappedEventIds)
-                refreshPrompts(context, client, account, mappedCalendarIds, alertId)
+                refreshPrompts(context, client, account, mappedCalendarIds, mappedEventIds, alertId)
             } finally {
                 client.close()
             }

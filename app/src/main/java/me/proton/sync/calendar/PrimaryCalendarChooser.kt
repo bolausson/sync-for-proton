@@ -1,5 +1,6 @@
 package me.proton.sync.calendar
 
+import me.proton.sync.SecretFields
 import me.proton.sync.api.models.CalendarInfo
 
 /**
@@ -310,7 +311,11 @@ internal object PrimaryCalendarMemory {
      * ([DefaultCalendarChoices.nameOf], without the `<account> - ` prefix) of a decision made in this process, for its
      * log lines (with Verbose logging only): never stored, so a decoded record has none.
      */
-    data class Last(val protonCalendarId: String?, val androidCalId: Long?, val reason: String, val name: String?)
+    data class Last(val protonCalendarId: String?, val androidCalId: Long?, val reason: String, val name: String?) {
+        /** Never the calendar's name, only whether there is one (2.2.10, B-117): its lines name it only with Verbose logging. */
+        override fun toString(): String =
+            "Last(protonCalendarId=$protonCalendarId, androidCalId=$androidCalId, reason=$reason, name=${SecretFields.shown(name)})"
+    }
 
     /** Whether [now] chose another calendar than [previous] did; false when nothing was stored before. */
     fun moved(previous: Last?, now: Last): Boolean = previous != null && previous.protonCalendarId != now.protonCalendarId

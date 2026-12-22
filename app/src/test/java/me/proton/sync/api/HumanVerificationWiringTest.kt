@@ -226,7 +226,9 @@ class HumanVerificationWiringTest {
         assertTrue(check >= 0 && check < post.indexOf("isAuthFailure(err)"))
         // Not only a thrown error: the contacts and calendar fetches record a refused call and return (device test, 2.2.4).
         assertTrue(post.contains("val verificationRequired = sessionStillCurrent && (err != null || syncResult.hasError()) &&"))
-        val branch = between(post, "if (verificationRequired) {", "} else if (err != null) {")
+        // Up to the next branch: a refused session's (2.2.10, B-023), before the thrown errors'.
+        val branch = between(post, "if (verificationRequired) {", "} else if (sessionRefused) {")
+        assertTrue(post.indexOf("} else if (sessionRefused) {") < post.indexOf("} else if (err != null) {"))
         for (call in listOf(
             "syncResult.stats.numAuthExceptions++",
             "pauseSyncAfterAuthFailure(context, parentAccountName)",
@@ -255,7 +257,7 @@ class HumanVerificationWiringTest {
         // The record first: a clean run of the other type never takes the notification down between the two.
         assertTrue(branch.indexOf("noteVerificationFailure(context, parentAccountName, syncType)") < branch.indexOf("notifyReLoginRequired("))
         assertTrue(branch.indexOf("noteVerificationFailure(context, parentAccountName, syncType)") < branch.indexOf("pauseSyncAfterAuthFailure("))
-        assertTrue(post.contains("if (verificationRequired) HumanVerification.SYNC_FAILURE_REASON else"))
+        assertTrue(post.contains("verificationRequired -> HumanVerification.SYNC_FAILURE_REASON"))
         assertTrue(post.contains("if (!verificationRequired) SyncNotificationHelper.notifyFailure("))
         val success = between(post, "prefs.edit().putLong(SyncPreferences.lastSyncKey(", "// Says which it was.")
         // Down only once no sync type of the account is left failing for a verification (records stored per type, so a
@@ -275,25 +277,46 @@ class HumanVerificationWiringTest {
     }
 
     @Test
-    fun aFullResyncKeepsAndroidsRetryOfItsForcedRun() {
-        // A verification failure is a hard error only for an ordinary run. A full re-sync's forced run keeps its soft error,
-        // so Android's retry of it, which carries the force flag, finishes the re-sync once Proton stops asking, as in
-        // 2.2.3. Only a run with the flag applies a re-sync's rules: no stored marker makes any other run one.
+    fun aFullResyncKeepsAndroidsRetryOfItsForcedRunWhileItsRecordIsOpen() {
+        // A verification failure is a hard error only for an ordinary run. A full re-sync's forced run keeps its soft error
+        // while the re-sync's record is open (B-092, 2.2.10), so Android's retry of it finishes the job once Proton stops
+        // asking, as in 2.2.3; so does the re-authentication's own ordinary sync, and any later sync, under that record.
+        // The rules come from the record, entry by entry: no stored marker turns a run into a forced one, and the flag
+        // decides no rule in either adapter.
         val of = body(utils(), "forcedResyncOf")
         assertTrue(of.contains("EXTRA_FORCE_REMOTE_TO_LOCAL") && of.contains("EXTRA_FORCE_LOCAL_TO_REMOTE"))
         assertFalse(of.contains("PreferenceManager"))
-        for (adapter in listOf("calendar/CalendarSyncAdapter.kt", "contacts/ContactsSyncAdapter.kt")) {
+        for ((adapter, type) in listOf(
+            "calendar/CalendarSyncAdapter.kt" to "FullResyncRecord.TYPE_CALENDAR",
+            "contacts/ContactsSyncAdapter.kt" to "FullResyncRecord.TYPE_CONTACTS",
+        )) {
             val perform = body(source(adapter), "doPerformSync")
             assertTrue(perform.contains("val triggerType = SyncTriggerType.fromExtras(extras)"))
-            assertTrue(perform.contains("val forcedResync = SyncUtils.forcedResyncOf(extras)"))
+            val atStart = perform.indexOf("val resyncAtStart = FullResyncRuns.idAtStart(context, ")
+            assertTrue(adapter, atStart >= 0 && perform.indexOf("$type, TAG)", atStart) > atStart)
+            // Read once the preflight let the run go on, before the run itself.
+            assertTrue(adapter, atStart > perform.indexOf("is SyncUtils.PreflightResult.Proceed -> pf.session.uid"))
+            assertTrue(adapter, atStart < perform.indexOf("val err = SyncUtils.runUninterruptible {"))
+            assertTrue(perform.contains("val forcedResync = if (resyncAtStart != null) SyncUtils.forcedResyncOf(extras) else null"))
             assertTrue(perform.contains("forcedResync = forcedResync,"))
+            assertTrue(perform.contains("resyncRecordId = resyncAtStart,"))
+            assertFalse(adapter, source(adapter).contains("SyncTriggerType.ManualForce"))
+            assertFalse(adapter, source(adapter).contains("clearDirtyAfterForcedDownload"))
         }
         for (gone in listOf("markForcedResyncRequested", "forcedResyncRequested", "settleForcedResync", "forcedResyncPendingKey")) {
             for (file in listOf("SyncUtils.kt", "SyncPreferences.kt", "SyncScheduling.kt", "account/LoginActivity.kt", "settings/SyncSettingsActivity.kt")) {
                 assertFalse("$gone in $file", source(file).contains(gone))
             }
         }
-        assertTrue(body(source("account/LoginActivity.kt"), "onReauthComplete").contains("val syncExtras = SyncScheduling.userSyncExtras(this, existingAccountName)"))
+        // The re-authentication still asks for an ordinary sync, never the forced one: the record finishes the job.
+        val reauth = body(source("account/LoginActivity.kt"), "onReauthComplete")
+        assertTrue(reauth.contains("val syncExtras = SyncScheduling.userSyncExtras(this, existingAccountName)"))
+        assertFalse(reauth.contains("forcedResyncExtras") || reauth.contains("EXTRA_FORCE_"))
+        // A clean run ends the record it started under, in the success branch only, by its id.
+        val post = body(utils(), "savePostSyncResult")
+        val success = between(post, "prefs.edit().putLong(SyncPreferences.lastSyncKey(", "// Says which it was.")
+        assertTrue(success.contains("FullResyncRuns.endAfterCleanRun(context, parentAccountName, syncType, resyncRecordId, syncStartedMs, tag, resyncPreparedLeft)"))
+        assertEquals(1, Regex("FullResyncRuns\\.endAfterCleanRun\\(").findAll(post).count())
     }
 
     @Test
@@ -428,7 +451,7 @@ class HumanVerificationWiringTest {
         assertTrue(body(refresh, "retryWithCurrentSession").contains("?.takeIf { it.uid != replacedUid && it.uid.isNotEmpty() && it.accessToken.isNotEmpty() } ?: return null"))
         assertTrue(body(source("api/SessionRevoker.kt"), "endNowBlocking").contains("val done = response.isSuccessful || response.code == 401"))
         // The sync preflight's own refresh of a replaced session ends it the same way.
-        assertTrue(between(source("SyncUtils.kt"), "val refreshed = TokenRefresher.refresh(session.uid, session.refreshToken)", "session = sessionManager.getSession(parentAccount)").contains("me.proton.sync.api.SessionRevoker.endNowBlocking(session.uid, refreshed.accessToken)"))
+        assertTrue(between(source("SyncUtils.kt"), "val outcome = TokenRefresher.refresh(session.uid, session.refreshToken)", "session = sessionManager.signedInSession(parentAccount.name)").contains("me.proton.sync.api.SessionRevoker.endNowBlocking(session.uid, refreshed.accessToken)"))
         // One lock for every check-then-write of the store, and an unknown session id never counts as replaced.
         val storeText = source("account/AccountSessionManager.kt")
         assertTrue(body(storeText, "storeSession").contains("synchronized(writeLock) {"))
@@ -471,7 +494,9 @@ class HumanVerificationWiringTest {
         // Two screens never share an attempt any more, so none can replace another's: no "replaced" step is left.
         assertFalse(login.contains("stillHeld") || login.contains("error_signin_replaced"))
         // Removal and export read the account's own stored session, with the in-memory tokens of that same session only.
-        assertTrue(body(source("settings/SyncSettingsActivity.kt"), "revokeProtonSession").contains("sessionManager.getAccountsOwnSession(accountName)"))
+        // The button and Android's own removal (B-022, 2.2.10) share RemovedAccountSession.end.
+        assertTrue(body(source("settings/SyncSettingsActivity.kt"), "revokeProtonSession").contains("RemovedAccountSession.end(applicationContext, accountName)"))
+        assertTrue(body(source("account/RemovedAccountSession.kt"), "end").contains("deps.sessionManager().getAccountsOwnSession(accountName)"))
         assertTrue(source("backup/ExportManager.kt").contains("sessionManager.getAccountsOwnSession(account.name)"))
         // An attempt that goes back to the first step, or a screen that closes, is dropped and ended.
         assertTrue(body(login, "resetToLogin").contains("steps.signInSessions?.abandon("))
@@ -492,7 +517,7 @@ class HumanVerificationWiringTest {
         assertTrue(readNew >= 0 && readNew < complete.indexOf("AccountProvisioner.provision("))
         assertTrue(complete.indexOf("val previousRecord = steps.signInSessions?.recordReplaced(previous)") in readNew until complete.indexOf("AccountProvisioner.provision("))
         assertTrue(complete.indexOf("steps.signInSessions?.finish(displaySession, previous, previousRecord)") > readNew)
-        assertTrue(body(login, "onCreate").indexOf("steps.attach(applicationContext, apiClient)") in 0 until body(login, "onCreate").indexOf("binding = ActivityLoginBinding.inflate"))
+        assertTrue(body(login, "onCreate").indexOf("steps.attach(applicationContext, apiClient, keyManager)") in 0 until body(login, "onCreate").indexOf("binding = ActivityLoginBinding.inflate"))
         // A session Proton created that nothing will use is ended: a cancelled sign-in's, a FIDO2-only account's.
         assertTrue(perform.substring(perform.lastIndexOf("} finally {")).contains("created.getAndSet(null)?.let {"))
         val srp = source("api/SrpAuthHandler.kt")
@@ -505,33 +530,41 @@ class HumanVerificationWiringTest {
         assertTrue(clear.contains("fun clearKeyMaterial(accountName: String, uid: String): Boolean"))
         assertTrue(clear.contains("if (existing.uid == uid) existing.copy(mailboxPassword = null) else existing"))
         assertTrue(clear.indexOf("if (!storedUid.isNullOrEmpty() && storedUid != uid) {") in 0 until clear.indexOf("accountManager.setUserData(account, KEY_MAILBOX_PASSWORD, null)"))
-        val preflight = between(source("SyncUtils.kt"), "} catch (e: KeysNotUnlockedException) {", "return PreflightResult.Abort")
-        assertTrue(preflight.indexOf("if (sessionManager.clearKeyMaterial(parentAccount.name, session.uid)) {") in 0 until preflight.indexOf("pauseSyncAfterAuthFailure("))
+        // After the quiet stop of an account signed out meanwhile (2.2.10, B-120 review, SignedInUnlockTest).
+        val preflight = between(
+            source("SyncUtils.kt").substringAfter("} catch (e: KeysNotUnlockedException) {"),
+            "SyncLog.w(tag, \"\$syncTypeLabel sync aborted for \${parentAccount.name}: \${e.message}\")",
+            "return PreflightResult.Abort"
+        )
+        // The session the failure names: the one the unlock read under its lock (2.2.10, B-120 review F2).
+        assertTrue(preflight.indexOf("if (sessionManager.clearKeyMaterial(parentAccount.name, e.sessionUid ?: session.uid)) {") in 0 until preflight.indexOf("pauseSyncAfterAuthFailure("))
         // Sessions of attempts a process that ended left behind are ended at the next start, never one an account stores,
         // a record kept until its end is settled and tried at most a few starts, dropped at once on disk.
         assertTrue(source("ProtonSyncApp.kt").contains("me.proton.sync.account.PendingSessionEnds.endLeftovers(this, deps.apiClient(), storedUids)"))
         val ends = source("account/PendingSessionEnds.kt")
         assertTrue(body(ends, "endLeftovers").indexOf("if (session.uid in storedUids) {") in 0 until body(ends, "endLeftovers").indexOf("end(context, api, id, session,"))
-        assertTrue(body(ends, "endLeftovers").contains("end(context, api, id, session, \"a session a sign-in left behind\")"))
+        // A removed account's record (2.2.10, B-022) says so in the log; any other is a sign-in's.
+        assertTrue(body(ends, "endLeftovers").contains("end(context, api, id, session, if (record.removal) \"a removed account's session\" else \"a session a sign-in left behind\")"))
         // A record takes the new tokens as soon as an end refreshes the session, and goes once the end is settled.
         val endBody = body(ends, "end")
         assertTrue(endBody.contains("if (id != null) update(context, id, session.copy(accessToken = tokens.accessToken, refreshToken = tokens.refreshToken))"))
         assertTrue(endBody.contains("if (id != null && outcome.settled) forget(context, id)"))
-        assertTrue(body(ends, "update").contains("val tries = decode(stored)?.second ?: return"))
-        assertTrue(body(ends, "endRecorded").contains("end(context, api, remember(context, session), session, why)"))
+        assertTrue(body(ends, "update").contains("val record = decode(stored) ?: return"))
+        assertTrue(body(ends, "update").contains("write(context, id, session, record.tries, record.removal)"))
+        assertTrue(body(ends, "endRecorded").contains("end(context, api, remember(context, session, removal), session, why, onOutcome)"))
         assertTrue(body(ends, "forget").contains(".commit()"))
         assertTrue(state.contains("revoke = { session, why, record -> PendingSessionEnds.end(appContext, api, record, session, why) },"))
         // The session a finished sign-in replaced is recorded before the final one is stored, and ended after it.
         assertTrue(body(source("account/SignInSessions.kt"), "finish").contains("revoke(previousOfFinal, \"the session this sign-in replaced\", previousRecord ?: remember(previousOfFinal))"))
         // Every other end of a session the app no longer uses is recorded until settled too.
         assertTrue(perform.contains("PendingSessionEnds.endRecorded(applicationContext, apiClient, it, \"a sign-in the screen's recreation cancelled\")"))
-        assertTrue(body(source("settings/SyncSettingsActivity.kt"), "revokeProtonSession").contains("PendingSessionEnds.endRecorded(applicationContext, deps.apiClient(), session,"))
+        assertTrue(body(source("account/RemovedAccountSession.kt"), "end").contains("PendingSessionEnds.endRecorded(app, deps.apiClient(), session,"))
         // Only an attempt the screen still holds is finished: a let-go one is never stored nor its account's session ended.
         for (fn in listOf("onReauthComplete", "onLoginComplete")) {
             val f = body(login, fn)
             assertTrue(fn, f.indexOf("if (steps.signInOwner.session?.uid != session.uid) {") in 0 until f.indexOf("steps.signInSessions?.finish("))
         }
-        // No account rename can rewrite a record's key (renamedAccountKey matches "_<name>").
+        // No account rename can rewrite a record's key (renamedAccountKey moves only keys of an account's own prefixes).
         for (name in listOf("end", "attempt", "attempt_end", "signin", "signinAttemptEnd")) {
             assertEquals(name, null, SyncPreferences.renamedAccountKey(me.proton.sync.account.PendingSessionEnds.PREFIX + "1b4e28ba-2fa1-11d2-883f-0016d3cca427", name, "x"))
         }
@@ -539,7 +572,7 @@ class HumanVerificationWiringTest {
         val revoker = source("api/SessionRevoker.kt")
         assertFalse("never the session store", revoker.contains("sessionManager") || revoker.contains("AccountSessionManager"))
         assertTrue(revoker.contains("api.revokeSession(session.accountName, \"Bearer \$token\", session.uid)"))
-        assertTrue(body(source("settings/SyncSettingsActivity.kt"), "revokeProtonSession").contains("PendingSessionEnds.endRecorded("))
+        assertTrue(body(source("account/RemovedAccountSession.kt"), "end").contains("PendingSessionEnds.endRecorded("))
         // Ending a session the app no longer uses never marks the account for a verification (B-089 asks on every call).
         assertTrue(source("api/AuthInterceptor.kt").contains("noteVerificationRequired(response, isAuthEndpoint || carriesOwnAuth || signInOwner != null,"))
         // A 401 on auth/v4 is never refreshed with the account's current token (that would end the new session).

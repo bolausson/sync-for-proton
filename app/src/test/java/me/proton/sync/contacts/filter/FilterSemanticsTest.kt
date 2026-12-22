@@ -51,6 +51,26 @@ class FilterSemanticsTest {
         assertEquals(RuleAction.EXCLUDE, evaluate(ruleOn(RuleField.PHONE_TYPE, RuleOp.EQUALS, "cell"), card))
     }
 
+    /**
+     * The phone holds every SIP address of a contact since 2.2.10, and the dry run reads them all there: by the first one of
+     * the card alone, the sync kept a contact the dry run had said it would remove (WIRE-4).
+     */
+    @Test
+    fun `a rule sees every SIP address of the card, as the dry run sees every one on the phone`() {
+        val addresses = listOf("one@example.test", "two@example.test")
+        val card = VCard().apply {
+            formattedName = FormattedName("Jane")
+            addresses.forEach { addExtendedProperty("X-SIP", it) }
+        }
+        val phone = LocalContactView("c1", "Jane", null, emptyList(), mapOf(RuleField.SIP to addresses))
+        val rules = ruleOn(RuleField.SIP, RuleOp.CONTAINS, "two")
+        assertEquals(RuleAction.EXCLUDE, (FilterEvaluator(rules).evaluate(phone, RuleDirection.DOWNLOAD) as FilterEvaluator.Verdict.Decided).action)
+        assertEquals(RuleAction.EXCLUDE, evaluate(rules, card))
+        assertEquals(RuleAction.EXCLUDE, evaluate(ruleOn(RuleField.SIP, RuleOp.CONTAINS, "one"), card))
+        assertEquals(RuleAction.SYNC, evaluate(ruleOn(RuleField.SIP, RuleOp.CONTAINS, "three"), card))
+        assertEquals(emptyList<String>(), view(VCard().apply { addExtendedProperty("X-SIP", " ") }).values(RuleField.SIP))
+    }
+
     /** An ordinary value must not be touched by that folding. */
     @Test
     fun `the synonym folding leaves normal values alone`() {

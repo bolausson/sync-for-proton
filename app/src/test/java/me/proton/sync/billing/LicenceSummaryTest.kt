@@ -115,6 +115,20 @@ class LicenceSummaryTest {
     }
 
     @Test
+    fun `the direct version says when its last licence check was`() {
+        // 2.2.10 (B-010): an app start checks again about an hour after it, so a field log shows why one did not.
+        val prefs = FakePrefs()
+        prefs.values[SyncPreferences.KEY_SUBSCRIPTION_STATE] = "Active"
+        prefs.values[SyncPreferences.KEY_PADDLE_SUB_ID] = id
+        prefs.values[SyncPreferences.KEY_LICENSE_CONFIRMED] = true
+        prefs.values[SyncPreferences.KEY_LICENSE_LAST_CHECK] = ms("2026-12-18T21:40:00Z")
+        val line = LicenceSummary.line(prefs, paddle = true)
+        assertTrue(line, line.contains("; last checked 2026-12-18 21:40 UTC"))
+        // Not in the play version, which has no licence proxy.
+        assertFalse(LicenceSummary.line(prefs, paddle = false).contains("last checked"))
+    }
+
+    @Test
     fun `the play version ignores a stored Paddle id`() {
         val prefs = FakePrefs()
         prefs.values[SyncPreferences.KEY_SUBSCRIPTION_STATE] = "Expired"

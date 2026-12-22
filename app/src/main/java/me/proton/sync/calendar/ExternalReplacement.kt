@@ -29,8 +29,10 @@ internal data class EventIdentity(val protonId: String, val uid: String?, val re
  * a change of the rules that computation uses (a tz data update, "Update time zones online" switched, the phone's zone
  * for floating times), the timed events whose times moved match nothing and are judged as plain deletions: that
  * refresh asks once when they reach RemoteDeletionGuard's threshold, and below it their old copies go as a normal small
- * shrink would, their new copies already on the phone. Columns a download UPDATE leaves when Proton drops a field (the
- * parked field clearing) can keep an updated-in-place copy from matching its next re-import in the same way.
+ * shrink would, their new copies already on the phone. Until 2.2.10 a download UPDATE also left the columns of a field
+ * Proton dropped, which kept an updated-in-place copy from matching its next re-import in the same way; since B-036 it
+ * empties every one Proton's copy proves gone (ClearedFields), so only a copy rebuilt from the API's metadata
+ * (buildExternalEventICal, which proves nothing) can still keep one.
  */
 internal fun replacedByNewCopies(vanished: Collection<EventIdentity>, current: Collection<EventIdentity>): Set<String> {
     val currentIds = current.mapTo(HashSet()) { it.protonId }
@@ -99,16 +101,17 @@ internal fun outsideRangeOf(rows: Map<String, VanishedRow>?, range: LongRange?):
 /**
  * What one calendar's server-to-local deletion pass does with the events gone from Proton. [replaced] go now and leave
  * the held set; [outOfRange] go now; both without the question. [deleteNow] go now; [hold] are held for the question;
- * [deferred] are not acted on in this run: the post-parallel pass of an approved question deletes the held ones among
- * them, and the others are judged again at the next sync. The five never overlap and together are exactly the vanished
- * events.
+ * [confirmed] are those "Delete from phone" confirmed (2.2.10, related to B-020), also an external calendar's old copy
+ * on the phone again or outside the range: not acted on by this pass, the post-parallel pass
+ * (applyConfirmedRemoteDeletions) alone removes them by stored id, and tries again at every sync those it could not
+ * remove. The five never overlap and together are exactly the vanished events.
  */
 internal data class DeletionPlan(
     val replaced: Set<String>,
     val outOfRange: Set<String>,
     val deleteNow: Set<String>,
     val hold: Set<String>,
-    val deferred: Set<String>,
+    val confirmed: Set<String>,
 )
 
 /**
@@ -125,16 +128,19 @@ internal data class DeletionPlan(
  *    longer looks suspicious (it may still be replaced, when its content is the new copy's to the letter).
  * For a read-only external calendar ([isExternal]) the other vanished events go at once when they are on the phone
  * again ([replacedByNewCopies]). A run that fetched only the sync range never fetches the new copies Proton made
- * outside it, so once the run replaced at least one event, a vanished event whose row lies wholly outside the range
- * ([outsideRange]) goes as well: nothing in it is the user's, and the range says the phone need not have it.
+ * outside it, so once at least one old copy is on the phone again (a confirmed one counts too), a vanished event whose
+ * row lies wholly outside the range ([outsideRange]) goes as well: nothing in it is the user's, and the range says the
+ * phone need not have it.
  * The rest is judged as in 2.0.4, by RemoteDeletionGuard's threshold against Proton's count ([serverCount]) and the
  * calendar's mapped events, for an external calendar each counted once ([distinctEvents]).
  * [cautious] is an external calendar's first complete pass in 2.1.0 or later: 2.0.4 moved re-keyed events without a
  * mark, and a pass that 2.0.4 deferred left them neither marked nor held. In that pass nothing outside the range goes
- * unasked, and what is not replaced is held, unless the question is approved: then it waits like the rest, and the
- * calendar stays cautious ([endsCautiousPass]).
- * Once the user approved ([approved]), the rest waits for the post-parallel pass, which deletes exactly the held events
- * the user saw.
+ * unasked, and what is not replaced is held ([endsCautiousPass]).
+ * The events the user confirmed with "Delete from phone" ([confirmed], RemoteDeletionGuard.confirmedIds) wait for the
+ * post-parallel pass, which removes exactly those, also when they are on the phone again or outside the range, and the
+ * others are judged on their own, against the calendar's mapped events less the confirmed ones (2.2.10). Until then the
+ * answer was a flag, and while it stood every vanished event of every calendar waited for the next pass, neither removed
+ * nor asked about, also in the cautious pass.
  */
 internal fun planServerDeletions(
     vanished: Collection<EventIdentity>,
@@ -142,7 +148,7 @@ internal fun planServerDeletions(
     isExternal: Boolean,
     rekeyed: Set<String>,
     held: Set<String>,
-    approved: Boolean,
+    confirmed: Set<String>,
     serverCount: Int,
     mapped: Collection<EventIdentity>,
     guarded: Set<String> = emptySet(),
@@ -150,31 +156,39 @@ internal fun planServerDeletions(
     cautious: Boolean = false,
 ): DeletionPlan {
     val candidates = if (isExternal) vanished.filter { it.protonId !in rekeyed && it.protonId !in guarded } else emptyList()
-    val replaced = replacedByNewCopies(candidates, current)
+    // Every old copy on the phone again shows Proton's re-import, a confirmed one too, so the copies outside the range go
+    // on the same evidence as before; but a confirmed one is neither replaced nor out of range (2.2.10, B-018 for the
+    // calendar): the confirmed pass alone removes it, by stored id at every sync. Removed here too, one the phone refused
+    // was tried twice in one sync: two strikes and two failures of the run, and its lasting notice came a sync early.
+    val onPhoneAgain = replacedByNewCopies(candidates, current)
+    val replaced = onPhoneAgain - confirmed
     val vanishedIds = vanished.mapTo(LinkedHashSet()) { it.protonId }
-    val outOfRange = if (replaced.isEmpty() || cautious) emptySet() else vanishedIds.filterTo(LinkedHashSet()) {
-        it in outsideRange && it !in replaced && it !in held && it !in rekeyed && it !in guarded
+    val outOfRange = if (onPhoneAgain.isEmpty() || cautious) emptySet() else vanishedIds.filterTo(LinkedHashSet()) {
+        it in outsideRange && it !in onPhoneAgain && it !in held && it !in rekeyed && it !in guarded && it !in confirmed
     }
     val rest = vanishedIds - replaced - outOfRange
-    val base = if (isExternal) distinctEvents(mapped) else mapped.size
+    val sure = rest.filterTo(LinkedHashSet()) { it in confirmed }
+    val others = rest - sure
+    val judged = if (sure.isEmpty()) mapped else mapped.filter { it.protonId !in sure }
+    val base = if (isExternal) distinctEvents(judged) else judged.size
     return when {
-        rest.isEmpty() -> DeletionPlan(replaced, outOfRange, emptySet(), emptySet(), emptySet())
-        approved -> DeletionPlan(replaced, outOfRange, emptySet(), emptySet(), rest)
-        cautious || RemoteDeletionGuard.isSuspicious(rest.size, serverCount, base) ->
-            DeletionPlan(replaced, outOfRange, emptySet(), rest, emptySet())
+        others.isEmpty() -> DeletionPlan(replaced, outOfRange, emptySet(), emptySet(), sure)
+        cautious || RemoteDeletionGuard.isSuspicious(others.size, serverCount, base) ->
+            DeletionPlan(replaced, outOfRange, emptySet(), others, sure)
         else -> {
-            val stillAsked = rest.filterTo(LinkedHashSet()) { it in held || it in rekeyed || it in guarded }
-            DeletionPlan(replaced, outOfRange, rest - stillAsked, stillAsked, emptySet())
+            val stillAsked = others.filterTo(LinkedHashSet()) { it in held || it in rekeyed || it in guarded }
+            DeletionPlan(replaced, outOfRange, others - stillAsked, stillAsked, sure)
         }
     }
 }
 
 /**
  * Whether this deletion pass ends an external calendar's cautious first pass ([planServerDeletions]): only a pass that
- * judged every vanished event. One that put them off, for an incomplete fetch ([deferredForFailures]) or because the
- * question was approved ([DeletionPlan.deferred], where nothing is held and the rest is judged at the next pass), leaves
- * the calendar cautious; ending it there would let the next pass delete, without the question, what 2.0.4 moved onto it.
- * A pass with nothing vanished has no [plan] and ends it.
+ * judged every vanished event, which is every pass but one that put them off for an incomplete fetch
+ * ([deferredForFailures]); ending it there would let the next pass delete, without the question, what 2.0.4 moved onto
+ * it. Since 2.2.10 an answer given to the question no longer puts anything off: the events it confirmed were asked
+ * about, and the pass judges the others ([DeletionPlan.confirmed]). Until then a pass under the answer judged nothing
+ * and left the calendar cautious.
  */
-internal fun endsCautiousPass(isExternal: Boolean, deferredForFailures: Boolean, plan: DeletionPlan?): Boolean =
-    isExternal && !deferredForFailures && (plan == null || plan.deferred.isEmpty())
+internal fun endsCautiousPass(isExternal: Boolean, deferredForFailures: Boolean): Boolean =
+    isExternal && !deferredForFailures

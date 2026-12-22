@@ -62,6 +62,7 @@
                     app:tint="@color/sfp_warn" />
 
                 <TextView
+                    style="@style/Widget.SyncForProton.Label"
                     android:layout_width="0dp"
                     android:layout_weight="1"
                     android:layout_height="wrap_content"
@@ -125,6 +126,7 @@
             android:visibility="gone">
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/contact_filters_empty_title"
@@ -177,6 +179,7 @@
             android:focusable="true">
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -184,10 +187,16 @@
                 android:textColor="@color/sfp_text"
                 android:textSize="@dimen/sfp_text_row_title" />
 
+            <!-- At most 160dp, as the account card's values are held to 140dp: unheld, "Nicht synchronisieren" at
+                 Android's font size 2.0 took all but a few letters of the row from the title beside it (2.2.10, B-032).
+                 Every value fits on one line within it at the default size; a longer one wraps at the end. -->
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:id="@+id/value_fallthrough"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:gravity="end"
+                android:maxWidth="160dp"
                 android:textColor="@color/sfp_primary"
                 android:textSize="@dimen/sfp_text_row_value" />
         </LinearLayout>
@@ -211,6 +220,7 @@
             android:focusable="true">
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -250,6 +260,7 @@
             android:visibility="gone">
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"

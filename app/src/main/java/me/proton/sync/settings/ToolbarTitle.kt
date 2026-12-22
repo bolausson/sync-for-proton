@@ -17,7 +17,7 @@ import me.proton.sync.SyncLog
  * phone leaves a title 280dp. Hungarian "Third-party licences" is wider than that at the default font size, and Finnish
  * about as wide; at 1.3 so are the Estonian and Romanian ones and Bulgarian "Edit rule", and on Android 10 to 13, which
  * scale text linearly, Bulgarian "Third-party licences" and Slovak "Sync log" too; at Android 14's largest sizes a title of
- * each of the five screens that call [letWrap] is, in several languages. The settings screen's own title is one short
+ * each of the five screens with a back arrow is, in several languages. The settings screen's own title is one short
  * word in every language, with room to spare even there ([ToolbarTitleTest]), so that screen keeps the plain toolbar.
  */
 internal object ToolbarTitle {

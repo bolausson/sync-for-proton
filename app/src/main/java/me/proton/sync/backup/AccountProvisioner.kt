@@ -93,6 +93,8 @@ object AccountProvisioner {
         for (name in setOf(displayName, protonUsername)) {
             SyncUtils.clearVerificationFailures(context, name)
             me.proton.sync.api.HumanVerification.clear(name)
+            // And a refused refresh token's mark (B-023, 2.2.10): this sign-in's session has its own.
+            me.proton.sync.api.SessionRefusals.clear(name)
             ProtonSyncApp.cancelReLoginNotification(context, name)
         }
 

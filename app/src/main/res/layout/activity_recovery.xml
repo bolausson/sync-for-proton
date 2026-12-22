@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The recovery screen (RecoveryActivity, 2.2.10): the app's own data does not open at this start. Calm: one amber mark, one
+  filled button at a time (Sign in again, or Try again), the rest soft or quiet. Every text wraps and nothing has a fixed
+  height, so it holds at Android's largest font size. The icons say nothing the text beside them does not, so TalkBack skips
+  them; the three titles are headings. Nothing but the bar under the title shows until the data was read once more.
+-->
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        app:elevation="0dp">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            style="@style/Widget.SyncForProton.Toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:title="@string/app_name"
+            app:titleTextAppearance="@style/TextAppearance.SyncForProton.ScreenTitle" />
+
+        <!-- While a file is written, the data is tried again or the app starts over: here, where scrolling never hides it -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:visibility="invisible"
+            app:indicatorColor="@color/sfp_primary" />
+
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="32dp"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <LinearLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/sfp_screen_h"
+            android:paddingTop="8dp"
+            android:visibility="gone">
+
+            <!-- What happened, and that nothing is lost -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.SyncForProton.Card.Hero"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/sfp_card_pad">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="56dp"
+                            android:layout_height="56dp"
+                            android:layout_marginEnd="14dp"
+                            app:cardBackgroundColor="@color/sfp_warn_container"
+                            app:cardCornerRadius="@dimen/sfp_radius_tile"
+                            app:cardElevation="0dp">
+
+                            <ImageView
+                                android:layout_width="30dp"
+                                android:layout_height="30dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_sfp_key"
+                                app:tint="@color/sfp_warn" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <TextView
+                            style="@style/Widget.SyncForProton.Label"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:accessibilityHeading="true"
+                            android:text="@string/recovery_title"
+                            android:textColor="@color/sfp_text"
+                            android:textSize="@dimen/sfp_text_hero_title"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- recovery_text_lost, recovery_text_not_answering or recovery_text_incomplete -->
+                    <TextView
+                        android:id="@+id/text_reason"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/recovery_text_lost"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_row_title" />
+
+                    <!-- recovery_not_affected or recovery_not_affected_waiting -->
+                    <TextView
+                        android:id="@+id/text_not_affected"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/recovery_not_affected"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_row_title" />
+
+                    <!-- What is not on Proton (OnlyOnPhone), once counted -->
+                    <TextView
+                        android:id="@+id/text_facts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/recovery_nothing_waiting"
+                        android:textColor="@color/sfp_text_secondary"
+                        android:textSize="@dimen/sfp_text_row_title"
+                        android:visibility="gone" />
+
+                    <!-- Only while Android's secure storage does not respond -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_try_again"
+                        style="@style/Widget.SyncForProton.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/recovery_try_again"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- The phone's contacts and events as files; each button only where the phone has some -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_copy"
+                style="@style/Widget.SyncForProton.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/sfp_group_gap">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/sfp_card_pad">
+
+                    <TextView
+                        style="@style/Widget.SyncForProton.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:text="@string/recovery_copy_title"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_heading"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/recovery_copy_text"
+                        android:textColor="@color/sfp_text_secondary"
+                        android:textSize="@dimen/sfp_text_row_title" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_save_contacts"
+                        style="@style/Widget.SyncForProton.Button.Soft"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/recovery_copy_contacts"
+                        app:icon="@drawable/ic_sfp_contacts"
+                        app:iconGravity="textStart" />
+
+                    <!-- What came of it (RecoveryWork.Outcome), from "Saving…" on; read out by TalkBack when it changes -->
+                    <TextView
+                        android:id="@+id/text_saved_contacts"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="6dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/recovery_saved"
+                        android:textColor="@color/sfp_text_secondary"
+                        android:textSize="@dimen/sfp_text_row_value"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_save_events"
+                        style="@style/Widget.SyncForProton.Button.Soft"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/recovery_copy_events"
+                        app:icon="@drawable/ic_sfp_calendar"
+                        app:iconGravity="textStart" />
+
+                    <TextView
+                        android:id="@+id/text_saved_events"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/recovery_saved"
+                        android:textColor="@color/sfp_text_secondary"
+                        android:textSize="@dimen/sfp_text_row_value"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Starting over: only once the key is gone for good -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_set_up"
+                style="@style/Widget.SyncForProton.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/sfp_group_gap">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/sfp_card_pad">
+
+                    <TextView
+                        style="@style/Widget.SyncForProton.Label"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:text="@string/recovery_setup_title"
+                        android:textColor="@color/sfp_text"
+                        android:textSize="@dimen/sfp_text_heading"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/recovery_setup_text"
+                        android:textColor="@color/sfp_text_secondary"
+                        android:textSize="@dimen/sfp_text_row_title" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_set_up"
+                        style="@style/Widget.SyncForProton.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/recovery_setup_button" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_send_report"
+                style="@style/Widget.SyncForProton.Button.Quiet"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="12dp"
+                android:text="@string/btn_send_report" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

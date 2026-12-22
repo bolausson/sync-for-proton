@@ -245,9 +245,96 @@ class NewEventHoldRulesTest {
 
     @Test
     fun `UIDs are compared as the upload cuts them`() {
-        val long = "u".repeat(SyncConstants.MAX_UID_LENGTH) + "-tail"
-        val clone = row(38, uid = "u".repeat(SyncConstants.MAX_UID_LENGTH) + "-other", mutators = CALENDAR_APP)
-        assertEquals(listOf(38L), plan(listOf(clone), listOf(entry(30, uid = long))).skipped.map { it.id })
+        // Since 2.2.10 a new event's UID keeps its LAST SyncConstants.MAX_UID_LENGTH characters, as Proton's clients cut
+        // it (EventUid, B-033): two rows that go up under the same UID follow each other, whatever comes before.
+        val tail = "u".repeat(SyncConstants.MAX_UID_LENGTH - "@example.test".length) + "@example.test"
+        val clone = row(38, uid = "other-start-$tail", mutators = CALENDAR_APP)
+        assertEquals(listOf(38L), plan(listOf(clone), listOf(entry(30, uid = "first-start-$tail"))).skipped.map { it.id })
+        // The same first characters with another ending go up under two UIDs, so they do not (through 2.2.9 they did).
+        val head = "u".repeat(SyncConstants.MAX_UID_LENGTH)
+        val other = row(39, uid = "$head-other", mutators = CALENDAR_APP)
+        assertEquals(listOf(39L), plan(listOf(other), listOf(entry(30, uid = "$head-tail"))).upload.map { it.id })
+        // And a UID no longer than Proton keeps is compared whole.
+        val near = row(40, uid = "series-uid@example.test", mutators = CALENDAR_APP)
+        assertEquals(listOf(40L), plan(listOf(near), listOf(entry(30, uid = "series-uid@example.test2"))).upload.map { it.id })
+    }
+
+    @Test
+    fun `Move and the sweep take a series' rows by the plan's own UID rule`() {
+        // B-033's review (2.2.10): the plan compares UIDs cut as a new event's is cut; Move (seriesRows) and the question's
+        // passing on (uidRows) read rows by the exact UID, so a row the plan held in the series could be left behind.
+        val tail = "u".repeat(SyncConstants.MAX_UID_LENGTH - "@example.test".length) + "@example.test"
+        assertTrue(NewEventHoldRules.sameUid("A$tail", "B$tail"))
+        assertTrue(NewEventHoldRules.sameUid(tail, "B$tail"))
+        assertTrue(NewEventHoldRules.sameUid("short@example.test", "short@example.test"))
+        assertFalse(NewEventHoldRules.sameUid("short@example.test", "short@example.test2"))
+        assertFalse(NewEventHoldRules.sameUid("${"v".repeat(191)}-a", "${"v".repeat(191)}-b"))
+        assertFalse(NewEventHoldRules.sameUid(null, null))
+        assertFalse(NewEventHoldRules.sameUid(" ", " "))
+        assertFalse(NewEventHoldRules.sameUid("x@example.test", null))
+        // The plan holds such a row with the series, as sameUid does.
+        val clone = row(38, uid = "B$tail", mutators = CALENDAR_APP)
+        assertEquals(listOf(38L), plan(listOf(clone), listOf(entry(30, uid = "A$tail"))).skipped.map { it.id })
+        // A read by the exact UID finds every row of the series only for a UID shorter than the cut.
+        assertTrue(NewEventHoldRules.exactUidFinds("short@example.test"))
+        assertTrue(NewEventHoldRules.exactUidFinds("a".repeat(SyncConstants.MAX_UID_LENGTH - 1)))
+        assertFalse(NewEventHoldRules.exactUidFinds("a".repeat(SyncConstants.MAX_UID_LENGTH)))
+        assertFalse(NewEventHoldRules.exactUidFinds("A$tail"))
+        // For each UID shorter than the cut, the only UID of the same key is the UID itself.
+        val short = "s".repeat(SyncConstants.MAX_UID_LENGTH - 1)
+        assertFalse(NewEventHoldRules.sameUid(short, "x$short"))
+
+        fun code(text: String) = text.lines()
+            .filterNot { it.trim().let { t -> t.startsWith("*") || t.startsWith("/*") || t.startsWith("//") } }
+            .joinToString("\n") { it.substringBefore(" // ") }
+        fun squash(text: String) = text.replace(Regex("\\s+"), " ")
+        fun body(file: String, signature: String): String {
+            val text = java.io.File(file).readText().replace("\r\n", "\n")
+            assertTrue("$signature not found", text.contains(signature))
+            return squash(code(text.substringAfter(signature).substringBefore("\n    }\n")))
+        }
+        val uidRows = body("src/main/java/me/proton/sync/calendar/NewEventHolds.kt", "private fun uidRows(")
+        assertTrue(uidRows, uidRows.contains("val exact = NewEventHoldRules.exactUidFinds(uid)"))
+        assertTrue(uidRows, uidRows.contains("arrayOf(CalendarContract.Events._ID, CalendarContract.Events.UID_2445),"))
+        assertTrue(uidRows, uidRows.contains("(if (exact) \"\${CalendarContract.Events.UID_2445} = ? AND \" else \"\") + PhoneOnlyRows.PHONE_ONLY_SQL,"))
+        assertTrue(uidRows, uidRows.contains("if (id !in mappedEventIds && NewEventHoldRules.sameUid(rowUid, uid)) out.add(id)"))
+        val actions = "src/main/java/me/proton/sync/calendar/NewEventHoldActions.kt"
+        val series = body(actions, "private fun seriesRows(")
+        assertTrue(series, series.contains(
+            "if (uid != null && NewEventHoldRules.exactUidFinds(uid)) { " +
+                "where.append(\" OR (\${CalendarContract.Events.UID_2445} = ? AND \${CalendarContract.Events.ORIGINAL_ID} IS NULL)\") args.add(uid) " +
+                "} else if (uid != null) { where.append(\" OR \${CalendarContract.Events.ORIGINAL_ID} IS NULL\") }"
+        ))
+        assertTrue(series, series.contains("moveRows(client, entry, where.toString(), args, mappedEventIds, seriesUid = uid)"))
+        val move = body(actions, "private fun moveRows(")
+        assertTrue(move, move.contains("CalendarContract.Events.ORIGINAL_SYNC_ID, CalendarContract.Events.UID_2445,"))
+        assertTrue(move, move.contains("if (!ofParent && seriesUid != null && !NewEventHoldRules.sameUid(text(5), seriesUid)) continue"))
+    }
+
+    @Test
+    fun `the plan, Move and the sweep take the same rows for a series at every UID length`() {
+        // B-121 (2.2.10): one rule for all three. The plan holds a row with a series when sameUid takes its UID; Move
+        // (seriesRows) and the sweep (uidRows) read the rows by the exact UID where exactUidFinds says that finds them all,
+        // else every row of the calendar without a parent, and keep the ones sameUid takes (the reads are pinned above).
+        // Their reads, modelled: a row they keep is exactly a row the rule takes, so no row of the series is left behind
+        // by Move or missed by the sweep, around Proton's 191 characters as well.
+        val max = SyncConstants.MAX_UID_LENGTH
+        val tail = "t".repeat(max - "@example.test".length) + "@example.test"
+        val uids = listOf(
+            "series-uid@example.test", "series-uid@example.test2", "x".repeat(max - 1), "y" + "x".repeat(max - 1),
+            tail, "A$tail", "B$tail", "AB$tail", "h".repeat(max) + "-one", "h".repeat(max) + "-two", "z".repeat(max),
+        )
+        for (series in uids) for (other in uids) {
+            val rule = NewEventHoldRules.sameUid(series, other)
+            val read = (!NewEventHoldRules.exactUidFinds(series) || other == series) && rule
+            assertEquals("Move and the sweep keep $other for $series", rule, read)
+            val p = plan(listOf(row(40, uid = other, mutators = CALENDAR_APP)), listOf(entry(30, uid = series)))
+            assertEquals("the plan holds $other with $series", rule, p.skipped.any { it.id == 40L })
+            assertEquals("or lets it go up", !rule, p.upload.any { it.id == 40L })
+        }
+        // The cut is Proton's: the last 191 characters, so the UIDs that end alike are one series, and only those.
+        assertTrue(NewEventHoldRules.sameUid("A$tail", "AB$tail"))
+        assertFalse(NewEventHoldRules.sameUid("h".repeat(max) + "-one", "h".repeat(max) + "-two"))
     }
 
     @Test
@@ -1133,6 +1220,21 @@ class NewEventHoldRulesTest {
         val unmapped = mapOf(OTHER_SHARED to HoldDecision.HOLD, MINE to HoldDecision.NO_HOLD)
         assertEquals(listOf(120L), plan(listOf(row(120)), listOf(published), unmapped).upload.map { it.id })
         assertEquals(listOf(120L), plan(listOf(row(120)), listOf(published.copy(state = State.WAITING)), unmapped).skipped.map { it.id })
+    }
+
+    @Test
+    fun `a held event a calendar app moved to another calendar is still a new event, whose re-sync stamps come off`() {
+        // With review finding RV-1 of the round-2 merge: its question ends and it goes up from where it is now, as Move's
+        // answer would send it, so NewEventHolds.passOnOrDrop takes an open Local to Remote re-sync's stamps off it first.
+        val e = entry(83, State.WAITING)
+        val here = PresentRow(SHARED, deleted = false, dirty = true, syncId = null)
+        assertTrue(NewEventHoldRules.movedAway(e, here.copy(calendarId = MINE), emptySet()))
+        assertTrue("kept ones too", NewEventHoldRules.movedAway(e.copy(state = State.KEPT), here.copy(calendarId = MINE), emptySet()))
+        assertFalse("still where it was held", NewEventHoldRules.movedAway(e, here, emptySet()))
+        assertFalse("gone", NewEventHoldRules.movedAway(e, null, emptySet()))
+        assertFalse("deleted", NewEventHoldRules.movedAway(e, here.copy(calendarId = MINE, deleted = true), emptySet()))
+        assertFalse("reached Proton", NewEventHoldRules.movedAway(e, here.copy(calendarId = MINE, syncId = "proton-83"), emptySet()))
+        assertFalse("mapped", NewEventHoldRules.movedAway(e, here.copy(calendarId = MINE), setOf(83L)))
     }
 
     @Test

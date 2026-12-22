@@ -47,6 +47,21 @@ internal fun deleteOpVerdict(code: Int?, error: String? = null): DeleteOpVerdict
 }
 
 /**
+ * What Proton's answer to the deletion of one event says of that event, for [deleteOpVerdict]: the operation's own result in a
+ * 200's [body], else null, as an answer over HTTP is about the request. All but one: "not found" over HTTP (404, or 422 with
+ * Code 2501 as [protonCode]: EventDownloadFailures.isGone) counts as the operation's own 2501 when this run's whole list of the
+ * calendar lacks the event as well ([listed] false; true while it has it, null without such a list: CalendarRunNotes.onProton).
+ * That answer alone may mean the calendar or the member. Taken for a refusal every time, it kept an event whose earlier deletion
+ * had lost its answer on the phone for good: the download leaves such an event to the upload, and the upload met the same answer
+ * at every sync (2.2.10, review finding R11FIX-REV-2). Not seen from Proton yet, which answers per operation inside a 200.
+ */
+internal fun deletionResult(httpCode: Int, body: Map<*, *>?, protonCode: Int?, listed: Boolean?): SyncOpResult? = when {
+    httpCode in 200..299 -> firstSyncOpResult(body)
+    listed == false && EventDownloadFailures.isGone(httpCode, protonCode) -> SyncOpResult(EventDownloadFailures.CODE_DOES_NOT_EXIST, null)
+    else -> null
+}
+
+/**
  * Proton refusing a send because it cannot read the draft yet: HTTP 400 with code 2001 and a complaint about
  * the message signature ("Invalid or missing message signature, please sign out and back in again").
  *
@@ -78,7 +93,7 @@ internal enum class CancelledRowAction {
     CLEAR_DIRTY,
     /** Not settled yet: the row stays dirty for the next sync. */
     KEEP_PENDING,
-    /** Proton refused it for good: remove the cancelled row, so the occurrence shows again as on Proton. */
+    /** Proton refused it for good: remove the cancelled row, or show the single edit again that it is, so the occurrence is there as on Proton. */
     RESTORE
 }
 

@@ -77,13 +77,19 @@
                             app:cardCornerRadius="@dimen/sfp_radius_tile"
                             app:cardBackgroundColor="@color/sfp_good_container">
 
+                            <!-- Decorative, as Android's accessibility guidance has an image beside a text that says
+                                 what it shows: the title gives the state in each of its five states (updateHeroStatus),
+                                 and TalkBack reads it once. Until 2.2.10 the icon was described as "Everything's
+                                 synced", which TalkBack said in every state, the warnings too (B-123). The screen's
+                                 other icons beside their own labels (the counts, the tiles, the first-run cards)
+                                 likewise, which TalkBack read twice. -->
                             <ImageView
                                 android:id="@+id/hero_status_icon"
                                 android:layout_width="30dp"
                                 android:layout_height="30dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_status_check"
-                                android:contentDescription="@string/sfp_hero_ok" />
+                                android:importantForAccessibility="no" />
                         </com.google.android.material.card.MaterialCardView>
 
                         <LinearLayout
@@ -93,6 +99,7 @@
                             android:orientation="vertical">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:id="@+id/hero_title"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -138,7 +145,7 @@
                                     android:layout_height="20dp"
                                     android:src="@drawable/ic_sfp_contacts"
                                     app:tint="@color/sfp_brand_green"
-                                    android:contentDescription="@string/sfp_stat_contacts" />
+                                    android:importantForAccessibility="no" />
 
                                 <TextView
                                     android:id="@+id/hero_contacts_count"
@@ -186,7 +193,7 @@
                                     android:layout_height="20dp"
                                     android:src="@drawable/ic_sfp_calendar"
                                     app:tint="@color/sfp_brand_violet"
-                                    android:contentDescription="@string/sfp_stat_events" />
+                                    android:importantForAccessibility="no" />
 
                                 <TextView
                                     android:id="@+id/hero_events_count"
@@ -290,7 +297,7 @@
                                 android:layout_height="21dp"
                                 android:src="@drawable/ic_sfp_history"
                                 app:tint="@color/sfp_primary"
-                                android:contentDescription="@string/sfp_tile_logs" />
+                                android:importantForAccessibility="no" />
 
                             <!-- Hyphenated as the stat labels above. A label that wraps takes the whole tile
                                  width, so textAlignment centres its lines under the icon; a one-line label is
@@ -330,7 +337,7 @@
                                 android:layout_height="21dp"
                                 android:src="@drawable/ic_sfp_cloud"
                                 app:tint="@color/sfp_primary"
-                                android:contentDescription="@string/sfp_tile_backup" />
+                                android:importantForAccessibility="no" />
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -367,7 +374,7 @@
                                 android:layout_height="21dp"
                                 android:src="@drawable/ic_sfp_battery"
                                 app:tint="@color/sfp_primary"
-                                android:contentDescription="@string/sfp_tile_battery" />
+                                android:importantForAccessibility="no" />
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -416,6 +423,7 @@
                             android:focusable="true">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                         android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -426,6 +434,7 @@
                             <ImageView android:id="@+id/info_language" style="@style/InfoIcon" />
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:id="@+id/value_language"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -460,6 +469,7 @@
                                     android:gravity="center_vertical">
 
                                     <TextView
+                                        style="@style/Widget.SyncForProton.Label"
                                         android:layout_width="0dp"
                                         android:layout_weight="1"
                                         android:layout_height="wrap_content"
@@ -512,6 +522,7 @@
                             android:paddingVertical="@dimen/sfp_row_pad_v">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                         android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -541,6 +552,7 @@
                             android:paddingVertical="@dimen/sfp_row_pad_v">
 
                             <TextView
+                                style="@style/Widget.SyncForProton.Label"
                                 android:layout_width="0dp"
                                 android:layout_weight="1"
                                 android:layout_height="wrap_content"
@@ -650,15 +662,16 @@
 
                 <!-- Legal footer: tappable Privacy · Terms, sitting one tone above the
                      fainter brand/version line so the cluster reads as a quiet foot. Each link is a 48dp touch
-                     target with its text centred in it, so the row starts 12dp closer to keep the look. -->
-                <LinearLayout
+                     target with its text centred in it, so the row starts 12dp closer to keep the look. Side by side
+                     and centred while both fit on one line; otherwise one under the other, each centred, the
+                     separator hidden (LinkRow, 2.2.10, B-032): a link, the separator, a link. -->
+                <me.proton.sync.settings.LinkRow
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center"
-                    android:orientation="horizontal">
+                    android:layout_marginTop="6dp">
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/link_privacy_policy"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -683,6 +696,7 @@
                         android:textSize="12sp" />
 
                     <TextView
+                        style="@style/Widget.SyncForProton.Label"
                         android:id="@+id/link_terms_conditions"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -697,11 +711,12 @@
                         android:textColor="@color/sfp_text_secondary"
                         android:textSize="12sp" />
 
-                </LinearLayout>
+                </me.proton.sync.settings.LinkRow>
 
                 <!-- The licences, the same kind of link on a line of its own: as a third beside those two it would run
                      off a narrow phone in English, and off most phones once translated. -->
                 <TextView
+                    style="@style/Widget.SyncForProton.Label"
                     android:id="@+id/link_third_party_licences"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -805,6 +820,7 @@
                 android:contentDescription="@string/app_name" />
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="22dp"
@@ -853,7 +869,7 @@
                             android:layout_gravity="center"
                             android:src="@drawable/ic_sfp_contacts"
                             app:tint="@color/sfp_brand_green"
-                            android:contentDescription="@string/sfp_group_contacts" />
+                            android:importantForAccessibility="no" />
                     </com.google.android.material.card.MaterialCardView>
 
                     <LinearLayout
@@ -863,6 +879,7 @@
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/sfp_group_contacts"
@@ -907,7 +924,7 @@
                             android:layout_gravity="center"
                             android:src="@drawable/ic_sfp_calendar"
                             app:tint="@color/sfp_brand_violet"
-                            android:contentDescription="@string/sfp_group_calendar" />
+                            android:importantForAccessibility="no" />
                     </com.google.android.material.card.MaterialCardView>
 
                     <LinearLayout
@@ -917,6 +934,7 @@
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/sfp_group_calendar"
@@ -961,7 +979,7 @@
                             android:layout_gravity="center"
                             android:src="@drawable/ic_sfp_shield"
                             app:tint="@color/sfp_good"
-                            android:contentDescription="@string/sfp_empty_private_title" />
+                            android:importantForAccessibility="no" />
                     </com.google.android.material.card.MaterialCardView>
 
                     <LinearLayout
@@ -971,6 +989,7 @@
                         android:orientation="vertical">
 
                         <TextView
+                            style="@style/Widget.SyncForProton.Label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/sfp_empty_private_title"

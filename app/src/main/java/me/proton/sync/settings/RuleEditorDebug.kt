@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
-import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
 import me.proton.sync.R
@@ -26,8 +25,8 @@ import me.proton.sync.databinding.ActivityContactFilterRuleEditorBinding
 internal object RuleEditorDebug {
     private const val TAG = "DebugCommand"
 
-    /** The app's languages, as res/xml/locale_config.xml lists them. */
-    private val LANGUAGES = listOf(
+    /** The app's languages, as res/xml/locale_config.xml lists them; WordBreakDebug lays its screens out in them too. */
+    internal val LANGUAGES = listOf(
         "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "ga", "hr", "hu",
         "it", "lt", "lv", "mt", "nb", "nl", "pl", "pt", "ro", "sk", "sl", "sv",
     )
@@ -108,11 +107,10 @@ internal object RuleEditorDebug {
             // What the toggle group's addView left, before the screen's own code runs.
             forced = forced || binding.btnDirBoth.maxLines == 1
             ContactFilterRuleEditorActivity.letChoicesWrap(binding)
-            binding.root.measure(
-                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-            )
-            binding.root.layout(0, 0, binding.root.measuredWidth, binding.root.measuredHeight)
+            // The check the screen's buttons get (SoftHyphenViews.screens; 2.2.10, B-032): a choice shows its label
+            // without the soft hyphens its translation carries until a word needs them.
+            SoftHyphenViews.showWhenNeededIn(binding.root)
+            WordBreakDebug.layOut(binding.root, width)
             val shown = listOf(
                 "action_sync" to binding.btnActionSync,
                 "action_exclude" to binding.btnActionExclude,

@@ -43,6 +43,9 @@
     <string name="exclude_external_calendars_title">K\u00fcls\u0151 napt\u00e1rak kiz\u00e1r\u00e1sa</string>
     <string name="exclude_external_calendars_summary">Feliratkozott/import\u00e1lt napt\u00e1rak kihagy\u00e1sa (pl. Google)</string>
     <string name="label_expand">Kibont\u00e1s</string>
+    <string name="label_collapse">Összecsukás</string>
+    <string name="label_state_expanded">Kibontva</string>
+    <string name="label_state_collapsed">Összecsukva</string>
     <string name="label_display_name">Megjelen\u00edt\u00e9si n\u00e9v</string>
     <string name="label_fallback_full_sync">Tartal\u00e9k teljes szinkroniz\u00e1l\u00e1s</string>
     <string name="label_notify_on_failure">\u00c9rtes\u00edt\u00e9s hiba eset\u00e9n</string>
@@ -95,7 +98,6 @@
     <string name="label_sync_disabled">Szinkroniz\u00e1l\u00e1s kikapcsolva</string>
     <string name="label_never">Soha</string>
     <string name="label_off">Ki</string>
-    <string name="label_all">Mind</string>
     <string name="label_manual_only">Csak k\u00e9zi</string>
     <string name="label_sync_mode_all">\u00d6sszes esem\u00e9ny</string>
     <string name="label_sync_mode_custom">Egy\u00e9ni id\u0151szak</string>
@@ -113,9 +115,8 @@
     <string name="btn_local_to_remote">Helyi \u2192 Szerver</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">M\u00e9gse</string>
-    <string name="dialog_message_enter_value">Adjon meg \u00e9rt\u00e9ket (%s):</string>
-    <string name="label_days">nap</string>
-    <string name="label_minutes">perc</string>
+    <string name="dialog_message_enter_days">Adja meg a napok számát:</string>
+    <string name="hint_custom_days">pl. %1$d</string>
     <string name="toast_contacts_sync_started">N\u00e9vjegy-szinkroniz\u00e1l\u00e1s elindult</string>
     <string name="toast_calendar_sync_started">Napt\u00e1r-szinkroniz\u00e1l\u00e1s elindult</string>
     <string name="toast_sync_started">Szinkroniz\u00e1l\u00e1s elindult</string>
@@ -132,7 +133,7 @@
     <string name="dialog_message_battery">A megb\u00edzhat\u00f3 h\u00e1tt\u00e9rszinkroniz\u00e1l\u00e1shoz \u00e1ll\u00edtsa az akkumul\u00e1tor-haszn\u00e1latot \u201eKorl\u00e1tlan\u201d \u00e9rt\u00e9kre a k\u00f6vetkez\u0151 k\u00e9perny\u0151n.\n\nL\u00e9pjen az Akkumul\u00e1tor \u2192 Korl\u00e1tlan men\u00fcpontra.</string>
     <string name="btn_open_settings">Be\u00e1ll\u00edt\u00e1sok megnyit\u00e1sa</string>
     <string name="btn_later">K\u00e9s\u0151bb</string>
-    <string name="label_custom_suffix">, Egyedi</string>
+    <string name="label_custom_suffix">, egyedi</string>
     <plurals name="label_days_format">
         <item quantity="one">%d nap</item>
         <item quantity="other">%d nap</item>
@@ -140,6 +141,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d perc</item>
         <item quantity="other">%d perc</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d \u00f3ra</item>
+        <item quantity="other">%d \u00f3ra</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Szinkroniz\u00e1l\u00e1si hib\u00e1k</string>
@@ -199,6 +204,8 @@
     <string name="error_captcha_cancelled">Ellenőrzés megszakítva</string>
     <string name="toast_logs_copied">Napl\u00f3k v\u00e1g\u00f3lapra m\u00e1solva</string>
     <string name="toast_export_failed">Export\u00e1l\u00e1s sikertelen: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Ezen a telefonon nincs olyan alkalmazás, amellyel fájlt vagy mappát választhatna. Engedélyezze a Fájlok alkalmazást az Android beállításaiban, majd próbálja újra.</string>
     <string name="error_log_share_restart">Az Android továbbra is tárol egy régi bejegyzést erről az alkalmazásról, ezért a hibakeresési napló nem osztható meg. Indítsa újra a telefont, majd próbálja újra.</string>
     <string name="toast_log_saved">Napló mentve</string>
     <string name="toast_save_failed">A mentés nem sikerült: %s</string>
@@ -270,6 +277,7 @@
     </string-array>
     <string name="dialog_hint_display_name">Megjelenítési név</string>
     <string name="toast_display_name_blank">A megjelenítési név nem lehet üres.</string>
+    <string name="error_display_name_colon">A megjelenítési név nem tartalmazhat kettőspontot (:).</string>
     <string name="toast_display_name_taken">Már létezik \"%s\" nevű fiók.</string>
     <string name="toast_display_name_renamed">Megjelenítési név módosítva: \"%s\".</string>
     <string name="toast_display_name_failed">Nem sikerült frissíteni a megjelenítési nevet. Próbálja újra.</string>
@@ -454,7 +462,8 @@
     <string name="backup_run_now">Mentés most</string>
     <string name="backup_running">Mentés folyamatban…</string>
     <string name="backup_last_never">Még nincs mentés.</string>
-    <string name="backup_last_run">Utolsó mentés: %1$s, %2$s</string>
+    <string name="backup_last_run">Utolsó mentés: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Utolsó mentés: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Ütemezett mentés kihagyva (%1$s): az Android automatikus szinkronizálása ki van kapcsolva</string>
     <string name="backup_decrypt_action">Mentés visszafejtése…</string>
     <string name="backup_decrypt_body">Válasszon ki egy titkosított mentésfájlt (.gpg), és adja meg a jelszavát. A tartalom visszafejtve a mentési mappájába kerül.</string>
@@ -478,6 +487,16 @@
     </plurals>
     <string name="backup_result_skipped">Kihagyva: a forrás nem adott vissza adatot, ezért a legutóbbi jó mentés megmaradt.</string>
     <string name="backup_result_failed">A mentés sikertelen: %1$s</string>
+    <string name="backup_result_failed_because">A mentés sikertelen. %1$s</string>
+    <string name="backup_failure_no_accounts">Nincs csatlakoztatott Proton fiók.</string>
+    <string name="backup_failure_nothing_selected">Sem a naptárak, sem a névjegyek nincsenek kiválasztva.</string>
+    <string name="backup_failure_nothing_read">A Protonból semmit sem sikerült beolvasni. Ellenőrizze a szinkronizálási naplókat, majd próbálja újra.</string>
+    <string name="backup_failure_nothing_found">Nem volt mit menteni.</string>
+    <string name="backup_failure_nothing_saved">Egyetlen naptár vagy névjegy sem lett mentve.</string>
+    <string name="backup_failure_no_passphrase">A titkosítás be van kapcsolva, de nincs jelszó beállítva.</string>
+    <string name="backup_failure_passphrase_unreadable">Ez a telefon már nem tudja olvasni a mentési jelszavát. Állítsa be újra.</string>
+    <string name="backup_failure_write_failed">Nem sikerült a mentési mappába írni.</string>
+    <string name="backup_failure_timeout">Túl sokáig tartott.</string>
     <string name="backup_result_folder_lost">A mentési mappa már nem érhető el.</string>
     <string name="backup_notif_success_title">A mentés befejeződött</string>
     <string name="backup_notif_skipped_title">Mentés kihagyva</string>
@@ -555,6 +574,7 @@
     <string name="notification_contacts_rejected_summary">Ezeket az új névjegyeket a(z) %1$s fiókon nem sikerült a Protonba menteni. Egyelőre csak ezen a telefonon vannak meg:</string>
     <string name="notification_contacts_rejected_unnamed">(név nélkül)</string>
     <string name="notification_contacts_rejected_local_reason">nem sikerült előkészíteni a feltöltésre ezen a telefonon</string>
+    <string name="notification_events_rejected_date">a Proton Calendar csak olyan eseményeket fogad el, amelyek 1970 és 2037 között kezdődnek. Ez az esemény változatlanul ezen a telefonon marad; a szinkronizáláshoz módosítsa a kezdő dátumát.</string>
     <string name="notification_events_rejected_guests_create">vendégeket csak a saját naptáraiban hívhat meg. Az esemény csak ezen a telefonon maradt meg; távolítsa el a vendégeket, vagy helyezze át az egyik saját naptárába a szinkronizáláshoz.</string>
     <string name="notification_events_rejected_guests_update">vendégeket tartalmazó eseményeket csak ennek a megosztott naptárnak a tulajdonosa módosíthat, ezért ez a módosítás nem lett mentve a Protonba.</string>
     <string name="notification_events_rejected_delete">ez a fiók nem törölheti a Protonban, ezért a következő szinkronizáláskor visszakerül erre a telefonra.</string>
@@ -567,8 +587,18 @@
     <string name="notification_contacts_too_large_missing">nincs ezen a telefonon</string>
     <string name="notification_contacts_delete_refused_title">Néhány névjegy nem törlődött a Protonban</string>
     <string name="notification_contacts_delete_refused_summary">Ezek a névjegyek a(z) %1$s fiókon törlődtek erről a telefonról, de a Proton elutasította a törlésüket. Továbbra is megvannak a Protonban és a többi eszközén:</string>
+    <string name="notification_contacts_remove_failed_title">Néhány névjegyet nem sikerült eltávolítani erről a telefonról</string>
+    <string name="notification_contacts_remove_failed_summary">Ezek a névjegyek a(z) %1$s fiókon már nincsenek a Protonban, de ez a telefon nem tudta eltávolítani őket:</string>
     <string name="notification_events_delete_refused_title">Néhány esemény nem törlődött a Protonban</string>
     <string name="notification_events_delete_refused_summary">Ezek az események a(z) %1$s fiókon törlődtek erről a telefonról, de a Proton elutasította a törlésüket. Továbbra is megvannak a Protonban és a többi eszközén:</string>
+    <string name="notification_events_download_failed_title">Néhány eseményt nem sikerült letölteni</string>
+    <string name="notification_events_download_failed_summary">A(z) %1$s fiók ezen naptáraiban néhány eseményt nem sikerült letölteni, ezért hiányoznak erről a telefonról, vagy régebbi változatuk látható rajta. Továbbra is megvannak a Protonban és a többi eszközén:</string>
+    <string name="notification_events_remove_failed_title">Néhány eseményt nem sikerült eltávolítani erről a telefonról</string>
+    <string name="notification_events_remove_failed_summary">Ezek az események a(z) %1$s fiókon már nincsenek a Protonban, de ez a telefon nem tudta eltávolítani őket:</string>
+    <string name="notification_contacts_edit_refused_title">Néhány névjegymódosítást nem sikerült a Protonba menteni</string>
+    <string name="notification_contacts_edit_refused_summary">Ezek a névjegyek a(z) %1$s fiókon módosultak ezen a telefonon, de a módosításokat nem sikerült a Protonba menteni, ezért a Protonban és a többi eszközén továbbra is a korábbi változat van meg. Ez a telefon minden szinkronizáláskor újra megpróbálja:</string>
+    <string name="notification_events_upload_refused_title">Néhány eseménymódosítást nem sikerült a Protonba menteni</string>
+    <string name="notification_events_upload_refused_summary">Ezek az események a(z) %1$s fiókon ezen a telefonon jöttek létre vagy módosultak, de a módosításokat nem sikerült a Protonba menteni, ezért ezek a módosítások nincsenek meg a Protonban és a többi eszközén. Ez a telefon minden szinkronizáláskor újra megpróbálja:</string>
     <string name="notification_conflict_title">Az esemény két helyen módosult</string>
     <string name="notification_conflict_body">A(z) „%1$s“ módosult ezen a telefonon és a Proton Calendarban is. Melyik változatot szeretné megtartani?</string>
     <string name="notification_conflict_body_shared">A(z) „%1$s“ módosult ezen a telefonon, és %2$s is módosította a Proton Calendarban. Ha a sajátját tartja meg, az övé felülíródik.</string>
@@ -809,5 +839,36 @@
     <string name="sfp_hero_subtitle_sync_off">A szinkronizálás kikapcsolva marad, amíg nincs aktív előfizetés. Lásd fent az Előfizetés részt.</string>
 
     <string name="toast_resync_skipped">Nincs mit szinkronizálni: a(z) %1$s szinkronizálása ki van kapcsolva</string>
+
+    <!-- The recovery screen and its notification (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">A szinkronizálás leállt ezen a telefonon</string>
+    <string name="recovery_notification_text">Nyissa meg az alkalmazást, hogy lássa, mit tehet.</string>
+    <string name="recovery_text_lost">Az Android elvesztette azt a kulcsot, amellyel az alkalmazás adatai megnyithatók. Ez ritkán fordul elő, például egy rendszerfrissítés után.</string>
+    <string name="recovery_text_not_answering">Az alkalmazás most nem tudja megnyitni a saját adatait, mert az Android biztonságos tárolója nem válaszol. Indítsa újra a telefont, majd nyissa meg ismét az alkalmazást.</string>
+    <string name="recovery_text_incomplete">Az alkalmazás nem tudja megnyitni a saját adatait, mert hiányosan települt. Telepítse újra onnan, ahonnan beszerezte, de a jelenlegit előtte ne távolítsa el.</string>
+    <string name="recovery_not_affected">A hiba nem érinti a névjegyeit és az eseményeit. Továbbra is megvannak ezen a telefonon és a Proton-fiókjában, és semmi sem változik, amíg nem dönt.</string>
+    <string name="recovery_not_affected_waiting">A hiba nem érinti a névjegyeit és az eseményeit. Továbbra is megvannak ezen a telefonon, és a szinkronizálás újra működni fog, amint a tároló válaszol.</string>
+    <string name="recovery_nothing_waiting">Ezen a telefonon nincs olyan módosítás, amely arra várna, hogy a Protonba kerüljön.</string>
+    <string name="recovery_not_on_proton">Ezen a telefonon módosult, de még nincs a Protonban: %1$s.</string>
+    <string name="recovery_cannot_tell">Az alkalmazás nem tudja megállapítani, hogy minden megvan-e a Protonban.</string>
+    <string name="recovery_only_here">Néhány névjegy, esemény vagy ezek egyes adatai csak ezen a telefonon vannak meg, és itt is maradnak.</string>
+    <string name="recovery_copy_title">Először mentsen másolatot</string>
+    <string name="recovery_copy_text">A telefonon lévő Proton-névjegyeket és -eseményeket fájlokba mentheti, amelyeket más alkalmazások és a Proton is importálni tudnak. Csak akkor lesz rájuk szüksége, ha később valami hiányzik. A fájlok nincsenek titkosítva.</string>
+    <string name="recovery_copy_contacts">Névjegyek mentése</string>
+    <string name="recovery_copy_events">Események mentése</string>
+    <string name="recovery_saving">Mentés folyamatban…</string>
+    <string name="recovery_saved">Mentve: %1$s.</string>
+    <string name="recovery_not_saved">Nem sikerült menteni: %1$s.</string>
+    <string name="recovery_too_large">Ez a fájl túl nagy ahhoz, hogy a Proton importálni tudja. Más alkalmazások talán elfogadják.</string>
+    <string name="recovery_unfinished">Az utolsó másolat mentése nem fejeződött be, ezért a fájlja nem használható. Mentse el újra.</string>
+    <string name="recovery_no_permission">Az alkalmazásnak engedélyre van szüksége a beolvasásukhoz. Ezt az Android beállításaiban, ennél az alkalmazásnál adhatja meg.</string>
+    <string name="recovery_setup_title">Jelentkezzen be újra</string>
+    <string name="recovery_setup_text">A bejelentkezés után az alkalmazás mindent letölt a Protonból. A névjegyei és az eseményei közben ezen a telefonon maradnak. A névjegyek néhány percig kétszer is megjelenhetnek. Az alkalmazás beállításai megmaradnak.</string>
+    <string name="recovery_setup_button">Újbóli bejelentkezés</string>
+    <string name="recovery_setup_question">Újra bejelentkezik?</string>
+    <string name="recovery_setup_uploaded_later">A bejelentkezés után az alkalmazás feltölti ezeket a módosításokat.</string>
+    <string name="recovery_setup_contact_twice">Ha módosított egy névjegyet ezen a telefonon, az ezután kétszer jelenhet meg. Törölje azt, amelyikre nincs szüksége. Ha törölt egy névjegyet ezen a telefonon, az újra megjelenik.</string>
+    <string name="recovery_try_again">Próbálja újra</string>
+
     <string name="plural_rules_language">hu</string>
 </resources>

@@ -26,7 +26,8 @@
 
     <!-- Small label above each control in the rule editor. The editor reads as a sentence down the
          screen ("This rule ... Applies ... When ..."), and these are the connecting words, so they
-         are quiet and small rather than headings competing with the controls. -->
+         are quiet and small rather than headings competing with the controls. They hyphenate as
+         Widget.SyncForProton.Label does (2.2.10, B-032); spaced as they are, they carry no soft hyphens. -->
     <style name="ContactFilterSectionLabel">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -36,6 +37,8 @@
         <item name="android:textSize">@dimen/sfp_text_section_label</item>
         <item name="android:letterSpacing">0.06</item>
         <item name="android:textColor">@color/sfp_text_faint</item>
+        <item name="android:breakStrategy">simple</item>
+        <item name="android:hyphenationFrequency">normal</item>
     </style>
 
     <!-- Variant for the log console strip. The strip is dark in both themes, so the tint is

@@ -1,5 +1,6 @@
 package me.proton.sync.calendar
 
+import android.provider.CalendarContract
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,13 +27,13 @@ class ExternalReplacementTest {
         isExternal: Boolean = true,
         rekeyed: Set<String> = emptySet(),
         held: Set<String> = emptySet(),
-        approved: Boolean = false,
+        confirmed: Set<String> = emptySet(),
         serverCount: Int = current.size,
         mapped: List<EventIdentity> = vanished,
         guarded: Set<String> = emptySet(),
         outsideRange: Set<String> = emptySet(),
         cautious: Boolean = false,
-    ) = planServerDeletions(vanished, current, isExternal, rekeyed, held, approved, serverCount, mapped, guarded, outsideRange, cautious)
+    ) = planServerDeletions(vanished, current, isExternal, rekeyed, held, confirmed, serverCount, mapped, guarded, outsideRange, cautious)
 
     private fun ids(range: IntRange, prefix: String) = range.map { "$prefix$it" }.toSet()
 
@@ -87,32 +88,50 @@ class ExternalReplacementTest {
     }
 
     @Test
-    fun `an approved question leaves the cautious pass to the next one, which still holds`() {
-        // The 2.0.4 re-key of the case above, but the account's question (for another calendar) is approved when this
-        // calendar's first complete pass runs: nothing is held under an approval the user gave for other events, the
-        // rest waits, and the calendar stays cautious, so the next pass holds it instead of judging it by the threshold.
+    fun `an answer given for other events reaches none of the cautious pass's, which holds them and ends`() {
+        // The 2.0.4 re-key of the case above, while the account's question (for another calendar) was answered with
+        // "Delete from phone". Until 2.2.10 the answer was a flag: this calendar's events waited unjudged, and the calendar
+        // stayed cautious. Since 2.2.10 the answer confirms the other calendar's events only, so this pass judges these
+        // as a cautious pass does: all held, never removed unasked, and the cautious pass ends.
         val personal = (11..16).map { ev("p$it", "own-$it@example.org") }
-        val approvedPass = plan(personal, reimported, approved = true, serverCount = 30, mapped = personal, cautious = true)
-        assertEquals(ids(11..16, "p"), approvedPass.deferred)
-        assertEquals(none, approvedPass.hold)
-        assertTrue(!endsCautiousPass(isExternal = true, deferredForFailures = false, plan = approvedPass))
-        val next = plan(personal, reimported, serverCount = 30, mapped = personal, cautious = true)
-        assertEquals(ids(11..16, "p"), next.hold)
-        assertEquals(none, next.deleteNow)
-        assertTrue(endsCautiousPass(isExternal = true, deferredForFailures = false, plan = next))
+        val answered = plan(personal, reimported, confirmed = setOf("other1", "other2"), serverCount = 30, mapped = personal, cautious = true)
+        assertEquals(ids(11..16, "p"), answered.hold)
+        assertEquals(none, answered.deleteNow)
+        assertEquals(none, answered.confirmed)
+        assertTrue(endsCautiousPass(isExternal = true, deferredForFailures = false))
         // Without the cautious pass, 6 of 30 is under the threshold: the user's events would go unasked.
         assertEquals(ids(11..16, "p"), plan(personal, reimported, serverCount = 30, mapped = personal).deleteNow)
     }
 
     @Test
-    fun `the cautious pass ends only with a pass that judged every vanished event`() {
-        assertTrue(endsCautiousPass(isExternal = true, deferredForFailures = false, plan = null))
-        assertTrue(!endsCautiousPass(isExternal = true, deferredForFailures = true, plan = null))
-        assertTrue(!endsCautiousPass(isExternal = false, deferredForFailures = false, plan = null))
-        val held = DeletionPlan(none, none, none, setOf("a"), none)
-        assertTrue(endsCautiousPass(isExternal = true, deferredForFailures = false, plan = held))
-        val deferred = DeletionPlan(none, none, none, none, setOf("a"))
-        assertTrue(!endsCautiousPass(isExternal = true, deferredForFailures = false, plan = deferred))
+    fun `the cautious pass ends with every pass but one an incomplete fetch put off`() {
+        assertTrue(endsCautiousPass(isExternal = true, deferredForFailures = false))
+        assertTrue(!endsCautiousPass(isExternal = true, deferredForFailures = true))
+        assertTrue(!endsCautiousPass(isExternal = false, deferredForFailures = false))
+    }
+
+    @Test
+    fun `confirmed events wait for the confirmed pass and the others are judged on their own`() {
+        // 2.2.10, related to B-020: 20 mapped events, 12 confirmed with "Delete from phone" whose removal failed (still on
+        // the phone), and now 3 more gone from Proton. Until 2.2.10 the answer was cleared after the confirmed pass: the 12
+        // came back as a suspicious shrink (15 of 20) and were asked about again. Now they stay with the confirmed pass,
+        // and the 3 are judged against the 8 events the user did not give up: not suspicious, removed now.
+        val mapped = (1..20).map { ev("e$it", "u-$it") }
+        val vanished = mapped.take(15)
+        val p = plan(vanished, emptyList(), isExternal = false, confirmed = ids(1..12, "e"), serverCount = 5, mapped = mapped)
+        assertEquals(ids(1..12, "e"), p.confirmed)
+        assertEquals(ids(13..15, "e"), p.deleteNow)
+        assertEquals(none, p.hold)
+        // Ten more gone from Proton are judged against those 8 too: suspicious, held for the question.
+        val more = plan(mapped.take(18), emptyList(), isExternal = false, confirmed = ids(1..8, "e"), serverCount = 2, mapped = mapped)
+        assertEquals(ids(1..8, "e"), more.confirmed)
+        assertEquals(ids(9..18, "e"), more.hold)
+        // A question still waiting keeps its events asked when the rest is small.
+        val waiting = plan(vanished, emptyList(), isExternal = false, held = setOf("e13"), confirmed = ids(1..12, "e"), serverCount = 5, mapped = mapped)
+        assertEquals(setOf("e13"), waiting.hold)
+        assertEquals(setOf("e14", "e15"), waiting.deleteNow)
+        // Only what vanished: a confirmed id Proton lists again is not here (pruned at the pass's start, pruneConfirmed).
+        assertEquals(none, plan(vanished.take(2), emptyList(), isExternal = false, confirmed = setOf("e19"), serverCount = 18, mapped = mapped).confirmed)
     }
 
     @Test
@@ -268,9 +287,30 @@ class ExternalReplacementTest {
     }
 
     @Test
-    fun `an approved question leaves the held events to the confirmed pass and acts on nothing in this run`() {
-        val p = plan(old, emptyList(), held = ids(1..10, "old"), approved = true, serverCount = 0)
+    fun `confirmed events are left to the confirmed pass and nothing else is acted on in this run`() {
+        val p = plan(old, emptyList(), held = emptySet(), confirmed = ids(1..10, "old"), serverCount = 0)
         assertEquals(DeletionPlan(none, none, none, none, ids(1..10, "old")), p)
+    }
+
+    @Test
+    fun `confirmed old copies on the phone again or outside the range are left to the confirmed pass`() {
+        // 2.2.10, B-018 for the calendar: a feed's events confirmed with "Delete from phone", re-imported by Proton before
+        // the next sync. Replaced here as well, the calendar's pass removed them and the confirmed pass tried each it
+        // could not remove a second time in the same sync: two strikes and two failed runs a sync.
+        assertEquals(DeletionPlan(none, none, none, none, ids(1..10, "old")), plan(old, reimported, confirmed = ids(1..10, "old")))
+        val some = plan(old, reimported, confirmed = ids(1..4, "old"))
+        assertEquals(ids(5..10, "old"), some.replaced)
+        assertEquals(ids(1..4, "old"), some.confirmed)
+        // Outside the range the same: confirmed ones wait for that pass, and the others go on the evidence of the re-import,
+        // which a confirmed copy on the phone again still gives when it is the only one.
+        val inside = (1..5).map { ev("w$it", "w-$it@feed") }
+        val past = (1..6).map { ev("x$it", "x-$it@feed") }
+        val newInside = (1..5).map { ev("nw$it", "w-$it@feed") }
+        val ranged = plan(
+            inside + past, newInside, confirmed = ids(1..5, "w") + ids(1..2, "x"), serverCount = 120,
+            mapped = inside + past + newInside, outsideRange = ids(1..6, "x")
+        )
+        assertEquals(DeletionPlan(none, ids(3..6, "x"), none, none, ids(1..5, "w") + ids(1..2, "x")), ranged)
     }
 
     @Test
@@ -345,7 +385,9 @@ class ExternalReplacementTest {
             plan(old, reimported),
             plan(old, reimported.take(9)),
             plan(old, emptyList(), serverCount = 0),
-            plan(old, emptyList(), held = ids(1..10, "old"), approved = true, serverCount = 0),
+            plan(old, emptyList(), confirmed = ids(1..10, "old"), serverCount = 0),
+            plan(old, emptyList(), held = ids(7..8, "old"), confirmed = ids(1..4, "old"), serverCount = 0),
+            plan(old, reimported.take(5), confirmed = ids(9..10, "old"), mapped = old + reimported.take(5), cautious = true),
             plan(old, reimported.take(3), held = ids(4..6, "old"), mapped = old + reimported),
             plan(
                 old, reimported.take(3), rekeyed = ids(1..2, "old"), held = ids(9..10, "old"),
@@ -353,9 +395,12 @@ class ExternalReplacementTest {
             ),
             plan(old, reimported.take(5), mapped = old + reimported.take(5), outsideRange = ids(6..8, "old"), guarded = ids(7..7, "old")),
             plan(old, reimported.take(5), outsideRange = ids(6..8, "old"), cautious = true),
+            // Confirmed ones on the phone again and outside the range (2.2.10): left to the confirmed pass.
+            plan(old, reimported, confirmed = ids(3..6, "old")),
+            plan(old, reimported.take(5), confirmed = ids(4..7, "old"), mapped = old + reimported.take(5), outsideRange = ids(6..10, "old")),
         )
         for (p in cases) {
-            val parts = listOf(p.replaced, p.outOfRange, p.deleteNow, p.hold, p.deferred)
+            val parts = listOf(p.replaced, p.outOfRange, p.deleteNow, p.hold, p.confirmed)
             assertEquals(ids(1..10, "old"), parts.flatten().toSet())
             assertEquals(10, parts.sumOf { it.size })
         }
@@ -376,9 +421,12 @@ class ExternalReplacementTest {
             "deleteVanishedEvents(account, provider, syncResult, androidCalId, evToDelete.filterKeys { it in plan.outOfRange })",
             "RemoteDeletionGuard.addPending(context, gType, account.name, plan.hold)",
             "deleteVanishedEvents(account, provider, syncResult, androidCalId, evToDelete.filterKeys { it in plan.deleteNow })",
-            // The cautious first pass ends only with a pass that judged everything (endsCautiousPass).
-            ").also { judgedPlan = it }",
-            "if (endsCautiousPass(isExternalCalendar, evToDelete.isNotEmpty() && fetchHadFailures, judgedPlan)) {",
+            // Each removal that fails its run keeps the calendar's cursor unsaved, so the next sync tries again (B-018).
+            "if (removalRetry) removalRetryCalendars.add(removalRetryKey(account.name, protonCalendarId))",
+            // The answers given about events back on Proton go before anything is judged.
+            "RemoteDeletionGuard.pruneConfirmed(context, gType, account.name, serverEventIds)",
+            // The cautious first pass ends with every pass but one an incomplete fetch put off (endsCautiousPass).
+            "if (endsCautiousPass(isExternalCalendar, evToDelete.isNotEmpty() && fetchHadFailures)) {",
             ".putBoolean(SyncPreferences.replacementTrustedKey(account.name, protonCalendarId), true).apply()",
         )) assertTrue(line, pass.contains(line))
         // No other deletion and no other threshold in the pass: the plan decides everything.
@@ -391,7 +439,7 @@ class ExternalReplacementTest {
             "current = if (isExternalCalendar) currentOnPhone(account, protonCalendarId, serverEventIds) else emptyList(),",
             "rekeyed = RemoteDeletionGuard.rekeyedIds(context, account.name),",
             "held = RemoteDeletionGuard.pendingIds(context, gType, account.name),",
-            "approved = RemoteDeletionGuard.isApproved(context, gType, account.name),",
+            "confirmed = RemoteDeletionGuard.confirmedIds(context, gType, account.name),",
             "serverCount = serverEventIds.size,",
             "mapped = existingEventMappings.values.map { it.identity() },",
             "guarded = if (isExternalCalendar) guardedVanished(evToDelete.mapValues { it.value.sharedFingerprint }, rows) else emptySet(),",
@@ -467,8 +515,11 @@ class ExternalReplacementTest {
         val followed = Regex("calendarSyncDao\\.deleteByProtonId\\(account\\.name, protonId\\)\\n\\s*forgetTrimChoice\\(\\)\\n").findAll(gone).count()
         assertEquals(gone, drops, followed)
         assertEquals(gone, 1 + drops, Regex("forgetTrimChoice\\(\\)").findAll(gone).count())
-        val hold = gone.substringAfter("if (nonKept.isNotEmpty() && !approvedHere) {").substringBefore("continue")
-        assertTrue(hold, hold.contains("RemoteDeletionGuard.addPending(") && !hold.contains("forgetTrimChoice"))
+        val hold = gone.substringAfter("if (step.ask.isNotEmpty()) {").substringBefore("continue")
+        assertTrue(hold, hold.contains("RemoteDeletionGuard.addPending(context, gType, account.name, step.ask)") && !hold.contains("forgetTrimChoice"))
+        // Nor while confirmed events of it wait to be removed (2.2.10): the calendar stays, mapped, until they are gone.
+        val waiting = gone.substringAfter("if (step.waiting.isNotEmpty()) {").substringBefore("continue")
+        assertTrue(waiting, !waiting.contains("forgetTrimChoice") && !waiting.contains("deleteByProtonId") && !waiting.contains("provider.delete"))
     }
 
     @Test
@@ -485,13 +536,15 @@ class ExternalReplacementTest {
         for (b in listOf(delete, confirmed)) assertTrue(b, !b.contains("ContentUris.withAppendedId("))
         val row = src.substringAfter("private fun deleteEventRow(").substringBefore("\n\n")
         assertTrue(row, row.contains("\"\${CalendarContract.Events._ID} = ? AND \${CalendarContract.Events.CALENDAR_ID} = ?\""))
-        // The placeholders: cancelled rows this app wrote (DIRTY = 0) that have no Proton id of their own.
-        val purge = src.substringAfter("private fun purgeExdatePlaceholders(").substringBefore("\n\n")
+        // The placeholders: cancelled rows this app wrote (DIRTY = 0) that have no Proton id of their own, and no mapping.
+        val purge = src.substringAfter("private fun purgeExdatePlaceholders(").substringBefore("\n    }\n")
+        assertTrue(purge, purge.contains("PlaceholderPurge.selection(androidCalId, masterProtonId, keepOwn, tracked)"))
+        val (selection, args) = PlaceholderPurge.selection(5L, "made-up-series", keepOwn = false, tracked = emptySet())
         for (clause in listOf(
-            "\${CalendarContract.Events.CALENDAR_ID} = ? AND \${CalendarContract.Events.ORIGINAL_SYNC_ID} = ? AND ",
-            "\${CalendarContract.Events.STATUS} = ? AND \${CalendarContract.Events.DIRTY} = 0 AND ",
-            "\${CalendarContract.Events._SYNC_ID} IS NULL",
-        )) assertTrue(clause, purge.contains(clause))
+            "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.ORIGINAL_SYNC_ID} = ? AND ",
+            "${CalendarContract.Events.STATUS} = ? AND ${CalendarContract.Events._SYNC_ID} IS NULL AND ${CalendarContract.Events.DIRTY} = 0",
+        )) assertTrue(clause, selection.contains(clause))
+        assertEquals(listOf("5", "made-up-series", CalendarContract.Events.STATUS_CANCELED.toString()), args.toList())
         // And the re-keyed marks of events gone from the phone are swept at every sync.
         assertTrue(src.contains("        sweepRekeyedMarks(account)\n"))
     }

@@ -41,8 +41,9 @@ import me.proton.sync.SyncUtils
  *
  * What then uploads is every contact the pass wrote that the provider marks: the canary alone for a provider that
  * marks within [CANARY_SETTLE_MS], every chunk written before the marks showed for one that marks later or in
- * batches. A full date goes up as the text Proton already has, a year-less one as "--MM-dd". A mark that comes after
- * a run's last check is not seen at all: those contacts upload at a later sync, and nothing records the provider.
+ * batches. A date goes up as Proton has it (ProtonFieldForms.keep, 2.2.10), but for a full one this app sent as text
+ * through 2.2.9, which goes up as the same day, a date (ContactDates.day). A mark that comes after a run's last check is
+ * not seen at all: those contacts upload at a later sync, and nothing records the provider.
  */
 internal object ContactDateRewrite {
 
@@ -142,9 +143,10 @@ internal object ContactDateRewrite {
     /**
      * Whether a contact's phone copy counts as Proton's current one, from its sync record's time [lastModified] and
      * Proton's last change [serverTime], both in seconds. At or after Proton's time is the download's own unchanged
-     * test. A download records Proton's time exactly and an upload the phone's clock as the reply came back, so a
-     * record more than [CURRENT_SLACK_S] ahead comes from a phone clock running ahead, which can hide an edit made on
-     * Proton since: such a contact waits for its next download.
+     * test. A download records Proton's time exactly, and so does an upload since 2.2.10 (ContactRecordTimes). Through
+     * 2.2.9 an upload recorded the phone's clock as the reply came back, so a record more than [CURRENT_SLACK_S] ahead
+     * comes from a phone clock running ahead, which can hide an edit made on Proton since: such a contact waits for its
+     * next download, which the header pass now asks for (ContactRecordTimes.aheadOfProton).
      */
     fun isCurrent(lastModified: Long, serverTime: Long): Boolean =
         lastModified >= serverTime && lastModified - serverTime <= CURRENT_SLACK_S

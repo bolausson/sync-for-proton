@@ -80,6 +80,21 @@ internal object LocalEventOrigin {
     }
 
     /**
+     * How a line that counts rows by their writers names a row's (FullResyncCalendar.settle): by the apps ([writers]) only
+     * when [named], which is while Verbose logging is on ([LogNames]); otherwise "this app" when [ownPackage] alone wrote
+     * it and "another app" for any other. "none" when Android recorded no writer.
+     */
+    fun writersKey(mutators: String?, ownPackage: String, named: Boolean = LogNames.shown()): String {
+        val names = entries(mutators)
+        return when {
+            names.isEmpty() -> "none"
+            named -> writers(mutators) ?: "none"
+            names.all { it == ownPackage } -> "this app"
+            else -> "another app"
+        }
+    }
+
+    /**
      * The upload's line for an event that is not on Proton yet. [calendarName] is the row's calendar, ours. The app(s)
      * that wrote it and the calendar's name only when [named], which is while Verbose logging is on ([LogNames]);
      * otherwise the line says "written by an app" (this app's own Move writes a row too) and names no calendar.

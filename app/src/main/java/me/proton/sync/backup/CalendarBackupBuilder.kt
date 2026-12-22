@@ -6,6 +6,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import me.proton.sync.LogNames
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.protonErrorSuffix
@@ -48,7 +50,12 @@ class CalendarBackupBuilder(
     private val userAddresses: (String) -> Set<String> = { emptySet() },
 ) {
     /** One serialized calendar. [eventCount] feeds the emptiness guard upstream. */
-    data class CalendarIcs(val displayName: String, val fileBaseName: String, val ics: String, val eventCount: Int)
+    data class CalendarIcs(val displayName: String, val fileBaseName: String, val ics: String, val eventCount: Int) {
+        /** The count only, never the calendar's name, its file name or the ICS itself (2.2.10, B-117). */
+        override fun toString(): String =
+            "CalendarIcs(displayName=${SecretFields.shown(displayName)}, fileBaseName=${SecretFields.shown(fileBaseName)}, " +
+                "ics=${SecretFields.shown(ics)}, eventCount=$eventCount)"
+    }
 
     /** Full calendar backup for one account, with failure counts for the incomplete guard. */
     data class CalendarBackupResult(
@@ -79,12 +86,12 @@ class CalendarBackupBuilder(
             val keys = fetchKeys(accountName, cal.id)
             val passphrases = fetchPassphrases(accountName, cal.id)
             if (keys.isEmpty()) {
-                SyncLog.w(TAG, "Backup INCOMPLETE: no keys for calendar '${cal.name ?: cal.id}', skipping")
+                SyncLog.w(TAG, "Backup INCOMPLETE: no keys for ${LogNames.calendarWithId(cal.id.take(8), cal.name)}, skipping")
                 skipped++
                 continue
             }
             if (AddressKeysMissing.skipsCalendar(keys.isNotEmpty(), addressKeysLoaded(accountName))) {
-                SyncLog.w(TAG, "Backup INCOMPLETE: no address key is loaded for $accountName, so the keys of calendar '${cal.name ?: cal.id}' cannot be unlocked; skipping")
+                SyncLog.w(TAG, "Backup INCOMPLETE: no address key is loaded for $accountName, so the keys of ${LogNames.calendarWithId(cal.id.take(8), cal.name)} cannot be unlocked; skipping")
                 skipped++
                 continue
             }
@@ -112,7 +119,7 @@ class CalendarBackupBuilder(
             }
             val name = resolveName(accountName, cal)
             out.add(CalendarIcs(name, safeFileName(name), IcsSerializer.serialize(PRODID, name, vevents, zones), vevents.size))
-            SyncLog.i(TAG, "Backup: calendar '$name' → ${vevents.size} event(s)")
+            SyncLog.i(TAG, "Backup: ${LogNames.calendarWithId(cal.id.take(8), name)} → ${vevents.size} event(s)")
         }
         if (skipped > 0 || failedEvents > 0) {
             SyncLog.w(TAG, "Backup INCOMPLETE for $accountName: $skipped calendar(s) skipped, $failedEvents event(s) failed")
@@ -233,11 +240,13 @@ class CalendarBackupBuilder(
         private const val EVENT_FETCH_BATCH = 100
 
         /**
-         * The backup's PRODID: this app and its maker, without the version, so unchanged events give the
-         * same file whichever release wrote it. Proton Mail files a one-event .ics without METHOD under a
-         * hash of its bytes, and a version here would make it offer an event already added from an older
-         * backup as new.
+         * The backup's PRODID: [me.proton.sync.calendar.ICalUtils.PRODID] without the version, so unchanged
+         * events give the same file whichever release wrote it. Proton Mail files a one-event .ics without
+         * METHOD under a hash of its bytes, and a version here would make it offer an event already added from
+         * an older backup as new. Since 2.2.10 (B-057) the owner field is this app's name, as in the uploads'
+         * PRODID (2.0.0 to 2.2.9 named the seller there); that one change makes a one-event backup written from
+         * 2.2.10 on differ from an older one of the same event, so Proton Mail offers to add that event once more.
          */
-        internal const val PRODID = "-//BEO//Sync for Proton//EN"
+        internal const val PRODID = "-//Sync for Proton//Sync for Proton//EN"
     }
 }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import me.proton.sync.ProtonSyncApp
 import me.proton.sync.SyncLog
+import me.proton.sync.recovery.DataRecovery
 
 /**
  * The buttons of the prompt about a new event in a shared calendar (SyncNotificationHelper.showNewEventHoldPrompt):
@@ -20,6 +21,7 @@ import me.proton.sync.SyncLog
 class NewEventHoldReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (DataRecovery.stops(context, "An answer about a new event")) return
         val accountName = intent.getStringExtra(EXTRA_ACCOUNT_NAME) ?: return
         val eventId = intent.getLongExtra(EXTRA_EVENT_ID, -1L).takeIf { it > 0 } ?: return
         val choice = when (intent.action) {

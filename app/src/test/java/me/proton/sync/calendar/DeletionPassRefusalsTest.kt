@@ -105,7 +105,8 @@ class DeletionPassRefusalsTest {
      * the text its caller gives ([reasons]): Proton's own error ([rejection], DeletionPassRefusals.rejectionReason) for
      * the third rejection, the refused deletion's text ([REFUSAL_TEXT]) for the others. The upload runs after the pass,
      * and only its end takes the lines of the deletions given up out, one each, into its rejected-events notice
-     * (takeGaveUpList); an upload that stops before its end posts nothing and leaves them for the next one's. One account:
+     * (RejectedEventNotices.take, posted in its finally however it ends, B-021); a sync that stops before its upload begins
+     * posts nothing and leaves them for the next upload's. One account:
      * the sweep's questions to the other accounts of this app are StaleEventCountersTest's.
      */
     private class Pass(val prefs: FakePrefs, val accountName: String) {
@@ -130,10 +131,12 @@ class DeletionPassRefusalsTest {
         val reasons = mutableListOf<Pair<String, String>>()
 
         /**
-         * One sync: what became of each deletion, in order, and whether the run failed. [uploadEnds] false is an upload that
-         * stopped before its end (a failed read of the dirty rows, say), which posts no notice.
+         * One sync: what became of each deletion, in order, and whether the run failed. [uploadRuns] false is a sync that
+         * stopped between the pass and its upload, so no upload began and no notice is posted; an upload that began posts what
+         * waits however it ends (2.2.10, B-021: a cancelled sync, a request that threw out of it, a failed read of the dirty
+         * rows).
          */
-        fun sync(held: Boolean = false, uploadEnds: Boolean = true, answer: (String) -> Int?): Pair<List<String>, Boolean> {
+        fun sync(held: Boolean = false, uploadRuns: Boolean = true, answer: (String) -> Int?): Pair<List<String>, Boolean> {
             val mapped = vanished + onPhone
             // pruneDeletionPassRefusals: only the counted ids are looked up in the mappings, and those still mapped stay.
             val stillMapped = DeletionPassRefusals.countedIds(prefs, accountName).filterTo(HashSet()) { it in mapped }
@@ -142,7 +145,7 @@ class DeletionPassRefusalsTest {
             onPhone.addAll(comingBack)
             comingBack.clear()
             val result = if (held) vanished.map { "$it held" } to false else send(answer)
-            if (uploadEnds && waiting.isNotEmpty()) {
+            if (uploadRuns && waiting.isNotEmpty()) {
                 notices.add(waiting.toList())
                 waiting.clear()
             }
@@ -236,6 +239,20 @@ class DeletionPassRefusalsTest {
                 assertTrue("$status $refusals", DeletionPassRefusals.failsRun(status, refusals))
             }
         }
+    }
+
+    @Test
+    fun `a human verification never counts toward a give-up, on the phone or in the pass (2_2_10)`() {
+        // Three of them gave a deletion of the pass up through 2.2.9, and the event came back although the user deleted it.
+        assertFalse(EventDeletionFailures.isRefusal(422, 9001))
+        assertTrue(EventDeletionFailures.failsRun(422, 3, 9001))
+        for (refusals in listOf(0, 3, 4)) {
+            assertFalse("$refusals", DeletionPassRefusals.givesUp(422, refusals, 9001))
+            assertTrue("$refusals", DeletionPassRefusals.failsRun(422, refusals, 9001))
+        }
+        // Any other Code is a refusal, as without one.
+        assertTrue(DeletionPassRefusals.givesUp(422, 3, 2001))
+        assertTrue(DeletionPassRefusals.givesUp(422, 3))
     }
 
     @Test
@@ -362,7 +379,7 @@ class DeletionPassRefusalsTest {
     }
 
     @Test
-    fun `each deletion given up is a line of its own, and one whose upload stopped before its end is named by the next`() {
+    fun `each deletion given up is a line of its own, and one whose sync stopped before its upload is named by the next`() {
         // Three events of a wiped calendar, refused at every sync: all three given up at the third, three lines, although
         // untitled they read the same, as three events come back.
         val pass = Pass(FakePrefs(), account)
@@ -372,13 +389,13 @@ class DeletionPassRefusalsTest {
         repeat(5) { assertEquals(emptyList<String>() to false, pass.sync { error("nothing is sent") }) }
         assertEquals(1, pass.notices.size)
         assertEquals(setOf(EVENT_A, EVENT_B, EVENT_C), pass.onPhone)
-        // The upload of the sync that gives a deletion up stops before its end: no notice, and the line waits, through
-        // another such sync, for the next upload that ends. Each later give-up is named by the notice of its own sync.
+        // The sync that gives a deletion up stops before its upload begins: no notice, and the line waits, through
+        // another such sync, for the next upload. Each later give-up is named by the notice of its own sync.
         val stopped = Pass(FakePrefs(), account)
         stopped.vanished.add(EVENT_A)
         repeat(2) { stopped.sync { 409 } }
-        assertEquals(listOf("$EVENT_A given up") to false, stopped.sync(uploadEnds = false) { 409 })
-        assertEquals(emptyList<String>() to false, stopped.sync(uploadEnds = false) { error("nothing is sent") })
+        assertEquals(listOf("$EVENT_A given up") to false, stopped.sync(uploadRuns = false) { 409 })
+        assertEquals(emptyList<String>() to false, stopped.sync(uploadRuns = false) { error("nothing is sent") })
         assertTrue(stopped.notices.isEmpty())
         stopped.vanished.add(EVENT_B)
         assertEquals(listOf("$EVENT_B failed 409") to true, stopped.sync { 409 })
@@ -470,10 +487,10 @@ class DeletionPassRefusalsTest {
         repeat(5) { assertEquals(emptyList<String>() to false, pass.sync { error("nothing is sent") }) }
         assertEquals(setOf(EVENT_A, EVENT_B), pass.onPhone)
         assertEquals(1, pass.notices.size)
-        // Its upload stopped before its end: the line waits for the next upload that ends, as the refusals' do.
+        // Its sync stopped before its upload began: the line waits for the next upload, as the refusals' do.
         val stopped = Pass(FakePrefs(), account)
         stopped.vanished.add(EVENT_C)
-        assertEquals(listOf("$EVENT_C given up") to false, stopped.sync(uploadEnds = false) { READ_ONLY })
+        assertEquals(listOf("$EVENT_C given up") to false, stopped.sync(uploadRuns = false) { READ_ONLY })
         assertTrue(stopped.notices.isEmpty())
         stopped.sync { error("nothing is sent") }
         assertEquals(listOf(listOf(EVENT_C)), stopped.notices)
@@ -758,9 +775,11 @@ class DeletionPassRefusalsTest {
     @Test
     fun `the pass counts a refusal's strike, fails the run on the first two and gives the deletion up at the third`() {
         val pass = squash(code(body("private suspend fun reconcileDeletedEvents(")))
+        // With the answer's Code since 2.2.10: a human verification counts no strike.
         assertTrue(pass, pass.contains(
             "null -> { SyncLog.e(TAG, \"Failed to delete event on Proton: HTTP \${response.code()}\${ProtonApiError.describe(errorBody)}\") " +
-                "if (reconcileDeletionFailed(account, syncResult, response.code(), mapping.protonEventId)) { giveUpPassDeletion(account, mapping) } }"
+                "if (reconcileDeletionFailed(account, syncResult, response.code(), mapping.protonEventId, ProtonApiError.parse(errorBody)?.first)) { " +
+                "giveUpPassDeletion(account, mapping) } }"
         ))
         assertEquals(pass, 1, count(pass, "giveUpPassDeletion("))
         // The read-only calendar's 400 is still REFUSED, never counted here.
@@ -770,11 +789,11 @@ class DeletionPassRefusalsTest {
         val failed = squash(code(body("private fun reconcileDeletionFailed(")))
         // A strike for a refusal alone, by the event's Proton id.
         assertTrue(failed, failed.contains(
-            "val refusals = if (EventDeletionFailures.isRefusal(httpCode)) { DeletionPassRefusals.recordRefusal(" +
+            "val refusals = if (EventDeletionFailures.isRefusal(httpCode, protonCode)) { DeletionPassRefusals.recordRefusal(" +
                 "PreferenceManager.getDefaultSharedPreferences(context), account.name, protonEventId) } else 0"
         ))
         // The third gives it up before anything is counted; every other answer is counted with its status, as before.
-        val givesUp = failed.indexOf("if (DeletionPassRefusals.givesUp(httpCode, refusals)) {")
+        val givesUp = failed.indexOf("if (DeletionPassRefusals.givesUp(httpCode, refusals, protonCode)) {")
         val returned = failed.indexOf("return true }")
         val counted = failed.indexOf(
             "synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } " +
@@ -786,7 +805,7 @@ class DeletionPassRefusalsTest {
         assertFalse(adapter.contains("suspend fun reconcileDeletionFailed("))
         // A request that threw is still counted at every run, with its cause, and costs no strike.
         val caught = pass.substringAfter("} catch (e: Exception) { SyncLog.e(TAG, \"Network error deleting event")
-            .substringBefore("if (heldDeletions > 0)")
+            .substringBefore("settleBulkDeletionQuestion(account, bulk)")
         assertTrue(caught, caught.contains(
             "syncResult.stats.numIoExceptions++ SyncUtils.recordSwallowedFailure(\"calendar\", account.name, CalendarWriteFailures.DELETION_NOT_SENT, e)"
         ))
@@ -819,7 +838,7 @@ class DeletionPassRefusalsTest {
         for (text in listOf(giveUp, after)) {
             for (never in listOf(
                 "provider.delete(", "removeTombstone(", "deleteByCalendar(", "deleteByProtonIds(", "deleteAllByAccount(",
-                "apiClient.", "BulkDeletionGuard", "heldDeletions",
+                "apiClient.", "BulkDeletionGuard", "BulkDeletionPass", "bulk.",
             )) {
                 assertFalse("$never: $text", text.contains(never))
             }
@@ -843,20 +862,21 @@ class DeletionPassRefusalsTest {
         assertTrue(after, after.startsWith(
             "accountName: String, protonEventId: String, reason: String) { " +
                 "forgetDeletionPassRefusals(accountName, protonEventId) clearDeleteRejectionStrikes(deleteStrikeKey(null, protonEventId)) " +
-                "val entry = rejectedEventTitle(\"\") to reason " +
-                "val list = passGaveUpByAccount.computeIfAbsent(accountName) { java.util.Collections.synchronizedList(mutableListOf()) } " +
-                "list.add(entry)"
+                "RejectedEventNotices.addPass(accountName, rejectedEventTitle(\"\") to reason)"
         ))
         assertFalse(after, after.contains("deleteRefusalReason(") || after.contains("rejectionReason(") || after.contains("getString("))
         // A line for each deletion given up, never merged: untitled, the lines of different events read the same. The one
         // merge of lines, of one series' rows put back (restoreRefusedDelete), is on the upload's own list, which never
-        // holds a line of the pass.
-        assertFalse(after, after.contains(" in list") || after.contains("distinct") || after.contains("gaveUpByAccount["))
+        // holds a line of the pass (RejectedEventNotices.addUpload with once, 2.2.10, B-021; RejectedEventNoticesTest).
+        assertFalse(after, after.contains(" in list") || after.contains("distinct") || after.contains("once = true"))
         val restore = squash(code(body("private suspend fun restoreRefusedDelete(")))
         assertTrue(restore, restore.contains(
-            "gaveUpByAccount[account.name]?.let { list -> synchronized(list) { if (entry !in list) list.add(entry) } }"
+            "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(title) to reason, once = true)"
         ))
-        assertEquals(1, count(squash(code(adapter)), "if (entry !in list)"))
+        // And since 2.2.10 a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), also
+        // on the upload's list. Not an event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest).
+        assertEquals(2, count(squash(code(adapter)), "once = true"))
+        assertTrue(squash(code(body("private fun restoreCancelledEdit("))).contains("RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         // The row is gone with its title, and its id may name another event by now: nothing is read from the provider.
         assertFalse(after, after.contains("localEventTitle(") || after.contains("provider"))
         assertFalse(after, after.contains("SyncLog"))
@@ -878,29 +898,34 @@ class DeletionPassRefusalsTest {
         assertTrue(english.contains("<string name=\"notification_events_rejected_untitled\">(no title)</string>"))
         val rule = File("src/main/java/me/proton/sync/calendar/DeletionPassRefusals.kt").readText()
         assertFalse(rule.contains("R.string") || rule.contains("Context"))
-        // The pass runs before the upload, which opens its own list empty and, at its end, takes the pass's lines out with its
-        // own into one notice, through the one place that posts it. Taken out there and nowhere else: an upload that stops
-        // before its end leaves them for the next one's notice.
+        // The pass runs before the upload, which at its end takes the pass's lines out with its own into one notice, through
+        // the one place that posts it. Taken out there and nowhere else, and since 2.2.10 (B-021) by every upload however it
+        // ends (its finally), and kept until then: an upload never opens the lines empty, so a line no upload has posted yet
+        // (the sync stopped before its upload began) waits for the next one's notice.
+        // The first call inside the try since 2.2.10 is the conversion of a calendar app's series saved with DTEND and no
+        // DURATION (SeriesLengths), which never throws.
         val upload = squash(code(body("private suspend fun uploadDirtyEvents(")))
         assertTrue(upload, upload.contains(
-            "calendars: List<CalendarInfo> ) { gaveUpByAccount[account.name] = java.util.Collections.synchronizedList(mutableListOf()) if ("
+            "calendars: List<CalendarInfo> ) { try { convertSeriesLengths(account, provider, null, \"before the upload\") " +
+                "runCancelledEditRepair(account, provider) uploadDirtyRows(account, provider, syncResult, calendars) } " +
+                "finally { postRejectedEvents(account.name) }"
         ))
-        assertTrue(upload, upload.trimEnd().endsWith(
-            "val gaveUp = takeGaveUpList(account.name) if (gaveUp.isNotEmpty()) { " +
-                "SyncNotificationHelper.notifyEventsRejected(context, account.name, gaveUp) }"
+        assertFalse(squash(code(body("private suspend fun uploadDirtyRows("))).contains("RejectedEventNotices"))
+        val take = squash(code(body("private fun postRejectedEvents(")))
+        assertTrue(take, take.contains("val gaveUp = RejectedEventNotices.take(accountName)"))
+        assertTrue(take, take.contains("SyncNotificationHelper.notifyEventsRejected(context, accountName, gaveUp)"))
+        val store = squash(code(File("src/main/java/me/proton/sync/calendar/RejectedEventNotices.kt").readText()))
+        assertTrue(store, store.contains(
+            "val fromPass = pass.remove(accountName)?.let { synchronized(it) { it.toList() } }.orEmpty()"
         ))
-        val take = squash(code(adapter.substringAfter("private fun takeGaveUpList(").substringBefore("\n\n")))
-        assertTrue(take, take.contains(
-            "= passGaveUpByAccount.remove(accountName).orEmpty() + gaveUpByAccount.remove(accountName).orEmpty()"
-        ))
-        assertEquals(all, 3, count(all, "passGaveUpByAccount"))
-        assertEquals(all, 1, count(all, "passGaveUpByAccount.remove("))
-        assertEquals(all, 1, count(all, "gaveUpByAccount.remove("))
-        assertEquals(all, 1, count(all, "takeGaveUpList(account.name)"))
+        assertTrue(store, store.contains("return fromPass + fromUpload"))
+        assertEquals(all, 1, count(all, "RejectedEventNotices.addPass("))
+        assertEquals(all, 1, count(all, "RejectedEventNotices.take("))
+        assertEquals(all, 1, count(all, "postRejectedEvents(account.name)"))
         assertEquals(all, 1, count(all, "SyncNotificationHelper.notifyEventsRejected("))
         val perform = squash(code(body("private suspend fun performCalendarSync(")))
         val reconcile = perform.indexOf("reconcileDeletedEvents(account, provider, syncResult)")
-        assertTrue(perform, reconcile >= 0 && reconcile < perform.indexOf("uploadDirtyEvents(account, provider, syncResult, triggerType, calendars)"))
+        assertTrue(perform, reconcile >= 0 && reconcile < perform.indexOf("uploadDirtyEvents(account, provider, syncResult, calendars)"))
     }
 
     @Test
@@ -959,12 +984,14 @@ class DeletionPassRefusalsTest {
         assertTrue(events, events.indexOf("if (wouldSkip) {") > events.indexOf("val wouldSkip = quiet && !dailySweepDue"))
         // Every event the listing has is fetched in "All" mode and in a calendar small enough for the flat path, whatever
         // is mapped; the windowed path fetches the sync range, as for any event.
-        assertTrue(events, events.contains("fetchEventsFlat(account, calInfo, calDisplayName, totalEventCount, plan)"))
+        assertTrue(events, events.contains("fetchEventsFlat(account, calInfo, calLogName, totalEventCount, plan)"))
         // Its mapping is gone, so the per-event skip, which needs one, does not take it; nothing on the phone collides
         // with it, and no row carries its id to be taken over: it is written as a new row and mapped to it.
         val apply = squash(code(body("private suspend fun applyFetchedEvents(")))
+        // (StartOverEvents.known gives a mapping back as it is unless a start-over wrote it, and none for none.)
+        assertTrue(apply, apply.contains("val existing = StartOverEvents.known(provider, androidCalId, calInfo.type, event, existingEventMappings[event.id], "))
         assertTrue(apply, apply.contains(
-            "val existing = existingEventMappings[event.id] " +
+            "StartOverEvents.Copy(vEvent, times, proof) } } " +
                 "if (existing != null && event.changeTime > 0 && existing.lastModified >= event.changeTime && " +
                 "!isRetimeDue(existing, ctx, provider) ) {"
         ))
@@ -993,23 +1020,40 @@ class DeletionPassRefusalsTest {
         // neither, and the event's new mapping names a row that is there.
         val loop = pass.substringAfter("for (calMapping in allCalMappings) {")
         assertTrue(loop, loop.startsWith(" val eventMappings = calendarEventSyncDao.getAllByCalendar(account.name, calMapping.protonCalendarId) "))
+        // Since 2.2.10 the guard plans each calendar from this pass's own read (planPassDeletions): its missing mapped events
+        // and its mapped rows still on the phone; a confirmed deletion goes, the others are held when they look like a bulk
+        // deletion (B-020, BulkDeletionApprovalTest).
         assertTrue(pass, pass.contains(
-            "if (!deletionApproved && BulkDeletionGuard.isSuspicious( deletedMappings.size, " +
-                "BulkDeletionGuard.mappedRowsPresent(eventMappings.mapNotNull { it.androidEventId }, existingAndroidIds), " +
-                "eventMappings.size )) { heldDeletions += deletedMappings.size"
+            "val toSend = planPassDeletions(bulk, calMapping, eventMappings, deletedMappings, existingAndroidIds) ?: continue"
         ))
-        assertEquals(pass, 1, count(pass, "heldDeletions +="))
-        // A deletion goes to Proton only past the guard (approved, or not a bulk one), and the strikes only count what went.
-        val guard = pass.indexOf("if (!deletionApproved && BulkDeletionGuard.isSuspicious(")
+        val plan = squash(code(body("private fun planPassDeletions(")))
+        assertTrue(plan, plan.contains(
+            "val present = BulkDeletionGuard.mappedRowsPresent(eventMappings.mapNotNull { it.androidEventId }, existingAndroidIds) " +
+                "val plan = bulk.plan(calMapping.protonCalendarId, deletedMappings.map { it.protonEventId }, present, eventMappings.size)"
+        ))
+        assertTrue(plan, plan.trimEnd().endsWith(
+            "if (plan.send.isEmpty()) return null return deletedMappings.filter { it.protonEventId in plan.send }"
+        ))
+        assertFalse(adapter.contains("suspend fun planPassDeletions("))
+        assertEquals(pass, 1, count(pass, "planPassDeletions("))
+        // A deletion goes to Proton only past the guard (confirmed, or not a bulk one), and the strikes only count what went.
+        val guard = pass.indexOf("val toSend = planPassDeletions(")
         assertTrue(pass, guard >= 0 && guard < pass.indexOf("apiClient.syncCalendarEvents(") &&
             pass.indexOf("apiClient.syncCalendarEvents(") < pass.indexOf("reconcileDeletionFailed("))
-        // The guard keeps no event ids, so nothing of the event is left with it.
-        val guardSource = File("src/main/java/me/proton/sync/calendar/BulkDeletionGuard.kt").readText().replace("\r\n", "\n")
-        assertTrue(guardSource.contains("No event ids are persisted"))
-        // The approval is settled at the end of the pass as before.
-        assertTrue(pass, pass.contains(
-            "} else if (deletionApproved) { BulkDeletionGuard.clear(context, account.name) SyncNotificationHelper.cancelBulkDeletionPrompt(context, account.name) }"
+        assertTrue(pass, pass.contains("for (mapping in toSend) {"))
+        assertFalse(pass, pass.contains("for (mapping in deletedMappings)"))
+        // Since 2.2.10 the guard keeps the ids of the deletions confirmed for Proton, but only while their mapping is there:
+        // a deletion given up loses its mapping, so its confirmation ends with the pass, and the event the next download
+        // maps again under the same Proton id is asked about like any other (BulkDeletionApprovalTest).
+        val settle = squash(code(body("private suspend fun settleBulkDeletionQuestion(")))
+        assertTrue(settle, settle.contains(
+            "for (chunk in candidates.toList().chunked(400)) { " +
+                "calendarEventSyncDao.mappedRows(account.name, chunk).forEach { stillMapped.add(it.protonEventId) } } " +
+                "val held = BulkDeletionGuard.finishPass(context, account.name, bulk, stillMapped)"
         ))
+        // The question is settled at the end of the pass, after every deletion went.
+        assertTrue(pass, pass.trimEnd().endsWith("settleBulkDeletionQuestion(account, bulk)"))
+        assertEquals(pass, 1, count(pass, "settleBulkDeletionQuestion("))
     }
 
     @Test
@@ -1094,13 +1138,15 @@ class DeletionPassRefusalsTest {
         val settle = squash(code(body("private suspend fun settleDeleteResponse(")))
         assertTrue(settle, settle.contains(
             "DeleteOpVerdict.REJECTED -> { if (bumpDeleteRejectionStrike(deleteStrikeKey(androidEventId, mapping.protonEventId), " +
-                "mapping.protonEventId, op)) { restoreRefusedDelete(account, provider, mapping, androidEventId, " +
-                "op.error ?: \"Proton error code \${op.code}\", syncResult) } else { " +
+                "mapping.protonEventId, op)) { restoreRefused(account, provider, mapping, androidEventId, " +
+                "op.error ?: \"Proton error code \${op.code}\", syncResult, keepRow) } else { " +
                 "synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ } } }"
         ))
         val all = squash(code(adapter))
-        // Its definition and that one call.
-        assertEquals(all, 2, count(all, "bumpDeleteRejectionStrike("))
+        // Its definition, that call, and since 2.2.10 the two of a guest's deleted single edit (guestEditCancelled,
+        // guestEditDeleted; GuestExclusions), under the same key of the row.
+        assertEquals(all, 4, count(all, "bumpDeleteRejectionStrike("))
+        assertEquals(all, 2, count(all, "bumpDeleteRejectionStrike(strikeKey, mapping.protonEventId, SyncOpResult(answer.code, answer.error))"))
         val bump = squash(code(body("private fun bumpDeleteRejectionStrike(")))
         assertTrue(bump, bump.contains(
             "val prefs = PreferenceManager.getDefaultSharedPreferences(context) val key = strikeKey " +
@@ -1176,10 +1222,11 @@ class DeletionPassRefusalsTest {
             val refused = answer(readOnly, "Made-up")
             assertTrue("$refused", deleteOpVerdict(refused.code, refused.error) == DeleteOpVerdict.REFUSED)
         }
-        // The upload's delete path still names its third rejection so, and the rule is the pure object's.
+        // The upload's delete path still names its third rejection so (a tombstone's and, since 2.2.10, a cancelled single
+        // edit's, restoreRefused), and the rule is the pure object's.
         val settle = squash(code(body("private suspend fun settleDeleteResponse(")))
         assertTrue(settle, settle.contains(
-            "restoreRefusedDelete(account, provider, mapping, androidEventId, op.error ?: \"Proton error code \${op.code}\", syncResult)"
+            "restoreRefused(account, provider, mapping, androidEventId, op.error ?: \"Proton error code \${op.code}\", syncResult, keepRow)"
         ))
         val rule = squash(File("src/main/java/me/proton/sync/calendar/DeletionPassRefusals.kt").readText())
         assertTrue(rule, rule.contains(
@@ -1236,8 +1283,11 @@ class DeletionPassRefusalsTest {
         val all = squash(code(adapter))
         assertEquals(all, 1, count(all, "rejectionReason("))
         assertEquals(all, 2, count(all, "passDeletionGivenUp(account.name, mapping.protonEventId, deleteRefusalReason())"))
-        // The refused deletion's text: its definition, the upload's two refusals (restoreRefusedDelete) and the pass's two.
-        assertEquals(all, 5, count(all, "deleteRefusalReason()"))
+        // The refused deletion's text: its definition, the upload's two refusals (restoreRefusedDelete) and the pass's two,
+        // since 2.2.10 the two refusals of a guest's deleted single edit (guestEditCancelled through settleEditDeletion,
+        // guestEditDeleted), and since the review of B-119 (2.2.10) a single edit cancelled on the phone whose series'
+        // update Proton refused for good (deleteCancelledSingleEdits): it comes back as Proton has it.
+        assertEquals(all, 8, count(all, "deleteRefusalReason()"))
         // The line reads "(no title): " and the text, in the notice's own untranslated format: no string is added or changed.
         val notices = squash(File("src/main/java/me/proton/sync/SyncNotificationHelper.kt").readText())
         assertTrue(notices.contains("context.getString(R.string.notification_events_rejected_line, it.first, it.second)"))

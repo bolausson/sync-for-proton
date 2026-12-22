@@ -35,6 +35,7 @@ import me.proton.sync.contacts.filter.RuleField
 import me.proton.sync.contacts.filter.RuleOp
 import me.proton.sync.contacts.filter.VCardContactView
 import me.proton.sync.databinding.ActivityContactFilterRuleEditorBinding
+import me.proton.sync.recovery.DataRecovery
 import javax.inject.Inject
 
 /**
@@ -57,6 +58,7 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
         binding = ActivityContactFilterRuleEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // Straight after inflation, which is where the toggle groups cut every choice to one line.
@@ -214,6 +216,8 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
             addAll(existing?.values.orEmpty().mapNotNull { RuleField.fromName(it) })
         }
         val fieldSetButton = Button(this)
+        // Labels the dialog shows hyphenate (2.2.10, B-032): this button, the box below and the small headings.
+        LabelHyphenation.set(fieldSetButton)
         fieldSetButton.text = fieldSetLabel(chosenFields)
         fieldSetButton.setOnClickListener {
             pickFields(chosenFields) { fieldSetButton.text = fieldSetLabel(chosenFields) }
@@ -222,6 +226,7 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
         val negateBox = CheckBox(this).apply {
             text = getString(R.string.contact_filter_condition_negate)
             isChecked = existing?.negate == true
+            LabelHyphenation.set(this)
         }
 
         val valueLabel = sectionLabel(getString(R.string.contact_filter_condition_value))
@@ -378,6 +383,7 @@ class ContactFilterRuleEditorActivity : AppCompatActivity() {
         textSize = 12f
         setTextColor(getColor(R.color.sfp_text_faint))
         setPadding(0, 24, 0, 4)
+        LabelHyphenation.set(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

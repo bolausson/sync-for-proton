@@ -1,6 +1,7 @@
 package me.proton.sync.calendar
 
 import kotlinx.coroutines.withTimeoutOrNull
+import me.proton.sync.SecretFields
 import me.proton.sync.api.ProtonApiError
 import me.proton.sync.api.models.CalendarInfo
 import me.proton.sync.api.models.CalendarMember
@@ -32,7 +33,11 @@ internal object DefaultCalendarChoices {
     const val MY_CALENDAR = "My Calendar"
 
     /** One calendar the row offers. [androidCalId] is its mapping's row when the list was loaded, for the log only. */
-    data class Choice(val protonCalendarId: String, val name: String, val androidCalId: Long?)
+    data class Choice(val protonCalendarId: String, val name: String, val androidCalId: Long?) {
+        /** Never the calendar's name, only whether there is one (2.2.10, B-117): its lines name it only with Verbose logging. */
+        override fun toString(): String =
+            "Choice(protonCalendarId=$protonCalendarId, name=${SecretFields.shown(name)}, androidCalId=$androidCalId)"
+    }
 
     /** Why one of the account's calendars is not offered. */
     enum class LeftOut { SHARED, SUBSCRIBED_OR_HOLIDAY, INACTIVE, NOT_OURS }
@@ -274,6 +279,12 @@ internal object DefaultCalendarChoices {
         val nothingSent = earlier.size < MAX_SUPPRESSED && beforeSending(e) && earlier.all(::beforeSending)
         return if (nothingSent) SaveOutcome.Unreachable(detail) else SaveOutcome.Uncertain(detail)
     }
+
+    /**
+     * Whether a request that threw [e] never went out, by the same rule ([classifySaveFailure]): what the deletion of an event
+     * leaves behind goes by it (CalendarSyncAdapter.deletionThrew, 2.2.10, review finding R11-REV-2).
+     */
+    fun nothingSent(e: Exception): Boolean = classifySaveFailure(e) is SaveOutcome.Unreachable
 
     /** A failure that comes before a request is written: no address, no connection, no route, a failed TLS handshake. */
     private fun beforeSending(t: Throwable): Boolean =

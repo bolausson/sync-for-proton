@@ -135,12 +135,18 @@ class BackupSettingsTypeMapTest {
         SyncPreferences.KEY_SUBSCRIPTION_PURCHASE_TOKEN,
         SyncPreferences.KEY_PADDLE_SUB_ID,
         SyncPreferences.KEY_LICENSE_FIRST_FAILED,
+        // When the stored id was last checked (2.2.10, B-010): a restored install checks at once.
+        SyncPreferences.KEY_LICENSE_LAST_CHECK,
         SyncPreferences.KEY_SUBSCRIPTION_PAYMENT_FAILED,
         SyncPreferences.KEY_SUBSCRIPTION_PAUSED,
         SyncPreferences.KEY_SUBSCRIPTION_SUSPENDED,
         SyncPreferences.KEY_SUBSCRIPTION_SCHEDULED_CHANGE,
         SyncPreferences.KEY_SUBSCRIPTION_SCHEDULED_CHANGE_AT,
         SyncPreferences.KEY_LICENSE_CONFIRMED,
+        // That the Play version asked Google Play for the age signal, and when (2.2.10, B-002): a restored phone is a new
+        // install, which has to ask again.
+        SyncPreferences.KEY_AGE_SIGNAL_ASKED,
+        SyncPreferences.KEY_AGE_SIGNAL_LAST_CHECK,
         SyncPreferences.KEY_LOG_FOLDER_URI,
         SyncPreferences.KEY_TZ_OUTDATED_NOTICE_ANSWER,
         SyncPreferences.KEY_TZ_OUTDATED_NOTICE_LAST_SHOWN_MS,
@@ -151,6 +157,8 @@ class BackupSettingsTypeMapTest {
         SyncPreferences.KEY_BACKUP_PASSPHRASE_ENC,
         SyncPreferences.KEY_BACKUP_LAST_RUN_MS,
         SyncPreferences.KEY_BACKUP_LAST_RESULT,
+        // What the last run did, in no language (2.2.10, B-115): the same log as the sentence before it.
+        SyncPreferences.KEY_BACKUP_LAST_OUTCOME,
         SyncPreferences.KEY_BACKUP_LAST_TOTAL,
         // When a scheduled backup was last skipped because Android's automatic sync is off: a log, like the three above.
         SyncPreferences.KEY_BACKUP_LAST_SKIP_MS,
@@ -171,6 +179,8 @@ class BackupSettingsTypeMapTest {
         // debug fixture that must never reach another phone.
         SyncPreferences.primaryCalendarLastKey(account),
         SyncPreferences.debugDefaultCalendarFixtureKey(account),
+        // The own-rows fixture (B-102), a debug fixture as well (registered as the account's own in 2.2.10).
+        SyncPreferences.debugOwnRowsFixtureKey(account),
         // This phone's Android ids of the new events held in shared calendars: meaningless on another phone.
         SyncPreferences.newEventHoldsKey(account),
         "new_event_holds_x",
@@ -179,6 +189,19 @@ class BackupSettingsTypeMapTest {
         SyncPreferences.contactCreateRefusedKey(account),
         SyncPreferences.contactCreateReasonsKey(account),
         SyncPreferences.contactDownloadTooLargeKey(account),
+        // 2.2.10: raw contacts this phone could not remove (B-018), and the Proton ids the name mode has not reached
+        // yet (B-113): about this phone's rows and its last syncs.
+        SyncPreferences.contactRemoveStrikesKey(account),
+        SyncPreferences.contactRemoveNoticedKey(account),
+        SyncPreferences.contactNameReapplyOwedKey(account),
+        // 2.2.10: events this phone could not remove (B-018 for the calendar), failed contact filter removals, and the
+        // removals "Delete from phone" confirmed that the phone has not carried out yet: about this phone's rows.
+        SyncPreferences.eventRemoveStrikesKey(account),
+        SyncPreferences.eventRemoveNoticedKey(account),
+        SyncPreferences.contactFilterRemoveStrikesKey(account),
+        "remote_del_confirmed_contacts_$account",
+        "remote_del_confirmed_calendar_$account",
+        "remote_del_confirmed_contacts_filter_$account",
         // Whether this phone's provider marks a contact as edited when its date is re-spelled: about the device.
         SyncPreferences.contactDateRewriteHaltedKey(account),
         SyncPreferences.contactDateRewriteLateKey(account),

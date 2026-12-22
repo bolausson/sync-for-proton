@@ -18,6 +18,7 @@ import me.proton.sync.account.LoginActivity
 import me.proton.sync.billing.SubscriptionManager
 import me.proton.sync.calendar.EventConflictGuard
 import me.proton.sync.db.SyncDatabase
+import me.proton.sync.recovery.DataRecovery
 import javax.inject.Inject
 import android.content.ContentResolver
 import kotlinx.coroutines.CoroutineScope
@@ -60,8 +61,8 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         super.onCreate()
         // Must precede any network/JCA use: Android 16 (targetSdk 36) drops the
         // platform BC provider and with it the default "BKS" keystore type, which
-        // every OkHttp trust-manager init resolves. The license validate kicked off
-        // by subscriptionManager.connect() below is the first such use.
+        // every OkHttp trust-manager init resolves. The license validate that
+        // subscriptionManager.connect() below can start is the first such use.
         me.proton.sync.crypto.BouncyCastleSetup.ensureInstalled()
         // Before anything reads a setting. A stored value of the wrong type (an edited settings backup
         // restored by an older version) makes every reader of it throw, and several are read below outside
@@ -71,16 +72,37 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         applyVerboseLoggingPref()
         // Tells when the app is left, which hides the subscription card's hidden Remove licence key again.
         registerActivityLifecycleCallbacks(me.proton.sync.settings.HiddenLicenceButton.lifecycleCallbacks)
+        // Android 13 and later: a screen back from Recents after the app ended may still show a language the app has
+        // since left; every screen created again from its saved state is checked and, if so, restarted in the right one
+        // (B-026, 2.2.10: in 2.2.3 the settings screen only).
+        registerActivityLifecycleCallbacks(AppLanguageHandOver.restoredScreens)
+        // A button that spaces its letters shows a label's soft hyphens only where a word needs them, on every screen
+        // (B-032, 2.2.10: each one widened its word in such a button).
+        registerActivityLifecycleCallbacks(me.proton.sync.settings.SoftHyphenViews.screens)
+        // This start could not open the app's data (2.2.10, recovery.DataRecovery; Hilt made the database, or an empty one
+        // in its place, in super.onCreate() above): only what the recovery screen needs starts, and nothing below.
+        if (DataRecovery.active) {
+            startInRecovery(settingsRepair)
+            return
+        }
+        // The Google Play version asks Google Play once for the age signal where a law requires that, some time after a
+        // screen is up (B-002, 2.2.10). Here it only registers for that; the direct version does nothing.
+        me.proton.sync.agesignal.AgeSignal.register(this)
         // Resume the user-chosen file log if it was enabled and the folder grant still holds.
         // This is the only path that writes the log to storage; without it the log lives in
         // memory only and does not survive the process.
         FileLogController.initFromPrefs(this)
-        SyncLog.i(TAG, "${getString(R.string.app_name)} ${getString(R.string.version_label)} starting (verbose=${SyncLog.isVerboseEnabled()})")
-        settingsRepair?.let { SyncLog.w(TAG, it) }
+        logStart(settingsRepair)
+        // The app's data opens (again): the notification of the recovery state goes, if it was in one, and so does the file
+        // of a copy its screen did not finish.
+        me.proton.sync.backup.PhoneCopyFile.cleanUp(this)
+        me.proton.sync.recovery.RecoveryNotice.over(this)
         // Sessions a sign-in left to end that a process did not get to (PendingSessionEnds): an attempt cut short when
         // Android ended the app (the user left for an emailed code or an authenticator app), or an end that failed (no
-        // network) of an attempt, a replaced session or a removed account's. Ended now. The app runs in one process, so
-        // every record left belongs to a process that ended. Off the main thread: it reads encrypted preferences.
+        // network) of an attempt, a replaced session or a removed account's. Ended now. The app runs in one process, so a
+        // sign-in's record left belongs to a process that ended; a removed account's can be this process's own (2.2.10,
+        // B-022: Android starts it to ask the authenticator before a removal), kept while the account still stores its
+        // session (PendingSessionEnds.endLeftovers). Off the main thread: it reads encrypted preferences.
         Thread({
             try {
                 val deps = dagger.hilt.android.EntryPointAccessors.fromApplication(
@@ -108,6 +130,13 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) me.proton.sync.backup.ImportManager.applyPendingLanguage(this)
         AppLanguageHandOver.keepEarlierPick(this)
         AppLanguageHandOver.protect(this)
+        // Debug builds only: the refusal fixture armed before the process ended (B-030, 2.2.10), before any sync can
+        // send a request it answers. Release builds never arm it.
+        if (BuildConfig.DEBUG) {
+            val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+            val armed = me.proton.sync.api.RefusalFixture.restore(prefs)
+            if (armed > 0) SyncLog.w(TAG, "Refusal fixture armed for $armed account(s): its target is refused on the phone")
+        }
         // The field evidence for event times: which tz data java.time uses here, whether it looks stuck,
         // and whether the app may contact tzurl.org ("Update time zones online").
         logTimeZoneSource()
@@ -174,7 +203,9 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         observeSubscriptionForScheduling()
 
         // Connect the subscription backend (Play Billing, or the Paddle licence check in the
-        // direct flavour) so the subscription gate resolves early.
+        // direct flavour) so the subscription gate resolves early. The direct flavour's check asks
+        // its licence proxy at most about once an hour since 2.2.10 (B-010): in between, the stored
+        // state stands, which the observer above has already read.
         subscriptionManager.connect()
 
         val accountManager = AccountManager.get(this)
@@ -184,7 +215,33 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 .map { it.name }
                 .toSet()
 
-            accountSessionManager.removeStaleAccounts(activeNames)
+            // While Android does not know the app's account types (the app was disabled and has just been enabled again), it
+            // lists none of its accounts though it keeps them, so that list shows no removal (2.2.10, B-002's last review).
+            // Through 2.2.9 everything kept of them went at such a start: their settings, filter rules and held questions,
+            // and the rows without which the next sync deletes the address book and makes it again. No account can be added
+            // meanwhile either, so none takes over what a removed one left; the next start with the types known clears it.
+            if (activeNames.isEmpty() && !knowsAccountTypes(accountManager)) {
+                SyncLog.w(TAG, "Android does not know the app's accounts at this start; what is kept of them stays")
+                return@addOnAccountsUpdatedListener
+            }
+
+            val removed = accountSessionManager.removeStaleAccounts(activeNames)
+            // And their unlocked keys, which live in memory for the life of the process (2.2.10, B-022). The app's own
+            // Remove button drops them itself; an account removed in Android's Settings kept them until the app ended.
+            // With them the keys held under any other name that is no account here (2.2.10, B-120 review): a sign-in
+            // typed with another name than the account's (a bare username for its address) left a copy of the keys
+            // under the typed one, and an account given that name later found them and worked with them. The sign-in
+            // screen drops such a copy itself since (account.SignInKeyCopies); this stays the backstop. Each name's own
+            // keys only: those of an account whose name starts with it and a colon stay (KeyManager.clearKeyRing,
+            // crypto.AccountKeyNames; up to the round 7 fixes, dropping "work" closed the rings of "work:team" too).
+            try {
+                val keys = keyManager()
+                val unowned = (removed + keys.accountNames()) - activeNames
+                unowned.forEach { SyncUtils.forgetKeys(keys, it) }
+                if (unowned.isNotEmpty()) SyncLog.i(TAG, "Dropped the unlocked keys of ${unowned.size} name(s) that are no account here")
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Could not drop the keys of a removed account: ${e.javaClass.simpleName}")
+            }
 
             // Remove orphaned address book accounts whose parent was removed.
             // Match by EXTRA_PARENT_ACCOUNT_NAME (set at login): the ab-account.name mirrors the
@@ -225,6 +282,39 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
     }
 
     /**
+     * The rest of a start in the recovery state (2.2.10, recovery.DataRecovery), whose data does not open: what its screen
+     * needs, the crypto provider, the stored settings' types and the screens' callbacks being up already. The log (its
+     * file only where the user keeps one), the file of a copy the last start did not finish, removed, the language of the
+     * screens, the notification channels, and the count of the screens on display. Nothing else of a normal start: no
+     * schedule, no licence check, no clean-up of accounts, rows or settings, no session ended on Proton, no migration, and
+     * the database is never read. The language steps are those of [onCreate], which says what each is for.
+     */
+    private fun startInRecovery(settingsRepair: String?) {
+        registerActivityLifecycleCallbacks(DataRecovery.screens)
+        FileLogController.initFromPrefs(this)
+        logStart(settingsRepair)
+        SyncLog.w(TAG, "The app's data does not open at this start (${DataRecovery.reason}): only the recovery screen is there")
+        me.proton.sync.backup.PhoneCopyFile.cleanUp(this)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) me.proton.sync.backup.ImportManager.applyPendingLanguage(this)
+        AppLanguageHandOver.keepEarlierPick(this)
+        AppLanguageHandOver.protect(this)
+        createNotificationChannel()
+    }
+
+    /** The first lines of every start's log. [settingsRepair]: what [repairSettingTypes] did, if anything. */
+    private fun logStart(settingsRepair: String?) {
+        SyncLog.i(TAG, "${getString(R.string.app_name)} ${getString(R.string.version_label)} starting (verbose=${SyncLog.isVerboseEnabled()})")
+        settingsRepair?.let { SyncLog.w(TAG, it) }
+    }
+
+    /** Whether Android knows both account types of the app; false when it cannot be asked. */
+    private fun knowsAccountTypes(accountManager: AccountManager): Boolean = try {
+        accountManager.authenticatorTypes.map { it.type }.containsAll(listOf(ACCOUNT_TYPE, ACCOUNT_TYPE_ADDRESS_BOOK))
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
      * One-shot migration: rename parent Proton accounts whose name still equals the user-chosen
      * alias to the email-shaped `proton_username` form, so that the Settings → Manage accounts
      * list is consistent with the address-book accounts (which were renamed in v1.3.79). This
@@ -245,8 +335,9 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
      *  6. Update the linked address-book account's EXTRA_PARENT_ACCOUNT_NAME.
      *  7. Re-arm calendar sync settings (setIsSyncable / setSyncAutomatically / SyncUtils.applyPeriodicSync),
      *     and move the old name's scheduled work to the new name.
-     *  8. Drop the in-memory session for the old name from AccountSessionManager.
-     *  9. Remove the old parent account.
+     *  8. Remove the old parent account.
+     *  9. Drop the old name's in-memory session from AccountSessionManager, then its unlocked keys (2.2.10, B-120
+     *     review), as every removal does. The new name starts without either: any held under it belong to no account.
      */
     private fun migrateParentAccountNames() {
         val am = AccountManager.get(this)
@@ -278,7 +369,10 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
      *
      * Re-points every place the account name appears: Room tables, CalendarContract,
      * SharedPreferences, the linked address-book account's parent link, and the
-     * AccountSessionManager cache. Then drops the old AccountManager record.
+     * AccountSessionManager cache. Then drops the old AccountManager record, and the old
+     * name's session and unlocked keys in memory (2.2.10, B-120 review: the keys stayed
+     * there until the app ended, and an account renamed to that name within half an hour
+     * found them fresh and wrote its contact cards with the former account's key).
      *
      * Used both by [migrateParentAccountNames] (the v1.3.80 one-shot upgrade of bare
      * canonical usernames) and by the in-app Display Name editor in
@@ -290,6 +384,12 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
     fun renameParentAccount(oldParent: Account, desired: String): Boolean {
         val am = AccountManager.get(this)
         if (desired == oldParent.name) return true
+        // No colon in a new name (2.2.10, AccountIdentity.hasKeySeparator): the Display name dialog says so before it gets
+        // here, and the start-up migration's names (a Proton sign-in name) never hold one.
+        if (me.proton.sync.account.AccountIdentity.hasKeySeparator(desired)) {
+            SyncLog.w(TAG, "Parent rename: a name with a colon is refused; the account keeps its name")
+            return false
+        }
         if (am.getAccountsByType(ACCOUNT_TYPE).any { it.name == desired }) {
             SyncLog.i(TAG, "Parent rename: target $desired already exists, removing legacy ${oldParent.name}")
             am.removeAccountExplicitly(oldParent)
@@ -313,6 +413,12 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         for (protonEventId in EventConflictGuard.heldIds(this, oldParent.name)) {
             SyncNotificationHelper.cancelEventConflict(this, oldParent.name, protonEventId)
         }
+        // And the calendar's question about a large deletion made on the phone (2.2.10, review finding R2-CNP-5 of the
+        // round-2 merge; BulkDeletionGuard, B-020): its id and its buttons name the old account, while its state moves with
+        // the bulk_del_ keys. Left up, Keep asked a restore and a sync for an account that no longer exists, Delete confirmed
+        // nothing, and the next calendar sync posted a second prompt under the new name. That sync posts it again from the
+        // moved state.
+        SyncNotificationHelper.cancelBulkDeletionPrompt(this, oldParent.name)
         // And the prompts about new events held in shared calendars, and their summary, for the same reason: their key
         // moves with the preferences, the Android ids do not change, and the next sync posts them under the new name.
         val prefsForHolds = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
@@ -327,10 +433,35 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             SyncNotificationHelper.cancelContactDeletionsRefused(this, oldParent.name)
             me.proton.sync.contacts.ContactDeletionFailures.forgetNoticed(prefsForHolds, oldParent.name)
         }
+        // The same for the lasting notice of contacts this phone could not remove (contacts.ContactRemovalFailures, B-018).
+        if (SyncNotificationHelper.isContactRemovalsFailedShown(this, oldParent.name)) {
+            SyncNotificationHelper.cancelContactRemovalsFailed(this, oldParent.name)
+            me.proton.sync.contacts.ContactRemovalFailures.forgetNoticed(prefsForHolds, oldParent.name)
+        }
         // The same for the lasting notice of event deletions Proton refused (calendar.EventDeletionFailures).
         if (SyncNotificationHelper.isEventDeletionsRefusedShown(this, oldParent.name)) {
             SyncNotificationHelper.cancelEventDeletionsRefused(this, oldParent.name)
             me.proton.sync.calendar.EventDeletionFailures.forgetNoticed(prefsForHolds, oldParent.name)
+        }
+        // And for that of events the calendar download gave up on (calendar.EventDownloadFailures, 2.2.10, B-017).
+        if (SyncNotificationHelper.isEventDownloadsFailedShown(this, oldParent.name)) {
+            SyncNotificationHelper.cancelEventDownloadsFailed(this, oldParent.name)
+            me.proton.sync.calendar.EventDownloadFailures.forgetNoticed(prefsForHolds, oldParent.name)
+        }
+        // And for that of events this phone could not remove (calendar.EventRemovalFailures, 2.2.10, B-018).
+        if (SyncNotificationHelper.isEventRemovalsFailedShown(this, oldParent.name)) {
+            SyncNotificationHelper.cancelEventRemovalsFailed(this, oldParent.name)
+            me.proton.sync.calendar.EventRemovalFailures.forgetNoticed(prefsForHolds, oldParent.name)
+        }
+        // And for those of contact edits and event uploads that did not reach Proton (2.2.10: contacts.ContactEditRefusals,
+        // calendar.EventUploadRefusals).
+        if (SyncNotificationHelper.isContactEditsRefusedShown(this, oldParent.name)) {
+            SyncNotificationHelper.cancelContactEditsRefused(this, oldParent.name)
+            me.proton.sync.contacts.ContactEditRefusals.forgetNoticed(prefsForHolds, oldParent.name)
+        }
+        if (SyncNotificationHelper.isEventUploadsRefusedShown(this, oldParent.name)) {
+            SyncNotificationHelper.cancelEventUploadsRefused(this, oldParent.name)
+            me.proton.sync.calendar.EventUploadRefusals.forgetNoticed(prefsForHolds, oldParent.name)
         }
         // And the older contacts notices, refused new contacts and contacts too large, whose ids carry the name too:
         // neither comes back by itself, so one showing is marked, and the mark, moving with the preferences, makes the
@@ -347,7 +478,16 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 prefsForHolds, oldParent.name, me.proton.sync.contacts.ContactNoticeReposts.Notice.TOO_LARGE
             )
         }
+        // And the contacts' collision prompts, posted under a tag naming the account (2.2.10, SH-1): answered after the
+        // rename, one names an account that no longer exists, and its answer is not stored. The answers already given move
+        // with the preferences, and the next contacts sync asks again under the new name about each collision still open.
+        me.proton.sync.contacts.ContactConflictPrompts.cancelForAccount(this, oldParent.name)
         return try {
+            // The new name starts with no session and no keys in memory (2.2.10, B-120 review). No account has it, so
+            // whatever is held under it belongs to none: the keys of a sign-in typed with that name, those of an account
+            // removed in Android's Settings that the accounts listener has not reached yet. Its first sync unlocks the
+            // moved account's own from the stored session.
+            forgetSessionAndKeys(desired)
             val newParent = Account(desired, ACCOUNT_TYPE)
             if (!am.addAccountExplicitly(newParent, null, null)) {
                 SyncLog.w(TAG, "Parent rename: could not add $desired, leaving ${oldParent.name} in place")
@@ -388,8 +528,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             )
             SyncLog.i(TAG, "Parent rename: re-pointed $calsUpdated calendar(s)")
 
-            // SharedPreferences — every key built by SyncPreferences ends with `_$accountName`
-            // or contains `_${accountName}_`. Rename all matching keys atomically.
+            // SharedPreferences: every key of the account, by its prefix, in one edit (renameAccountInPrefs).
             renameAccountInPrefs(oldParent.name, desired)
 
             // The "sign in again" notification is posted under the account's name: whichever one is up (its reason moved
@@ -416,11 +555,15 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             // The preferences were renamed above, so this reads the account's own interval.
             SyncUtils.applyPeriodicSync(this, newParent, SyncConstants.AUTHORITY_CALENDAR, desired)
 
-            // The in-memory session map is keyed by name; drop the old key so the next
-            // getSession() rebuilds from AccountManager under the new name.
-            accountSessionManager.removeSession(oldParent.name)
-
             am.removeAccountExplicitly(oldParent)
+            // The in-memory session map is keyed by name; drop the old key so the next
+            // getSession() rebuilds from AccountManager under the new name. Once the old account is
+            // gone, so no sync reads its session back in, and then its unlocked keys (2.2.10, B-120
+            // review): the accounts listener dropped keys only with a session it still held, which
+            // this had taken away, so they stayed in memory, unwiped, until the app ended. An account
+            // renamed to the old name within half an hour found them fresh, skipped its own unlock,
+            // and encrypted and signed its contact cards with the former account's user key.
+            forgetSessionAndKeys(oldParent.name)
             // Work names derive from the account name, and once renameAccountInPrefs has moved the
             // keys, forgetRemovedAccounts can no longer find the old name: its watchdogs ran for ever
             // against an account that does not exist, and the new name had none until the next start.
@@ -435,22 +578,55 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         }
     }
 
+    /** The app's KeyManager, through the Hilt entry point: the Application is not injected with it. */
+    private fun keyManager(): me.proton.sync.crypto.KeyManager = dagger.hilt.android.EntryPointAccessors.fromApplication(
+        this, me.proton.sync.backup.BackupDependenciesEntryPoint::class.java
+    ).keyManager()
+
+    /**
+     * [accountName]'s session in memory, then its unlocked keys (SyncUtils.forgetKeys), dropped for a name that is no
+     * account (2.2.10, B-120 review): the session first, as in every removal, so a sync waiting for the keys reads none and
+     * makes none (SignedInUnlock). A failure to reach the keys is logged, never thrown: [renameParentAccount] has moved the
+     * account by then and must not report the rename as failed.
+     */
+    private fun forgetSessionAndKeys(accountName: String) {
+        accountSessionManager.removeSession(accountName)
+        try {
+            SyncUtils.forgetKeys(keyManager(), accountName)
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not drop the keys held under a renamed account's name: ${e.javaClass.simpleName}")
+        }
+    }
+
     /**
      * Drops per-account preferences and scheduled work for accounts that no longer exist.
      *
      * Only names this app owns are considered: the key convention is `<setting>_<accountName>`, so
      * a name is taken from the suffix of a key we recognise (SyncPreferences.ACCOUNT_SCOPED_PREFIXES)
      * and removed only when AccountManager no longer lists it under any reading of the key
-     * (SyncPreferences.keysOfRemovedAccounts). Anything unrecognised is left alone.
+     * (SyncPreferences.keysOfRemovedAccounts). Since 2.2.10 also a key whose account name comes before a calendar's or
+     * a contact's id, when no account that exists can own it (SyncPreferences.idKeysOfRemovedAccounts), and the contacts'
+     * collision prompts of the accounts that are gone (contacts.ContactConflictPrompts). Anything unrecognised is left
+     * alone.
      */
     private fun forgetRemovedAccounts(activeNames: Set<String>) {
+        // The contacts' collision prompts of every account that is gone (2.2.10, SH-1), whatever keys it left: ongoing,
+        // one stayed up after its account was removed, and answered once the account was signed in again under the same
+        // name, it gave that account the answer to its previous life's question. Their answers go below, with the keys
+        // whose account name comes before a contact's id (SyncPreferences.idKeysOfRemovedAccounts).
+        val prompts = me.proton.sync.contacts.ContactConflictPrompts.cancelForRemovedAccounts(this, activeNames)
+        if (prompts > 0) SyncLog.i(TAG, "Took down $prompts contact collision prompt(s) of removed account(s)")
         try {
             val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
             val removed = SyncPreferences.keysOfRemovedAccounts(prefs.all.keys, activeNames)
-            if (removed.isEmpty()) return
+            // And the keys whose account name is followed by a calendar's or a contact's id (2.2.10), which a re-added
+            // account of the same name took over: no prefix reads them, so they go by the names that exist.
+            val idKeys = SyncPreferences.idKeysOfRemovedAccounts(prefs.all.keys, activeNames)
+            if (removed.isEmpty() && idKeys.isEmpty()) return
             val stale = LinkedHashSet(removed.values)
             val edit = prefs.edit()
             for (key in removed.keys) edit.remove(key)
+            for (key in idKeys) edit.remove(key)
             // Read before the keys go, because the prompts are keyed by account name and event id and
             // there is nothing left to name them by afterwards.
             val strandedPrompts = stale.associateWith { EventConflictGuard.heldIds(this, it) }
@@ -482,34 +658,50 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 SyncNotificationHelper.cancelNewEventHoldSummary(this, name)
                 // And the lasting notice of its refused contact deletions: their counts went with its prefixes.
                 SyncNotificationHelper.cancelContactDeletionsRefused(this, name)
+                // And that of the contacts its phone could not remove (B-018), whose counts went the same way.
+                SyncNotificationHelper.cancelContactRemovalsFailed(this, name)
                 // And that of its refused event deletions, and its older contacts notices, whose lists went the same way.
                 SyncNotificationHelper.cancelEventDeletionsRefused(this, name)
+                // And that of the events its calendar download gave up on (2.2.10, B-017), whose counts went the same way.
+                SyncNotificationHelper.cancelEventDownloadsFailed(this, name)
+                // And that of the events its phone could not remove (2.2.10, B-018), whose counts went the same way.
+                SyncNotificationHelper.cancelEventRemovalsFailed(this, name)
+                // And those of its contact edits and event uploads that did not reach Proton (2.2.10), the same way.
+                SyncNotificationHelper.cancelContactEditsRefused(this, name)
+                SyncNotificationHelper.cancelEventUploadsRefused(this, name)
                 SyncNotificationHelper.cancelContactsRejected(this, name)
                 SyncNotificationHelper.cancelContactsTooLarge(this, name)
                 // And its "sign in again" notification, which names an account that no longer exists.
                 cancelReLoginNotification(this, name)
             }
-            SyncLog.i(TAG, "Forgot settings and scheduled work for removed account(s): ${stale.joinToString()}")
+            if (stale.isNotEmpty()) SyncLog.i(TAG, "Forgot settings and scheduled work for removed account(s): ${stale.joinToString()}")
+            if (idKeys.isNotEmpty()) SyncLog.i(TAG, "Forgot ${idKeys.size} calendar or contact key(s) of removed account(s)")
         } catch (e: Exception) {
             SyncLog.w(TAG, "Could not clean up preferences for removed accounts: ${e.javaClass.simpleName}")
         }
     }
 
     /**
-     * Renames every SharedPreferences key whose tail or middle token equals [oldName] so it
-     * uses [newName] instead. SyncPreferences keys are always `prefix_$accountName` or
-     * `prefix_${accountName}_suffix`, so we match against `_oldName` followed by `_` or
-     * end-of-string. Account-name regex meta-chars are escaped defensively.
+     * Moves every SharedPreferences key of the account [oldName] to [newName]: those its removal
+     * reads as its own, by their prefix (SyncPreferences.renamedAccountKey). Since 2.2.10 (review
+     * finding R7-ACC-REV-1) only those: every key with an `_<oldName>` token moved until then, the
+     * keys of an account called "work_personal" or "my_work" with those of "work", and they were
+     * deleted for good at the next start as the keys of no account. This app's accounts on the
+     * phone are read here, so a key that one of them owns stays with it.
      */
     private fun renameAccountInPrefs(oldName: String, newName: String) {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
-        val all = prefs.all
+        val names = AccountManager.get(this).getAccountsByType(ACCOUNT_TYPE).map { it.name }
+        // Never a device-wide key, nor another account's (SyncPreferences.DEVICE_WIDE_KEYS, renamedAccountKey).
+        val moves = prefs.all.mapNotNull { (key, value) ->
+            SyncPreferences.renamedAccountKey(key, oldName, newName, names)?.let { Triple(key, it, value) }
+        }
         val edit = prefs.edit()
-        var renamed = 0
-        for ((key, value) in all) {
-            // Never a device-wide key: an account called "updates" would otherwise carry off
-            // "online_timezone_updates_enabled" (SyncPreferences.DEVICE_WIDE_KEYS).
-            val newKey = SyncPreferences.renamedAccountKey(key, oldName, newName) ?: continue
+        // Every old key removed before any new one is written: in one edit the last change of a key wins, so a key moved
+        // to the name another of the account's keys had (a calendar id that starts with the rest of the new name) is
+        // never removed again by that key's own move, whatever order the keys come in.
+        for ((key, _, _) in moves) edit.remove(key)
+        for ((_, newKey, value) in moves) {
             when (value) {
                 is String -> edit.putString(newKey, value)
                 is Boolean -> edit.putBoolean(newKey, value)
@@ -518,11 +710,9 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 is Float -> edit.putFloat(newKey, value)
                 is Set<*> -> @Suppress("UNCHECKED_CAST") edit.putStringSet(newKey, value as Set<String>)
             }
-            edit.remove(key)
-            renamed++
         }
         edit.apply()
-        if (renamed > 0) SyncLog.i(TAG, "Parent migration: renamed $renamed pref key(s)")
+        if (moves.isNotEmpty()) SyncLog.i(TAG, "Parent migration: renamed ${moves.size} pref key(s)")
     }
 
     /**

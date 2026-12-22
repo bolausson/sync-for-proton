@@ -3,7 +3,9 @@ package me.proton.sync.api
 import android.content.Context
 import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
+import me.proton.sync.LogNames
 import me.proton.sync.ProtonSyncApp
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.account.AccountSession
 import me.proton.sync.api.models.Fido2Info
@@ -14,6 +16,7 @@ import me.proton.sync.api.models.TwoFactorRequest
 import me.proton.sync.api.models.UserInfo
 import me.proton.sync.crypto.KeyManager
 import me.proton.sync.crypto.SrpCrypto
+import me.proton.sync.crypto.SrpParameterCheck
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,7 +41,11 @@ class SrpAuthHandler @Inject constructor(
         val session: AccountSession,
         val requires2FA: Boolean,
         val password: String // Kept temporarily for key derivation after 2FA
-    )
+    ) {
+        /** Never the password (2.2.10, found with B-023): a data class prints it; the session hides its own secrets. */
+        override fun toString(): String =
+            "LoginResult(session=$session, requires2FA=$requires2FA, password=${SecretFields.shown(password)})"
+    }
 
     /**
      * Proton asked for a human verification (Code 9001) on [target], the request that got it: the sign-in screen
@@ -80,7 +87,8 @@ class SrpAuthHandler @Inject constructor(
             )
         }
 
-        // Step 2: Compute SRP proofs (after checking that Proton signed the modulus)
+        // Step 2: Compute SRP proofs (after checking that Proton signed the modulus, and since 2.2.10 go-srp's checks
+        // on the modulus and the server ephemeral)
         val proofs = try {
             SrpCrypto.generateSrpProofs(
                 password = password,
@@ -92,6 +100,11 @@ class SrpAuthHandler @Inject constructor(
         } catch (e: SrpCrypto.UnsignedModulusException) {
             SyncLog.e(TAG, "Sign-in stopped before any proof was sent: ${e.message}")
             throw AuthException("Modulus signature verification failed - possible MITM attack", e, untrustedServer = true)
+        } catch (e: SrpParameterCheck.RefusedException) {
+            // 2.2.10 (B-043): the same stop as an unsigned modulus. The server ephemeral is not signed, so a value out
+            // of range says the answer may not be Proton's, and the screen says so (SignInErrors.Kind.UNTRUSTED_SERVER).
+            SyncLog.e(TAG, "Sign-in stopped before any proof was sent: ${e.message}")
+            throw AuthException("SRP parameters failed go-srp's checks - possible MITM attack", e, untrustedServer = true)
         }
 
         val clientEphemeralB64 = Base64.encodeToString(proofs.clientEphemeral, Base64.NO_WRAP)
@@ -147,7 +160,8 @@ class SrpAuthHandler @Inject constructor(
         )
         // Separate line, and only when there is something to say: the bitmask cannot
         // distinguish a hardware key from a passkey, but the account holder named each key
-        // in Proton's settings, and that name is the most reliable signal available.
+        // in Proton's settings, and that name is the most reliable signal available. The
+        // names only with Verbose logging on (LogNames, 2.2.10), like every name people chose.
         describeFido2Keys(auth.twoFactor?.fido2)?.let { SyncLog.i(TAG, it) }
 
         val session = AccountSession(
@@ -178,8 +192,10 @@ class SrpAuthHandler @Inject constructor(
 
     /**
      * Read-only probe behind the srp_modulus debug command: the first step of a sign-in for
-     * [username] (auth info), and the modulus signature check that [login] makes next. No proof is
-     * computed or sent. Returns a line for the log, without the username.
+     * [username] (auth info), and the checks that [login] makes next: the modulus signature, and
+     * since 2.2.10 (B-043) go-srp's checks on the modulus and the server ephemeral, timed, as the
+     * place to see their cost on a phone. No proof is computed or sent. Returns a line for the log,
+     * without the username.
      */
     suspend fun probeModulus(username: String): String {
         val response = apiClient.getAuthInfo(null, mapOf("Username" to username, "Intent" to "Proton"))
@@ -190,10 +206,19 @@ class SrpAuthHandler @Inject constructor(
                 (if (info != null) " (Code ${info.code})" else response.protonErrorSuffix())
         }
         return try {
-            "modulus signature verified with Proton's modulus key (${SrpCrypto.readSignedModulus(info.modulus).size} bytes)"
+            val modulus = SrpCrypto.readSignedModulus(info.modulus)
+            val started = System.nanoTime()
+            SrpCrypto.checkParameters(modulus, Base64.decode(info.serverEphemeral, Base64.DEFAULT))
+            val millis = (System.nanoTime() - started) / 1_000_000
+            "modulus signature verified with Proton's modulus key (${modulus.size} bytes); " +
+                "go-srp's parameter checks passed in $millis ms"
         } catch (e: SrpCrypto.UnsignedModulusException) {
             "modulus REFUSED: ${e.message}"
-        } catch (e: Exception) { // the pinned key not loading (a rotation gone wrong): keep GopenPGP's reason
+        } catch (e: SrpParameterCheck.RefusedException) {
+            "parameters REFUSED: ${e.message}"
+        } catch (e: Exception) {
+            // The pinned key not loading (a rotation gone wrong): keep GopenPGP's reason. Or a server ephemeral that is
+            // not base64.
             "modulus check failed: ${e.javaClass.simpleName}: ${e.message}"
         }
     }
@@ -377,6 +402,10 @@ class SrpAuthHandler @Inject constructor(
                     throw e
                 } catch (e: AuthException) {
                     throw e // a verification page that is not Proton's, or a refused verification
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // The sign-in screen closed (or was recreated): the read stops here rather than going on to unlock the
+                    // keys with the auth salt (2.2.10, review finding R6-1).
+                    throw e
                 } catch (e: Exception) {
                     SyncLog.w(TAG, "Failed to fetch key salts, using auth keySalt", e)
                     saltSource = "auth-keySalt-on-exception"
@@ -443,8 +472,9 @@ class SrpAuthHandler @Inject constructor(
                     )
                 }
 
-                // Fetch address keys and unlock them so contact decryption works.
-                // Contacts are encrypted to the address key, not the primary user key.
+                // Fetch address keys and unlock them so calendar passphrases and invitations decrypt: those are
+                // encrypted to the address keys. Contacts are not: Proton encrypts and signs them with the primary user
+                // key (WebClients useSaveVCardContact.tsx; corrected in 2.2.10, B-120, this said the address key).
                 try {
                     val addressesResponse = apiClient.getAddresses(session.accountName, owner)
                     if (addressesResponse.isSuccessful) {
@@ -465,7 +495,7 @@ class SrpAuthHandler @Inject constructor(
                         }
                     } else {
                         val errorBody = try { addressesResponse.errorBody()?.string() } catch (_: Exception) { null }
-                        // Without the address keys no contact decrypts: a verification asked for here is answered on
+                        // Without the address keys no calendar decrypts: a verification asked for here is answered on
                         // the sign-in screen too, instead of a sign-in that "succeeds" and then never syncs.
                         if (errorBody != null) checkForCaptcha(errorBody, addressesResponse.raw().request)
                         // Proton refused the verification this request carried (its retry after a CAPTCHA): the
@@ -479,6 +509,10 @@ class SrpAuthHandler @Inject constructor(
                     throw e
                 } catch (e: AuthException) {
                     throw e // a verification page that is not Proton's, or a refused verification
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // As for the key salts: a cancelled read stops, and the sign-in screen drops what it unlocked so far
+                    // (LoginActivity.finishLogin, SignInKeyCopies.dropAfterCancelledReads).
+                    throw e
                 } catch (e: Exception) {
                     SyncLog.w(TAG, "Failed to fetch/unlock address keys for ${session.accountName}", e)
                 }
@@ -496,8 +530,9 @@ class SrpAuthHandler @Inject constructor(
      * [message], which stays technical and is meant for the log ([me.proton.sync.account.SignInErrors]).
      *
      * [httpStatus] and [protonCode] are null when the step never got that far. [untrustedServer]
-     * means a modulus, server-proof or verification-URL check failed, so the answer may not have
-     * come from Proton at all.
+     * means a check on an answer failed, so it may not have come from Proton at all: the modulus
+     * signature, since 2.2.10 (B-043) go-srp's checks on the modulus, the server ephemeral and the
+     * multiplier ([me.proton.sync.crypto.SrpParameterCheck]), the server proof, or a verification URL.
      */
     class AuthException(
         message: String,
@@ -562,26 +597,6 @@ class SrpAuthHandler @Inject constructor(
         if (mask and TWO_FACTOR_FIDO2 != 0) methods += "FIDO2"
         if (mask and (TWO_FACTOR_TOTP or TWO_FACTOR_FIDO2).inv() != 0) methods += "unknown"
         return "${methods.joinToString("+")} (mask=$mask)"
-    }
-
-    /**
-     * Summary of the registered security keys, or null when the account has none.
-     *
-     * Answers the question the bitmask cannot: a YubiKey and a phone passkey both set the
-     * FIDO2 bit, so `twoFactor=FIDO2` alone never says which is in play. The names come
-     * from the account holder, and [RegisteredKey.attestationFormat] corroborates them
-     * (`apple` and `android-key` indicate a platform passkey, `packed` typically a hardware
-     * key). Credential IDs are never logged.
-     */
-    private fun describeFido2Keys(info: Fido2Info?): String? {
-        val keys = info?.registeredKeys.orEmpty()
-        if (keys.isEmpty()) return null
-        val described = keys.joinToString(", ") { key ->
-            val name = key.name?.takeIf { it.isNotBlank() } ?: "unnamed"
-            val format = key.attestationFormat?.takeIf { it.isNotBlank() }
-            if (format != null) "$name [$format]" else name
-        }
-        return "Security keys registered: ${keys.size} ($described)"
     }
 
     /**
@@ -697,6 +712,36 @@ class SrpAuthHandler @Inject constructor(
          * while staying above ordinary network latency.
          */
         private const val CLOCK_SKEW_WARN_SECONDS = 20
+
+        /**
+         * Summary of the registered security keys, or null when the account has none.
+         *
+         * Answers the question the bitmask cannot: a YubiKey and a phone passkey both set the
+         * FIDO2 bit, so `twoFactor=FIDO2` alone never says which is in play. The names come
+         * from the account holder, and [RegisteredKey.attestationFormat] corroborates them
+         * (`packed` typically a hardware key; most passkey providers attest with `none`, not
+         * `apple` or `android-key`). Credential IDs are never logged.
+         *
+         * A key's name only while [named], which is while Verbose logging is on (LogNames, 2.2.10):
+         * people name their keys as they like, often after themselves or their devices, and the log
+         * goes into Send report. Otherwise each key is "named" or "unnamed", which keeps the count
+         * and the formats, the part that tells a hardware key from a passkey without the names.
+         */
+        internal fun describeFido2Keys(info: Fido2Info?, named: Boolean = LogNames.shown()): String? {
+            val keys = info?.registeredKeys.orEmpty()
+            if (keys.isEmpty()) return null
+            val described = keys.joinToString(", ") { key ->
+                val given = key.name?.takeIf { it.isNotBlank() }
+                val name = when {
+                    given == null -> "unnamed"
+                    named -> given
+                    else -> "named"
+                }
+                val format = key.attestationFormat?.takeIf { it.isNotBlank() }
+                if (format != null) "$name [$format]" else name
+            }
+            return "Security keys registered: ${keys.size} ($described)"
+        }
     }
 }
 

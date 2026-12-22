@@ -576,10 +576,12 @@ class ContactDateRewriteTest {
     }
 
     @Test
-    fun `the upload still sends Proton the dates without dashes`() {
-        val flat = code(lines("contacts/ContactsSyncAdapter.kt"))
-        assertEquals(2, count(flat, """text.replace("-", "").replace("/", "").take(8)"""))
-        assertEquals(2, count(flat, """normalized.length == 8 && normalized.all { it.isDigit() }"""))
+    fun `the upload reads a birthday and an anniversary through ContactDates, whichever way the phone spells it`() {
+        val flat = code(lines("contacts/PhoneFields.kt"))
+        assertEquals(1, count(flat, "val day = ContactDates.day(date) val text = ContactDates.digits(date)"))
+        assertEquals(1, count(flat, "Event.TYPE_BIRTHDAY -> card.birthday = day?.let { ezvcard.property.Birthday(it) } ?: ezvcard.property.Birthday(text)"))
+        assertEquals(1, count(flat, "Event.TYPE_ANNIVERSARY -> card.anniversary = day?.let { ezvcard.property.Anniversary(it) } ?: ezvcard.property.Anniversary(text)"))
+        assertEquals(0, count(code(lines("contacts/ContactsSyncAdapter.kt")), "vCard.birthday ="))
     }
 
     @Test

@@ -55,12 +55,17 @@ class CustomRangeSyncTest {
         // A phone that syncs once a day (Manual only, or every 24 hours) makes every run the day's first: under the
         // skip alone the opt-in poll would never run there.
         val quiet = src.indexOf("                if (quiet) {\n")
-        val poll = src.indexOf("checkAttendeeStatusChanges(account, provider, calInfo, calDisplayName)")
+        val poll = src.indexOf("checkAttendeeStatusChanges(account, provider, calInfo, calLogName)")
         val skip = src.indexOf("                if (wouldSkip) {\n")
         assertTrue(quiet in 0 until poll)
         assertTrue(poll < skip)
-        assertTrue(src.contains("val quiet = unchanged &&\n                    RemoteDeletionGuard.pendingCount(context, RemoteDeletionGuard.TYPE_CALENDAR, account.name) == 0"))
-        assertEquals(1, Regex("checkAttendeeStatusChanges\\(account, provider, calInfo, calDisplayName\\)").findAll(src).count())
+        assertTrue(src.contains("val quiet = unchanged &&\n                    RemoteDeletionGuard.unsettledCount(context, RemoteDeletionGuard.TYPE_CALENDAR, account.name) == 0"))
+        // A held question still vetoes the skip, and since 2.2.10 so does a confirmed removal not given up yet.
+        val guard = File("src/main/java/me/proton/sync/RemoteDeletionGuard.kt").readText().replace("\r\n", "\n")
+        val unsettled = guard.substringAfter("internal fun unsettledCount(").substringBefore("\n    }\n")
+        assertTrue(unsettled, unsettled.contains("return pendingCount(p, t, a) + active"))
+        assertTrue(unsettled, unsettled.contains("me.proton.sync.calendar.EventRemovalFailures.notGivenUp(p, a, confirmed).size"))
+        assertEquals(1, Regex("checkAttendeeStatusChanges\\(account, provider, calInfo, calLogName\\)").findAll(src).count())
     }
 
     @Test

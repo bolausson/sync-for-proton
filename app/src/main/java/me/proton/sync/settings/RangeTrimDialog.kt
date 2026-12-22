@@ -147,7 +147,7 @@ internal class RangeTrimDialog(private val activity: AppCompatActivity, private 
     }
 
     private fun days(prefs: SharedPreferences, key: String, default: Long) =
-        SyncPreferences.getStringOrDefault(prefs, key, "$default").toLongOrNull() ?: default
+        SyncPreferences.calendarRangeDays(prefs.getString(key, null), default)
 
     private suspend fun load(account: Account, past: Long, future: Long): Loaded? {
         if (activity.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return null

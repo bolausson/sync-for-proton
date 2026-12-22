@@ -48,6 +48,21 @@ class LocalEventOriginTest {
     }
 
     @Test
+    fun `a line that counts rows by their writers names the apps only with Verbose logging`() {
+        // The full re-sync's settle line (FullResyncCalendar.settle; 2.2.10, found with B-117) named them always.
+        val own = "me.proton.sync"
+        assertEquals("com.example.booking", LocalEventOrigin.writersKey("com.example.booking", own))
+        assertEquals("me.proton.sync, com.example.calendar", LocalEventOrigin.writersKey("me.proton.sync,com.example.calendar", own))
+        SyncLog.setVerboseEnabled(false)
+        assertEquals("another app", LocalEventOrigin.writersKey("com.example.booking", own))
+        assertEquals("another app", LocalEventOrigin.writersKey("me.proton.sync,com.example.calendar", own))
+        assertEquals("this app", LocalEventOrigin.writersKey(" me.proton.sync ", own))
+        assertEquals("none", LocalEventOrigin.writersKey(null, own))
+        assertEquals("none", LocalEventOrigin.writersKey(" , ", own))
+        assertEquals("com.example.booking", LocalEventOrigin.writersKey("com.example.booking", own, named = true))
+    }
+
+    @Test
     fun `one package`() {
         assertEquals(
             "Local event 4655 (new, written by com.example.booking) in 'Team'; uploading to Proton",

@@ -90,6 +90,8 @@ class AccountNameTagTest {
         // The calls a sign-in makes after the password name the account and carry the screen as well: they go out with
         // the screen's own attempt (SignInOwner.session), never the account's session.
         val afterPassword = setOf("submitTwoFactor", "getUser", "getKeySalts", "getAddresses")
+        // An event's create says that it goes out once (SendOnce, 2.2.10, round 12).
+        val once = "createCalendarEvent"
         for (m in endpoints) {
             val tagged = m.parameterAnnotations.indices.filter { i -> m.parameterAnnotations[i].any { it is Tag } }
             val types = tagged.map { m.parameterTypes[it] }
@@ -97,6 +99,7 @@ class AccountNameTagTest {
                 tagged.isEmpty() -> untagged += m.name
                 m.name in afterPassword ->
                     assertEquals("${m.name}: its tags", listOf(String::class.java, HumanVerification.SignInOwner::class.java), types)
+                m.name == once -> assertEquals("${m.name}: its tags", listOf(String::class.java, SendOnce::class.java), types)
                 tagged.size == 1 -> {
                     val expected = if (m.name in signIn) HumanVerification.SignInOwner::class.java else String::class.java
                     assertEquals("${m.name}: the tag's type", expected, types.single())
@@ -106,7 +109,7 @@ class AccountNameTagTest {
         }
         // A new endpoint that forgets the tag would go out without a token and fail with 401.
         assertEquals(setOf("refreshToken"), untagged.toSet())
-        assertTrue("the sign-in calls carry the screen's tag", endpoints.map { it.name }.containsAll(signIn + afterPassword))
+        assertTrue("the sign-in calls carry the screen's tag", endpoints.map { it.name }.containsAll(signIn + afterPassword + once))
     }
 
     @Test

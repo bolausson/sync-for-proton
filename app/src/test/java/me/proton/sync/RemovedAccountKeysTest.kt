@@ -101,9 +101,10 @@ class RemovedAccountKeysTest {
 
     @Test
     fun keysThatAreNotAnAccountsOwnAreNeverRemoved() {
-        // Two-argument builders (their suffix is not a bare account name), device-wide keys, a bare prefix.
+        // Two-argument builders not listed by type (their suffix is not a bare account name: a no longer written
+        // interval, a calendar's range), device-wide keys, a bare prefix. Since 2.2.10 the failure notification switches
+        // are listed by type and go with their account (AccountKeyPrefixesTest).
         val keys = listOf(
-            SyncPreferences.notifySyncFailureKey("contacts", account),
             SyncPreferences.syncIntervalKey(account, "calendar"),
             SyncPreferences.lastSyncRangeKey(account, "cal1"),
             SyncPreferences.KEY_TIMEZONE_UPDATES,

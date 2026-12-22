@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * The upload's two settle decisions.
@@ -57,8 +58,8 @@ class UploadSettleDecisionsTest {
 
     @Test
     fun `a LastEditTime that is not a number is not forced into one`() {
-        // A string here would mean the API changed shape. Falling back to the phone clock is the
-        // documented behaviour, and it is better than parsing something we do not understand.
+        // A string here would mean the API changed shape. Keeping the last time of Proton's the mapping
+        // knew (uploadStamp) is better than parsing something we do not understand.
         assertNull(serverLastEditTime(body(mapOf("LastEditTime" to "1789996039"))))
         assertNull(serverLastEditTime(body(mapOf("LastEditTime" to true))))
     }
@@ -76,26 +77,110 @@ class UploadSettleDecisionsTest {
         assertEquals(111L, serverLastEditTime(two))
     }
 
-    // ---- mayClearDirtyAfterInvites ----
+    // ---- uploadStamp ----
 
     @Test
-    fun `an unchanged row clears`() {
-        assertTrue(mayClearDirtyAfterInvites("fp", "fp"))
+    fun `an upload stamps Proton's own time, whatever the mapping held`() {
+        assertEquals(1789996039L, uploadStamp(answered = 1789996039L, recorded = 1789990000L))
+        assertEquals(1789996039L, uploadStamp(answered = 1789996039L, recorded = null))
+        // A stamp some older version took from a phone clock ahead of Proton comes back to Proton's time.
+        assertEquals(1789996039L, uploadStamp(answered = 1789996039L, recorded = 1799990000L))
     }
 
     @Test
-    fun `a row edited while the invitations went out stays dirty`() {
-        // The whole reason the fingerprint is taken before the mail goes out: this edit used to be
-        // discarded with no log, no retry and no sign to the user.
-        assertFalse(mayClearDirtyAfterInvites("before", "after"))
+    fun `an answer without a time keeps the last one known of Proton's, never the phone's clock`() {
+        // The next sync then finds Proton's copy newer and reads the event once more, which hides nothing.
+        assertEquals(1789990000L, uploadStamp(answered = null, recorded = 1789990000L))
+        // Never the repair's mark (0), which would hold the event's next edit until a download has written it: neither for
+        // an event just created nor for one uploaded over the mark ("Keep mine").
+        assertEquals(RepairHold.RESET_STAMP + 1, uploadStamp(answered = null, recorded = null))
+        assertEquals(RepairHold.RESET_STAMP + 1, uploadStamp(answered = null, recorded = RepairHold.RESET_STAMP))
+        assertFalse(RepairHold.waitsForDownload(uploadStamp(null, null), keepMine = false))
     }
 
     @Test
-    fun `an unreadable row clears rather than staying dirty for ever`() {
-        // Failing the other way would re-upload the event on every sync, and mail its guests each
-        // time, which is worse than losing the ability to detect one edit.
-        assertTrue(mayClearDirtyAfterInvites(null, "after"))
-        assertTrue(mayClearDirtyAfterInvites("before", null))
-        assertTrue(mayClearDirtyAfterInvites(null, null))
+    fun `both uploads stamp their mapping by it`() {
+        val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace("\r\n", "\n")
+        val updated = adapter.substringAfter("private fun buildUpdatedMapping(").substringBefore("\n    }\n")
+        assertTrue(updated.contains("lastModified = uploadStamp(serverLastEditTime, existingMapping.lastModified),"))
+        val created = adapter.substringAfter("private fun buildCreatedMapping(").substringBefore("\n    }\n")
+        assertTrue(created.contains("lastModified = uploadStamp(serverLastEditTime, recorded = null),"))
+        // No mapping takes the phone's clock, in its seconds, any more.
+        assertFalse(adapter.contains("?: (System.currentTimeMillis() / 1000)"))
+    }
+
+    // ---- answerTime ----
+
+    @Test
+    fun `an answer is given at Proton's time, whatever the phone's clock says`() {
+        val now = 1_766_300_000L
+        assertEquals(now, answerTime(serverSeconds = now, phoneSeconds = now - 3_600, stored = null))
+        assertEquals(now, answerTime(serverSeconds = now, phoneSeconds = now + 3_600, stored = null))
+        // Without Proton's Date the phone's clock, as before.
+        assertEquals(now - 3_600, answerTime(serverSeconds = null, phoneSeconds = now - 3_600, stored = null))
+        assertEquals(now, answerTime(serverSeconds = null, phoneSeconds = now, stored = 0))
+    }
+
+    @Test
+    fun `and always later than the answer Proton has, which an open copy elsewhere otherwise keeps`() {
+        val now = 1_766_300_000L
+        /** WebClients upsertCalendarEventStoreRecord: the answer an open Proton web tab goes on showing. */
+        fun shownOnWeb(old: Long?, new: Long) = if ((old ?: 0L) == 0L || (old ?: 0L) < new) "new" else "old"
+        // The phone runs an hour behind, and the older answer was given on Proton web ten minutes ago.
+        val given = now - 600
+        assertEquals("old", shownOnWeb(given, now - 3_600))
+        for (server in listOf<Long?>(null, now)) {
+            val sent = answerTime(serverSeconds = server, phoneSeconds = now - 3_600, stored = given)
+            assertEquals("new", shownOnWeb(given, sent))
+        }
+        // Without Proton's Date, one second after the stored answer: the smallest time that shows.
+        assertEquals(given + 1, answerTime(serverSeconds = null, phoneSeconds = now - 3_600, stored = given))
+        // The stored one is from a clock ahead of Proton's, a phone's before round 11 say.
+        assertEquals(now + 7_201, answerTime(serverSeconds = now, phoneSeconds = now, stored = now + 7_200))
+        assertEquals("old", shownOnWeb(now + 7_200, now))
+        // Two answers within one second.
+        assertEquals(now + 1, answerTime(serverSeconds = now, phoneSeconds = now, stored = now))
+    }
+
+    @Test
+    fun `the stored answer's time and Proton's clock come from the read the answer is made after`() {
+        val attendee = com.google.gson.Gson().fromJson(
+            "{\"ID\":\"made-up\",\"Token\":\"t\",\"Status\":3,\"UpdateTime\":1766300000}", me.proton.sync.api.models.EventAttendee::class.java
+        )
+        assertEquals(1_766_300_000L, attendee.updateTime)
+        for (none in listOf("{\"ID\":\"a\",\"Token\":\"t\",\"Status\":0,\"UpdateTime\":null}", "{\"ID\":\"a\",\"Token\":\"t\",\"Status\":0}")) {
+            assertNull(com.google.gson.Gson().fromJson(none, me.proton.sync.api.models.EventAttendee::class.java).updateTime)
+        }
+        val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(adapter.contains("serverSeconds = eventDetailResponse.headers().getDate(\"Date\")?.let { it.time / 1000 }"))
+        assertTrue(adapter.contains("val stored = protonAttendees.firstOrNull { it.id == matchedAttendeeId }"))
+        assertTrue(adapter.contains("val answeredAt = answerTime(serverSeconds, phoneSeconds, stored?.updateTime)"))
+        assertTrue(adapter.contains("\"UpdateTime\" to answeredAt"))
+        assertFalse(adapter.contains("\"UpdateTime\" to (System.currentTimeMillis()"))
+        assertTrue(adapter.contains("serverSeconds = baseline.serverSeconds,"))
+    }
+
+    // ---- answerGoes ----
+
+    @Test
+    fun `an invitation's upload never takes an answer back, nor repeats the one Proton has`() {
+        // Accepted in Proton Mail, which the phone was not told; a reminder is changed on the phone.
+        val unanswered = androidToProtonStatus(android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_INVITED)
+        assertEquals(PROTON_STATUS_NEEDS_ACTION, unanswered)
+        assertFalse(answerGoes(unanswered, PROTON_STATUS_ACCEPTED))
+        assertFalse(answerGoes(unanswered, PROTON_STATUS_NEEDS_ACTION))
+        assertFalse(answerGoes(unanswered, null))
+        // The same answer on both sides: only its time would change.
+        assertFalse(answerGoes(PROTON_STATUS_DECLINED, PROTON_STATUS_DECLINED))
+        // An answer given on the phone goes, the first one and a changed one.
+        for (answer in listOf(PROTON_STATUS_ACCEPTED, PROTON_STATUS_DECLINED, PROTON_STATUS_TENTATIVE)) {
+            assertTrue(answerGoes(answer, PROTON_STATUS_NEEDS_ACTION))
+            assertTrue(answerGoes(answer, null))
+        }
+        assertTrue(answerGoes(PROTON_STATUS_DECLINED, PROTON_STATUS_ACCEPTED))
+        // Asked before the request, and settled without one: the row's other changes go their own way (the personal part).
+        val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        val asked = adapter.indexOf("} else if (!answerGoes(protonStatus, stored?.status)) {")
+        assertTrue(asked in 0 until adapter.indexOf("val statusResp = apiClient.updateAttendeeStatus("))
     }
 }

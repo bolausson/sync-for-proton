@@ -38,9 +38,8 @@ class DownloadTimesTest {
     private fun compute(
         vararg lines: String,
         device: String = "Europe/Berlin",
-        rules: ZoneRulesLookup = ZoneRulesLookup.PHONE,
-        periodRdate: String? = null
-    ): EventTimeColumns = DownloadTimes.compute(RawEventTimes.scan(ics(*lines))!!, rules, ZoneId.of(device), periodRdate)
+        rules: ZoneRulesLookup = ZoneRulesLookup.PHONE
+    ): EventTimeColumns = DownloadTimes.compute(RawEventTimes.scan(ics(*lines))!!, rules, ZoneId.of(device))
 
     private fun at(local: String, zone: String): Long =
         LocalDateTime.parse(local, IcalTimeValues.LOCAL_FORMAT).atZone(ZoneId.of(zone)).toInstant().toEpochMilli()
@@ -203,12 +202,63 @@ class DownloadTimesTest {
     }
 
     @Test
-    fun `RRULE with DURATION and no DTEND keeps the existing behaviour - DTEND, no DURATION column`() {
-        // Pinned as it was, not fixed in passing: the derived end is written as DTEND and no DURATION column
-        // at all (CalendarMapper only writes "P<n>S" when there is no DURATION property).
+    fun `a series written as DTSTART plus DURATION stores that DURATION and no DTEND (B-016)`() {
+        // Until 2.2.10 the derived end went in as DTEND with no DURATION column, and Android drops the DTEND of a
+        // recurring row a sync adapter writes: the occurrences had no length at all.
         val t = compute("DTSTART;TZID=Europe/Berlin:20261115T100000", "DURATION:PT1H", "RRULE:FREQ=WEEKLY")
-        assertNull(t.duration)
-        assertEquals(t.dtStart!! + 3_600_000, t.dtEnd)
+        assertEquals("P3600S", t.duration)
+        assertNull(t.dtEnd)
+        assertNull(t.endTimezone)
+        assertEquals(at("20261115T100000", "Europe/Berlin"), t.dtStart)
+        // P1D across Berlin's clock change stays 24 hours, as for a one-off event.
+        assertEquals("P86400S", compute("DTSTART;TZID=Europe/Berlin:20261024T100000", "DURATION:P1D", "RRULE:FREQ=DAILY").duration)
+        assertEquals("P5400S", compute("DTSTART:20261115T100000Z", "DURATION:PT1H30M", "RRULE:FREQ=DAILY;COUNT=3").duration)
+        // An all-day one: whole days.
+        val allDay = compute("DTSTART;VALUE=DATE:20261115", "DURATION:P3D", "RRULE:FREQ=YEARLY")
+        assertEquals("P259200S", allDay.duration)
+        assertNull(allDay.dtEnd)
+        // A one-off event is as it was: DTEND derived from the DURATION, no DURATION column.
+        val oneOff = compute("DTSTART;TZID=Europe/Berlin:20261115T100000", "DURATION:PT1H")
+        assertNull(oneOff.duration)
+        assertEquals(oneOff.dtStart!! + 3_600_000, oneOff.dtEnd)
+    }
+
+    @Test
+    fun `an RDATE-only series stores DURATION and no DTEND, from DTEND or DURATION alike (B-016)`() {
+        val withEnd = compute("DTSTART;TZID=Europe/Berlin:20261115T100000", "DTEND;TZID=Europe/Berlin:20261115T113000",
+            "RDATE;TZID=Europe/Berlin:20261201T100000")
+        assertFalse(withEnd.standalone)
+        assertEquals("P5400S", withEnd.duration)
+        assertNull(withEnd.dtEnd)
+        assertNull(withEnd.endTimezone)
+        assertEquals("P7200S", compute("DTSTART:20261115T100000Z", "DURATION:PT2H", "RDATE:20261201T100000Z").duration)
+        assertEquals("P0S", compute("DTSTART:20261115T100000Z", "RDATE:20261201T100000Z").duration)
+        assertEquals("P86400S", compute("DTSTART;VALUE=DATE:20261115", "RDATE;VALUE=DATE:20261201").duration)
+        assertEquals("P172800S",
+            compute("DTSTART;VALUE=DATE:20261115", "DTEND;VALUE=DATE:20261117", "RDATE;VALUE=DATE:20261201").duration)
+    }
+
+    @Test
+    fun `a series' length is never negative, and an all-day one lasts whole days and at least one (B-016)`() {
+        // Android cannot read "P-3600S": the series would have no occurrences at all. Proton's import makes it 0.
+        assertEquals("P0S", compute("DTSTART:20261115T100000Z", "DTEND:20261115T090000Z", "RRULE:FREQ=DAILY").duration)
+        assertEquals("P0S", compute("DTSTART:20261115T100000Z", "DURATION:-PT1H", "RRULE:FREQ=DAILY").duration)
+        // An all-day DTEND on its DTSTART, which Proton web shows as one day.
+        assertEquals("P86400S",
+            compute("DTSTART;VALUE=DATE:20261115", "DTEND;VALUE=DATE:20261115", "RRULE:FREQ=WEEKLY").duration)
+        // A DURATION of a day or less is one day; a part of a day more is rounded up, as Proton web and AOSP both do.
+        assertEquals("P86400S", compute("DTSTART;VALUE=DATE:20261115", "DURATION:PT12H", "RRULE:FREQ=WEEKLY").duration)
+        assertEquals("P86400S", compute("DTSTART;VALUE=DATE:20261115", "DURATION:P0D", "RRULE:FREQ=WEEKLY").duration)
+        assertEquals("P172800S", compute("DTSTART;VALUE=DATE:20261115", "DURATION:P1DT12H", "RRULE:FREQ=WEEKLY").duration)
+        // The rule on its own.
+        assertEquals(0L, DownloadTimes.seriesSeconds(false, 10_000L, 5_000L, null))
+        assertEquals(3600L, DownloadTimes.seriesSeconds(false, 0L, null, 3600L))
+        assertEquals(0L, DownloadTimes.seriesSeconds(false, 0L, null, null))
+        assertEquals(86_400L, DownloadTimes.seriesSeconds(true, 0L, null, null))
+        assertEquals(86_400L, DownloadTimes.seriesSeconds(true, 0L, 0L, null))
+        assertEquals(2 * 86_400L, DownloadTimes.seriesSeconds(true, 0L, null, 86_401L))
+        // DTEND wins over DURATION, as in ical4j (a text with both never reaches here: ical4j's getEndDate takes DTEND).
+        assertEquals(60L, DownloadTimes.seriesSeconds(false, 0L, 60_000L, 3600L))
     }
 
     @Test
@@ -251,21 +301,191 @@ class DownloadTimesTest {
     @Test
     fun `EXDATE of an all-day series is the date's UTC midnight`() {
         val t = compute("DTSTART;VALUE=DATE:20261115", "RRULE:FREQ=WEEKLY",
-            "EXDATE;VALUE=DATE:20261122", "EXDATE;TZID=Europe/Berlin:20261129T000000")
-        // The DATE-TIME given where a date belongs: its UTC date (Berlin's midnight is the 28th in UTC).
-        assertEquals(listOf(utc("2026-11-22T00:00:00Z"), utc("2026-11-28T00:00:00Z")), t.exdateInstants)
+            "EXDATE;VALUE=DATE:20261122", "EXDATE;TZID=Europe/Berlin:20261129T000000", "EXDATE:20261206T000000Z")
+        // The DATE-TIME given where a date belongs: the date written in it since 2.2.10 (B-016). Until then its UTC date,
+        // and Berlin's midnight is the 28th in UTC: the cancelled row hid the 28th, while Proton web and the provider's own
+        // EXDATE column (the text read as UTC) exclude the 29th.
+        assertEquals(listOf(utc("2026-11-22T00:00:00Z"), utc("2026-11-29T00:00:00Z"), utc("2026-12-06T00:00:00Z")), t.exdateInstants)
         assertEquals("UTC", t.exdateRowTimezone)
+        // A floating one: its own date, whatever the phone's zone.
+        for (device in listOf("Europe/Berlin", "America/New_York", "Pacific/Kiritimati")) {
+            assertEquals(device, listOf(utc("2026-11-29T00:00:00Z")),
+                compute("DTSTART;VALUE=DATE:20261115", "RRULE:FREQ=WEEKLY", "EXDATE:20261129T000000", device = device).exdateInstants)
+        }
     }
 
     @Test
-    fun `RDATE - the first line's text, a PERIOD keeps ical4j's text`() {
+    fun `RDATE - every line, each value as the UTC instant the provider reads, de-duplicated (B-016)`() {
+        // Until 2.2.10 the first line's own local text, which the provider reads as UTC (an hour off in Berlin's
+        // winter), and the second line was dropped. A series of RDATEs alone lists its own start first (the test below).
         val t = compute("DTSTART;TZID=Europe/Berlin:20261115T100000",
-            "RDATE;TZID=Europe/Berlin:20261201T100000,20261208T100000", "RDATE:20261215T090000Z")
-        assertEquals("20261201T100000,20261208T100000", t.rdateColumn)
+            "RDATE;TZID=Europe/Berlin:20261201T100000,20261208T100000", "RDATE:20261215T090000Z",
+            "RDATE;TZID=Europe/Berlin:20261208T100000")
+        assertEquals("20261115T090000Z,20261201T090000Z,20261208T090000Z,20261215T090000Z", t.rdateColumn)
         assertFalse("RDATE makes a series", t.standalone)
-        val period = compute("DTSTART;TZID=Europe/Berlin:20261115T100000", "RDATE;VALUE=PERIOD:20261201T100000/PT1H",
-            periodRdate = "20261201T090000Z/PT1H")
-        assertEquals("20261201T090000Z/PT1H", period.rdateColumn)
+        // Summer time: two hours. A floating value: the phone's zone.
+        assertEquals("20260601T080000Z,20260701T080000Z", compute("DTSTART;TZID=Europe/Berlin:20260601T100000",
+            "RDATE;TZID=Europe/Berlin:20260701T100000").rdateColumn)
+        assertEquals("20260601T140000Z,20260701T140000Z", compute("DTSTART:20260601T100000", "RDATE:20260701T100000",
+            device = "America/New_York").rdateColumn)
+        // A PERIOD by its start, in its own zone; its length is the series'.
+        val period = compute("DTSTART;TZID=Europe/Berlin:20261115T100000",
+            "RDATE;VALUE=PERIOD;TZID=Europe/Berlin:20261201T100000/PT1H,20261202T100000/20261202T120000")
+        assertEquals("20261115T090000Z,20261201T090000Z,20261202T090000Z", period.rdateColumn)
+        assertEquals("20261115T100000Z,20261201T090000Z",
+            compute("DTSTART:20261115T100000Z", "RDATE;VALUE=PERIOD:20261201T090000Z/PT1H").rdateColumn)
+        // An all-day series: dates, a date-time given where a date belongs read by the date written in it (the test below).
+        assertEquals("20261115,20261201,20261208", compute("DTSTART;VALUE=DATE:20261115",
+            "RDATE;VALUE=DATE:20261201,20261208", "RDATE;VALUE=DATE:20261201").rdateColumn)
+        assertEquals("20261115,20261201", compute("DTSTART;VALUE=DATE:20261115", "RDATE:20261201T230000Z").rdateColumn)
+        // In an overlap the later instant, as the provider expands it (New York, 2026-11-01 01:15).
+        assertEquals("20261018T051500Z,20261101T061500Z", compute("DTSTART;TZID=America/New_York:20261018T011500",
+            "RDATE;TZID=America/New_York:20261101T011500").rdateColumn)
+        // With an RRULE, the extra dates alone: the provider adds DTSTART itself.
+        assertEquals("20261201T090000Z", compute("DTSTART;TZID=Europe/Berlin:20261115T100000", "RRULE:FREQ=MONTHLY;COUNT=2",
+            "RDATE;TZID=Europe/Berlin:20261201T100000").rdateColumn)
+        assertNull(compute("DTSTART:20261115T100000Z", "RRULE:FREQ=DAILY").rdateColumn)
+        // A value it cannot read leaves the event to ical4j, as an unreadable EXDATE does.
+        unevaluable("DTSTART;TZID=Europe/Berlin:20261115T100000", "RDATE;TZID=Mars/Olympus:20261201T100000")
+        unevaluable("DTSTART;TZID=Europe/Berlin:20261115T100000", "RDATE:2026-12-01")
+    }
+
+    @Test
+    fun `a series of RDATEs alone lists its own start first, which the provider adds only for an RRULE (B-016)`() {
+        // AOSP's RecurrenceProcessor.expand adds DTSTART while expanding an RRULE only: without it in the column, the
+        // phone showed every RDATE but not the first occurrence, the one Proton's own clients show (they read no RDATE).
+        val timed = compute("DTSTART:20261115T100000Z", "DTEND:20261115T110000Z", "RDATE:20261201T100000Z,20261208T100000Z")
+        assertEquals("20261115T100000Z,20261201T100000Z,20261208T100000Z", timed.rdateColumn)
+        assertEquals(utc("2026-11-15T10:00:00Z"), timed.dtStart)
+        assertEquals("P3600S", timed.duration)
+        // In the zone's own time, the instant the provider reads, as every other value.
+        assertEquals("20261115T090000Z,20261201T090000Z",
+            compute("DTSTART;TZID=Europe/Berlin:20261115T100000", "RDATE;TZID=Europe/Berlin:20261201T100000").rdateColumn)
+        // An RDATE on the start itself is listed once.
+        assertEquals("20261115T100000Z,20261201T100000Z",
+            compute("DTSTART:20261115T100000Z", "RDATE:20261115T100000Z,20261201T100000Z").rdateColumn)
+        // All-day: its date.
+        assertEquals("20261115,20261201", compute("DTSTART;VALUE=DATE:20261115", "RDATE;VALUE=DATE:20261201").rdateColumn)
+        // An EXDATE on the start keeps it out as before: the provider removes the exclusions after adding the extra dates,
+        // and the cancelled row at the start's instant hides it on Samsung.
+        val excluded = compute("DTSTART:20261115T100000Z", "RDATE:20261201T100000Z", "EXDATE:20261115T100000Z")
+        assertEquals("20261115T100000Z,20261201T100000Z", excluded.rdateColumn)
+        assertEquals(listOf(utc("2026-11-15T10:00:00Z")), excluded.exdateInstants)
+        // Neither a one-off event nor an RRULE series gets one.
+        assertNull(compute("DTSTART:20261115T100000Z").rdateColumn)
+        assertNull(compute("DTSTART:20261115T100000Z", "RRULE:FREQ=WEEKLY").rdateColumn)
+        assertEquals("20261201T100000Z", compute("DTSTART:20261115T100000Z", "RRULE:FREQ=WEEKLY", "RDATE:20261201T100000Z").rdateColumn)
+    }
+
+    @Test
+    fun `a date-time given where an all-day series has dates is the date written in it (B-016)`() {
+        // Until 2.2.10 the UTC date of its instant, the day before for a local midnight east of UTC; 2.2.9 wrote the RDATE's
+        // own text, which the provider read as that date. Proton web excludes by the written date and time too
+        // (WebClients createExdateMap), and the provider reads the EXDATE column's text as UTC: the written date.
+        val zoned = compute("DTSTART;VALUE=DATE:20261115", "RDATE;TZID=Europe/Berlin:20261201T000000")
+        assertEquals("20261115,20261201", zoned.rdateColumn)
+        assertEquals("20261115,20261201",
+            compute("DTSTART;VALUE=DATE:20261115", "RDATE:20261201T000000", device = "Europe/Berlin").rdateColumn)
+        assertEquals("20261115,20261201", compute("DTSTART;VALUE=DATE:20261115", "RDATE;TZID=Asia/Tokyo:20261201T080000").rdateColumn)
+        assertEquals("20261115,20261201", compute("DTSTART;VALUE=DATE:20261115", "RDATE;TZID=America/New_York:20261201T230000").rdateColumn)
+        // A UTC value: its UTC date, the date written in it.
+        assertEquals("20261115,20261201", compute("DTSTART;VALUE=DATE:20261115", "RDATE:20261201T230000Z").rdateColumn)
+        // An all-day end given as a date-time: the date written in it.
+        val end = compute("DTSTART;VALUE=DATE:20261115", "DTEND;TZID=Europe/Berlin:20261116T000000")
+        assertEquals(utc("2026-11-16T00:00:00Z"), end.dtEnd)
+        assertEquals("UTC", end.endTimezone)
+        assertEquals("P172800S",
+            compute("DTSTART;VALUE=DATE:20261115", "DTEND;TZID=Europe/Berlin:20261117T000000", "RRULE:FREQ=WEEKLY").duration)
+        // An unknown zone still leaves the event to ical4j, whatever is kept of the value.
+        unevaluable("DTSTART;VALUE=DATE:20261115", "RDATE;TZID=Mars/Olympus:20261201T000000")
+        unevaluable("DTSTART;VALUE=DATE:20261115", "EXDATE;TZID=Mars/Olympus:20261201T000000", "RRULE:FREQ=WEEKLY")
+    }
+
+    @Test
+    fun `the ical4j fallback writes the RDATE column as the download does, its start first for RDATEs alone (B-016)`() {
+        val previous = java.util.TimeZone.getDefault()
+        try {
+            for (device in listOf("Europe/Berlin", "America/New_York", "UTC")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(device))
+                fun column(vararg lines: String): String? {
+                    val v = parsedEvent(ics(*lines))
+                    return CalendarMapper.ical4jRdateColumn(v, v.startDate?.date !is net.fortuna.ical4j.model.DateTime)
+                }
+                assertEquals(device, "20261115T100000Z,20261201T100000Z",
+                    column("DTSTART:20261115T100000Z", "DTEND:20261115T110000Z", "RDATE:20261201T100000Z"))
+                assertEquals(device, "20261201T100000Z",
+                    column("DTSTART:20261115T100000Z", "RRULE:FREQ=WEEKLY", "RDATE:20261201T100000Z"))
+                assertEquals(device, "20261115,20261201,20261202",
+                    column("DTSTART;VALUE=DATE:20261115", "RDATE;VALUE=DATE:20261201", "RDATE;TZID=Europe/Berlin:20261202T000000"))
+                assertNull(device, column("DTSTART:20261115T100000Z"))
+            }
+        } finally {
+            java.util.TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `the scan keeps every RDATE line, and ical4j must have seen as many (B-016)`() {
+        val text = ics("DTSTART:20261115T100000Z", "RDATE:20261201T100000Z", "RDATE:20261202T100000Z")
+        val raw = RawEventTimes.scan(text)!!
+        assertEquals(2, raw.rdates.size)
+        assertEquals("20261201T100000Z", raw.rdate!!.value)
+        assertTrue(raw.isSeries)
+        assertTrue(DownloadTimes.agreesWithIcal4j(raw, parsedEvent(text)))
+        val oneLine = RawEventTimes(raw.dtStart, null, null, null, raw.rdate, emptyList(), false)
+        assertEquals(listOf(raw.rdate), oneLine.rdates)
+        assertFalse(DownloadTimes.agreesWithIcal4j(oneLine, parsedEvent(text)))
+    }
+
+    @Test
+    fun `a series row in a shape the download no longer writes is recognised (B-016)`() {
+        val start = utc("2026-11-15T09:00:00Z")
+        val day = utc("2026-11-15T00:00:00Z")
+        fun outdated(duration: String?, rdate: String?, allDay: Boolean, rrule: Boolean = true) =
+            DownloadTimes.seriesShapeOutdated(duration, rdate, allDay, if (allDay) day else start, rrule)
+        // No DURATION: the shape every DURATION and RDATE-only series had before 2.2.10.
+        assertTrue(outdated(null, null, false))
+        assertTrue(outdated("", null, true))
+        // Proton's local RDATE text, and ical4j's PERIOD text.
+        assertTrue(outdated("P3600S", "20261201T100000", false))
+        assertTrue(outdated("P3600S", "20261201T090000Z/PT1H", false))
+        assertTrue(outdated("P1D", "20261201T100000", true))
+        // A series of RDATEs alone without its own start among them: the provider showed no occurrence there.
+        assertTrue(outdated("P3600S", "20261201T090000Z,20261208T090000Z", false, rrule = false))
+        assertTrue(outdated("P86400S", "20261201", true, rrule = false))
+        // What 2.2.10 writes, and what another app may write with its zone.
+        assertFalse(outdated("P3600S", null, false))
+        assertFalse(outdated("P3600S", "20261201T090000Z,20261208T090000Z", false))
+        assertFalse(outdated("P1D", "20261201,20261208", true))
+        assertFalse(outdated("P3600S", "20261115T090000Z,20261201T090000Z", false, rrule = false))
+        assertFalse(outdated("P86400S", "20261115,20261201", true, rrule = false))
+        assertFalse(outdated("P3600S", "Europe/Berlin;20261201T100000", false))
+        assertFalse(outdated("P3600S", "Europe/Berlin;20261201T100000", false, rrule = false))
+        // No start to compare: left as it is.
+        assertFalse(DownloadTimes.seriesShapeOutdated("P3600S", "20261201T090000Z", false, null, false))
+        // And what compute writes is never outdated.
+        for (lines in listOf(
+            arrayOf("DTSTART;TZID=Europe/Berlin:20261115T100000", "DURATION:PT1H", "RDATE;TZID=Europe/Berlin:20261201T100000"),
+            arrayOf("DTSTART;VALUE=DATE:20261115", "RDATE;VALUE=DATE:20261201", "RRULE:FREQ=WEEKLY"),
+            arrayOf("DTSTART;VALUE=DATE:20261115", "RDATE;TZID=Europe/Berlin:20261201T000000"),
+            arrayOf("DTSTART:20261115T100000Z", "RDATE;VALUE=PERIOD:20261201T090000Z/PT1H"),
+            arrayOf("DTSTART;TZID=America/New_York:20261101T011500", "RDATE;TZID=America/New_York:20261108T011500")
+        )) {
+            val t = compute(*lines)
+            val rrule = lines.any { it.startsWith("RRULE") }
+            assertFalse(lines.toList().toString(), DownloadTimes.seriesShapeOutdated(t.duration, t.rdateColumn, t.allDay, t.dtStart, rrule))
+        }
+    }
+
+    @Test
+    fun `a master is an RRULE or an RDATE without a RECURRENCE-ID (B-016)`() {
+        assertTrue(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nUID:u\nRRULE:FREQ=WEEKLY\nEND:VEVENT"))
+        assertTrue(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRDATE:20261201T100000Z\nEND:VEVENT"))
+        assertTrue(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRDATE;VALUE=DATE:20261201\nEND:VEVENT"))
+        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRECURRENCE-ID:20261201T100000Z\nRRULE:FREQ=WEEKLY\nEND:VEVENT"))
+        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRECURRENCE-ID;VALUE=DATE:20261201\nRDATE;VALUE=DATE:20261202\nEND:VEVENT"))
+        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nDTSTART:20261201T100000Z\nEND:VEVENT"))
+        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nX-RDATE-NOTE:1\nEND:VEVENT"))
     }
 
     // ---- (c) gaps and overlaps no longer depend on the phone's own zone ----

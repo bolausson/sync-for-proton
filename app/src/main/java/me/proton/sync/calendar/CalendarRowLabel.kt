@@ -1,5 +1,7 @@
 package me.proton.sync.calendar
 
+import me.proton.sync.SecretFields
+
 /**
  * The name and colour a calendar's row on the phone gets from a sync (CalendarSyncAdapter.prepareCalendarJob), from what
  * Proton answered. Pure, so it is tested without a device.
@@ -53,7 +55,15 @@ internal object CalendarRowLabel {
         val keepRowName: Boolean,
         val keepRowColor: Boolean,
         val placeholder: Boolean,
-    )
+    ) {
+        /**
+         * Never the calendar's name, only whether there is one (2.2.10, B-117): the log names a calendar by its id, its
+         * name only with Verbose logging (LogNames).
+         */
+        override fun toString(): String =
+            "Label(name=${SecretFields.shown(name)}, color=$color, keepRowName=$keepRowName, keepRowColor=$keepRowColor, " +
+                "placeholder=$placeholder)"
+    }
 
     /**
      * The name a run records for an existing row that keeps its own ([Label.keepRowName]), for the calendar's mapping and

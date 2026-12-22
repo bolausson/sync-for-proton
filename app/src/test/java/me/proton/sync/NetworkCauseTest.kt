@@ -303,8 +303,17 @@ class NetworkCauseTest {
     fun `the thrown error's text carries its cause too, and the first recorded reason stands in for none`() {
         val post = squash(code(body(source("main/java/me/proton/sync/SyncUtils.kt"), "fun savePostSyncResult(")))
         assertTrue(post, post.contains("val reason = NetworkCause.describe(err?.message, err) ?: swallowed"))
-        // A sync Proton asked a human verification for stores its own reason, which the card explains (2.2.4).
-        assertTrue(post, post.contains("val errMsg = if (verificationRequired) HumanVerification.SYNC_FAILURE_REASON else reason ?: \"Sync incomplete\""))
+        // A sync Proton asked a human verification for stores its own reason, which the card explains (2.2.4), and so does
+        // one that met a refused session (2.2.10, B-023); any other the cause-carrying reason, or for a 401 a session refresh
+        // without an answer left standing that refresh's (2.2.10), which carries its own network cause.
+        assertTrue(
+            post,
+            post.contains(
+                "val errMsg = when { verificationRequired -> HumanVerification.SYNC_FAILURE_REASON " +
+                    "sessionRefused -> SessionRefusals.SYNC_FAILURE_REASON " +
+                    "else -> SessionRefusals.unansweredReasonFor(reason, refreshUnanswered) ?: reason ?: \"Sync incomplete\" }"
+            )
+        )
         assertTrue(post, post.contains("SyncLog.w(tag, \"\$syncTypeLabel sync FAILED for \$parentAccountName: \${reason ?: \"no reason recorded\"}\")"))
         val record = squash(code(body(source("main/java/me/proton/sync/SyncUtils.kt"), "fun recordSwallowedFailure(")))
         assertTrue(record, record.contains("val text = NetworkCause.describe(message, cause) if (text.isNullOrBlank()) return swallowedFailures.putIfAbsent(\"\$syncType:\$accountName\", text)"))
@@ -325,7 +334,7 @@ class NetworkCauseTest {
         val perform = squash(code(body(adapter, "private suspend fun performCalendarSync(")))
         assertTrue(perform, perform.contains("synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } recordCalendarNotOpened(account, calInfo, null) continue"))
         val notOpened = squash(code(adapter.substringAfter("private fun recordCalendarNotOpened(").substringBefore("\n\n")))
-        assertTrue(notOpened, notOpened.contains("\"Calendar '\${calInfo.name ?: calInfo.id.take(8)}' could not be opened, so none of its events were downloaded\", cause )"))
+        assertTrue(notOpened, notOpened.contains("\"Calendar '\${calInfo.id.take(8)}' could not be opened, so none of its events were downloaded\", cause )"))
     }
 
     @Test
@@ -337,29 +346,40 @@ class NetworkCauseTest {
         var quoting = 0
         for (path in files) {
             val text = code(source(path))
-            var at = text.indexOf("SyncUtils.recordSwallowedFailure(")
-            while (at >= 0) {
-                val open = text.indexOf('(', at)
-                var depth = 0
-                var end = open
-                while (end < text.length) {
-                    when (text[end]) {
-                        '(' -> depth++
-                        ')' -> { depth--; if (depth == 0) break }
+            // Since 2.2.10 an upload that threw records its reason through uploadThrew, which passes the exception on
+            // (checked below), so its callers are held to the same rule.
+            for (call in listOf("SyncUtils.recordSwallowedFailure(", "uploadThrew(")) {
+                var at = text.indexOf(call)
+                while (at >= 0) {
+                    val open = text.indexOf('(', at)
+                    var depth = 0
+                    var end = open
+                    while (end < text.length) {
+                        when (text[end]) {
+                            '(' -> depth++
+                            ')' -> { depth--; if (depth == 0) break }
+                        }
+                        end++
                     }
-                    end++
+                    val args = squash(text.substring(open + 1, end)).trim()
+                    if (args.contains("e.message")) {
+                        quoting++
+                        assertTrue("$path: $args", args.endsWith(", e"))
+                    }
+                    at = text.indexOf(call, end)
                 }
-                val args = squash(text.substring(open + 1, end)).trim()
-                if (args.contains("e.message")) {
-                    quoting++
-                    assertTrue("$path: $args", args.endsWith(", e"))
-                }
-                at = text.indexOf("SyncUtils.recordSwallowedFailure(", end)
             }
         }
-        // The four calendar sites that quote one today: a calendar's sync, the upload context, an event upload, a
-        // deleted occurrence; and the contact whose Proton copy could not be read (B-019).
-        assertEquals(5, quoting)
+        // The calendar sites that quote one today: a calendar's sync and the upload context directly; an event upload, a
+        // deleted occurrence, (since 2.2.10) an invitation's answer, the read of an event's copy for what its mapping
+        // lacks (readProtonCopy) and a row of the cancelled or deleted single edits' step that threw (singleEditThrew,
+        // review finding F2 of the merge of B-119) through uploadThrew, and so the question whether Proton has a new event
+        // whose create had no answer (eventsOfUid, round 12) and what is made of its answer (linkSentCreates, review finding
+        // R12-REV-4); and the contact whose Proton copy could not be read (B-019).
+        assertEquals(10, quoting)
+        val threw = squash(code(body(source("main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"), "private fun uploadThrew(")))
+        assertTrue(threw, threw.contains("SyncUtils.recordSwallowedFailure(\"calendar\", account.name, reason, e)"))
+        assertTrue(threw, threw.contains("reportLocalUploadFailure(account, syncResult, androidEventId, reason, e)"))
     }
 
     @Test
@@ -374,40 +394,93 @@ class NetworkCauseTest {
         // A catch of any exception is where a network failure lands. Counted with no reason, the run read "Sync
         // incomplete", an unexpected error, whatever the cause: a deleted event's DELETE was the last calendar one.
         val expected = mapOf(
-            // A calendar's sync, the upload context, a deleted event, an event upload, a deleted occurrence, and since
-            // 2.2.0 (owner, 2026-11-23) a deletion of the deletion pass (reconcileDeletedEvents), which counted
-            // nothing before.
-            "main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt" to 6,
-            // The upload loop (an edited contact) and a batch of new contacts.
-            "main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt" to 2,
+            // A calendar's sync, the upload context, since 2.2.0 (owner, 2026-11-23) a deletion of the
+            // deletion pass (reconcileDeletedEvents), which counted nothing before, and since 2.2.10 a row a full re-sync's
+            // check could not read right before it went up (resyncNoEmails, B-092 review F1), and a guest's deleted single
+            // edit whose request threw (guestEditDeleted, GuestExclusions, 2.2.10), as the plain deletion's does. An event
+            // upload and a deleted occurrence count through uploadThrew since 2.2.10 (below), a deleted event and a single
+            // edit a calendar app cancelled through deletionThrew since round 11's review (below). Since the review of B-119
+            // (2.2.10) also the read of those rows before it (cancelledSharedValues) and of their records
+            // (singleEditMappings, review finding F2 of the merge of B-119: it threw out of the whole upload before).
+            "main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt" to 7,
+            // A batch of new contacts. The upload loop (an edited or a new contact) counts through contactUploadThrew since
+            // 2.2.10 (below).
+            "main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt" to 1,
+        )
+        // The catches that hand the failure on (2.2.10), and how many each file has: the calendar's an event upload, a
+        // deleted occurrence, an invitation's answer, the read of an event's copy for what its mapping lacks
+        // (readProtonCopy) and the question whether Proton has a new event whose create had no answer (eventsOfUid, round 12)
+        // with what is made of its answer (linkSentCreates; uploadThrew, the exception last), and the two deletions
+        // (deletionThrew); the contacts' upload loop
+        // (contactUploadThrew, the exception first). Each helper counts it and records it with the exception (below).
+        val handed = mapOf(
+            "main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt" to 8,
+            "main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt" to 1,
         )
         val general = Regex("catch \\(e: (Exception|java\\.io\\.IOException|IOException|Throwable)\\) \\{")
         for ((path, count) in expected) {
             val text = code(source(path))
             var counting = 0
+            var handedOn = 0
             for (match in general.findAll(text)) {
                 val caught = block(text, match.range.last)
+                val threw = callArgs(caught, "uploadThrew(")
+                val contactThrew = callArgs(caught, "contactUploadThrew(")
+                val deletionThrew = callArgs(caught, "deletionThrew(")
+                if (threw.isNotEmpty() || contactThrew.isNotEmpty() || deletionThrew.isNotEmpty()) {
+                    handedOn++
+                    assertTrue("$path: ${squash(caught)}", threw.all { it.endsWith(", e") } && contactThrew.all { it.startsWith("e, ") })
+                    assertTrue("$path: ${squash(caught)}", deletionThrew.all { it.endsWith(", e, syncResult") })
+                    continue
+                }
                 if (!caught.contains("numIoExceptions++")) continue
                 counting++
                 val recorded = callArgs(caught, "SyncUtils.recordSwallowedFailure(") + callArgs(caught, "recordCalendarNotOpened(")
                 assertTrue("$path: ${squash(caught)}", recorded.any { it.endsWith(", e") })
             }
             assertEquals(path, count, counting)
+            assertEquals(path, handed[path], handedOn)
         }
+        val threw = squash(code(body(source("main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"), "private fun uploadThrew(")))
+        assertTrue(threw, threw.contains(
+            "if (me.proton.sync.contacts.ContactUploadRefusals.isPassingThrow(e)) { synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } " +
+                "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, reason, e) }"
+        ))
+        val deletionThrew = squash(code(body(source("main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"), "private fun deletionThrew(")))
+        assertTrue(deletionThrew, deletionThrew.contains(
+            "synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } " +
+                "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, \"Could not send a deleted event to Proton\", e)"
+        ))
+        val contactThrew = squash(code(body(source("main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt"), "private fun contactUploadThrew(")))
+        assertTrue(contactThrew, contactThrew.contains(
+            "syncResult.stats.numIoExceptions++ SyncUtils.recordSwallowedFailure( \"contacts\", parentAccountName, " +
+                "if (mapped) \"Could not send an edited contact to Proton\" else \"Could not send a new contact to Proton\", e )"
+        ))
     }
 
     @Test
     fun `an edited contact the connection did not carry stays pending and names its cause`() {
-        val loop = squash(code(body(source("main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt"), "private suspend fun uploadDirtyContacts(")))
-        val start = "} else if (me.proton.sync.NetworkCause.of(e) != null) {"
-        val at = loop.indexOf(start)
-        // After the deletion's and the new contact's branches, ahead of the one that clears the flag for anything else.
-        assertTrue(loop, loop.indexOf("} else if (mapping == null) {") in 0 until at)
-        val clearing = loop.indexOf("clearing dirty flag\", e) SyncUtils.clearContactDirtyFlag(")
-        assertTrue(loop, at < clearing)
-        val branch = loop.substring(at + start.length, loop.lastIndexOf("} else {", clearing))
+        val adapter = source("main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt")
+        val loop = squash(code(body(adapter, "private suspend fun uploadDirtyContacts(")))
+        assertTrue(loop, loop.contains("} catch (e: Exception) { contactUploadThrew(e, account, parentAccountName, provider, syncResult, rawContactId, deleted,"))
+        assertFalse(loop, loop.contains("clearing dirty flag"))
+        // Since 2.2.10 the loop's catch is settled off its suspend function (contactUploadThrew), and the connection's
+        // branch (any network cause, an I/O error, a provider that died: isPassingThrow) takes a new contact too. It comes
+        // after the deletion's, ahead of the new contact's strikes and of the one for anything else, which keeps the edit
+        // pending too and counts it by B-017's rule where it cleared the flag.
+        val threw = squash(code(body(adapter, "private fun contactUploadThrew(")))
+        val start = "} else if (ContactUploadRefusals.isPassingThrow(e)) {"
+        val at = threw.indexOf(start)
+        assertTrue(threw, threw.indexOf("if (deleted == 1) {") in 0 until at)
+        val create = threw.indexOf("} else if (!mapped) {", at)
+        assertTrue(threw, create > at)
+        val other = threw.indexOf("it stays pending\", e) tally.unexpectedEdits += rawContactId to e")
+        assertTrue(threw, create < other)
+        assertFalse(threw, threw.contains("clearing dirty flag"))
+        val branch = threw.substring(at + start.length, create)
         assertTrue(branch, branch.contains(
-            "syncResult.stats.numIoExceptions++ SyncUtils.recordSwallowedFailure(\"contacts\", parentAccountName, \"Could not send an edited contact to Proton\", e)"
+            "syncResult.stats.numIoExceptions++ SyncUtils.recordSwallowedFailure( \"contacts\", parentAccountName, " +
+                "if (mapped) \"Could not send an edited contact to Proton\" else \"Could not send a new contact to Proton\", e )"
         ))
         assertFalse(branch, branch.contains("clearContactDirtyFlag"))
     }

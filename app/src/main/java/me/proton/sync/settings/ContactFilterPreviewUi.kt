@@ -53,7 +53,12 @@ internal object ContactFilterPreviewUi {
         val unreadable: Int,
         val undecided: Int,
         val serverBacked: Boolean,
-    )
+    ) {
+        /** The contacts only as counts, never their names (2.2.10, B-117). */
+        override fun toString(): String =
+            "Outcome(total=$total, synced=$synced, removedFromPhone=${removedFromPhone.size}, " +
+                "notDownloaded=${notDownloaded.size}, unreadable=$unreadable, undecided=$undecided, serverBacked=$serverBacked)"
+    }
 
     /**
      * Runs the dry run and shows the result.

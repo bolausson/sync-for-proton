@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.preference.PreferenceManager
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import me.proton.sync.calendar.PrimaryCalendarRows.ChosenRow
@@ -38,7 +39,11 @@ internal object PrimaryCalendarPicks {
      * [PrimaryCalendarChooser.Reason.PICKED_HERE]) or the row's fresh read of Proton (the chooser's reason). [reason]
      * is the Reason's name, as [PrimaryCalendarMemory.Last.reason] stores it; [name] the plain calendar name.
      */
-    data class Pick(val generation: Long, val protonCalendarId: String, val name: String, val reason: String)
+    data class Pick(val generation: Long, val protonCalendarId: String, val name: String, val reason: String) {
+        /** Never the calendar's name, only whether there is one (2.2.10, B-117), as [PrimaryCalendarMemory.Last] shows it. */
+        override fun toString(): String =
+            "Pick(generation=$generation, protonCalendarId=$protonCalendarId, name=${SecretFields.shown(name)}, reason=$reason)"
+    }
 
     private var counter = 0L
     private val lastPicks = HashMap<String, Pick>()

@@ -44,6 +44,7 @@ import me.proton.sync.databinding.ItemLicenceCodeBinding
 import me.proton.sync.databinding.ItemLicenceHeadingBinding
 import me.proton.sync.databinding.ItemLicenceRowBinding
 import me.proton.sync.databinding.ItemLicenceTextBinding
+import me.proton.sync.recovery.DataRecovery
 import java.io.IOException
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -73,6 +74,7 @@ class LicencesActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
         binding = ActivityLicencesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->

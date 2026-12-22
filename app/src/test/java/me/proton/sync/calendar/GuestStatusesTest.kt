@@ -119,6 +119,30 @@ class GuestStatusesTest {
         assertEquals(emptySet<String>(), recipients(setOf(me, guest, other), setOf(me, guest), false, cancels = false).removed)
     }
 
+    /** Review finding R12-REV-1: a cancellation of an event they had never heard of, which nobody can take back. */
+    @Test
+    fun aRemovedGuestNoEmailEverReachedHearsNothing() {
+        // Nobody was mailed yet, as after a create whose answer was lost: the guest who stays is invited, the other one was never there.
+        val lost = recipients(
+            previous = setOf(me, guest, other), current = setOf(me, guest), sharedChanged = false, prevFailed = setOf(guest, other)
+        )
+        assertEquals(emptySet<String>(), lost.removed)
+        assertEquals(setOf(guest), lost.invitees)
+        // The guest who has the event had the other one on their list: that is a change they are told of.
+        val oneFailed = recipients(
+            previous = setOf(me, guest, other), current = setOf(me, guest), sharedChanged = false,
+            prevSent = setOf(guest), prevFailed = setOf(other)
+        )
+        assertEquals(emptySet<String>(), oneFailed.removed)
+        assertEquals(setOf(guest), oneFailed.updatees)
+        // One who has the invitation is told, also when a later update did not reach them.
+        val updateFailed = recipients(
+            previous = setOf(me, guest, other), current = setOf(me, guest), sharedChanged = false,
+            prevSent = setOf(guest, other), prevFailed = setOf(other)
+        )
+        assertEquals(setOf(other), updateFailed.removed)
+    }
+
     @Test
     fun failedSendsAreRetriedWithTheRightWording() {
         // Never received anything: invited again. Received the invitation, then an update failed: updated.

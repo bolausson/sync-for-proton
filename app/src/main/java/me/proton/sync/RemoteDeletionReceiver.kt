@@ -7,12 +7,14 @@ import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import me.proton.sync.recovery.DataRecovery
 
 /**
  * Handles the **Delete from phone** / **Keep on phone** actions of the server→local deletion
  * confirmation notification (see [RemoteDeletionGuard]). Records the decision in prefs and, for
  * Delete, triggers a sync that carries it out:
- *  - DELETE → approve; the next sync deletes the held items locally.
+ *  - DELETE → the held ids are confirmed; the next sync removes them from the phone, and since 2.2.10 one it cannot
+ *             remove stays confirmed and is tried again at every sync, never asked about again.
  *  - KEEP   → move the held ids into the kept set; they stay on the phone, no re-prompt.
  *
  * Shared by contacts and calendar via the [EXTRA_TYPE] extra.
@@ -20,6 +22,7 @@ import android.content.Intent
 class RemoteDeletionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (DataRecovery.stops(context, "An answer about a deletion on Proton")) return
         val accountName = intent.getStringExtra(EXTRA_ACCOUNT_NAME) ?: return
         val type = intent.getStringExtra(EXTRA_TYPE) ?: return
         val nId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
@@ -41,10 +44,9 @@ class RemoteDeletionReceiver : BroadcastReceiver() {
 
         /**
          * "Delete from phone", wherever it is given: the notification's button, the Contact filters screen (B-107), the
-         * debug verb filter-removal. Approves, takes the prompt down and asks for the sync that carries it out (unless
-         * [askForSync] is false: the debug verb's nosync). Only a question that is waiting is approved: an approval with
-         * nothing held is only spent by the next sync, which then posts its own question one sync late, and a calendar
-         * sync would read a stale approval as permission. False when nothing was waiting.
+         * debug verb filter-removal. Confirms the held ids (RemoteDeletionGuard.approve: exactly those, until each is
+         * removed, 2.2.10), takes the prompt down and asks for the sync that carries it out (unless [askForSync] is
+         * false: the debug verb's nosync). Only a question that is waiting is answered. False when nothing was waiting.
          */
         fun answerDelete(
             context: Context, accountName: String, type: String, askForSync: Boolean = true,

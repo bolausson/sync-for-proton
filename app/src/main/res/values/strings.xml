@@ -40,7 +40,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.9</string>
+    <string name="version_label" translatable="false">v2.2.10</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -118,6 +118,9 @@
 
     <!-- Layout: settings_account_card.xml -->
     <string name="label_expand">Expand</string>
+    <string name="label_collapse">Collapse</string>
+    <string name="label_state_expanded">Expanded</string>
+    <string name="label_state_collapsed">Collapsed</string>
     <string name="label_display_name">Display name</string>
     <string name="label_fallback_full_sync">Fallback full sync</string>
     <string name="label_notify_on_failure">Notify on failure</string>
@@ -176,12 +179,12 @@
     <string name="label_sync_disabled">Sync disabled</string>
     <string name="label_never">Never</string>
     <string name="label_off">Off</string>
-    <string name="label_all">All</string>
     <string name="label_manual_only">Manual only</string>
     <string name="dialog_title_display_name">Display name</string>
     <string name="dialog_message_display_name">Choose a new display name for this account. Used in Settings → Manage accounts and on the contact \"Account\" subtitle.</string>
     <string name="dialog_hint_display_name">Display name</string>
     <string name="toast_display_name_blank">Display name cannot be empty.</string>
+    <string name="error_display_name_colon">Display name cannot contain a colon (:).</string>
     <string name="toast_display_name_taken">An account named \"%s\" already exists.</string>
     <string name="toast_display_name_renamed">Display name updated to \"%s\".</string>
     <string name="toast_display_name_failed">Could not update display name. Please try again.</string>
@@ -204,9 +207,8 @@
     <string name="btn_local_to_remote">Local → Remote</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Cancel</string>
-    <string name="dialog_message_enter_value">Enter value in %s:</string>
-    <string name="label_days">days</string>
-    <string name="label_minutes">minutes</string>
+    <string name="dialog_message_enter_days">Enter the number of days:</string>
+    <string name="hint_custom_days">e.g. %1$d</string>
     <string name="toast_contacts_sync_started">Contacts sync started</string>
     <string name="toast_calendar_sync_started">Calendar sync started</string>
     <string name="toast_sync_started">Sync started</string>
@@ -232,6 +234,10 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
     <string name="label_joiner">" &amp; "</string>
 
     <!-- SyncNotificationHelper.kt -->
@@ -246,6 +252,7 @@
     <string name="notification_contacts_rejected_summary">These new contacts on %1$s could not be saved to Proton. For now they exist only on this phone:</string>
     <string name="notification_contacts_rejected_unnamed">(no name)</string>
     <string name="notification_contacts_rejected_local_reason">could not be prepared for upload on this phone</string>
+    <string name="notification_events_rejected_date">Proton Calendar only takes events that start between 1970 and 2037. This one stays as it is on this phone; change its start date to sync it.</string>
     <string name="notification_events_rejected_guests_create">guests can only be invited on calendars you own. The event was kept on this phone only; remove the guests or move it to one of your own calendars to sync it.</string>
     <string name="notification_events_rejected_guests_update">only the owner of this shared calendar can change events that have guests, so this change was not saved to Proton.</string>
     <string name="notification_events_rejected_delete">this account cannot delete it on Proton, so it comes back to this phone with the next sync.</string>
@@ -267,6 +274,14 @@
          email address) the contacts belong to, as in "These new contacts on %1$s could not be saved to Proton". "them"
          and "They" mean these contacts, the ones listed below. -->
     <string name="notification_contacts_delete_refused_summary">These contacts on %1$s were deleted on this phone, but Proton refused to delete them. They still exist on Proton and on your other devices:</string>
+    <!-- Title of a notification about contacts this phone could not remove at three syncs although they are no longer
+         on Proton (deleted there, or left on the phone with nothing on Proton standing for them). The phone keeps trying
+         at every sync; the notification goes away by itself once each one is removed. -->
+    <string name="notification_contacts_remove_failed_title">Some contacts could not be removed from this phone</string>
+    <!-- Text of that notification, above a list of the contacts' names, one per line. %1$s is the Proton account (an
+         email address) the contacts belong to, as in notification_contacts_delete_refused_summary. "them" means these
+         contacts, the ones listed below. -->
+    <string name="notification_contacts_remove_failed_summary">These contacts on %1$s are no longer on Proton, but this phone could not remove them:</string>
     <!-- Title of a notification about calendar events the user deleted on this phone whose deletion Proton refused at
          three syncs. They still exist on Proton and on the user's other devices; the phone keeps asking Proton to delete
          them at every sync, and they do not come back to this phone. The notification goes away by itself once each
@@ -277,6 +292,40 @@
          and "They" mean these events, the ones listed below. Do not say that the events come back to this phone: they
          stay deleted here. -->
     <string name="notification_events_delete_refused_summary">These events on %1$s were deleted on this phone, but Proton refused to delete them. They still exist on Proton and on your other devices:</string>
+    <!-- Title of a notification about calendar events that the app could not download from Proton to this phone at three
+         syncs in a row (2.2.10). The phone is missing them, or shows an older version of them. The notification goes away
+         by itself once each event downloads or is deleted on Proton. -->
+    <string name="notification_events_download_failed_title">Some events could not be downloaded</string>
+    <!-- Text of that notification, above a list of calendar names, one per line: the calendars these events are in. %1$s
+         is the Proton account (an email address), as in "These events on %1$s were rejected by Proton and skipped". "them"
+         and "They" mean the events, not the calendars. -->
+    <string name="notification_events_download_failed_summary">Some events in these calendars on %1$s could not be downloaded, so this phone is missing them or shows an older version. They still exist on Proton and on your other devices:</string>
+    <!-- Title of a notification about calendar events this phone could not remove at three syncs although they are no
+         longer on Proton (deleted there, 2.2.10). The phone keeps trying at every sync; the notification goes away by
+         itself once each one is removed. The calendar counterpart of notification_contacts_remove_failed_title. -->
+    <string name="notification_events_remove_failed_title">Some events could not be removed from this phone</string>
+    <!-- Text of that notification, above a list of the events' titles, one per line. %1$s is the Proton account (an email
+         address), as in notification_events_delete_refused_summary. "them" means these events, the ones listed below. -->
+    <string name="notification_events_remove_failed_summary">These events on %1$s are no longer on Proton, but this phone could not remove them:</string>
+    <!-- 2.2.10: title of a notification about contacts the user changed on this phone whose change could not be saved
+         to Proton at three syncs (Proton refused it, or the phone could not prepare it). Proton and the user's other
+         devices still have the earlier version; the phone keeps the change and tries again at every sync. The
+         notification goes away by itself once each change reaches Proton. -->
+    <string name="notification_contacts_edit_refused_title">Some contact changes could not be saved to Proton</string>
+    <!-- Text of that notification, above a list of the contacts' names, one per line, some followed by Proton's reason.
+         %1$s is the Proton account (an email address) the contacts belong to, as in
+         notification_contacts_delete_refused_summary. "the changes" are the changes made to these contacts on this
+         phone. -->
+    <string name="notification_contacts_edit_refused_summary">These contacts on %1$s were changed on this phone, but the changes could not be saved to Proton, so Proton and your other devices still have the earlier version. This phone tries again at every sync:</string>
+    <!-- 2.2.10: title of a notification about calendar events the user created or changed on this phone that could not
+         be saved to Proton at three syncs (Proton refused them, or the phone could not prepare them). The phone keeps
+         them as they are and tries again at every sync. The notification goes away by itself once each one reaches
+         Proton. The calendar counterpart of notification_contacts_edit_refused_title. -->
+    <string name="notification_events_upload_refused_title">Some event changes could not be saved to Proton</string>
+    <!-- Text of that notification, above a list of the events' titles, one per line, some followed by Proton's reason.
+         %1$s is the Proton account (an email address), as in notification_events_delete_refused_summary. "the changes"
+         are the new events or the changes made to these events on this phone; "them" means these changes. -->
+    <string name="notification_events_upload_refused_summary">These events on %1$s were created or changed on this phone, but the changes could not be saved to Proton, so Proton and your other devices do not have them. This phone tries again at every sync:</string>
     <string name="notification_events_rejected_line" translatable="false">• %1$s: %2$s</string>
     <string name="notification_channel_sync_progress">Sync in progress</string>
     <string name="notification_channel_sync_progress_description">Silent ongoing notification while sync is running</string>
@@ -429,6 +478,9 @@
     <!-- LogViewerActivity.kt -->
     <string name="toast_logs_copied">Logs copied to clipboard</string>
     <string name="toast_export_failed">Export failed: %s</string>
+    <!-- A message where the system's dialog for a file or a folder should open and this phone has no app for it: Android's own
+         Files app is removed or turned off (2.2.10). -->
+    <string name="error_no_files_app">This phone has no app to choose a file or folder. Turn on the Files app in Android\'s settings, then try again.</string>
     <string name="error_log_share_restart">Android still holds an old record of this app, so the debug log cannot be shared. Restart the phone, then try again.</string>
     <string name="toast_log_saved">Log saved</string>
     <string name="toast_save_failed">Save failed: %s</string>
@@ -784,7 +836,12 @@
     <string name="backup_run_now">Back up now</string>
     <string name="backup_running">Backing up…</string>
     <string name="backup_last_never">No backup yet.</string>
-    <string name="backup_last_run">Last backup: %1$s, %2$s</string>
+    <!-- The line under "Back up now" about the last backup run. %1$s is its date and time (2026-11-22 03:00), %2$s what
+         it did: one of the backup_result_* texts, a sentence of its own with a capital letter. So the date ends the
+         first sentence and the result follows as the second, at the end. backup_last_run_date is the same line when
+         that result cannot be shown: the same words, ending after the date. -->
+    <string name="backup_last_run">Last backup: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Last backup: %1$s.</string>
     <!-- A second line under backup_last_run after a scheduled backup was skipped because Android's own automatic sync
          switch is off ("automatic sync" as in sfp_auto_sync_off). Shown only while that switch is still off, so "is
          off" is the present state; the next backup removes it. %1$s is the date and time of the skip, written like
@@ -814,7 +871,35 @@
         <item quantity="other">%d contacts</item>
     </plurals>
     <string name="backup_result_skipped">Skipped: the source returned no data, so the last good backup was kept.</string>
+    <!-- %1$s is a technical detail as the system gave it, untranslated (IOException: Connection reset). -->
     <string name="backup_result_failed">Backup failed: %1$s</string>
+    <!-- The same failure with a reason the app knows: %1$s is one of the backup_failure_* sentences below. Word it as
+         backup_result_failed, ending with a full stop instead of the colon. -->
+    <string name="backup_result_failed_because">Backup failed. %1$s</string>
+    <!-- Why a backup failed, each a sentence of its own: shown after backup_result_failed_because on the Backups screen
+         and after "Back up now", and alone under the "Backup failed" title of the notification. Short, plain register.
+         no_accounts: no Proton account is added to the app (the start screen's "Connect Proton account").
+         nothing_selected: neither box under "What to back up" (backup_section_contents) is ticked, "Calendars" and
+         "Contacts" being backup_include_calendars_label and backup_include_contacts_label; nothing was downloaded.
+         nothing_read: no calendar and no contact could be downloaded from Proton (the account's keys could not be
+         unlocked, or a network error); its second sentence is the last sentence of backup_result_partial.
+         nothing_found: everything was downloaded, and there was no calendar and no contact to save.
+         nothing_saved: shown only until the next backup, for a failed backup that an older version of the app recorded
+         without saying which of the three above it was: so it says only that nothing was saved.
+         no_passphrase: "Encrypt backups" is on, but no backup password was ever set ("Set password").
+         passphrase_unreadable: a password was set, but this phone can no longer decrypt the copy it stored (after a
+         device repair, for one); the user has to set it again with "Set password".
+         write_failed: the backup files could not be written to the chosen backup folder; "it" is the backup.
+         timeout: a scheduled backup was stopped after running too long; "it" is the backup. -->
+    <string name="backup_failure_no_accounts">No Proton account is connected.</string>
+    <string name="backup_failure_nothing_selected">Neither calendars nor contacts are selected.</string>
+    <string name="backup_failure_nothing_read">Nothing could be read from Proton. Check the sync logs, then try again.</string>
+    <string name="backup_failure_nothing_found">There was nothing to back up.</string>
+    <string name="backup_failure_nothing_saved">No calendars or contacts were saved.</string>
+    <string name="backup_failure_no_passphrase">Encryption is on, but no password is set.</string>
+    <string name="backup_failure_passphrase_unreadable">This phone can no longer read your backup password. Set it again.</string>
+    <string name="backup_failure_write_failed">It could not be saved to the backup folder.</string>
+    <string name="backup_failure_timeout">It took too long.</string>
     <string name="backup_result_folder_lost">Backup folder is no longer accessible.</string>
     <string name="backup_notif_success_title">Backup complete</string>
     <string name="backup_notif_skipped_title">Backup skipped</string>
@@ -1059,6 +1144,57 @@
     <!-- A forced resync deletes before it rebuilds, so it must not touch a switched-off type.
          %1$s is the type name or names, e.g. "Calendar" or "Contacts & Calendar". -->
     <string name="toast_resync_skipped">Nothing to resync: sync is off for %1$s</string>
+
+    <!-- ==== RECOVERY SCREEN (2.2.10), begin. Shown when the app's own data does not open at a start: RecoveryActivity, RecoveryNotice. ==== -->
+    <!-- The screen's headline, and the title of its notification. -->
+    <string name="recovery_title">Sync has stopped on this phone</string>
+    <string name="recovery_notification_text">Open the app to see what you can do.</string>
+    <!-- What happened: the key is gone for good; Android's secure storage fails and may work again; or the app itself lacks a
+         part. Taking the app off the phone would take its contacts and events along, hence the last words of the third. -->
+    <string name="recovery_text_lost">Android has lost the key that opens this app\'s data. That is rare. It can happen after a system update.</string>
+    <string name="recovery_text_not_answering">The app can\'t open its data right now, because Android\'s secure storage is not responding. Restart your phone, then open the app again.</string>
+    <string name="recovery_text_incomplete">The app can\'t open its data, because this copy of the app is incomplete. Install the app again from where you got it, without removing this one first.</string>
+    <!-- Under that, the second while secure storage does not respond, when there is nothing to decide. -->
+    <string name="recovery_not_affected">Your contacts and events are not affected. They are still on this phone and in your Proton account, and nothing changes until you decide.</string>
+    <string name="recovery_not_affected_waiting">Your contacts and events are not affected. They are still on this phone, and sync works again once the storage responds.</string>
+    <!-- What is not on Proton: the first alone, or any of the others. %1$s: backup_count_contacts, backup_count_events, or both
+         with a comma between them. recovery_cannot_tell: the app may not read the contacts or the calendar.
+         recovery_only_here is about what no sync sends: contacts Proton refused or the user's own rule keeps from it, new
+         events that wait for an answer, what was deleted on Proton and kept on the phone; and details of a contact that is on
+         Proton: an instant messenger entry, or its place in a group Proton does not have. -->
+    <string name="recovery_nothing_waiting">No change on this phone is waiting to go to Proton.</string>
+    <string name="recovery_not_on_proton">Changed on this phone and not on Proton yet: %1$s.</string>
+    <string name="recovery_cannot_tell">The app can\'t tell whether everything is on Proton.</string>
+    <string name="recovery_only_here">Some contacts, events or details of them are only on this phone, and stay there.</string>
+    <!-- The card that saves the phone's contacts and events as files. -->
+    <string name="recovery_copy_title">Save a copy first</string>
+    <string name="recovery_copy_text">The Proton contacts and events on this phone, as files that other apps and Proton can import. You need them only if something is missing later. The files are not encrypted.</string>
+    <string name="recovery_copy_contacts">Save contacts</string>
+    <string name="recovery_copy_events">Save events</string>
+    <!-- Under its button while a file is saved, and after it. %1$s is backup_count_contacts or backup_count_events. Then, of a
+         file Proton does not take whole; of one the app could not finish, as it was closed meanwhile; and where the user did
+         not give the permission to read the contacts or the calendar. "Export failed: ..." (toast_export_failed) stands there
+         too. -->
+    <string name="recovery_saving">Saving…</string>
+    <string name="recovery_saved">Saved: %1$s.</string>
+    <string name="recovery_not_saved">Could not be saved: %1$s.</string>
+    <string name="recovery_too_large">This file is larger than Proton can import. Other apps may take it.</string>
+    <string name="recovery_unfinished">The last copy was not finished, and its file can\'t be used. Save it again.</string>
+    <string name="recovery_no_permission">The app needs permission to read them. You can allow it in Android\'s settings for this app.</string>
+    <!-- The card that starts over, and its question. The app takes nothing off the phone first: the new copy of a contact
+         comes before the old one goes. -->
+    <string name="recovery_setup_title">Sign in again</string>
+    <string name="recovery_setup_text">After you sign in, the app downloads everything from Proton. Your contacts and events stay on this phone meanwhile. Contacts can appear twice for a few minutes. Your app settings stay.</string>
+    <string name="recovery_setup_button">Sign in again</string>
+    <string name="recovery_setup_question">Sign in again?</string>
+    <!-- In the question: the first after recovery_not_on_proton; the second when contacts are among them, or may be
+         (recovery_cannot_tell). Twice for good, until the user deletes one of the two. -->
+    <string name="recovery_setup_uploaded_later">They are uploaded after you sign in.</string>
+    <string name="recovery_setup_contact_twice">A contact you changed on this phone may then appear twice. Delete the one you don\'t need. A contact you deleted on this phone comes back.</string>
+    <!-- While secure storage does not respond: opens the data once more. -->
+    <string name="recovery_try_again">Try again</string>
+    <!-- ==== RECOVERY SCREEN (2.2.10), end. ==== -->
+
     <!-- The language code of this file (en, de, fr... as in its folder name), never translated: plurals pick their form by the rules of the language their text is in (Plurals.kt). -->
     <string name="plural_rules_language">en</string>
 </resources>

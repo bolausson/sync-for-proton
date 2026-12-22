@@ -45,17 +45,18 @@ internal object DeletionPassRefusals {
     const val GIVE_UP_AT = EventDeletionFailures.MAX_REPORTED_REFUSALS
 
     /**
-     * Whether a deletion Proton answered [httpCode] is given up: a refusal of the deletion itself that [refusals], this one
-     * included ([recordRefusal]), brings to [GIVE_UP_AT].
+     * Whether a deletion Proton answered [httpCode] (with its Code [protonCode]) is given up: a refusal of the deletion
+     * itself that [refusals], this one included ([recordRefusal]), brings to [GIVE_UP_AT]. A human verification is no such
+     * refusal since 2.2.10 (EventDeletionFailures.isRefusal): three of them could give a deletion up, and the event came back.
      */
-    fun givesUp(httpCode: Int, refusals: Int): Boolean =
-        EventDeletionFailures.isRefusal(httpCode) && refusals >= GIVE_UP_AT
+    fun givesUp(httpCode: Int, refusals: Int, protonCode: Int? = null): Boolean =
+        EventDeletionFailures.isRefusal(httpCode, protonCode) && refusals >= GIVE_UP_AT
 
     /**
-     * Whether a deletion Proton answered [httpCode] fails its run: every answer about the connection or the session, and a
-     * refusal until the one that gives the deletion up.
+     * Whether a deletion Proton answered [httpCode] (with its Code [protonCode]) fails its run: every answer about the
+     * connection or the session, and a refusal until the one that gives the deletion up.
      */
-    fun failsRun(httpCode: Int, refusals: Int): Boolean = !givesUp(httpCode, refusals)
+    fun failsRun(httpCode: Int, refusals: Int, protonCode: Int? = null): Boolean = !givesUp(httpCode, refusals, protonCode)
 
     /**
      * The rejection that gives a deletion up: the third, as for an event deleted on the phone
@@ -150,6 +151,15 @@ internal object DeletionPassRefusals {
         if (kept.isEmpty()) edit.remove(key) else edit.putString(key, formatStrikes(kept))
         edit.apply()
     }
+
+    /**
+     * How many refusals and how many rejections the deletion of [protonEventId] has met, for the debug verbs that show
+     * them (bulk-deletion and refusal-fixture, B-020 and B-030, 2.2.10): read here, so this object stays the only reader
+     * of its lists.
+     */
+    @Synchronized
+    fun countsOf(prefs: SharedPreferences, accountName: String, protonEventId: String): Pair<Int, Int> =
+        keysOf(accountName).map { parseStrikes(prefs.getString(it, null))[protonEventId] ?: 0 }.let { it[0] to it[1] }
 
     /** The Proton event ids with refusals or rejections counted, for the prune at the start of a sync. */
     @Synchronized

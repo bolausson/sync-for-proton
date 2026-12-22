@@ -26,6 +26,9 @@ import me.proton.sync.SyncPreferences
  * (owner, 2026-11-23). It is posted once, brought up to date while shown, and withdrawn once no such deletion is left.
  * What it named is kept ([noticedIds]), so a deletion is named also when the upload of its third refusal stopped before
  * the notice was settled, or its count came from a build that posted no notice.
+ *
+ * Since 2.2.10 a deletion Proton refuses for the one contact inside an answer that succeeded as a request ([answerOf],
+ * B-014) is such a refusal too; through 2.2.9 only the HTTP status was read, and the contact came back.
  */
 internal object ContactDeletionFailures {
 
@@ -35,26 +38,80 @@ internal object ContactDeletionFailures {
     /**
      * The reason the run records (SyncUtils.recordSwallowedFailure, which adds a request's network cause), with Proton's
      * HTTP status [httpCode] where Proton answered: the status picks the text shown (SyncNotificationHelper
-     * .friendlyMessageRes). Nothing of the contact is in it.
+     * .friendlyMessageRes). A refusal for the one contact inside an answer that succeeded as a request ([answerOf],
+     * B-014: a 2xx status, with the contact's own Code [protonCode] when it gave one) has no status to pick it, so it
+     * starts with [REFUSED_IN_ANSWER], which picks the text of a rejected request, as a refusal by status shows (B-014
+     * review, 2.2.10): read for its keywords, it showed the unexpected-error text. Nothing of the contact is in it.
      */
-    fun reason(httpCode: Int?): String =
-        if (httpCode == null) "Could not send a deleted contact to Proton"
-        else "Proton did not delete a contact deleted on this phone: HTTP $httpCode"
+    fun reason(httpCode: Int?, protonCode: Int? = null): String = when {
+        protonCode != null || httpCode in 200..299 -> REFUSED_IN_ANSWER + (protonCode?.let { ": Code $it" } ?: "")
+        httpCode == null -> "Could not send a deleted contact to Proton"
+        else -> "Proton did not delete a contact deleted on this phone: HTTP $httpCode"
+    }
+
+    /** How [reason] starts for a deletion Proton refused for the one contact inside a successful answer (B-014). */
+    const val REFUSED_IN_ANSWER = "Proton refused to delete a contact deleted on this phone"
+
+    /** Whether the recorded failure [rawError] is such a refusal ([REFUSED_IN_ANSWER]): the rejected-request text. */
+    fun refusedInAnswer(rawError: String): Boolean = rawError.contains(REFUSED_IN_ANSWER)
+
+    /** What Proton did with the one contact of a delete it answered with HTTP 2xx ([answerOf]). */
+    enum class Verdict {
+        /** Deleted: Code 1000. */
+        DELETED,
+        /** Not there any more (Code 2501): deleted elsewhere, which is what the phone asked for. */
+        ALREADY_GONE,
+        /** Any other code: Proton keeps the contact. */
+        REFUSED,
+    }
+
+    /** [verdict] with the code Proton gave the contact (null when the answer carried none) and its Error. */
+    data class Answer(val verdict: Verdict, val code: Int?, val error: String?)
+
+    /**
+     * Proton's answer for contact [contactId] in the body of a PUT contacts/v4/delete that succeeded as a request (B-014,
+     * 2.2.10). Proton answers each contact in `Responses`, `[{"ID": ..., "Response": {"Code": 1000}}]` under a top-level
+     * Code 1001, and its web app counts any code but 1000 as not deleted (WebClients api/helpers/response.ts
+     * allSucceded, ContactDeleteModal: "Some contacts could not be deleted"). Through 2.2.9 only the HTTP status was
+     * read, so a contact Proton refused inside a 200 lost its mapping and its row on the phone and came back with the next
+     * sync. The entry is the one with this contact's ID, else the only one (the app deletes one contact per request);
+     * 2501 is taken as gone, as the calendar's deletes take it (calendar.deleteOpVerdict). No Responses at all, or an
+     * entry with neither a Code nor an Error, reads as deleted, as before. Gson reads numbers as Doubles.
+     */
+    fun answerOf(body: Map<*, *>?, contactId: String): Answer {
+        val responses = body?.get("Responses") as? List<*>
+        if (responses.isNullOrEmpty()) return Answer(Verdict.DELETED, null, null)
+        val entry = responses.firstOrNull { (it as? Map<*, *>)?.get("ID") == contactId } ?: responses.singleOrNull()
+            ?: return Answer(Verdict.REFUSED, null, null)
+        val response = (entry as? Map<*, *>)?.get("Response") as? Map<*, *>
+        val code = (response?.get("Code") as? Number)?.toInt()
+        val error = (response?.get("Error") as? String)?.takeIf { it.isNotBlank() }
+        val verdict = when (code) {
+            null -> if (error == null) Verdict.DELETED else Verdict.REFUSED
+            1000, 1001 -> Verdict.DELETED
+            2501 -> Verdict.ALREADY_GONE
+            else -> Verdict.REFUSED
+        }
+        return Answer(verdict, code, error)
+    }
 
     /**
      * Whether Proton's answer [httpCode] refuses the deletion itself, rather than describing the connection or the
-     * session (ContactUploadRefusals.isTransientHttp), which a later sync gets past.
+     * session (ContactUploadRefusals.isTransient), which a later sync gets past. [protonCode]: the Code of Proton's error
+     * answer, where the caller read it: since 2.2.10 a human verification (422 with Code 9001) is the session's too, as
+     * for a refused edit or upload (ContactEditRefusals, calendar.EventUploadRefusals); through 2.2.9 it counted a strike
+     * of the deletion, which the deletion pass's third gives up.
      */
-    fun isRefusal(httpCode: Int): Boolean = !ContactUploadRefusals.isTransientHttp(httpCode)
+    fun isRefusal(httpCode: Int, protonCode: Int? = null): Boolean = !ContactUploadRefusals.isTransient(httpCode, protonCode)
 
     /**
      * Whether a deletion that did not reach Proton fails its run. [httpCode]: Proton's answer, or null when the request
-     * threw [cause] instead. [refusals]: for a refusal ([isRefusal]), how many this deletion has met, this one included
-     * ([recordRefusal]).
+     * threw [cause] instead. [refusals]: for a refusal ([isRefusal], with the answer's Code [protonCode]), how many this
+     * deletion has met, this one included ([recordRefusal]).
      */
-    fun failsRun(httpCode: Int?, cause: Throwable?, refusals: Int): Boolean = when {
+    fun failsRun(httpCode: Int?, cause: Throwable?, refusals: Int, protonCode: Int? = null): Boolean = when {
         httpCode == null -> NetworkCause.of(cause) != null
-        isRefusal(httpCode) -> refusals in 1..MAX_REPORTED_REFUSALS
+        isRefusal(httpCode, protonCode) -> refusals in 1..MAX_REPORTED_REFUSALS
         else -> true
     }
 
@@ -113,7 +170,13 @@ internal object ContactDeletionFailures {
      * date when one left while the notice is still up ([shown], asked only then); withdrawn once none is left. Otherwise
      * left as it is: not posted again at every sync, nor again after the user dismissed it.
      */
-    fun notice(noticed: Set<Long>, now: Set<Long>, shown: () -> Boolean): Notice = when {
+    fun notice(noticed: Set<Long>, now: Set<Long>, shown: () -> Boolean): Notice = noticeOf(noticed, now, shown)
+
+    /**
+     * [notice] for any kind of id (2.2.10): the calendar download's lasting notice keeps its events by text
+     * (calendar.EventDownloadFailures, B-017) and follows the same rule.
+     */
+    fun <T> noticeOf(noticed: Set<T>, now: Set<T>, shown: () -> Boolean): Notice = when {
         now.isEmpty() -> Notice.CANCEL
         !noticed.containsAll(now) -> Notice.POST
         now != noticed && shown() -> Notice.POST
@@ -142,5 +205,18 @@ internal object ContactDeletionFailures {
      */
     fun forgetNoticed(prefs: SharedPreferences, accountName: String) {
         prefs.edit().remove(SyncPreferences.contactDeleteNoticedKey(accountName)).apply()
+    }
+
+    /**
+     * Every count and noticed id of [accountName], for the paths that take its contacts off the phone
+     * (RemoteDeletionGuard.forgetHolds; 2.2.10, with review finding R2-CNP-4 of the round-2 merge): every deletion counted
+     * here is that of a contact Proton has, whose tombstone those paths remove, so the notice named deletions no longer
+     * waiting, and with contacts sync switched off no upload withdrew it. The caller takes the notice down.
+     */
+    fun forgetAll(prefs: SharedPreferences, accountName: String) {
+        prefs.edit()
+            .remove(SyncPreferences.contactDeleteStrikesKey(accountName))
+            .remove(SyncPreferences.contactDeleteNoticedKey(accountName))
+            .apply()
     }
 }

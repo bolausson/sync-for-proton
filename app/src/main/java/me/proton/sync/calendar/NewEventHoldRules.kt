@@ -1,6 +1,6 @@
 package me.proton.sync.calendar
 
-import me.proton.sync.SyncConstants
+import me.proton.sync.SecretFields
 import me.proton.sync.api.models.CalendarMember
 
 /**
@@ -61,7 +61,12 @@ internal object NewEventHoldRules {
         val heldAtMillis: Long,
         val writer: String?,
         val uid: String?,
-    )
+    ) {
+        /** The writer only as recorded or not (2.2.10, B-117): a line names the app only with Verbose logging (LogNames). */
+        override fun toString(): String =
+            "Entry(state=$state, eventId=$eventId, calendarId=$calendarId, heldAtMillis=$heldAtMillis, " +
+                "writer=${SecretFields.shown(writer)}, uid=$uid)"
+    }
 
     /** What a calendar means for a new event in it. */
     enum class HoldDecision {
@@ -122,7 +127,10 @@ internal object NewEventHoldRules {
         data object Upload : Verdict
 
         /** Held; [writer] is the sanitized first MUTATORS entry, null when Android recorded no writer. */
-        data class Hold(val writer: String?) : Verdict
+        data class Hold(val writer: String?) : Verdict {
+            /** The writer only as recorded or not (2.2.10, B-117), as [Entry] shows it. */
+            override fun toString(): String = "Hold(writer=${SecretFields.shown(writer)})"
+        }
     }
 
     /**
@@ -160,7 +168,13 @@ internal object NewEventHoldRules {
         val uid: String?,
         val mutators: String?,
         val mutatorsReadable: Boolean,
-    )
+    ) {
+        /** The writers only as recorded or not (2.2.10, B-117), as [Entry] shows its writer. */
+        override fun toString(): String =
+            "Row(id=$id, calendarId=$calendarId, deleted=$deleted, syncId=$syncId, originalId=$originalId, " +
+                "originalSyncId=$originalSyncId, uid=$uid, mutators=${SecretFields.shown(mutators)}, " +
+                "mutatorsReadable=$mutatorsReadable)"
+    }
 
     /**
      * What one upload run does with its rows: [upload] goes on to the upload as before, [skipped] stays out of it
@@ -265,8 +279,9 @@ internal object NewEventHoldRules {
      *
      * A row's series ([seriesIndex]): the entry of its own id; else, for an exception, the entry of its parent row,
      * which is an entry's own row or a row that follows one by UID; else, for a row that holds nothing of Proton's, the
-     * entry with the same non-blank UID (compared after SyncConstants.MAX_UID_LENGTH characters, as the upload cuts a
-     * UID). Only entries of the row's own calendar count: a row moved elsewhere is judged where it is now.
+     * entry with the same non-blank UID (compared as the upload cuts the UID of a new event: its last
+     * SyncConstants.MAX_UID_LENGTH characters, EventUid, B-033, 2.2.10; its first ones through 2.2.9). Only entries of the
+     * row's own calendar count: a row moved elsewhere is judged where it is now.
      *  - With a series: the parent's tombstone uploads (an unmapped one is only removed on the phone) and its entry
      *    goes; a waiting or kept series' rows stay out; a published series' rows upload without a verdict.
      *  - Without one, a candidate ([isCandidate]) goes by its calendar's decision: HOLD takes [verdictOf], Upload
@@ -556,8 +571,28 @@ internal object NewEventHoldRules {
     private fun phoneOnly(row: Row, mappedIds: Set<Long>): Boolean =
         !PhoneOnlyRows.isFromProton(row.id, row.syncId, row.originalSyncId, mappedIds)
 
-    /** A UID as the series match compares it: non-blank, cut to what the upload sends. */
-    private fun uidKey(uid: String?): String? = uid?.takeIf { it.isNotBlank() }?.take(SyncConstants.MAX_UID_LENGTH)
+    /**
+     * A UID as the series match compares it: non-blank, cut to what the upload sends. Both sides are rows that never
+     * reached Proton ([phoneOnly]), so the new event's cut ([EventUid.supported], B-033, 2.2.10): two rows go up under the
+     * same UID exactly when their keys are equal.
+     */
+    private fun uidKey(uid: String?): String? = uid?.takeIf { it.isNotBlank() }?.let { EventUid.supported(it) }
+
+    /**
+     * Whether [a] and [b] are one series' UID as [plan] compares them ([uidKey]): both non-blank, and equal once cut as the
+     * upload cuts a new event's. Move's rows of a series (NewEventHoldActions) and the rows a question passes on to
+     * (NewEventHolds) are picked by the same rule since 2.2.10 (B-033, its review; B-121): they compared the exact UID, so
+     * two rows the plan held as one series could be split by Move, the other left behind in the shared calendar.
+     */
+    fun sameUid(a: String?, b: String?): Boolean = uidKey(a)?.let { it == uidKey(b) } == true
+
+    /**
+     * Whether the rows of [sameUid] with [uid] are all found by that exact UID, so a provider read can select them by it:
+     * only for a UID shorter than the cut (me.proton.sync.SyncConstants.MAX_UID_LENGTH). One that long shares its key with
+     * every longer UID that ends in it, so those reads take the calendar's rows without a parent and keep the ones whose
+     * UID [sameUid] accepts. Only UIDs written by other apps are that long (EventUid).
+     */
+    fun exactUidFinds(uid: String): Boolean = uid.length < me.proton.sync.SyncConstants.MAX_UID_LENGTH
 
     /** A parent row as the provider holds it now, for the sweep. */
     data class PresentRow(val calendarId: Long, val deleted: Boolean, val dirty: Boolean, val syncId: String?)
@@ -596,6 +631,16 @@ internal object NewEventHoldRules {
      */
     fun mayPassOn(entry: Entry, row: PresentRow?): Boolean =
         uidKey(entry.uid) != null && (row == null || row.calendarId != entry.calendarId)
+
+    /**
+     * Whether [entry]'s parent row [row] is still a new event that a calendar app moved to another calendar of this account
+     * (the read is limited to the account's calendars): live, in another calendar than the entry's, nothing of Proton's on
+     * it, no mapping ([mappedIds]). Its question ends ([staleEntries]) and it goes up from there as a new event, so
+     * NewEventHolds.passOnOrDrop takes the stamps of an open Local to Remote full re-sync off it first (2.2.10, with review
+     * finding RV-1 of the round-2 merge). Not a row that is gone, deleted or reached Proton.
+     */
+    fun movedAway(entry: Entry, row: PresentRow?, mappedIds: Set<Long>): Boolean =
+        row != null && !row.deleted && row.calendarId != entry.calendarId && row.syncId.isNullOrBlank() && entry.eventId !in mappedIds
 
     /**
      * [entry] keyed by the oldest of [followers] (the live rows of its calendar with its UID and no ORIGINAL_ID that
@@ -661,7 +706,10 @@ internal object NewEventHoldRules {
     )
 
     /** One row of a series that Move takes to the default calendar, with its ORGANIZER as stored. */
-    data class MoveRow(val id: Long, val organizer: String?)
+    data class MoveRow(val id: Long, val organizer: String?) {
+        /** Never the organiser's address, only whether there is one (2.2.10, B-117). */
+        override fun toString(): String = "MoveRow(id=$id, organizer=${SecretFields.shown(organizer)})"
+    }
 
     /**
      * The ORGANIZER Move writes per row id: the target calendar's owner [targetOwner], only where the row's organizer is

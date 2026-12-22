@@ -2,6 +2,8 @@ package me.proton.sync.backup
 
 import me.proton.sync.R
 import me.proton.sync.SyncPreferences
+import me.proton.sync.backup.BackupResultLines.Recorded
+import me.proton.sync.backup.BackupResultLines.Words
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -14,13 +16,13 @@ import java.util.TimeZone
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * The lines under "Back up now" on the Backups screen (owner, 2026-11-22): "Last backup: <date>, <result>" for the last
+ * The lines under "Back up now" on the Backups screen (owner, 2026-11-22): "Last backup: <date>. <result>" for the last
  * run that recorded a result, and a scheduled backup skipped since because Android's automatic sync is off on a line of
  * its own, "Scheduled backup skipped on <date>: Android's automatic sync is off", which the next run takes away. Until
  * then the skip replaced the first line, and with it the date of the last real backup. The skip line shows only while
  * its sentence is true, while a scheduled backup would still be skipped (review, 2026-11-22). The record and the rule
  * are pure; the screen, the worker, the exporter and the debug verb are pinned in the app's own sources, comments taken
- * out.
+ * out. What a run records and how it is worded (B-115) is BackupResultWordingTest's.
  */
 class BackupResultLinesTest {
 
@@ -32,24 +34,27 @@ class BackupResultLinesTest {
      */
     private fun lines(skipping: Boolean = true) = BackupResultLines.lines(BackupResultLines.read(prefs), skipping) { "at $it" }
 
-    private val never = BackupResultLines.Line(R.string.backup_last_never, emptyList())
+    private val never = Words.Line(R.string.backup_last_never)
 
-    private fun lastRun(at: Long, result: String) = BackupResultLines.Line(R.string.backup_last_run, listOf("at $at", result))
+    /** The first line as the screen draws it: the date ("at <ms>") and the result, each a sentence of its own. */
+    private fun lastRun(at: Long, result: Recorded, date: String = "at $at") =
+        Words.Line(R.string.backup_last_run, listOf(Words.Verbatim(date), BackupResultLines.wording(result)))
 
-    private fun skipped(at: Long) = BackupResultLines.Line(R.string.backup_last_skipped_auto_sync_off, listOf("at $at"))
+    private fun skipped(at: Long, date: String = "at $at") =
+        Words.Line(R.string.backup_last_skipped_auto_sync_off, listOf(Words.Verbatim(date)))
 
-    private val done = "Backed up 2 calendars, 340 events and 1 contact."
+    private val done = Recorded.Backed(calendars = 2, events = 340, contacts = 1, incomplete = false)
 
     @Test
     fun `before any run the screen says no backup yet, with no skip line`() {
-        assertEquals(BackupResultLines.Stored(null, "", null), BackupResultLines.read(prefs))
+        assertEquals(BackupResultLines.Stored(null, null, null, null), BackupResultLines.read(prefs))
         assertEquals(Pair(never, null), lines())
     }
 
     @Test
     fun `a run shows its date and result, and no skip line`() {
         BackupResultLines.recordRun(prefs, done, 1_000L)
-        assertEquals(BackupResultLines.Stored(1_000L, done, null), BackupResultLines.read(prefs))
+        assertEquals(BackupResultLines.Stored(1_000L, done, null, null), BackupResultLines.read(prefs))
         assertEquals(Pair(lastRun(1_000L, done), null), lines())
     }
 
@@ -59,7 +64,7 @@ class BackupResultLinesTest {
         BackupResultLines.recordSkip(prefs, 2_000L)
         assertEquals(Pair(lastRun(1_000L, done), skipped(2_000L)), lines())
         assertEquals(1_000L, prefs.getLong(SyncPreferences.KEY_BACKUP_LAST_RUN_MS, 0L))
-        assertEquals(done, prefs.getString(SyncPreferences.KEY_BACKUP_LAST_RESULT, null))
+        assertEquals("done|2|340|1", prefs.getString(SyncPreferences.KEY_BACKUP_LAST_OUTCOME, null))
     }
 
     @Test
@@ -72,20 +77,20 @@ class BackupResultLinesTest {
     @Test
     fun `a skip minutes after Back up now leaves its success line, and the next run takes the skip line away`() {
         val outcomes = listOf(
-            done, "Backup failed: timeout", "Backup folder is no longer accessible.",
-            "Skipped: the source returned no data, so the last good backup was kept.",
+            done, Recorded.Failed(BackupFailure.TIMEOUT), Recorded.FolderLost, Recorded.SkippedEmpty,
+            Recorded.FailedWith("IOException: Connection reset"), done.copy(incomplete = true),
         )
         var at = 1_000L
         var shown = lastRun(at, done)
         BackupResultLines.recordRun(prefs, done, at)
         for (summary in outcomes) {
             BackupResultLines.recordSkip(prefs, ++at)
-            assertEquals(summary, Pair(shown, skipped(at)), lines())
+            assertEquals("$summary", Pair(shown, skipped(at)), lines())
             // The next run, scheduled or Back up now, whatever it recorded.
             BackupResultLines.recordRun(prefs, summary, ++at)
             shown = lastRun(at, summary)
-            assertEquals(summary, Pair(shown, null), lines())
-            assertFalse(summary, prefs.contains(SyncPreferences.KEY_BACKUP_LAST_SKIP_MS))
+            assertEquals("$summary", Pair(shown, null), lines())
+            assertFalse("$summary", prefs.contains(SyncPreferences.KEY_BACKUP_LAST_SKIP_MS))
         }
     }
 
@@ -101,8 +106,9 @@ class BackupResultLinesTest {
         BackupResultLines.recordRun(prefs, done, 5_000L)
         BackupResultLines.recordSkip(prefs, 4_000L)
         assertEquals(Pair(lastRun(5_000L, done), skipped(4_000L)), lines())
-        BackupResultLines.recordRun(prefs, "Backup failed: timeout", 3_000L)
-        assertEquals(Pair(lastRun(3_000L, "Backup failed: timeout"), null), lines())
+        val timeout = Recorded.Failed(BackupFailure.TIMEOUT)
+        BackupResultLines.recordRun(prefs, timeout, 3_000L)
+        assertEquals(Pair(lastRun(3_000L, timeout), null), lines())
     }
 
     @Test
@@ -122,8 +128,8 @@ class BackupResultLinesTest {
             // The worker's own rule, so the screen never disagrees with what a scheduled run would do now.
             assertEquals(case, enabled && !BackupScheduleWorker.runsScheduled(masterSyncOn, whenOff), BackupResultLines.skipsNow(prefs, masterSyncOn))
             val (first, second) = BackupResultLines.of(prefs, masterSyncOn)
-            assertEquals(case, BackupResultLines.Line(R.string.backup_last_run, listOf(BackupResultLines.date(1_000L), done)), first)
-            val skipLine = BackupResultLines.Line(R.string.backup_last_skipped_auto_sync_off, listOf(BackupResultLines.date(2_000L)))
+            assertEquals(case, lastRun(1_000L, done, date = BackupResultLines.date(1_000L)), first)
+            val skipLine = skipped(2_000L, date = BackupResultLines.date(2_000L))
             assertEquals(case, if (skips) skipLine else null, second)
             if (second != null) shown++
             // Hidden is not forgotten: back in the skipping state, the same line returns, until the next run removes it.
@@ -133,8 +139,7 @@ class BackupResultLinesTest {
         BackupResultLines.recordRun(prefs, done, 3_000L)
         prefs.fake.values[SyncPreferences.KEY_BACKUP_ENABLED] = true
         prefs.fake.values[SyncPreferences.KEY_BACKUP_WHEN_AUTO_SYNC_OFF] = false
-        assertEquals(Pair(BackupResultLines.Line(R.string.backup_last_run, listOf(BackupResultLines.date(3_000L), done)), null),
-            BackupResultLines.of(prefs, masterSyncOn = false))
+        assertEquals(Pair(lastRun(3_000L, done, date = BackupResultLines.date(3_000L)), null), BackupResultLines.of(prefs, masterSyncOn = false))
     }
 
     @Test
@@ -160,19 +165,24 @@ class BackupResultLinesTest {
     }
 
     @Test
-    fun `recording touches the three keys of the lines and nothing else`() {
+    fun `recording touches the keys of the lines and nothing else`() {
         prefs.fake.values[SyncPreferences.KEY_BACKUP_LAST_TOTAL] = 12
         prefs.fake.values[SyncPreferences.KEY_BACKUP_ENABLED] = true
+        // What 2.2.9 left: its sentence, which the next run takes away with the skip.
+        prefs.fake.values[SyncPreferences.KEY_BACKUP_LAST_RESULT] = "Backed up 1 calendar, 1 event and 1 contact."
         BackupResultLines.recordSkip(prefs, 2_000L)
         assertEquals(
-            setOf(SyncPreferences.KEY_BACKUP_LAST_TOTAL, SyncPreferences.KEY_BACKUP_ENABLED, SyncPreferences.KEY_BACKUP_LAST_SKIP_MS),
+            setOf(
+                SyncPreferences.KEY_BACKUP_LAST_TOTAL, SyncPreferences.KEY_BACKUP_ENABLED, SyncPreferences.KEY_BACKUP_LAST_RESULT,
+                SyncPreferences.KEY_BACKUP_LAST_SKIP_MS,
+            ),
             prefs.fake.values.keys,
         )
         BackupResultLines.recordRun(prefs, done, 3_000L)
         assertEquals(
             mapOf<String, Any>(
                 SyncPreferences.KEY_BACKUP_LAST_TOTAL to 12, SyncPreferences.KEY_BACKUP_ENABLED to true,
-                SyncPreferences.KEY_BACKUP_LAST_RUN_MS to 3_000L, SyncPreferences.KEY_BACKUP_LAST_RESULT to done,
+                SyncPreferences.KEY_BACKUP_LAST_RUN_MS to 3_000L, SyncPreferences.KEY_BACKUP_LAST_OUTCOME to "done|2|340|1",
             ),
             prefs.fake.values,
         )
@@ -184,9 +194,9 @@ class BackupResultLinesTest {
         assertEquals("2026-11-22 03:00", BackupResultLines.date(at, Locale.US, TimeZone.getTimeZone("UTC")))
         assertEquals("2026-11-22 04:00", BackupResultLines.date(at, Locale.US, TimeZone.getTimeZone("Europe/Berlin")))
         // Without a date of its own, the rule writes both with that format, in the phone's language and zone.
-        val (last, skip) = BackupResultLines.lines(BackupResultLines.Stored(at, done, at + 3_600_000L), skipping = true)
-        assertEquals(listOf(BackupResultLines.date(at), done), last.args)
-        assertEquals(listOf(BackupResultLines.date(at + 3_600_000L)), skip!!.args)
+        val (last, skip) = BackupResultLines.lines(BackupResultLines.Stored(at, done, null, at + 3_600_000L), skipping = true)
+        assertEquals(listOf(Words.Verbatim(BackupResultLines.date(at)), BackupResultLines.wording(done)), last.args)
+        assertEquals(listOf(Words.Verbatim(BackupResultLines.date(at + 3_600_000L))), skip!!.args)
     }
 
     @Test
@@ -290,11 +300,14 @@ class BackupResultLinesTest {
     @Test
     fun `every run records through the exporter's record, the scheduled skip through its own writer`() {
         val exporter = squash(code(source("java/me/proton/sync/backup/BackupDataExporter.kt")))
+        // What the run did, in no language (B-115): never a sentence worded at the time of the run. Then the line that
+        // the run finished, once, for "Back up now" and the schedule alike.
         assertTrue(
             exporter,
             exporter.contains(
-                "fun record(context: Context, summary: String) = BackupResultLines.recordRun(" +
-                    "PreferenceManager.getDefaultSharedPreferences(context), summary, System.currentTimeMillis())"
+                "internal fun record(context: Context, recorded: BackupResultLines.Recorded, trigger: Trigger) { " +
+                    "BackupResultLines.recordRun(PreferenceManager.getDefaultSharedPreferences(context), recorded, " +
+                    "System.currentTimeMillis()) SyncLog.i(trigger.tag, trigger.finishedLine(recorded)) }"
             )
         )
         assertTrue(
@@ -305,18 +318,28 @@ class BackupResultLinesTest {
             )
         )
         // Back up now: whatever the outcome, thrown or not.
-        assertTrue(exporter, exporter.contains("record(app, summaryOf(app, outcome))"))
+        assertTrue(exporter, exporter.contains("record(app, BackupResultLines.Recorded.of(outcome), Trigger.MANUAL)"))
+        assertEquals(exporter, 1, Regex(Regex.escape("record(app, ")).findAll(exporter).count())
         // The worker: the lost folder, the timeout, the throw and every result record a run; only the skip does not.
         val worker = squash(code(source("java/me/proton/sync/backup/BackupScheduleWorker.kt")))
-        assertEquals(worker, 4, Regex(Regex.escape("BackupDataExporter.record(ctx, ")).findAll(worker).count())
-        assertTrue(worker, worker.contains("BackupDataExporter.record(ctx, BackupDataExporter.summaryFor(ctx, result))"))
+        assertEquals(worker, 4, Regex("BackupDataExporter\\.record\\( ?ctx, ").findAll(worker).count())
+        for (recorded in listOf(
+            "BackupResultLines.Recorded.FolderLost",
+            "BackupResultLines.Recorded.Failed(BackupFailure.TIMEOUT)",
+            "BackupResultLines.Recorded.FailedWith(BackupDataExporter.describe(e))",
+            "BackupResultLines.Recorded.of(result)",
+        )) {
+            assertTrue(recorded, Regex("BackupDataExporter\\.record\\( ?ctx, " + Regex.escape("$recorded, BackupDataExporter.Trigger.SCHEDULED"))
+                .containsMatchIn(worker))
+        }
+        assertEquals(worker, 4, Regex(Regex.escape("BackupDataExporter.Trigger.SCHEDULED")).findAll(worker).count())
         assertEquals(worker, 1, Regex(Regex.escape("BackupDataExporter.recordSkippedAutoSyncOff(ctx)")).findAll(worker).count())
     }
 
     @Test
-    fun `only the record reads and writes the three keys`() {
-        val keys = listOf("KEY_BACKUP_LAST_RUN_MS", "KEY_BACKUP_LAST_RESULT", "KEY_BACKUP_LAST_SKIP_MS")
-        val literals = listOf("data_backup_last_run_ms", "data_backup_last_result", "data_backup_last_skip_ms")
+    fun `only the record reads and writes the keys of the lines`() {
+        val keys = listOf("KEY_BACKUP_LAST_RUN_MS", "KEY_BACKUP_LAST_OUTCOME", "KEY_BACKUP_LAST_RESULT", "KEY_BACKUP_LAST_SKIP_MS")
+        val literals = listOf("data_backup_last_run_ms", "data_backup_last_outcome", "data_backup_last_result", "data_backup_last_skip_ms")
         val files = listOf("src/main", "src/play", "src/direct", "src/debug")
             .flatMap { root -> File(root).walkTopDown().filter { it.isFile && (it.extension == "kt" || it.extension == "java") }.toList() }
         assertTrue("the app's sources are where the test runs (${files.size} files)", files.size > 100)

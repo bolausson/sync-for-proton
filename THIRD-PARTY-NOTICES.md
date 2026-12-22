@@ -10,7 +10,7 @@ it contains them: they are listed under "Libraries in the app", with their licen
 
 - File: app/libs/gopenpgpbridge.aar
 - Built by native/gopenpgp-bridge/build-aar.sh from the bridge source in native/gopenpgp-bridge/ (covered by
-  LICENSE.md) and the Go modules below, compiled into it with go1.26.5.
+  LICENSE.md) and the Go modules below, compiled into it with go1.27.4.
 - Source of the modules: https://github.com/ProtonMail/gopenpgp, https://github.com/ProtonMail/go-crypto,
   https://github.com/cloudflare/circl and https://go.googlesource.com/
 
@@ -22,7 +22,7 @@ it contains them: they are listed under "Libraries in the app", with their licen
 | golang.org/x/crypto | v0.54.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
 | golang.org/x/mobile | v0.0.0-20260730202154-c700fe717e6e | BSD-3-Clause | Copyright 2009 The Go Authors |
 | golang.org/x/sys | v0.47.0 | BSD-3-Clause | Copyright 2009 The Go Authors |
-| Go standard library and runtime | go1.26.5 | BSD-3-Clause | Copyright 2009 The Go Authors |
+| Go standard library and runtime | go1.27.4 | BSD-3-Clause | Copyright 2009 The Go Authors |
 
 The modules from the Go project and Go itself also come with the Go project's patent grant, reproduced below.
 
@@ -48,16 +48,18 @@ The modules from the Go project and Go itself also come with the Go project's pa
 ## Libraries in the app
 
 The Gradle build downloads the libraries below (the runtime classpath of the `direct` and `play` release
-builds, as resolved for 2.0.0) and compiles them into the APK, where R8 removes the parts the app does not
+builds, as resolved for 2.2.10) and compiles them into the APK, where R8 removes the parts the app does not
 use. So every APK built from the source code contains them, the published ones included.
 They are not covered by LICENSE.md but by their own licenses. The NOTICE files of the Apache-licensed
 libraries that ship one follow the table; the Apache License 2.0 and every other license text are under
 "License texts" at the end. Contact addresses in the reproduced texts are left out.
 
-"play only" marks what only the Google Play build contains. Google Play Billing and the Google Play services
-libraries it brings are proprietary, under the Android Software Development Kit License
-(https://developer.android.com/studio/terms). They contain open-source software of their own, which the
-sections marked "Google Play build only" name, with its licenses.
+"play only" marks what only the Google Play build contains. Google Play Billing, Play Age Signals and the Google
+Play services libraries they bring are proprietary, under the Android Software Development Kit License
+(https://developer.android.com/studio/terms), and so is Play Core common, which Play Age Signals brings, under
+the Play Core Software Development Kit Terms of Service (https://developer.android.com/guide/playcore/license).
+They contain open-source software of their own, which the sections marked "Google Play build only" name, with
+its licenses.
 
 | Library | Version | License | Build |
 |---|---|---|---|
@@ -152,6 +154,8 @@ sections marked "Google Play build only" name, with its licenses.
 | com.google.android.gms:play-services-places-placereport | 17.0.0 | Android SDK License (proprietary) | play only |
 | com.google.android.gms:play-services-tasks | 18.2.0 | Android SDK License (proprietary) | play only |
 | com.google.android.material:material | 1.14.0 | Apache-2.0 | both |
+| com.google.android.play:age-signals | 0.0.6 | Android SDK License (proprietary) | play only |
+| com.google.android.play:core-common | 2.0.4 | Play Core SDK Terms of Service (proprietary) | play only |
 | com.google.code.findbugs:jsr305 | 3.0.2 | Apache-2.0 | both |
 | com.google.code.gson:gson | 2.10.1 | Apache-2.0 | both |
 | com.google.dagger:dagger | 2.55 | Apache-2.0 | both |
@@ -444,18 +448,19 @@ It is subject to the terms of the Mozilla Public License, v. 2.0:
 https://mozilla.org/MPL/2.0/
 ```
 
-### Open-source software inside Google Play Billing and Google Play services (Google Play build only)
+### Open-source software inside Google's Play libraries (Google Play build only)
 
-Google's notices for Google Play Billing 8.3.0 and the Google Play services libraries above list the
-open-source software these libraries contain. Under the Apache License 2.0, whose text is under "License
-texts": apksig, Dagger, Error Prone, Firebase, flatbuffers, Google Auto, gsfclient, Guava JDK5, Guava JDK7,
+Google's notices for Google Play Billing 8.3.0, Play Age Signals 0.0.6, Play Core common 2.0.4 and the Google
+Play services libraries above list the open-source software these libraries contain. Under the Apache License
+2.0, whose text is under "License texts": android_annotations, apksig, archive_patcher, bazel_features_mock,
+bazel_skylib, Dagger, Error Prone, Firebase, flatbuffers, Google Auto, gsfclient, Guava JDK5, Guava JDK7,
 HighwayHash, J2ObjC, Jakarta Inject, java_annotations, JsInterop Annotations, JSpecify, JSR 250, JSR 330,
-Kotlin, Kotlin coroutines, kotlinx_atomicfu, kotlinx_serialization, safeparcel, the SafeParcelable library and
-the AndroidX libraries in the table. Under other licenses, whose texts follow under "License texts": Protocol
-Buffers (also listed as Protocol Buffers for Java, Protobuf Nano and kotlin; BSD-3-Clause), JSR 305
-(BSD-3-Clause), Checker Framework Annotations (MIT) and Animal Sniffer (MIT). The notices also name native
-code (ICU4C, PCRE, RE2, STL, UTF, darts_clone, zlib) that is not in this app: its only native libraries are
-the GopenPGP bridge and SQLCipher.
+Kotlin (also listed as kotlinc), Kotlin coroutines, kotlinx_atomicfu, kotlinx_serialization, rules_android,
+safeparcel, the SafeParcelable library and the AndroidX libraries in the table. Under other licenses, whose
+texts follow under "License texts": Protocol Buffers (also listed as Protocol Buffers for Java, Protobuf Nano
+and kotlin; BSD-3-Clause), JSR 305 (BSD-3-Clause), Checker Framework Annotations (MIT) and Animal Sniffer
+(MIT). The notices also name native code (ICU4C, PCRE, RE2, STL, UTF, darts_clone, zlib) that is not in this
+app: its only native libraries are the GopenPGP bridge and SQLCipher.
 
 ## License texts
 
@@ -1286,7 +1291,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### BSD-3-Clause, for Protocol Buffers for Java, Protobuf Nano and kotlin, inside Google Play Billing and Google Play services (Google Play build only)
+### BSD-3-Clause, for Protocol Buffers for Java, Protobuf Nano and kotlin, inside Google's Play libraries (Google Play build only)
 
 ```
 Copyright 2008 Google Inc.  All rights reserved.
@@ -1323,7 +1328,7 @@ standalone and requires a support library to be linked with it.  This
 support library is itself covered by the above license.
 ```
 
-### BSD-3-Clause, for JSR 305, inside Google Play Billing and Google Play services (Google Play build only)
+### BSD-3-Clause, for JSR 305, inside Google's Play libraries (Google Play build only)
 
 ```
 Copyright (c) 2007-2009, JSR305 expert group
@@ -1356,7 +1361,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### MIT, for Checker Framework Annotations, inside Google Play Billing and Google Play services (Google Play build only)
+### MIT, for Checker Framework Annotations, inside Google's Play libraries (Google Play build only)
 
 ```
 A few parts of the Checker Framework have more permissive licenses.
@@ -1396,12 +1401,13 @@ THE SOFTWARE.
 ===========================================================================
 ```
 
-### MIT, for Animal Sniffer, inside Google Play Billing and Google Play services (Google Play build only)
+### MIT, for Animal Sniffer, inside Google's Play libraries (Google Play build only)
 
 ```
 The MIT License
 
 Copyright (c) 2008 Kohsuke Kawaguchi and codehaus.org.
+Copyright (c) 2009 codehaus.org.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

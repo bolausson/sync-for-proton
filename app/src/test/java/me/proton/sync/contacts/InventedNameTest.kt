@@ -3,6 +3,7 @@ package me.proton.sync.contacts
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * The other half of the address book.
@@ -89,5 +90,22 @@ class InventedNameTest {
     @Test
     fun `an exact match is the provider's own whatever the parts hold`() {
         assertTrue(derived("app@example.com", "app@example.com", "completely unrelated"))
+    }
+
+    /**
+     * The name put back is Proton's as recorded, byte for byte (2.2.10, found on a device): the two are compared trimmed,
+     * and restoring the trimmed one took a no-break space at the name's end off on Proton. Put back whenever the phone's
+     * differs from it at all, whitespace at the ends included. The function needs a provider row, so its shape is pinned.
+     */
+    @Test
+    fun `the name put back is the recorded one, untrimmed`() {
+        val source = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace("\r\n", "\n")
+        val strip = source.substringAfter("private fun stripInventedName(").substringBefore("\n    }\n")
+        val code = strip.lines().filterNot { it.trim().startsWith("//") }.joinToString(" ").replace(Regex("\\s+"), " ")
+        assertTrue(code, code.contains(
+            "val recorded = mapping.serverFn ?: return if (vCard.formattedName?.value != recorded) {"
+        ))
+        assertTrue(code, code.contains("vCard.setFormattedName(recorded)"))
+        assertFalse(code, code.contains("vCard.setFormattedName(serverFn)"))
     }
 }

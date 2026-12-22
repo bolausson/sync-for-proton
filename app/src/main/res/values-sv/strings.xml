@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
 
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton Calendar</string>
@@ -8,7 +13,7 @@
     <string name="hint_username">E-post eller användarnamn</string>
     <string name="hint_password">Lösenord</string>
     <string name="btn_sign_in">Logga in</string>
-    <string name="sync_interval_title">Synkroniseringsintervall</string>
+    <string name="sync_interval_title">Syn\u00ADkro\u00ADni\u00ADse\u00ADrings\u00ADin\u00ADter\u00ADvall</string>
     <string name="settings_title">Inställningar</string>
     <string name="error_login_failed">Inloggningen misslyckades. Kontrollera dina uppgifter.</string>
     <string name="error_empty_credentials">Ange användarnamn och lösenord.</string>
@@ -38,24 +43,27 @@
     <string name="error_login_unexpected">Inloggningen misslyckades på grund av ett oväntat fel (%1$s). Försök igen.</string>
     <string name="sync_contacts">Kontakter</string>
     <string name="sync_calendar">Kalender</string>
-    <string name="calendar_timeframe_title">Kalendersynkroniseringsomfång</string>
-    <string name="calendar_timeframe_past_title">Tidigare händelser</string>
-    <string name="calendar_timeframe_future_title">Framtida händelser</string>
+    <string name="calendar_timeframe_title">Ka\u00ADlen\u00ADder\u00ADsyn\u00ADkro\u00ADni\u00ADse\u00ADrings\u00ADom\u00ADfång</string>
+    <string name="calendar_timeframe_past_title">Ti\u00ADdi\u00ADga\u00ADre hän\u00ADdel\u00ADser</string>
+    <string name="calendar_timeframe_future_title">Fram\u00ADti\u00ADda hän\u00ADdel\u00ADser</string>
     <string name="exclude_external_calendars_title">Uteslut externa kalendrar</string>
     <string name="exclude_external_calendars_summary">Hoppa över prenumererade/importerade kalendrar (t.ex. från Google)</string>
 
     <string name="label_expand">Expandera</string>
-    <string name="label_display_name">Visningsnamn</string>
+    <string name="label_collapse">Komprimera</string>
+    <string name="label_state_expanded">Expanderad</string>
+    <string name="label_state_collapsed">Komprimerad</string>
+    <string name="label_display_name">Vis\u00ADnings\u00ADnamn</string>
     <string name="label_fallback_full_sync">Reservfull synkronisering</string>
     <string name="label_notify_on_failure">Meddela vid fel</string>
     <string name="label_notify_in_progress">Visa avisering under synkronisering</string>
     <string name="btn_sync_contacts">Synka kontakter</string>
     <string name="label_include_external_calendars">Inkludera externa kalendrar</string>
     <string name="label_poll_attendee_status">Kontrollera deltagarstatus</string>
-    <string name="label_send_email_invites">Skicka e-postinbjudningar</string>
-    <string name="label_send_email_updates">Skicka e-postuppdateringar</string>
-    <string name="label_send_email_cancellations">Skicka e-postavbokningar</string>
-    <string name="label_invite_subject_include_title">Inkludera evenemangsnamn i inbjudningens ämne</string>
+    <string name="label_send_email_invites">Skicka e-post\u00ADin\u00ADbjud\u00ADning\u00ADar</string>
+    <string name="label_send_email_updates">Skicka e-post\u00ADupp\u00ADda\u00ADte\u00ADring\u00ADar</string>
+    <string name="label_send_email_cancellations">Skicka e-post\u00ADav\u00ADbok\u00ADning\u00ADar</string>
+    <string name="label_invite_subject_include_title">Inkludera eve\u00ADne\u00ADmangs\u00ADnamn i inbjudningens ämne</string>
     <string name="btn_sync_calendar">Synka kalender</string>
     <string name="btn_sync_all_now">Synka allt nu</string>
     <string name="label_long_press_hint">Långtryck på valfri synkknapp för påtvingad full omsynkronisering</string>
@@ -67,16 +75,16 @@
     <string name="btn_sync_now">Synkronisera</string>
     <string name="label_sync_all_long_press_hint">Långtryck för påtvingad full omsynkronisering</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Full omsynkronisering (%1$d konto)</item>
-        <item quantity="other">Full omsynkronisering (%1$d konton)</item>
+        <item quantity="one">Full om\u00ADsyn\u00ADkro\u00ADni\u00ADse\u00ADring (%1$d konto)</item>
+        <item quantity="other">Full om\u00ADsyn\u00ADkro\u00ADni\u00ADse\u00ADring (%1$d konton)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Välj synkroniseringsriktning för alla konton:\n\nFjärr → Lokal: Radera lokala data och ladda ner igen från Proton.\n\nLokal → Fjärr: Ladda upp alla lokala data till Proton (skriver över fjärrdata).</string>
     <plurals name="toast_sync_all_started">
         <item quantity="one">Synkronisering startad för %d konto</item>
         <item quantity="other">Synkronisering startad för %d konton</item>
     </plurals>
-    <string name="label_background_sync_title">Fungerar inte bakgrundssynkronisering?</string>
-    <string name="btn_open_battery_settings">Öppna batteriinställningar</string>
+    <string name="label_background_sync_title">Fungerar inte bak\u00ADgrunds\u00ADsyn\u00ADkro\u00ADni\u00ADse\u00ADring?</string>
+    <string name="btn_open_battery_settings">Öppna bat\u00ADte\u00ADri\u00ADin\u00ADställ\u00ADning\u00ADar</string>
     <string name="btn_view_sync_logs">Visa synkloggar</string>
     <string name="label_verbose_logging_title">Detaljerad loggning</string>
     <string name="label_file_logging_title">Spara loggar till en fil</string>
@@ -92,7 +100,7 @@
     <string name="toast_send_report_failed">Kunde inte öppna e-postappen: %s</string>
 
     <string name="title_sync_logs">Synkloggar</string>
-    <string name="btn_auto_scroll">Autoskrollning</string>
+    <string name="btn_auto_scroll">Au\u00ADto\u00ADskroll\u00ADning</string>
 
     <string name="btn_sign_in_with_proton">Logga in med Proton</string>
     <string name="label_authentication_required">Autentisering krävs</string>
@@ -100,7 +108,6 @@
     <string name="label_sync_disabled">Synkronisering inaktiverad</string>
     <string name="label_never">Aldrig</string>
     <string name="label_off">Av</string>
-    <string name="label_all">Alla</string>
     <string name="label_manual_only">Endast manuellt</string>
     <string name="label_sync_mode_all">Alla händelser</string>
     <string name="label_sync_mode_custom">Anpassat intervall</string>
@@ -108,19 +115,18 @@
     <string name="dialog_message_display_name">Välj ett nytt visningsnamn för det här kontot. Används i Inställningar → Hantera konton och i kontaktens \"Konto\"-undertext.</string>
     <string name="dialog_title_past_events">Tidigare händelser</string>
     <string name="dialog_title_future_events">Framtida händelser</string>
-    <string name="dialog_title_contacts_fallback">Reservfull synkronisering av kontakter</string>
-    <string name="dialog_title_calendar_fallback">Reservfull synkronisering av kalender</string>
+    <string name="dialog_title_contacts_fallback">Re\u00ADserv\u00ADfull syn\u00ADkro\u00ADni\u00ADse\u00ADring av kon\u00ADtak\u00ADter</string>
+    <string name="dialog_title_calendar_fallback">Re\u00ADserv\u00ADfull syn\u00ADkro\u00ADni\u00ADse\u00ADring av kalender</string>
     <string name="dialog_title_remove_account">Ta bort konto</string>
     <string name="dialog_message_remove_account">Ta bort %s?\n\nAlla synkroniserade kontakter och kalenderhändelser kommer att raderas från denna enhet.</string>
-    <string name="dialog_title_full_resync">Full omsynkronisering (%s)</string>
+    <string name="dialog_title_full_resync">Full om\u00ADsyn\u00ADkro\u00ADni\u00ADse\u00ADring (%s)</string>
     <string name="dialog_message_full_resync">Välj synkroniseringsriktning:\n\nFjärr → Lokal: Radera lokala %1$s och ladda ner igen från Proton.\n\nLokal → Fjärr: Ladda upp alla lokala %2$s till Proton (skriver över fjärrdata).</string>
     <string name="btn_remote_to_local">Fjärr → Lokal</string>
     <string name="btn_local_to_remote">Lokal → Fjärr</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Avbryt</string>
-    <string name="dialog_message_enter_value">Ange värde i %s:</string>
-    <string name="label_days">dagar</string>
-    <string name="label_minutes">minuter</string>
+    <string name="dialog_message_enter_days">Ange antal dagar:</string>
+    <string name="hint_custom_days">t.ex. %1$d</string>
     <string name="toast_contacts_sync_started">Kontaktsynkronisering startad</string>
     <string name="toast_calendar_sync_started">Kalendersynkronisering startad</string>
     <string name="toast_sync_started">Synkronisering startad</string>
@@ -133,7 +139,7 @@
     <string name="label_contacts_lower">kontakter</string>
     <string name="label_calendar_lower">kalender</string>
     <string name="label_all_data">all data</string>
-    <string name="dialog_title_battery">Aktivera obegränsad batterianvändning</string>
+    <string name="dialog_title_battery">Aktivera obegränsad bat\u00ADte\u00ADri\u00ADan\u00ADvänd\u00ADning</string>
     <string name="dialog_message_battery">För tillförlitlig bakgrundssynkronisering, ställ in batterianvändning till \"Obegränsad\" på nästa skärm.\n\nGå till Batteri → Obegränsad.</string>
     <string name="btn_open_settings">Öppna inställningar</string>
     <string name="btn_later">Senare</string>
@@ -145,6 +151,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d minut</item>
         <item quantity="other">%d minuter</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d timme</item>
+        <item quantity="other">%d timmar</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
 
@@ -208,13 +218,15 @@
 
     <string name="toast_logs_copied">Loggar kopierade till urklipp</string>
     <string name="toast_export_failed">Export misslyckades: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Den här telefonen har ingen app för att välja en fil eller mapp. Aktivera appen Filer i Androids inställningar och försök sedan igen.</string>
     <string name="error_log_share_restart">Android har fortfarande kvar en gammal registrering av den här appen, så felsökningsloggen kan inte delas. Starta om telefonen och försök sedan igen.</string>
     <string name="toast_log_saved">Loggen har sparats</string>
     <string name="toast_save_failed">Det gick inte att spara: %s</string>
     <string name="label_export_logs_chooser">Exportera loggar</string>
 
     <string name="label_language">Språk</string>
-    <string name="label_language_auto">Auto (systemstandard)</string>
+    <string name="label_language_auto">Auto (sys\u00ADtem\u00ADstan\u00ADdard)</string>
 
     <string name="label_subscription">Prenumeration</string>
     <string name="label_subscription_none">Synkroniseringen är avstängd. Gratis i 7 dagar, sedan startar faktureringen om du inte avbryter.</string>
@@ -284,6 +296,7 @@
 
     <string name="dialog_hint_display_name">Visningsnamn</string>
     <string name="toast_display_name_blank">Visningsnamnet får inte vara tomt.</string>
+    <string name="error_display_name_colon">Visningsnamnet får inte innehålla kolon (:).</string>
     <string name="toast_display_name_taken">Ett konto med namnet \"%s\" finns redan.</string>
     <string name="toast_display_name_renamed">Visningsnamn uppdaterat till \"%s\".</string>
     <string name="toast_display_name_failed">Kunde inte uppdatera visningsnamnet. Försök igen.</string>
@@ -307,7 +320,7 @@
     <string name="info_sync_calendar_body">När den är på synkroniseras dina Proton-kalendrar in i Androids kalender, så att händelser visas i Google Calendar, Samsung Calendar och alla andra kalenderappar. Dubbelriktat: ändringar du gör på telefonen laddas upp tillbaka till Proton för alla kalendrar du kan redigera, även kalendrar som andra delar med dig.</string>
     <string name="info_include_external_calendars_body">Proton kan innehålla prenumererade kalendrar (t.ex. en extern ICS-feed) och helgdagskalendrar. Dessa är skrivskyddade på Protons sida. När den är av hoppar appen över dem och synkroniserar bara dina egna redigerbara kalendrar. Slå på om du även vill att dessa skrivskyddade kalendrar speglas till din telefon.</string>
     <string name="info_sync_mode_body">\"Alla händelser\" synkroniserar hela din kalenderhistorik och alla framtida händelser, bäst om du vill ha allt på din telefon (den första synkroniseringen av en stor kalender kan ta flera minuter). \"Anpassat intervall\" håller stora kalendrar snabba genom att bara synkronisera ett fönster av dagar runt idag: deras händelser utanför fönstret laddas inte ner, och händelser som redan finns på telefonen ligger kvar om inte \"Ta bort äldre händelser från telefonen\" är på för deras kalender. Små kalendrar synkroniseras alltid i sin helhet.</string>
-    <string name="label_trim_old_events">Ta bort äldre händelser från telefonen</string>
+    <string name="label_trim_old_events">Ta bort äldre hän\u00ADdel\u00ADser från te\u00ADle\u00ADfo\u00ADnen</string>
     <string name="info_trim_old_events_body">I de kalendrar du väljer tas händelser bort från telefonen vid nästa synkronisering om de slutade mer än en dag innan ditt intervall börjar, och senare händelser när de blir lika gamla. De finns kvar i ditt Proton-konto och inget raderas där. Säkerhetskopior av dina egna kalendrar skapas från Proton, så de innehåller dem fortfarande; prenumererade kalendrar och helgdagskalendrar säkerhetskopieras inte. En återkommande händelse ligger kvar med alla sina tidigare datum så länge den fortsätter in i ditt intervall eller saknar slutdatum, eftersom telefonen sparar en återkommande händelse som en enda post. Händelser med ändringar som ännu inte har skickats till Proton ligger också kvar, och det gör även händelser som har skapats eller senast ändrats de senaste 7 dagarna, bedömt utifrån versionen på telefonen och inte utifrån när telefonen laddade ner den. Bara kalendrar som är för stora för att synkroniseras i sin helhet kan väljas, och händelser efter ditt intervall tas aldrig bort. Välj ett längre intervall eller \"Alla händelser\" för att få tillbaka borttagna händelser.</string>
     <string name="trim_dialog_title">Ta bort äldre händelser från telefonen</string>
     <string name="trim_dialog_intro">Välj vilka kalendrar som ska rensas. Händelser som slutade före %1$s tas bort från telefonen vid nästa synkronisering, och senare händelser när de blir lika gamla. De finns kvar i ditt Proton-konto. En återkommande händelse som fortsätter efter det datumet ligger kvar med alla sina datum.</string>
@@ -328,7 +341,7 @@
     </plurals>
     <string name="trim_dialog_save">Spara</string>
     <string name="trim_read_failed">Kalendrarna på telefonen kunde inte läsas, så inget ändrades.</string>
-    <string name="label_default_calendar">Standardkalender</string>
+    <string name="label_default_calendar">Stan\u00ADdard\u00ADka\u00ADlen\u00ADder</string>
     <string name="info_default_calendar_body">Nya händelser hamnar i din standardkalender i Proton, och den här telefonen markerar den som kontots huvudkalender. Byter du standardkalender här, byts den även i Proton, så att Proton på webben, Protons appar och inbjudningar som du svarar på i Proton Mail använder den nya. Bara en aktiv kalender som är din egen kan vara standardkalender, inte en delad eller prenumererad kalender eller en helgdagskalender.</string>
     <string name="default_calendar_connecting">Ansluter till Proton…</string>
     <string name="default_calendar_changed">Standardkalendern har ändrats</string>
@@ -380,13 +393,13 @@
     <string name="info_btn_sync_all_accounts_body">Synkroniserar kontakter och kalender för varje Proton-konto på den här enheten direkt. Långtryck för att öppna dialogen för påtvingad full omsynkronisering för alla konton på en gång.</string>
 
     <!-- Backup & restore (.sppbackup export/import) -->
-    <string name="backup_section_title">Säkerhetskopiera &amp; återställ</string>
+    <string name="backup_section_title">Sä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADe\u00ADra &amp; återställ</string>
     <string name="info_backup_body">Exportera dina inställningar till en fil som du kan importera på en annan telefon, eller efter att ha bytt mellan Google Play-versionen och den direkta versionen. Säkerhetskopior med endast inställningar är säkra att lagra var som helst. En fullständig säkerhetskopia kan även innehålla dina konton och inloggningsuppgifter så att du inte behöver logga in igen, den skyddas med ett lösenord som du väljer.</string>
     <string name="backup_btn_export_settings">Exportera inställningar…</string>
     <string name="backup_btn_import_settings">Importera inställningar…</string>
-    <string name="backup_export_title">Exportera säkerhetskopia</string>
+    <string name="backup_export_title">Exportera sä\u00ADker\u00ADhets\u00ADko\u00ADpia</string>
     <string name="backup_btn_export">Exportera</string>
-    <string name="backup_include_accounts">Inkludera konton &amp; inloggningsuppgifter</string>
+    <string name="backup_include_accounts">Inkludera konton &amp; in\u00ADlogg\u00ADnings\u00ADupp\u00ADgif\u00ADter</string>
     <string name="backup_explainer_settings_only">Endast dina inställningar och inställningsval. Säkert att lagra var som helst.</string>
     <string name="backup_explainer_full">⚠️ Innehåller dina Proton-inloggningsuppgifter. Vem som helst som har den här filen och dess lösenord kan komma åt dina Proton-kontakter &amp; -kalender. Välj ett starkt lösenord och förvara filen säkert.</string>
     <string name="backup_explainer_subscription">Ditt prenumerations-ID ingår också, så synkroniseringen förblir aktiverad efter en återställning.</string>
@@ -397,7 +410,7 @@
     <string name="backup_export_success">Säkerhetskopia exporterad</string>
     <string name="backup_export_failed_title">Exporten misslyckades</string>
     <string name="backup_export_failed_body">Säkerhetskopian kunde inte skrivas. Försök igen.</string>
-    <string name="backup_import_title">Importera säkerhetskopia</string>
+    <string name="backup_import_title">Importera sä\u00ADker\u00ADhets\u00ADko\u00ADpia</string>
     <string name="backup_btn_import">Importera</string>
     <string name="backup_import_passphrase_title">Ange lösenord</string>
     <string name="backup_import_passphrase_body">Den här säkerhetskopian är lösenordsskyddad. Ange lösenordet som den exporterades med.</string>
@@ -435,11 +448,11 @@
     <string name="notification_bulk_delete_delete">Radera på Proton</string>
 
     <!-- Local data backup (calendars + contacts) -->
-    <string name="backup_data_title">Datasäkerhetskopior</string>
-    <string name="backup_data_button">Säkerhetskopiera kalendrar &amp; kontakter…</string>
+    <string name="backup_data_title">Da\u00ADta\u00ADsä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADor</string>
+    <string name="backup_data_button">Sä\u00ADker\u00ADhets\u00ADko\u00ADpie\u00ADra kalendrar &amp; kontakter…</string>
     <string name="backup_data_intro">Spara kopior av dina Proton-kalendrar och -kontakter till en mapp på den här enheten, så att du alltid har en oberoende kopia som du kan återställa. Säkerhetskopiorna läses direkt från Proton.</string>
     <string name="backup_enable_auto">Automatiska säkerhetskopior</string>
-    <string name="backup_section_folder">Säkerhetskopieringsmapp</string>
+    <string name="backup_section_folder">Sä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADe\u00ADrings\u00ADmapp</string>
     <string name="backup_choose_folder">Välj mapp</string>
     <string name="backup_folder_none">Ingen mapp har valts ännu.</string>
     <string name="backup_folder_current">Mapp: %1$s</string>
@@ -448,8 +461,8 @@
     <string name="backup_interval_label">Säkerhetskopiera var</string>
     <string name="backup_unit_days">dag</string>
     <string name="backup_retention_label">Behåll de senaste</string>
-    <string name="backup_unit_runs">säkerhetskopiorna</string>
-    <string name="backup_when_auto_sync_off_label">Säkerhetskopiera även utan automatisk synkronisering</string>
+    <string name="backup_unit_runs">sä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADor\u00ADna</string>
+    <string name="backup_when_auto_sync_off_label">Sä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADe\u00ADra även utan automatisk synkronisering</string>
     <string name="info_backup_when_auto_sync_off_body">Reglaget ”Synka data automatiskt” i Android stoppar bakgrundssynkronisering för alla appar, och schemalagda säkerhetskopior följer det: medan det är av hoppas en schemalagd säkerhetskopiering över, och den här skärmen visar det under ”Säkerhetskopiera nu”. Slå på detta för att köra schemalagda säkerhetskopior ändå. Varje säkerhetskopiering laddar ner alla dina kalendrar och kontakter från Proton, vilket kan förbruka mycket mobildata. ”Säkerhetskopiera nu” fungerar alltid.</string>
     <string name="backup_section_contents">Vad som ska säkerhetskopieras</string>
     <string name="backup_include_calendars_label">Kalendrar (.ics)</string>
@@ -464,17 +477,18 @@
     <string name="backup_btn_save">Spara</string>
     <string name="backup_toast_set_passphrase_first">Ange ett krypteringslösenord först.</string>
     <string name="backup_test_passphrase">Testa lösenord</string>
-    <string name="backup_test_passphrase_title">Testa lösenord för säkerhetskopia</string>
+    <string name="backup_test_passphrase_title">Testa lösenord för sä\u00ADker\u00ADhets\u00ADko\u00ADpia</string>
     <string name="backup_test_passphrase_body">Ange ditt lösenord för säkerhetskopian för att kontrollera att du minns det rätt. Ingenting ändras, och ingen säkerhetskopia dekrypteras.</string>
     <string name="backup_btn_test">Kontrollera</string>
     <string name="backup_test_passphrase_correct">Rätt! Det är ditt lösenord för säkerhetskopian.</string>
     <string name="backup_test_passphrase_wrong">Det är inte ditt lösenord för säkerhetskopian.</string>
-    <string name="backup_run_now">Säkerhetskopiera nu</string>
+    <string name="backup_run_now">Sä\u00ADker\u00ADhets\u00ADko\u00ADpie\u00ADra nu</string>
     <string name="backup_running">Säkerhetskopierar…</string>
     <string name="backup_last_never">Ingen säkerhetskopia ännu.</string>
-    <string name="backup_last_run">Senaste säkerhetskopia: %1$s, %2$s</string>
+    <string name="backup_last_run">Senaste säkerhetskopia: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Senaste säkerhetskopia: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Schemalagd säkerhetskopiering hoppades över %1$s: Androids automatiska synkronisering är av</string>
-    <string name="backup_decrypt_action">Dekryptera en säkerhetskopia…</string>
+    <string name="backup_decrypt_action">Dekryptera en sä\u00ADker\u00ADhets\u00ADko\u00ADpia…</string>
     <string name="backup_decrypt_body">Välj en krypterad säkerhetskopia (.gpg) och ange dess lösenord. Innehållet sparas dekrypterat i din säkerhetskopieringsmapp.</string>
     <string name="backup_decrypting">Dekrypterar…</string>
     <string name="backup_decrypt_done">Dekrypterad till \"%1$s\" i din säkerhetskopieringsmapp.</string>
@@ -496,6 +510,16 @@
     </plurals>
     <string name="backup_result_skipped">Hoppades över: källan returnerade ingen data, så den senaste fungerande säkerhetskopian behölls.</string>
     <string name="backup_result_failed">Säkerhetskopieringen misslyckades: %1$s</string>
+    <string name="backup_result_failed_because">Säkerhetskopieringen misslyckades. %1$s</string>
+    <string name="backup_failure_no_accounts">Inget Proton-konto är anslutet.</string>
+    <string name="backup_failure_nothing_selected">Varken kalendrar eller kontakter är valda.</string>
+    <string name="backup_failure_nothing_read">Inget kunde läsas från Proton. Kontrollera synkloggarna och försök sedan igen.</string>
+    <string name="backup_failure_nothing_found">Det fanns inget att säkerhetskopiera.</string>
+    <string name="backup_failure_nothing_saved">Inga kalendrar eller kontakter sparades.</string>
+    <string name="backup_failure_no_passphrase">Kryptering är på, men inget lösenord har angetts.</string>
+    <string name="backup_failure_passphrase_unreadable">Den här telefonen kan inte längre läsa ditt lösenord för säkerhetskopior. Ange det igen.</string>
+    <string name="backup_failure_write_failed">Den kunde inte sparas i säkerhetskopieringsmappen.</string>
+    <string name="backup_failure_timeout">Det tog för lång tid.</string>
     <string name="backup_result_folder_lost">Säkerhetskopieringsmappen är inte längre åtkomlig.</string>
     <string name="backup_notif_success_title">Säkerhetskopiering klar</string>
     <string name="backup_notif_skipped_title">Säkerhetskopiering hoppades över</string>
@@ -505,13 +529,13 @@
     <string name="backup_notif_folder_lost_body">Sync for Proton kan inte längre skriva till din valda säkerhetskopieringsmapp. Öppna appen och välj mappen igen.</string>
     <string name="notification_channel_backup">Datasäkerhetskopior</string>
     <string name="notification_channel_backup_description">Resultat av automatiska säkerhetskopior av kalendrar och kontakter.</string>
-    <string name="backup_reminder_title">Behåll en säkerhetskopia av dina data</string>
+    <string name="backup_reminder_title">Behåll en sä\u00ADker\u00ADhets\u00ADko\u00ADpia av dina data</string>
     <string name="backup_reminder_body">Programvara kan ha buggar och människor kan göra misstag! Gör säkerhetskopior!\n\nDina kalendrar och kontakter finns på Proton, men det är klokt att även ha egna kopior. Sync for Proton kan spara dem automatiskt till den här enheten. Du kan också exportera från Protons webbplats när som helst.</string>
-    <string name="backup_reminder_enable">Konfigurera säkerhetskopior</string>
+    <string name="backup_reminder_enable">Konfigurera sä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADor</string>
     <string name="backup_reminder_proton_export">Proton webbexport</string>
     <string name="backup_reminder_later">Senare</string>
     <string name="backup_reminder_dont_remind">Jag väljer medvetet att inte använda säkerhetskopior. Påminn mig inte igen.</string>
-    <string name="backup_reminder_optout_title">Stänga av påminnelser om säkerhetskopiering?</string>
+    <string name="backup_reminder_optout_title">Stänga av påminnelser om sä\u00ADker\u00ADhets\u00ADko\u00ADpi\u00ADe\u00ADring?</string>
     <string name="backup_reminder_optout_body">Är du säker på att du inte vill konfigurera säkerhetskopior? Du kommer inte att ha egna säkerhetskopior av dina kalendrar och kontakter, och vi kommer inte att påminna dig om detta igen!</string>
     <string name="backup_reminder_optout_confirm">Ja, sluta påminna mig</string>
     <string name="backup_reminder_optout_cancel">Nej, fortsätt påminna mig</string>
@@ -525,8 +549,8 @@
         <item quantity="one">%1$d kalenderhändelse finns inte längre i Proton (%2$s). För att skydda dina data togs den ÄNNU INTE bort från den här telefonen. Ta bort den även här eller behåll den på telefonen?</item>
         <item quantity="other">%1$d kalenderhändelser finns inte längre i Proton (%2$s). För att skydda dina data togs de ÄNNU INTE bort från den här telefonen. Ta bort dem här också eller behåll dem på telefonen?</item>
     </plurals>
-    <string name="remote_deletion_delete">Ta bort från telefon</string>
-    <string name="remote_deletion_keep">Behåll på telefon</string>
+    <string name="remote_deletion_delete">Ta bort från te\u00ADle\u00ADfon</string>
+    <string name="remote_deletion_keep">Behåll på te\u00ADle\u00ADfon</string>
     <!-- Redesigned settings UI (sections, hero, tiles, sign-in, empty screen) -->
     <string name="sfp_group_account">Konto</string>
     <string name="sfp_group_contacts">Kontakter</string>
@@ -537,17 +561,17 @@
     <string name="sfp_group_email_attendees">E-post till deltagare</string>
     <string name="sfp_section_accounts">Konton</string>
     <string name="sfp_section_app">App &amp; data</string>
-    <string name="sfp_hero_ok">Allt är synkroniserat</string>
-    <string name="sfp_hero_warn">Synkroniseringen behöver åtgärdas</string>
+    <string name="sfp_hero_ok">Allt är syn\u00ADkro\u00ADni\u00ADse\u00ADrat</string>
+    <string name="sfp_hero_warn">Syn\u00ADkro\u00ADni\u00ADse\u00ADring\u00ADen behöver åtgärdas</string>
     <string name="sfp_hero_subtitle_ok">Alla aktiverade konton är uppdaterade</string>
     <string name="sfp_hero_subtitle_warn">Ett eller flera konton behöver synkroniseras eller inloggning</string>
     <string name="sfp_sync_all_now">Synka allt nu</string>
     <string name="sfp_auto_sync_off">Androids automatiska synkronisering är av: konton synkroniseras bara när du trycker på Synka</string>
-    <string name="sfp_tile_logs">Synklogg</string>
-    <string name="sfp_tile_backup">Säkerhetskopia</string>
+    <string name="sfp_tile_logs">Synk\u00ADlogg</string>
+    <string name="sfp_tile_backup">Sä\u00ADker\u00ADhets\u00ADko\u00ADpia</string>
     <string name="sfp_tile_battery">Batteri</string>
-    <string name="sfp_stat_contacts">kontakter</string>
-    <string name="sfp_stat_events">händelser</string>
+    <string name="sfp_stat_contacts">kon\u00ADtak\u00ADter</string>
+    <string name="sfp_stat_events">hän\u00ADdel\u00ADser</string>
     <string name="sfp_login_title">Logga in på Proton</string>
     <string name="sfp_login_subtitle">Ditt lösenord skickas aldrig till Proton: inloggningen använder SRP.</string>
     <string name="sfp_login_reassurance">Protons egen kryptering · ingen spårning</string>
@@ -562,7 +586,7 @@
     <!-- Legal footer (settings) -->
     <string name="link_privacy_policy">Integritetspolicy</string>
     <string name="link_terms_conditions">Villkor</string>
-    <string name="link_third_party_licences">Tredjepartslicenser</string>
+    <string name="link_third_party_licences">Tred\u00ADje\u00ADparts\u00ADli\u00ADcen\u00ADser</string>
     <string name="btn_navigate_back">Tillbaka</string>
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importera konton och inställningar</string>
@@ -573,6 +597,7 @@
     <string name="notification_contacts_rejected_summary">Dessa nya kontakter på %1$s kunde inte sparas i Proton. Tills vidare finns de bara på den här telefonen:</string>
     <string name="notification_contacts_rejected_unnamed">(utan namn)</string>
     <string name="notification_contacts_rejected_local_reason">kunde inte förberedas för uppladdning på den här telefonen</string>
+    <string name="notification_events_rejected_date">Proton Calendar tar bara emot händelser som börjar mellan 1970 och 2037. Den här ligger kvar oförändrad på telefonen; ändra dess startdatum för att synkronisera den.</string>
     <string name="notification_events_rejected_guests_create">gäster kan bara bjudas in i kalendrar som du äger. Händelsen finns bara kvar på den här telefonen; ta bort gästerna eller flytta den till en av dina egna kalendrar för att synkronisera den.</string>
     <string name="notification_events_rejected_guests_update">bara ägaren till den här delade kalendern kan ändra händelser med gäster, så ändringen sparades inte i Proton.</string>
     <string name="notification_events_rejected_delete">det här kontot kan inte ta bort den i Proton, så den kommer tillbaka till den här telefonen vid nästa synkronisering.</string>
@@ -585,8 +610,18 @@
     <string name="notification_contacts_too_large_missing">finns inte på den här telefonen</string>
     <string name="notification_contacts_delete_refused_title">Vissa kontakter kunde inte tas bort i Proton</string>
     <string name="notification_contacts_delete_refused_summary">Dessa kontakter på %1$s togs bort från den här telefonen, men Proton vägrade att ta bort dem. De finns kvar i Proton och på dina andra enheter:</string>
+    <string name="notification_contacts_remove_failed_title">Vissa kontakter kunde inte tas bort från den här telefonen</string>
+    <string name="notification_contacts_remove_failed_summary">Dessa kontakter på %1$s finns inte längre i Proton, men den här telefonen kunde inte ta bort dem:</string>
     <string name="notification_events_delete_refused_title">Vissa händelser kunde inte tas bort i Proton</string>
     <string name="notification_events_delete_refused_summary">Dessa händelser på %1$s togs bort från den här telefonen, men Proton vägrade att ta bort dem. De finns kvar i Proton och på dina andra enheter:</string>
+    <string name="notification_events_download_failed_title">Vissa händelser kunde inte laddas ned</string>
+    <string name="notification_events_download_failed_summary">Vissa händelser i dessa kalendrar på %1$s kunde inte laddas ned, så de saknas i telefonen eller visas i en äldre version. De finns kvar i Proton och på dina andra enheter:</string>
+    <string name="notification_events_remove_failed_title">Vissa händelser kunde inte tas bort från den här telefonen</string>
+    <string name="notification_events_remove_failed_summary">Dessa händelser på %1$s finns inte längre i Proton, men den här telefonen kunde inte ta bort dem:</string>
+    <string name="notification_contacts_edit_refused_title">Vissa ändringar av kontakter kunde inte sparas i Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Dessa kontakter på %1$s ändrades på den här telefonen, men ändringarna kunde inte sparas i Proton, så Proton och dina andra enheter har fortfarande den tidigare versionen. Den här telefonen försöker igen vid varje synkronisering:</string>
+    <string name="notification_events_upload_refused_title">Vissa ändringar av händelser kunde inte sparas i Proton</string>
+    <string name="notification_events_upload_refused_summary">Dessa händelser på %1$s skapades eller ändrades på den här telefonen, men ändringarna kunde inte sparas i Proton, så Proton och dina andra enheter har dem inte. Den här telefonen försöker igen vid varje synkronisering:</string>
     <string name="notification_conflict_title">Händelsen har ändrats på två ställen</string>
     <string name="notification_conflict_body">”%1$s” har redigerats på den här telefonen och i Proton Calendar. Vilken version vill du behålla?</string>
     <string name="notification_conflict_body_shared">”%1$s” har redigerats på den här telefonen och av %2$s i Proton Calendar. Om du behåller din version ersätts hans.</string>
@@ -611,7 +646,7 @@
     <string name="toast_log_too_large_to_copy">Loggen är för stor för att kopieras. Använd Dela eller Spara i stället.</string>
     <string name="label_log_filter_title">Sync eller Alla</string>
     <string name="info_log_filter_body">Avgör vilka rader som visas på den här skärmen. Sync visar vad synkroniseringen gjorde, plus alla varningar och fel. Alla lägger till de tekniska detaljerna: nycklar, inloggning, nätverk och kalenderns interna arbete.\n\nDet ändrar bara det du ser. Appen registrerar allt oavsett, och Kopiera, Spara och Dela skickar alltid hela felsökningsloggen.</string>
-    <string name="label_contact_filters">Vilka kontakter synkroniseras</string>
+    <string name="label_contact_filters">Vilka kon\u00ADtak\u00ADter syn\u00ADkro\u00ADni\u00ADse\u00ADras</string>
     <string name="title_contact_filters">Kontaktfilter</string>
     <string name="info_contact_filters_body">Proton skapar en kontakt för alla du utbyter e-post med, så telefonen fylls med poster du aldrig lagt till. Regler avgör vilka kontakter som hamnar i den här telefonen. De kontrolleras i tur och ordning och den första som stämmer avgör, så ordningen spelar roll. Det som ingen regel träffar hanteras av inställningen längst ned i listan. Kontakter raderas aldrig från ditt Proton-konto: en regel hindrar bara att de kopieras hit, och du tillfrågas alltid innan något tas bort från telefonen.</string>
     <string name="contact_filters_value_all">Alla kontakter</string>
@@ -621,8 +656,8 @@
     <string name="contact_filters_add">Lägg till regel</string>
     <string name="contact_filters_templates">Använd en mall</string>
     <string name="contact_filters_fallthrough">Allt annat</string>
-    <string name="contact_filters_action_sync">Synkronisera</string>
-    <string name="contact_filters_action_exclude">Synkronisera inte</string>
+    <string name="contact_filters_action_sync">Syn\u00ADkro\u00ADni\u00ADse\u00ADra</string>
+    <string name="contact_filters_action_exclude">Syn\u00ADkro\u00ADni\u00ADse\u00ADra inte</string>
     <string name="contact_filters_direction_download">Från Proton</string>
     <string name="contact_filters_direction_upload">Till Proton</string>
     <string name="contact_filters_direction_both">Åt båda hållen</string>
@@ -630,7 +665,7 @@
     <string name="contact_filters_move_down">Flytta ned</string>
     <string name="contact_filters_delete">Ta bort</string>
     <string name="contact_filters_saved">Reglerna sparade. De börjar gälla vid nästa synkronisering.</string>
-    <string name="contact_filter_removal_title">Kontaktreglerna skulle ta bort kontakter</string>
+    <string name="contact_filter_removal_title">Kon\u00ADtakt\u00ADreg\u00ADler\u00ADna skulle ta bort kontakter</string>
     <plurals name="contact_filter_removal_body">
         <item quantity="one">Dina kontaktregler stämmer inte längre för %1$d kontakt i den här telefonen (%2$s). Den finns kvar i ditt Proton-konto och raderas inte där. Ta bort den från telefonen eller behålla den?</item>
         <item quantity="other">Dina kontaktregler stämmer inte längre för %1$d kontakter i den här telefonen (%2$s). De finns kvar i ditt Proton-konto och raderas inte där. Ta bort dem från telefonen eller behålla dem?</item>
@@ -727,7 +762,7 @@
     <string name="filter_field_nickname">Smeknamn</string>
     <string name="filter_field_email">E-postadress</string>
     <string name="filter_field_email_type">E-postetikett</string>
-    <string name="filter_field_phone">Telefonnummer</string>
+    <string name="filter_field_phone">Te\u00ADle\u00ADfon\u00ADnum\u00ADmer</string>
     <string name="filter_field_phone_type">Telefonetikett</string>
     <string name="filter_field_address_street">Gatuadress</string>
     <string name="filter_field_address_locality">Ort</string>
@@ -762,16 +797,16 @@
     <string name="filter_op_count_lte">antalet är högst</string>
     <string name="filter_op_only">är endast</string>
     <string name="filter_op_exactly">är exakt</string>
-    <string name="label_name_mode">Kontakter med bara ett visningsnamn</string>
+    <string name="label_name_mode">Kon\u00ADtak\u00ADter med bara ett vis\u00ADnings\u00ADnamn</string>
     <string name="name_mode_title">Kontakter med bara ett visningsnamn</string>
     <string name="name_mode_info">Proton skapar en kontakt för alla du utbyter e-post med, och de har ett visningsnamn och inget annat. Android sparar inte ett namn som det inte kan komplettera, så det delar upp visningsnamnet: en adress som app@example.com blir förnamnet app@example och efternamnet com, och namnet som telefonen sedan visar blir app@example com, med punkten utbytt mot ett mellanslag.\n\nOm du väljer ett fält själv finns det inget kvar för Android att hitta på. Bara kontakter som saknar för- och efternamn på Proton påverkas, och ingenting ändras någonsin på Proton.</string>
-    <string name="name_mode_android">Låt Android bestämma</string>
+    <string name="name_mode_android">Låt Android be\u00ADstäm\u00ADma</string>
     <string name="name_mode_android_desc">Nuvarande beteende. Android delar upp visningsnamnet och kan visa det fel.</string>
-    <string name="name_mode_nickname">Smeknamn</string>
+    <string name="name_mode_nickname">Smek\u00ADnamn</string>
     <string name="name_mode_nickname_desc">Namnet visas rätt. Förnamn och efternamn förblir tomma, vilket är det Proton faktiskt har.</string>
     <string name="name_mode_given">Förnamn</string>
     <string name="name_mode_given_desc">Namnet visas rätt, med hela visningsnamnet i förnamnet.</string>
-    <string name="name_mode_family">Efternamn</string>
+    <string name="name_mode_family">Ef\u00ADter\u00ADnamn</string>
     <string name="name_mode_family_desc">Namnet visas rätt, med hela visningsnamnet i efternamnet.</string>
     <string name="name_mode_changed">Ändrat. Dina kontakter uppdateras vid nästa synkronisering.</string>
     <string name="label_name_repair">Sök efter påhittade namn</string>
@@ -817,13 +852,44 @@
     <string name="setup_choose_save">Börja synka</string>
     <string name="setup_choose_none">Inte nu</string>
     <string name="setup_choose_saved_inactive">Sparat. Synkroniseringen startar när en prenumeration är aktiv.</string>
-    <string name="sfp_hero_nothing_enabled">Inget synkroniseras än</string>
+    <string name="sfp_hero_nothing_enabled">Inget syn\u00ADkro\u00ADni\u00ADse\u00ADras än</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Välj kontakter, kalender eller båda i kontot nedan</string>
-    <string name="sfp_hero_awaiting_first_sync">Väntar på första synkroniseringen</string>
+    <string name="sfp_hero_awaiting_first_sync">Väntar på första syn\u00ADkro\u00ADni\u00ADse\u00ADring\u00ADen</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Inget har kopierats till telefonen än</string>
-    <string name="sfp_hero_sync_off">Synkroniseringen är avstängd</string>
+    <string name="sfp_hero_sync_off">Syn\u00ADkro\u00ADni\u00ADse\u00ADring\u00ADen är avstängd</string>
     <string name="sfp_hero_subtitle_sync_off">Synkroniseringen förblir avstängd tills en prenumeration är aktiv. Se Prenumeration ovan.</string>
 
     <string name="toast_resync_skipped">Inget att synkronisera: synkronisering för %1$s är avstängd</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Syn\u00ADkro\u00ADni\u00ADse\u00ADring\u00ADen har stoppats på telefonen</string>
+    <string name="recovery_notification_text">Öppna appen för att se vad du kan göra.</string>
+    <string name="recovery_text_lost">Android har tappat bort nyckeln som öppnar appens data. Det är ovanligt, men det kan hända efter en systemuppdatering.</string>
+    <string name="recovery_text_not_answering">Appen kan inte öppna sina data just nu, eftersom Androids säkra lagring inte svarar. Starta om telefonen och öppna sedan appen igen.</string>
+    <string name="recovery_text_incomplete">Appen kan inte öppna sina data, eftersom installationen är ofullständig. Installera appen igen från stället där du hämtade den, utan att avinstallera den först.</string>
+    <string name="recovery_not_affected">Dina kontakter och händelser har inte påverkats. De finns kvar på den här telefonen och i ditt Proton-konto, och inget ändras förrän du har bestämt dig.</string>
+    <string name="recovery_not_affected_waiting">Dina kontakter och händelser har inte påverkats. De finns kvar på den här telefonen, och synkroniseringen fungerar igen så snart lagringen svarar.</string>
+    <string name="recovery_nothing_waiting">Inga ändringar på den här telefonen väntar på att skickas till Proton.</string>
+    <string name="recovery_not_on_proton">Ändrat på den här telefonen men ännu inte i Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Appen kan inte avgöra om allt finns i Proton.</string>
+    <string name="recovery_only_here">Vissa kontakter, händelser eller uppgifter om dem finns bara på den här telefonen och ligger kvar här.</string>
+    <string name="recovery_copy_title">Spara en kopia först</string>
+    <string name="recovery_copy_text">Proton-kontakterna och -händelserna på den här telefonen, i filer som andra appar och Proton kan importera. Du behöver dem bara om något saknas senare. Filerna är inte krypterade.</string>
+    <string name="recovery_copy_contacts">Spara kontakter</string>
+    <string name="recovery_copy_events">Spara händelser</string>
+    <string name="recovery_saving">Sparar…</string>
+    <string name="recovery_saved">Sparat: %1$s.</string>
+    <string name="recovery_not_saved">Kunde inte sparas: %1$s.</string>
+    <string name="recovery_too_large">Den här filen är för stor för att importeras till Proton. Andra appar kan kanske importera den.</string>
+    <string name="recovery_unfinished">Den senaste kopian blev inte klar, och filen går inte att använda. Spara kopian igen.</string>
+    <string name="recovery_no_permission">Appen behöver behörighet att läsa dem. Du kan ge den behörigheten i Androids inställningar för den här appen.</string>
+    <string name="recovery_setup_title">Logga in igen</string>
+    <string name="recovery_setup_text">När du har loggat in laddar appen ner allt från Proton. Dina kontakter och händelser ligger kvar på den här telefonen under tiden. Kontakter kan visas dubbelt i några minuter. Dina appinställningar behålls.</string>
+    <string name="recovery_setup_button">Logga in igen</string>
+    <string name="recovery_setup_question">Logga in igen?</string>
+    <string name="recovery_setup_uploaded_later">Ändringarna laddas upp när du har loggat in.</string>
+    <string name="recovery_setup_contact_twice">En kontakt som du har ändrat på den här telefonen kan sedan finnas dubbelt. Ta i så fall bort den som du inte behöver. En kontakt som du har tagit bort på den här telefonen kommer tillbaka.</string>
+    <string name="recovery_try_again">Försök igen</string>
+
     <string name="plural_rules_language">sv</string>
 </resources>

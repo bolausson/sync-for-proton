@@ -1,11 +1,14 @@
 package me.proton.sync
 
 /**
- * Names that other people and apps chose, in the log lines that 2.2.0 added: a calendar's name and the package of the
- * app that wrote an event appear only while Verbose logging is on ([SyncLog.isVerboseEnabled], the app's "Verbose
- * logging" switch, SyncPreferences.KEY_VERBOSE_LOGGING). Otherwise a line names the calendar by an id, which says
- * nothing about the user, and the app as "another app" or "an app". The log goes into Send report, and which health or
- * booking app writes into someone's calendar, or what their calendars are called, is theirs to share.
+ * Names that people and apps chose, in the app's log lines: a calendar's name, a contact filter rule's name and the
+ * package of the app that wrote an event appear only while Verbose logging is on ([SyncLog.isVerboseEnabled], the app's
+ * "Verbose logging" switch, SyncPreferences.KEY_VERBOSE_LOGGING), as its info text says. Otherwise a line names the
+ * calendar or the rule by an id, which says nothing about the user, and the app as "another app" or "an app". The log goes
+ * into Send report, and which health or booking app writes into someone's calendar, or what their calendars are called,
+ * is theirs to share. Until 2.2.10 only the lines that 2.2.0 added kept to this; the calendar sync's older lines, the
+ * range trim's and the backup's quoted every calendar's name (review finding F4 of B-117). A line logged only with
+ * Verbose logging (SyncLog.d) may name them as it likes.
  */
 internal object LogNames {
 
@@ -18,6 +21,13 @@ internal object LogNames {
         id != null -> "calendar $id"
         else -> "a calendar"
     }
+
+    /**
+     * A calendar a line names by its [id] (the start of Proton's, or Android's row id) and, while [shown] and there is one,
+     * its [name] after it: "calendar ab12cd34 ('Home')", else "calendar ab12cd34". The calendar sync's form, which keeps
+     * the id in every line, so a calendar's lines read alike with Verbose logging on or off.
+     */
+    fun calendarWithId(id: Any, name: String?): String = "calendar $id${named(name)}"
 
     /** What follows a calendar's id in a line: " ('[name]')" while [shown] and there is a name, else nothing. */
     fun named(name: String?): String = if (shown() && !name.isNullOrBlank()) " ('$name')" else ""

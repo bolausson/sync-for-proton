@@ -152,7 +152,7 @@ interface ProtonApiClient {
     suspend fun updateContactLabel(
         @Tag accountName: String,
         @Path("labelId") labelId: String,
-        @Body body: CreateLabelRequest
+        @Body body: UpdateLabelRequest
     ): Response<Map<String, Any>>
 
     @DELETE("core/v4/labels/{labelId}")
@@ -247,6 +247,20 @@ interface ProtonApiClient {
         @Query("MetaDataOnly") metaDataOnly: Int? = null
     ): Response<CalendarEventListResponse>
 
+    /**
+     * The events of one [uid] in a calendar, a series' edited occurrences included, whole and whatever their dates: no window
+     * and no Type (Proton web's getAllEventsByUID, queryEvents with GetEventByUIDArguments). Asked for a new event whose
+     * create had no answer (calendar.SentCreate, 2.2.10).
+     */
+    @GET("calendar/v1/{calendarId}/events")
+    suspend fun getCalendarEventsByUid(
+        @Tag accountName: String,
+        @Path("calendarId") calendarId: String,
+        @Query("UID") uid: String,
+        @Query("Page") page: Int,
+        @Query("PageSize") pageSize: Int
+    ): Response<CalendarEventListResponse>
+
     @GET("calendar/v1/{calendarId}/modelevents/latest")
     suspend fun getCalendarModelEventLatest(
         @Tag accountName: String,
@@ -321,6 +335,20 @@ interface ProtonApiClient {
     ): Response<Map<String, Any>>
 
     /**
+     * A guest's deletion of a single edit ([eventId]) of a repeating event it was invited to, as Proton web sends it
+     * (2.2.10, calendar.GuestExclusions; WebClients attendeeDeleteSingleEdit): the body's `CalendarEventContent` is the
+     * series' signed calendar card with the occurrence excluded. Proton deletes the single edit and keeps the exclusion in
+     * the guest's copy of the series, which it answers with (`{Code, Event}`).
+     */
+    @PUT("calendar/v1/{calendarId}/events/{eventId}/attendee_delete_single_edit")
+    suspend fun attendeeDeleteSingleEdit(
+        @Tag accountName: String,
+        @Path("calendarId") calendarId: String,
+        @Path("eventId") eventId: String,
+        @Body body: okhttp3.RequestBody
+    ): Response<Map<String, Any>>
+
+    /**
      * This calendar's default reminders, used by every event that has no `Notifications` of its
      * own, which is most of them. Without these the phone shows no reminders on events where
      * Proton's own UI shows the calendar defaults.
@@ -358,6 +386,15 @@ interface ProtonApiClient {
         @Body body: CalendarEventSyncRequest
     ): Response<Map<String, Any>>
 
+    /** [syncCalendarEvents] for a new event, which goes out once ([SendOnce]; calendar.SentCreate, 2.2.10). */
+    @PUT("calendar/v1/{calendarId}/events/sync")
+    suspend fun createCalendarEvent(
+        @Tag accountName: String,
+        @Path("calendarId") calendarId: String,
+        @Body body: CalendarEventSyncRequest,
+        @Tag once: SendOnce
+    ): Response<Map<String, Any>>
+
     // Mail — calendar invitation sending via draft+send flow
     @POST("mail/v4/messages")
     suspend fun createDraft(
@@ -391,7 +428,23 @@ interface ProtonApiClient {
         @Body body: okhttp3.RequestBody
     ): Response<Map<String, Any>>
 
-    // Public keys for external recipients (calendar invitations)
+    /**
+     * A guest's public keys as Proton's web asks for them (2.2.10, review finding INV-6; WebClients getAllPublicKeys in
+     * getAndVerifyApiKeys): `Address.Keys` (PublicKey, Flags, Source, Primary), `CatchAll`, `Unverified` and `ProtonMX`,
+     * read by GuestKeyChoice for invitations and shared events. [internalOnly] 1 asks for Proton's own keys only, as the
+     * web asks again about a Proton address with end-to-end encryption off for mail. Not to be confused with
+     * calendar/v1/{calendarID}/keys/all, a calendar's keys for reactivation, which is admin-only.
+     */
+    @GET("core/v4/keys/all")
+    suspend fun getAllPublicKeys(
+        @Tag accountName: String,
+        @Query("Email") email: String,
+        @Query("InternalOnly") internalOnly: Int
+    ): Response<Map<String, Any>>
+
+    // The older public key route (the unprefixed alias of core/v4/keys). Up to 2.2.9 the only one the app asked; since
+    // 2.2.10 asked only when keys/all fails (calendar.GuestKeyLookup). Proton Mail Bridge (go-proton-api GetPublicKeys)
+    // still calls it.
     @GET("keys")
     suspend fun getPublicKeys(
         @Tag accountName: String,

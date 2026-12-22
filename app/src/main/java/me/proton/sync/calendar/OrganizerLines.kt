@@ -1,5 +1,7 @@
 package me.proton.sync.calendar
 
+import me.proton.sync.SecretFields
+
 /**
  * The ORGANIZER line an upload writes into an event's signed part (B-102).
  *
@@ -18,7 +20,10 @@ package me.proton.sync.calendar
 internal object OrganizerLines {
 
     /** What to write: [line] without CRLF ("" for none), and [organizer], the address the event's organiser is. */
-    data class Decision(val line: String, val organizer: String)
+    data class Decision(val line: String, val organizer: String) {
+        /** Only whether each is there (2.2.10, B-117): the line holds the organiser's name and address. */
+        override fun toString(): String = "Decision(line=${SecretFields.shown(line)}, organizer=${SecretFields.shown(organizer)})"
+    }
 
     /**
      * Decide the line for one upload.

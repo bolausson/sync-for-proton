@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No file of this app goes into a cloud backup or to a new phone that is set up from this one (2.2.10). The manifest's
+     allowBackup="false" is meant to say that, but from Android 12 on Android ignores it for the setup of a new phone. Up to
+     2.2.9 every file was copied there, the encrypted sync database with its sealed passphrase too, but not the Keystore key
+     that opens it, which never leaves a phone: the app stopped at every start. Now it is a new install on the new phone,
+     and the settings backup is what carries the settings over.
+     Android goes through these nine places one by one and leaves out only one that is named itself, so all are here. The
+     new phone reads the rules of the version installed on it, which keeps out what an older one on the old phone sends. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

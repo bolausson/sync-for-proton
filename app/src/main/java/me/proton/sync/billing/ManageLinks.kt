@@ -1,5 +1,6 @@
 package me.proton.sync.billing
 
+import me.proton.sync.SecretFields
 import org.json.JSONObject
 import java.net.URI
 import java.util.Locale
@@ -20,7 +21,15 @@ internal sealed class ManageLinks {
         val updatePaymentMethod: String?,
         val cancel: String?,
         val refused: List<String> = emptyList(),
-    ) : ManageLinks()
+    ) : ManageLinks() {
+        /**
+         * The links only as there or not (2.2.10, found with B-117): their query carries the subscription id, the licence
+         * key, which a data class would print ([linkForLog] is how a line names one); [refused] is in that form already.
+         */
+        override fun toString(): String =
+            "Offered(updatePaymentMethod=${SecretFields.shown(updatePaymentMethod)}, cancel=${SecretFields.shown(cancel)}, " +
+                "refused=$refused)"
+    }
 
     /** Paddle offers nothing to manage: the proxy's `manage_urls_unavailable`, or no link at all. */
     data class NothingToManage(val reason: String) : ManageLinks()

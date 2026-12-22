@@ -166,8 +166,8 @@ object SyncPreferences {
     /**
      * Which time-zone rules this account's stored event times were last checked against
      * (TimeZoneRuleSource.retimeIdentity), plus "#n" after n failed attempts or "#u<n>@<process>" while the
-     * check is incomplete (calendar.RetimeState). Ends with the account name, so a rename carries it. Not
-     * exported: it describes this phone's data, not a choice.
+     * check is incomplete (calendar.RetimeState). Ends with the account name, so a rename carries it, and since 2.2.10
+     * a removal drops it ([ACCOUNT_SCOPED_PREFIXES]). Not exported: it describes this phone's data, not a choice.
      */
     fun timeZoneRetimeKey(accountName: String) = "tz_retime_$accountName"
 
@@ -209,6 +209,24 @@ object SyncPreferences {
     /** Default number of future days to sync for calendar events. */
     const val DEFAULT_FUTURE_DAYS = 365L
 
+    /**
+     * The largest Past or Future events day count: five digits, all the "Custom (days)" dialog takes (2.2.10). Until
+     * then it took any count: a huge one made the removal of older events throw (a date before the year -999999999),
+     * and a larger one overflowed the sync's window.
+     */
+    const val MAX_RANGE_DAYS = 99_999L
+
+    /**
+     * A Past or Future events day count ([calendarPastDaysKey], [calendarFutureDaysKey]) as every reader takes it from
+     * its [stored] text: the calendar sync's window, the removal of older events with its dialog and debug verb, and
+     * the account card's row (2.2.10, B-122). Text that is no whole number is [default]; a count below 1, which the app
+     * never stores but a hand-edited backup can, is 1, and one above [MAX_RANGE_DAYS] is that. Until 2.2.10 the sync
+     * took such a count as it was, so its window began now (0) or after its own end (below 0), while the removal
+     * already counted it as 1 (calendar.RangeTrimPlanner.cutoffMillis) and the card's row read 0 as "All".
+     */
+    fun calendarRangeDays(stored: String?, default: Long): Long =
+        (stored?.toLongOrNull() ?: default).coerceIn(1, MAX_RANGE_DAYS)
+
     // ---- Primary calendar ----
 
     /**
@@ -217,8 +235,8 @@ object SyncPreferences {
      * card's "Default calendar" row shows, and what a choice made there writes (PrimaryCalendarPicks), always under
      * that object's per-account lock.
      *
-     * The account name must stay a *suffix*, as on [contactFilterRulesKey]: an account rename rewrites keys by an
-     * `_<oldName>` token at the end ([renamedAccountKey]). Device-local: a copy of a Proton setting, not in the settings
+     * The account name must stay a *suffix*, as on [contactFilterRulesKey]: an account rename moves a key by its prefix in
+     * [ACCOUNT_SCOPED_PREFIXES] ([renamedAccountKey]). Device-local: a copy of a Proton setting, not in the settings
      * backup's allowlist, and written again by the first calendar sync after an import.
      */
     fun primaryCalendarLastKey(accountName: String) =
@@ -236,9 +254,27 @@ object SyncPreferences {
      * Debug builds only (the own-rows-fixture verb): "send" makes the account's next calendar uploads keep the user's
      * own attendee rows on events the user organises, as 2.2.6 and older sent them, to put such a row on Proton for a
      * test. Absent = the release rule: left out (CalendarSyncAdapter.resolveOrganizer). Release builds never read it.
+     * The account name is the suffix, so a removal drops it (in [ACCOUNT_SCOPED_PREFIXES] since 2.2.10).
      */
     fun debugOwnRowsFixtureKey(accountName: String) =
         "debug_own_rows_fixture_$accountName"
+
+    /**
+     * Debug builds only (the refusal-fixture verb, B-030, 2.2.10): the one event or contact whose uploads and deletions
+     * the account's requests get a canned refusal for, without the network ("event:refuse:<Proton id>", see
+     * me.proton.sync.api.RefusalFixture), kept so the fixture outlives the process until it is switched off. Release
+     * builds never read it. The account name is the suffix, so a removal drops it.
+     */
+    fun debugRefusalFixtureKey(accountName: String) =
+        "debug_refusal_fixture_$accountName"
+
+    /**
+     * Debug builds only (the settings-fixture verb, B-012, 2.2.10): true makes the account's next calendar syncs take every
+     * calendar's settings read as failed with HTTP 503, so the upload holds new and changed events and the download keeps
+     * inheriting events' reminder rows (calendar.DefaultReminders). Absent = ask Proton. Release builds never read it.
+     */
+    fun debugCalendarSettingsFixtureKey(accountName: String) =
+        "debug_calendar_settings_fixture_$accountName"
 
     // ---- New events held in shared calendars ----
 
@@ -289,6 +325,14 @@ object SyncPreferences {
         "contact_filter_kept_local_$accountName"
 
     /**
+     * Failure counts of the contact filter removals "Delete from phone" confirmed that this phone could not carry out
+     * ("rawContactId:n,..."), 2.2.10: the third gives the confirmation up, and the question comes back. See
+     * [me.proton.sync.contacts.filter.FilterRemovalFailures]. Raw contact ids of this phone, so not in the backup allowlist.
+     */
+    fun contactFilterRemoveStrikesKey(accountName: String) =
+        "contact_filter_remove_strikes_$accountName"
+
+    /**
      * Refusal counts for contacts created on the phone that Proton would not create ("rawId:n,...").
      * See [me.proton.sync.contacts.ContactUploadRefusals]. Local raw contact ids, so like the kept
      * set above deliberately not in the backup allowlist.
@@ -322,6 +366,55 @@ object SyncPreferences {
         "contact_delete_noticed_$accountName"
 
     /**
+     * Failure counts for contacts this phone could not remove although Proton no longer has them ("rawId:n,..."): only
+     * the first few failures of one removal fail their sync (B-018, 2.2.10). See
+     * [me.proton.sync.contacts.ContactRemovalFailures]. Local raw contact ids, so like the deletion counts above
+     * deliberately not in the backup allowlist.
+     */
+    fun contactRemoveStrikesKey(accountName: String) =
+        "contact_remove_strikes_$accountName"
+
+    /**
+     * The raw contact ids the lasting notice of contacts this phone could not remove named when a sync last settled it
+     * ("rawId,..."; B-018, 2.2.10). See [me.proton.sync.contacts.ContactRemovalFailures]. Local raw contact ids, so not in
+     * the backup allowlist either.
+     */
+    fun contactRemoveNoticedKey(accountName: String) =
+        "contact_remove_noticed_$accountName"
+
+    /**
+     * Failure counts for edits of contacts Proton has that did not reach Proton for a reason of the contact's own
+     * ("rawId:n,..."): only the first few failures of one edit fail their sync (2.2.10). See
+     * [me.proton.sync.contacts.ContactEditRefusals]. Local raw contact ids, so like the counts above deliberately not in
+     * the backup allowlist.
+     */
+    fun contactEditStrikesKey(accountName: String) =
+        "contact_edit_strikes_$accountName"
+
+    /**
+     * The line the lasting notice of those edits shows per contact (a string set, "rawId:line"; Proton's own error, or
+     * the phone's reason), 2.2.10. See [me.proton.sync.contacts.ContactEditRefusals]. Not in the backup allowlist.
+     */
+    fun contactEditReasonsKey(accountName: String) =
+        "contact_edit_reasons_$accountName"
+
+    /**
+     * The raw contact ids the lasting notice of those edits named when an upload last settled it ("rawId,..."), 2.2.10,
+     * as [contactDeleteNoticedKey] keeps the refused deletions' ones. See [me.proton.sync.contacts.ContactEditRefusals].
+     * Local raw contact ids, so not in the backup allowlist.
+     */
+    fun contactEditNoticedKey(accountName: String) =
+        "contact_edit_noticed_$accountName"
+
+    /**
+     * The Proton ids of the contacts a change of the name mode has not reached yet (a string set; B-113, 2.2.10). See
+     * [me.proton.sync.contacts.ContactNameReapply]. Its own prefix, not one beginning with contact_name_mode_, which is
+     * the name mode's (an exportable text) and already begins the re-apply flag's key. Not in the backup allowlist.
+     */
+    fun contactNameReapplyOwedKey(accountName: String) =
+        "contact_name_reapply_owed_$accountName"
+
+    /**
      * Refusal counts for events deleted on the phone whose deletion Proton refused ("androidEventId:n,..."): only the first
      * few refusals of one deletion fail their sync. See [me.proton.sync.calendar.EventDeletionFailures]. Android event ids
      * of this phone, so like the contacts' counts above deliberately not in the backup allowlist.
@@ -336,6 +429,29 @@ object SyncPreferences {
      */
     fun eventDeleteNoticedKey(accountName: String) =
         "event_delete_noticed_$accountName"
+
+    /**
+     * Failure counts for events created or edited on the phone whose upload did not reach Proton for a reason of the
+     * event's own ("androidEventId:n,..."): only the first few failures of one upload fail their sync (2.2.10). See
+     * [me.proton.sync.calendar.EventUploadRefusals]. Android event ids of this phone, so not in the backup allowlist.
+     */
+    fun eventUploadStrikesKey(accountName: String) =
+        "event_upload_strikes_$accountName"
+
+    /**
+     * The line the lasting notice of those uploads shows per event (a string set, "androidEventId:line"; Proton's own
+     * error), 2.2.10. See [me.proton.sync.calendar.EventUploadRefusals]. Not in the backup allowlist.
+     */
+    fun eventUploadReasonsKey(accountName: String) =
+        "event_upload_reasons_$accountName"
+
+    /**
+     * The Android event ids the lasting notice of those uploads named when an upload last settled it
+     * ("androidEventId,..."), 2.2.10, as [eventDeleteNoticedKey] keeps the refused deletions' ones. See
+     * [me.proton.sync.calendar.EventUploadRefusals]. Android event ids of this phone, so not in the backup allowlist.
+     */
+    fun eventUploadNoticedKey(accountName: String) =
+        "event_upload_noticed_$accountName"
 
     /**
      * Refusal counts of the deletion pass ("protonEventId:n,..."): mapped events whose phone rows vanished without a
@@ -355,6 +471,47 @@ object SyncPreferences {
      */
     fun eventDeletePassRejectsKey(accountName: String) =
         "event_delete_pass_rejects_$accountName"
+
+    /**
+     * Failure counts of events the calendar download could not bring to the phone ("calendarId|protonEventId:n,..."),
+     * 2.2.10 (B-017): only the first few failures of one event fail their sync. See
+     * [me.proton.sync.calendar.EventDownloadFailures]. About this phone's downloads, so not in the backup allowlist.
+     */
+    fun eventDownloadStrikesKey(accountName: String) =
+        "event_download_strikes_$accountName"
+
+    /**
+     * The events the lasting notice of events the calendar download gave up on named when a sync last settled it
+     * ("calendarId|protonEventId,..."), 2.2.10 (B-017), as [eventDeleteNoticedKey] keeps the refused deletions' ones. See
+     * [me.proton.sync.calendar.EventDownloadFailures]. About this phone's notifications, so not in the backup allowlist.
+     */
+    fun eventDownloadNoticedKey(accountName: String) =
+        "event_download_noticed_$accountName"
+
+    /**
+     * The series whose own exclusions the bulk-deletion restore ("Keep on Proton") kept while it downloads them again
+     * ("calendarId|protonEventId,..."), 2.2.10 (review findings CAL-DL-2 and R7-CALDL-REV-1): the duplicate sweep leaves
+     * those exclusions until the download wrote their series. See [me.proton.sync.calendar.AwaitedSeries]. About this
+     * phone's rows, so not in the backup allowlist.
+     */
+    fun restoreAwaitedSeriesKey(accountName: String) =
+        "restore_awaited_series_$accountName"
+
+    /**
+     * Failure counts of events this phone could not remove although Proton no longer has them ("protonEventId:n,..."),
+     * 2.2.10 (B-018 for the calendar): only the first few failures of one removal fail their sync. See
+     * [me.proton.sync.calendar.EventRemovalFailures]. About this phone's rows, so not in the backup allowlist.
+     */
+    fun eventRemoveStrikesKey(accountName: String) =
+        "event_remove_strikes_$accountName"
+
+    /**
+     * The Proton event ids the lasting notice of events this phone could not remove named when a sync last settled it
+     * ("protonEventId,..."), 2.2.10, as [eventDeleteNoticedKey] keeps the refused deletions' ones. See
+     * [me.proton.sync.calendar.EventRemovalFailures]. About this phone's notifications, so not in the backup allowlist.
+     */
+    fun eventRemoveNoticedKey(accountName: String) =
+        "event_remove_noticed_$accountName"
 
     /**
      * Set by an account rename that took the refused-contacts notice (contacts_rejected_<account>) down while it was on
@@ -383,11 +540,19 @@ object SyncPreferences {
 
     /**
      * The account's sync interval in seconds, as text ("-1" = Manual only): the period of Android's periodic syncs
-     * (SyncUtils.applyPeriodicSync), and what SyncScheduling reads as Manual only. Named after the event loop that first
-     * used it; the key must not change, because every settings backup carries it.
+     * (SyncUtils.applyPeriodicSync), and what SyncScheduling reads as Manual only ([isManualOnlyInterval]). Named after
+     * the event loop that first used it; the key must not change, because every settings backup carries it.
      */
     fun eventLoopIntervalKey(accountName: String) =
         "event_loop_interval_$accountName"
+
+    /**
+     * Whether a sync interval of [seconds] ([eventLoopIntervalKey]) is Manual only: the picker's -1, and any period of 0
+     * or below, which arms no periodic sync. Every reader asks this one rule (2.2.10): until then a stored 0, which
+     * only a hand-edited backup can hold, armed no periodic sync, while the rest of the app took it for an interval
+     * (Android's own runs went ahead, the failure texts promised a retry, the catch-up asked for an ordinary sync).
+     */
+    fun isManualOnlyInterval(seconds: Long): Boolean = seconds <= 0
 
     /** Key for the contacts fallback sync interval (seconds as String). */
     fun fallbackContactsIntervalKey(accountName: String) =
@@ -447,6 +612,14 @@ object SyncPreferences {
     const val KEY_LICENSE_FIRST_FAILED = "license_first_failed_ms"
 
     /**
+     * (direct flavor) Epoch millis of the last check of the stored Paddle subscription id with the licence proxy,
+     * whatever its answer (2.2.10, B-010). The background check (an app start) waits about an hour after it
+     * (billing.LicenceCheckThrottle). Not KEY_SUBSCRIPTION_LAST_CHECK, which the direct version writes only when the state
+     * changes (the debug log's "state saved"). Device-bound: never in a backup, so a restored install checks at once.
+     */
+    const val KEY_LICENSE_LAST_CHECK = "license_last_check_ms"
+
+    /**
      * (direct flavor) Paddle reported the subscription past due on the last validation. Paired with an
      * Active state (a renewal failed; sync continues while Paddle retries) or an Expired one (it never
      * paid; sync is off). Either way the settings card asks for a new payment method. Persisted with the
@@ -484,6 +657,23 @@ object SyncPreferences {
      * Absent on installs that predate it; see licenseConfirmedByDefault.
      */
     const val KEY_LICENSE_CONFIRMED = "license_confirmed"
+
+    // ---- Age signal (device-wide) ----
+
+    /**
+     * (play flavor) When Google Play was asked for the age signal a law requires the app to ask for, in epoch millis
+     * (0/absent = not yet), B-002, 2.2.10: once per install (agesignal.AgeSignalCheck). This and
+     * [KEY_AGE_SIGNAL_LAST_CHECK] are all the app keeps of it, never the answer. Not exported (BackupSettings) nor copied
+     * to a new phone (data_extraction_rules.xml), and one an earlier install recorded does not count
+     * (agesignal.AgeSignalRules): a phone set up from a backup or from an old one is a new install and asks again.
+     */
+    const val KEY_AGE_SIGNAL_ASKED = "age_signal_asked_ms"
+
+    /**
+     * (play flavor) When the app last looked whether that request is due, in epoch millis, whatever came of it: at most
+     * once a day until [KEY_AGE_SIGNAL_ASKED] is set. Not exported either.
+     */
+    const val KEY_AGE_SIGNAL_LAST_CHECK = "age_signal_last_check_ms"
 
     // ---- Diagnostic / debug settings (device-wide) ----
 
@@ -590,9 +780,17 @@ object SyncPreferences {
     fun verificationFailedKey(syncType: String, accountName: String) =
         "verification_failed_${syncType}_$accountName"
 
-    /** A full re-sync's direction, as SyncUtils.forcedResyncOf reads it from a run's force flag. */
+    /** A full re-sync's direction, as SyncUtils.forcedResyncOf reads it from a run's force flag and FullResyncRecord stores it. */
     const val FORCED_RESYNC_REMOTE_TO_LOCAL = "remote_to_local"
     const val FORCED_RESYNC_LOCAL_TO_REMOTE = "local_to_remote"
+
+    /**
+     * The open full re-sync of [type] ("contacts" or "calendar") for [accountName]: what its preparation prepared, which
+     * every later sync of the type applies entry by entry until the job is done (FullResyncRecord, B-092, 2.2.10). Per
+     * account (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings).
+     */
+    fun fullResyncKey(type: String, accountName: String) =
+        "full_resync_${type}_$accountName"
 
     /**
      * The reason of the "sign in again" notification up for [accountName] (ProtonSyncApp.AuthFailReason's name), so a
@@ -622,6 +820,76 @@ object SyncPreferences {
      */
     fun blankEventRepairKey(accountName: String) =
         "blank_event_repair_$accountName"
+
+    /**
+     * Set once the one-time re-sign of the encrypted contact cards versions up to 2.2.7 signed over another text (2.2.10,
+     * B-100, contacts.ContactCardResignPass) has looked at every contact of the account: later syncs take only the contacts
+     * it found ([contactCardResignOwedKey]). Per account (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings): a phone
+     * restored from a backup looks again, and finds every card re-signed verified. A backup restored over the account of
+     * its name drops the four keys (backup.ImportManager, review finding ACC-3): the restored account may be another Proton
+     * identity, whose cards the pass never looked at.
+     */
+    fun contactCardResignScannedKey(accountName: String) =
+        "contact_card_resign_scanned_$accountName"
+
+    /** The Proton ids of the contacts that re-sign found and has not settled yet (an edit not sent yet, an interruption). */
+    fun contactCardResignOwedKey(accountName: String) =
+        "contact_card_resign_owed_$accountName"
+
+    /**
+     * While that re-sign's look at every contact is under way (2.2.10, the second B-120 review): the export page it reads
+     * next, kept after each page so an interruption resumes the look rather than read every contact again; the ids it
+     * owes so far stay under [contactCardResignOwedKey]. Removed once the look is done. Per account
+     * (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings).
+     */
+    fun contactCardResignPageKey(accountName: String) =
+        "contact_card_resign_page_$accountName"
+
+    /**
+     * With [contactCardResignPageKey]: the contacts that look already judged, as 64-bit digests of their ids
+     * (ContactCardResignPass.State), so a contact the export put on another page meanwhile is read once more, never missed.
+     */
+    fun contactCardResignSeenKey(accountName: String) =
+        "contact_card_resign_seen_$accountName"
+
+    /**
+     * Set once the account's single edits of Proton's that a calendar app cancelled under 2.2.9 or earlier were looked for
+     * and handed to the upload (2.2.10, calendar.CancelledEditRepair): those versions sent only the date, as an EXDATE of
+     * the series, and cleared the row, so the edit stayed on Proton.
+     */
+    fun cancelledEditRepairKey(accountName: String) =
+        "cancelled_edit_repair_$accountName"
+
+    /**
+     * The rows that repair handed to the upload (calendar.CancelledEditRepair), whose date the series' update tells nobody
+     * of, and whose deletion mails the guests its cancellation only for an occurrence still to come (the owner's decision
+     * of 2026-12-19; a past one's goes quietly, as every one did in the repair's first build, which named the key): kept
+     * while each still waits, dropped once its row is settled.
+     */
+    fun cancelledEditQuietKey(accountName: String) =
+        "cancelled_edit_quiet_$accountName"
+
+    /**
+     * The mark the user's start-over leaves for the account's next calendar syncs (recovery.StartOver, 2.2.10), until each
+     * of its calendars had its events on the phone linked to Proton's again (calendar.StartOverEvents, whose text it is).
+     * Per account (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings): it is about this phone's rows.
+     */
+    fun startOverEventsKey(accountName: String) =
+        "start_over_events_$accountName"
+
+    /**
+     * The same start-over's mark for the contacts syncs: true while contacts of before it are on the phone whose copy from
+     * Proton is not (contacts.StartOverContacts). Per account (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings).
+     */
+    fun startOverContactsKey(accountName: String) =
+        "start_over_contacts_$accountName"
+
+    /**
+     * Beside that mark, and gone with it: which new copy has answered for which old contact, as "old:copy" by their raw contact
+     * ids (contacts.StartOverContacts). Per account (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings).
+     */
+    fun startOverAnsweredKey(accountName: String) =
+        "start_over_answered_$accountName"
 
     /** How long after the verification notification went (tapped, swiped, a reboot) it may be posted again. */
     const val VERIFICATION_REPOST_MS = 30L * 60L * 1000L
@@ -678,7 +946,19 @@ object SyncPreferences {
      */
     const val KEY_BACKUP_LAST_RUN_MS = "data_backup_last_run_ms"
 
-    /** Short human-readable summary of that run (success/skip/failure + counts). */
+    /**
+     * What that run did, in no language (since 2.2.10, B-115): its kind with its counts or its failure's reason, such as
+     * "done|2|340|1" or "failed|timeout|", worded only when the Backups screen shows it, in the app's language then.
+     * Device-wide, and a log rather than a setting, so never in a settings backup. Written only by
+     * backup.BackupResultLines.
+     */
+    const val KEY_BACKUP_LAST_OUTCOME = "data_backup_last_outcome"
+
+    /**
+     * Up to 2.2.9 that run's result as the sentence the screen showed, in the app's language on the day of the run, so
+     * after a change of language it stayed in the old one. Since 2.2.10 only read, shown until the next run records
+     * [KEY_BACKUP_LAST_OUTCOME] and removes it (backup.BackupResultLines). Never in a settings backup.
+     */
     const val KEY_BACKUP_LAST_RESULT = "data_backup_last_result"
 
     /**
@@ -714,17 +994,21 @@ object SyncPreferences {
 
     /**
      * Every device-wide key above: one value for the whole app, never an account's. An account
-     * rename must leave them alone. [renamedAccountKey] finds an account's keys by an `_<name>` token
-     * followed by `_` or the end, and these keys are made of such tokens, so an account called, say,
-     * "updates" or "enabled" would otherwise move "online_timezone_updates_enabled" (and with it the
-     * device-wide choice) to a key nothing reads. Add every new device-wide key here.
+     * rename must leave them alone. Until 2.2.10 [renamedAccountKey] found an account's keys by an
+     * `_<name>` token followed by `_` or the end, and these keys are made of such tokens, so an account
+     * called, say, "updates" or "enabled" moved "online_timezone_updates_enabled" (and with it the
+     * device-wide choice) to a key nothing reads. It reads a key by its prefix now, and
+     * tz_retime_requested_identity begins with the re-time pass's per-account tz_retime_, so this still
+     * guards both the rename and the removal ([accountNamesOfKey]). Add every new device-wide key here.
      */
     val DEVICE_WIDE_KEYS: Set<String> = setOf(
         LAST_SYNC_DATE_FORMAT_KEY,
         KEY_SUBSCRIPTION_STATE, KEY_SUBSCRIPTION_EXPIRY, KEY_SUBSCRIPTION_PRODUCT,
         KEY_SUBSCRIPTION_LAST_CHECK, KEY_SUBSCRIPTION_PURCHASE_TOKEN, KEY_PADDLE_SUB_ID,
-        KEY_LICENSE_FIRST_FAILED, KEY_SUBSCRIPTION_PAYMENT_FAILED, KEY_SUBSCRIPTION_PAUSED, KEY_SUBSCRIPTION_SUSPENDED,
+        KEY_LICENSE_FIRST_FAILED, KEY_LICENSE_LAST_CHECK, KEY_SUBSCRIPTION_PAYMENT_FAILED, KEY_SUBSCRIPTION_PAUSED,
+        KEY_SUBSCRIPTION_SUSPENDED,
         KEY_SUBSCRIPTION_SCHEDULED_CHANGE, KEY_SUBSCRIPTION_SCHEDULED_CHANGE_AT, KEY_LICENSE_CONFIRMED,
+        KEY_AGE_SIGNAL_ASKED, KEY_AGE_SIGNAL_LAST_CHECK,
         KEY_APP_LANGUAGE_TAG, KEY_PENDING_APP_LANGUAGE, KEY_PENDING_APP_LANGUAGE_OVER, KEY_VERBOSE_LOGGING,
         KEY_FILE_LOGGING, KEY_LOG_FOLDER_URI,
         KEY_TIMEZONE_UPDATES, KEY_TZ_OUTDATED_NOTICE_ANSWER, KEY_TZ_OUTDATED_NOTICE_LAST_SHOWN_MS,
@@ -734,53 +1018,93 @@ object SyncPreferences {
         KEY_BACKUP_PASSPHRASE_ENC, KEY_BACKUP_RETENTION, KEY_BACKUP_LAST_RUN_MS,
         KEY_BACKUP_LAST_RESULT, KEY_BACKUP_LAST_TOTAL, KEY_BACKUP_REMINDER_SHOWN,
         KEY_BACKUP_REMINDER_OPTED_OUT, KEY_BACKUP_REMINDER_LAST_SHOWN_MS, KEY_BACKUP_WHEN_AUTO_SYNC_OFF,
-        KEY_BACKUP_LAST_SKIP_MS,
+        KEY_BACKUP_LAST_SKIP_MS, KEY_BACKUP_LAST_OUTCOME,
     )
 
     /**
-     * The key [key] becomes when the account [oldName] is renamed to [newName], or null when it is
-     * not one of that account's keys. Account keys are `prefix_<name>` or `prefix_<name>_suffix`, so
-     * an `_<oldName>` token followed by `_` or the end is replaced; device-wide keys never are
-     * ([DEVICE_WIDE_KEYS]). [newName] is inserted literally: a `$` or `\` in it is not a group
-     * reference (Regex.replace would otherwise read "$1" as one and throw on a name like "A$1").
+     * The key [key] becomes when the account [oldName] is renamed to [newName], or null when it is not one of that
+     * account's keys. [accountNames]: this app's accounts on the phone ([oldName] counts among them, [newName] never;
+     * the default, [oldName] alone, is for tests of one account's keys).
+     *
+     * A key is the account's by the rules its removal reads it with (2.2.10, review finding R7-ACC-REV-1):
+     *  - a prefix of [ACCOUNT_SCOPED_PREFIXES] or of the remote deletion guard (RemoteDeletionGuard.ACCOUNT_KEY_PREFIXES)
+     *    followed by the account's name: the first of its readings, the longest prefix first as [accountNamesOfKey] reads
+     *    them, that names an account of [accountNames]; that name is replaced;
+     *  - a prefix of [ACCOUNT_THEN_ID_PREFIXES], the account's name, an underscore and an id: the longest name of
+     *    [accountNames] it starts with that way, as [rangeKeysOf] reads them; that name is replaced, the id stays.
+     * No other key: never a device-wide one ([DEVICE_WIDE_KEYS]), nor one of no account (an event's invitation records, a
+     * sign-in's session to end). Until 2.2.10 every key with an `_<oldName>` token followed by `_` or the end moved, so
+     * renaming "work" also moved the keys of accounts called "work_personal" and "my_work" (their contact filter rules,
+     * calendar range, full re-sync record, ...) to names no account has, which the next start deleted for good; renaming an
+     * account called "contacts" moved last_contacts_sync_<x> of every account x, and one called "sent" every event's
+     * invite_sent_<id>. [newName] is inserted literally (until 2.2.10 a "$1" in it was read as a group reference).
      */
-    fun renamedAccountKey(key: String, oldName: String, newName: String): String? {
-        if (key in DEVICE_WIDE_KEYS) return null
-        val pattern = Regex("_${Regex.escape(oldName)}(?=_|$)")
-        if (!pattern.containsMatchIn(key)) return null
-        val newKey = pattern.replace(key, Regex.escapeReplacement("_$newName"))
-        return newKey.takeIf { it != key }
+    fun renamedAccountKey(
+        key: String, oldName: String, newName: String, accountNames: Collection<String> = listOf(oldName),
+    ): String? {
+        if (key in DEVICE_WIDE_KEYS || newName == oldName) return null
+        val names = HashSet(accountNames).apply { add(oldName); remove(newName) }
+        val prefixes = renamePrefixes.filter { key.startsWith(it) && key.length > it.length }
+        if (prefixes.isNotEmpty()) {
+            val prefix = prefixes.firstOrNull { key.substring(it.length) in names }
+            return if (prefix != null && key.substring(prefix.length) == oldName) prefix + newName else null
+        }
+        val idPrefix = ACCOUNT_THEN_ID_PREFIXES.firstOrNull { key.startsWith(it) } ?: return null
+        val owner = names.filter { key.startsWith(idPrefix + it + "_") }.maxByOrNull { it.length }
+        return if (owner == oldName) idPrefix + newName + key.substring(idPrefix.length + oldName.length) else null
+    }
+
+    /** [ACCOUNT_SCOPED_PREFIXES] and the remote deletion guard's, the longest first: what [renamedAccountKey] reads a key by. */
+    private val renamePrefixes: List<String> by lazy {
+        (ACCOUNT_SCOPED_PREFIXES + RemoteDeletionGuard.ACCOUNT_KEY_PREFIXES).sortedByDescending { it.length }
     }
 
     // ---- Removed accounts ----
 
     /**
      * Preference key prefixes whose remainder is the account name, for dropping the settings of an
-     * account that is gone (ProtonSyncApp.forgetRemovedAccounts).
+     * account that is gone (ProtonSyncApp.forgetRemovedAccounts) and, since 2.2.10, for moving them
+     * with an account rename ([renamedAccountKey]).
      *
-     * Taken from the single-argument key builders here, in ContactNameMode, EventConflictGuard and
-     * PendingCancellations. Deliberately excludes the two-argument builders (sync_interval_ by type,
-     * notify_sync_failure_, last_sync_error_, last_sync_range_), whose suffix is not a bare account name -
-     * stripping those would invent account names out of "contacts" and "calendar". contact_name_mode_ also
-     * begins the name mode's re-apply flag, contact_name_mode_reapply_<account>, so that has its own
-     * entry: read by the shorter prefix alone, every flag looked like the name mode of an account called
+     * Taken from the single-argument key builders here, in ContactNameMode, EventConflictGuard,
+     * PendingCancellations and, since 2.2.10, BulkDeletionGuard (its question and the deletions confirmed for Proton,
+     * B-020, which an account removed in Android's settings left behind until then). AccountKeyPrefixesTest holds every
+     * such builder to this list since 2.2.10, when the own-rows fixture's key (B-102) and the re-time pass's were found
+     * missing: a removed account left them behind, and a re-added account of the same name took them over.
+     * contact_name_mode_ also begins the name mode's re-apply flag, contact_name_mode_reapply_<account>, so that has
+     * its own entry: read by the shorter prefix alone, every flag looked like the name mode of an account called
      * "reapply_<account>" and was deleted at the next start, before the sync that was to apply it.
      *
-     * The last sync times (lastSyncKey, lastSyncFailedKey) are listed by type, so their suffix is the bare
-     * account name, and "last_<type>_sync_failed_" nests in "last_<type>_sync_" the same way. Since 2.0.2:
+     * The keys built from a sync type and the account name (lastSyncKey, lastSyncFailedKey, verificationFailedKey and,
+     * since 2.2.10, notifySyncFailureKey, lastSyncErrorMsgKey and the full re-sync's record, fullResyncKey (B-092: a
+     * re-added account of the same name must not finish an old re-sync)) are listed by type, so their suffix is the bare
+     * account name: a bare "notify_sync_failure_" would read "contacts_<account>" as an account's name.
+     * "last_<type>_sync_failed_" nests in "last_<type>_sync_" the same way as the re-apply flag. Since 2.0.2:
      * a time kept from a removed account told the subscription catch-up that a re-added account of the same
      * name had synced before, so with Android's automatic sync off its first sync was never asked for.
+     *
+     * Not listed: sync_interval_ (no longer read or written, and the legacy key's bare prefix also begins the
+     * typed ones), and the keys whose account name comes before another id ([ACCOUNT_THEN_ID_PREFIXES]), which
+     * [idKeysOfRemovedAccounts] finds instead.
+     * A device-wide key is never read as an account's, whatever it begins with ([accountNamesOfKey]):
+     * tz_retime_requested_identity begins with the re-time pass's tz_retime_.
      */
     val ACCOUNT_SCOPED_PREFIXES: List<String> = listOf(
         "event_loop_interval_",
         "calendar_sync_mode_", "calendar_past_days_", "calendar_future_days_",
         "calendar_pending_cancels_", "calendar_trim_past_", "calendar_trim_inflight_",
         "primary_calendar_last_", "debug_default_calendar_fixture_", "new_event_holds_",
+        "debug_calendar_settings_fixture_", "debug_own_rows_fixture_", "tz_retime_",
         "contact_filter_rules_", "contact_filter_dirty_", "contact_filter_kept_local_",
         "contact_create_strikes_", "contact_create_refused_", "contact_create_reasons_",
-        "contact_delete_strikes_", "contact_delete_noticed_", "contact_download_too_large_", "contact_date_rewrite_halted_",
+        "contact_delete_strikes_", "contact_delete_noticed_", "contact_remove_strikes_", "contact_remove_noticed_",
+        "contact_edit_strikes_", "contact_edit_reasons_", "contact_edit_noticed_",
+        "contact_name_reapply_owed_", "contact_download_too_large_", "contact_date_rewrite_halted_",
         "contact_date_rewrite_late_", "event_delete_strikes_",
-        "event_delete_noticed_", "event_delete_pass_strikes_", "event_delete_pass_rejects_",
+        "event_delete_noticed_", "event_delete_pass_strikes_", "event_delete_pass_rejects_", "event_download_strikes_",
+        "event_download_noticed_", "restore_awaited_series_", "event_remove_strikes_", "event_remove_noticed_",
+        "contact_filter_remove_strikes_",
+        "event_upload_strikes_", "event_upload_reasons_", "event_upload_noticed_",
         "contacts_rejected_repost_", "contacts_too_large_repost_",
         "conflict_held_", "conflict_local_wins_",
         "display_name_user_chosen_", "display_name_recovery_offered_",
@@ -791,20 +1115,35 @@ object SyncPreferences {
         "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_",
         "sync_paused_until_", "verification_failed_contacts_", "verification_failed_calendar_", "relogin_reason_", "verification_posted_at_",
         "relogin_posted_at_", "filter_tel_uri_rejudged_", "blank_event_repair_",
+        "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_",
+        "cancelled_edit_repair_", "cancelled_edit_quiet_",
+        "start_over_events_", "start_over_contacts_", "start_over_answered_",
         "contact_name_mode_", "contact_name_mode_reapply_",
         "last_contacts_sync_", "last_contacts_sync_failed_", "last_calendar_sync_", "last_calendar_sync_failed_",
+        // Built, not spelled out: notify_sync_failure_ is a settings backup prefix, and BackupSettingsTypeMapTest reads
+        // a spelled-out text under it as a key of its own that the backup does not declare.
+        notifySyncFailureKey("contacts", ""), notifySyncFailureKey("calendar", ""),
+        lastSyncErrorMsgKey("contacts", ""), lastSyncErrorMsgKey("calendar", ""),
+        "bulk_del_pending_count_", "bulk_del_pending_cals_", "bulk_del_approved_", "bulk_del_restore_",
+        "bulk_del_held_", "bulk_del_confirmed_", "debug_refusal_fixture_",
+        "full_resync_contacts_", "full_resync_calendar_",
     )
 
     /**
      * The accounts [key] can belong to: what follows each of [ACCOUNT_SCOPED_PREFIXES] it starts with,
      * the longest prefix first. Empty for a key that is not per-account. One name for every key but
      * contact_name_mode_reapply_<x>, which is the re-apply flag of the account <x> or the name mode of an
-     * account literally called "reapply_<x>".
+     * account literally called "reapply_<x>". Empty for a device-wide key ([DEVICE_WIDE_KEYS]) as well, which
+     * [renamedAccountKey] leaves alone too (2.2.10): tz_retime_requested_identity, the identity the start last asked
+     * the re-time syncs for, begins with the re-time pass's per-account tz_retime_. Read as the key of an account
+     * called "requested_identity", it would go at every start, and every start would ask for those syncs again.
      */
-    fun accountNamesOfKey(key: String): List<String> =
-        ACCOUNT_SCOPED_PREFIXES.filter { key.startsWith(it) && key.length > it.length }
+    fun accountNamesOfKey(key: String): List<String> {
+        if (key in DEVICE_WIDE_KEYS) return emptyList()
+        return ACCOUNT_SCOPED_PREFIXES.filter { key.startsWith(it) && key.length > it.length }
             .sortedByDescending { it.length }
             .map { key.substring(it.length) }
+    }
 
     /**
      * The per-account keys among [keys] that belong to no account in [activeNames], each with the
@@ -819,6 +1158,63 @@ object SyncPreferences {
             removed[key] = names.first()
         }
         return removed
+    }
+
+    /**
+     * Key prefixes followed by the account name, an underscore and another id, which no prefix in
+     * [ACCOUNT_SCOPED_PREFIXES] can take, as account names and Proton ids may both hold underscores:
+     * [lastSyncRangeKey] and the keys built on it (a calendar's), the contacts' collision answers
+     * conflict_<account>_<contact> (contacts.ConflictResolutionReceiver) and the calendar's re-sweep count
+     * modelevent_recheck_chain_<account>_<calendar> (CalendarSyncAdapter).
+     */
+    val ACCOUNT_THEN_ID_PREFIXES: List<String> = listOf("last_sync_range_", "conflict_", "modelevent_recheck_chain_")
+
+    /**
+     * The keys among [keys] under [ACCOUNT_THEN_ID_PREFIXES] that no account in [activeNames] can own: what follows the
+     * prefix starts with no "<name>_" of an account that exists (2.2.10). Until then an account removed in Android's
+     * settings or with the app's Remove button left them, and an account added again under the same name took them
+     * over: a contact's "Skip" answer to a collision kept that contact's edits on the phone from ever going up. The
+     * prompts that ask for those answers go with their account too (contacts.ContactConflictPrompts). A key another rule
+     * reads as an account's ([accountNamesOfKey]: conflict_held_<account>) is left to that rule, and one that any
+     * existing account could own is kept.
+     */
+    fun idKeysOfRemovedAccounts(keys: Iterable<String>, activeNames: Set<String>): Set<String> =
+        keys.filterTo(LinkedHashSet()) { key ->
+            val prefix = ACCOUNT_THEN_ID_PREFIXES.firstOrNull { key.startsWith(it) }
+            prefix != null && key !in DEVICE_WIDE_KEYS && accountNamesOfKey(key).isEmpty() &&
+                activeNames.none { key.startsWith(prefix + it + "_") }
+        }
+
+    /**
+     * The keys among [keys] on [lastSyncRangeKey] of [accountName]: its calendars' sync ranges and the keys built on them,
+     * which a restore over the account, its Remote to Local re-sync and the removal of its synced data drop (2.2.10, found
+     * with review finding ACC-3). Not those of another account of [accountNames] (this app's accounts on the phone) whose
+     * name starts with [accountName] and an underscore: "last_sync_range_work_" also begins every such key of an account
+     * called "work_personal", and those clean-ups of "work" dropped them too, so that account's next calendar sync fetched
+     * every calendar whole again and an external calendar's deletion pass was cautious once more ([replacementTrustedKey]).
+     * A calendar of [accountName] whose id started with the rest of such a name and an underscore would keep its keys;
+     * Proton's calendar ids are random, so that is left at that.
+     */
+    fun rangeKeysOf(keys: Iterable<String>, accountName: String, accountNames: Collection<String>): List<String> {
+        val prefix = lastSyncRangeKey(accountName, "")
+        val others = accountNames.filter { it != accountName && it.startsWith(accountName + "_") }.map { lastSyncRangeKey(it, "") }
+        return keys.filter { key -> key.startsWith(prefix) && others.none { key.startsWith(it) } }
+    }
+
+    /**
+     * The keys among [keys] under every one of [ACCOUNT_THEN_ID_PREFIXES] of [accountName], one of [accountNames] (this
+     * app's accounts on the phone): its calendars' ranges ([rangeKeysOf]), its answers to contact collisions and its
+     * calendars' re-sweep counts, which a start-over drops together (recovery.StartOver, 2.2.10). A key several names could
+     * own is the longest one's, as [renamedAccountKey] reads it; one that another rule reads as an account's
+     * ([accountNamesOfKey]: conflict_held_<account>) is none of these.
+     */
+    fun idKeysOf(keys: Iterable<String>, accountName: String, accountNames: Collection<String>): Set<String> {
+        val names = HashSet(accountNames).apply { add(accountName) }
+        return keys.filterTo(LinkedHashSet()) { key ->
+            val prefix = ACCOUNT_THEN_ID_PREFIXES.firstOrNull { key.startsWith(it) }
+            prefix != null && key !in DEVICE_WIDE_KEYS && accountNamesOfKey(key).isEmpty() &&
+                names.filter { key.startsWith(prefix + it + "_") }.maxByOrNull { it.length } == accountName
+        }
     }
 
     // ---- Reader helpers ----

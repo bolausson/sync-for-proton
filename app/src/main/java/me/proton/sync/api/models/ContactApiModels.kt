@@ -11,6 +11,7 @@
 package me.proton.sync.api.models
 
 import com.google.gson.annotations.SerializedName
+import me.proton.sync.SecretFields
 
 /** Paginated list of contact metadata returned by `GET contacts/v4`. */
 data class ContactListResponse(
@@ -36,7 +37,12 @@ data class ContactMeta(
     @SerializedName("ModifyTime") val modifyTime: Long,
     /** Contact group label IDs this contact belongs to. */
     @SerializedName("LabelIDs") val labelIds: List<String>?
-)
+) {
+    /** Never the contact's name, only whether there is one (2.2.10, B-117): the ids, size and times as a data class shows them. */
+    override fun toString(): String =
+        "ContactMeta(id=$id, name=${SecretFields.shown(name)}, uid=$uid, size=$size, createTime=$createTime, " +
+            "modifyTime=$modifyTime, labelIds=$labelIds)"
+}
 
 /** Single-contact response from `GET contacts/v4/{id}`. */
 data class ContactDetailResponse(
@@ -54,7 +60,12 @@ data class ContactDetail(
     @SerializedName("ModifyTime") val modifyTime: Long,
     @SerializedName("Cards") val cards: List<ContactCard>,
     @SerializedName("ContactEmails") val contactEmails: List<ContactEmail>?
-)
+) {
+    /** Never the contact's name (2.2.10, B-117); its cards and addresses as each of them shows itself, without the person. */
+    override fun toString(): String =
+        "ContactDetail(id=$id, name=${SecretFields.shown(name)}, uid=$uid, size=$size, createTime=$createTime, " +
+            "modifyTime=$modifyTime, cards=$cards, contactEmails=$contactEmails)"
+}
 
 /**
  * A single vCard card within a contact.
@@ -71,6 +82,13 @@ data class ContactCard(
     /** Detached PGP signature (present for types 2 and 3, null otherwise). */
     @SerializedName("Signature") val signature: String?
 ) {
+    /**
+     * The card's type and whether it has data and a signature, never the data (2.2.10, B-117): a cleartext or signed card is
+     * the contact's vCard in plain text, names, addresses and numbers included.
+     */
+    override fun toString(): String =
+        "ContactCard(type=$type, data=${SecretFields.shown(data)}, signature=${SecretFields.shown(signature)})"
+
     companion object {
         const val TYPE_CLEARTEXT = 0
         const val TYPE_ENCRYPTED = 1
@@ -87,7 +105,12 @@ data class ContactEmail(
     @SerializedName("Type") val type: List<String>?,
     @SerializedName("ContactID") val contactId: String,
     @SerializedName("LabelIDs") val labelIds: List<String>?
-)
+) {
+    /** Never the name or the address, only whether they are there (2.2.10, B-117). */
+    override fun toString(): String =
+        "ContactEmail(id=$id, name=${SecretFields.shown(name)}, email=${SecretFields.shown(email)}, type=$type, " +
+            "contactId=$contactId, labelIds=$labelIds)"
+}
 
 /** Batch contact creation request for `POST contacts/v4`. */
 data class CreateContactRequest(
@@ -140,7 +163,11 @@ data class ProtonContactLabel(
     @SerializedName("Path") val path: String?,
     /** Label type: 2 for contact groups. */
     @SerializedName("Type") val type: Int
-)
+) {
+    /** Never the group's name or path, which the user chose (2.2.10, B-117). */
+    override fun toString(): String =
+        "ProtonContactLabel(id=$id, name=${SecretFields.shown(name)}, color=$color, path=${SecretFields.shown(path)}, type=$type)"
+}
 
 /** Bulk export response from `GET contacts/v4/export` containing full contact details. */
 data class ContactExportResponse(
@@ -148,10 +175,7 @@ data class ContactExportResponse(
     @SerializedName("Contacts") val contacts: List<ContactDetail>
 )
 
-/**
- * Request to create a new contact group label via `POST core/v4/labels`. Also the body of
- * `PUT core/v4/labels/{id}`, which updates one: a PUT must send the label's current Color, or it recolours the group.
- */
+/** Request to create a new contact group label via `POST core/v4/labels`. */
 data class CreateLabelRequest(
     @SerializedName("Name") val name: String,
     /**
@@ -162,7 +186,23 @@ data class CreateLabelRequest(
     @SerializedName("Color") val color: String,
     /** Label type: 2 = contact group. */
     @SerializedName("Type") val type: Int = 2
-)
+) {
+    /** Never the group's name (2.2.10, B-117). */
+    override fun toString(): String = "CreateLabelRequest(name=${SecretFields.shown(name)}, color=$color, type=$type)"
+}
+
+/**
+ * Request to rename a contact group via `PUT core/v4/labels/{id}`: its Name and Color only, as Proton web
+ * (api/labels.ts updateLabel, useUpdateGroup.ts) and go-proton-api (UpdateLabelReq) send it; a label's type does not
+ * change. The label's current Color must go with it, or the PUT recolours the group (2.2.10, B-111).
+ */
+data class UpdateLabelRequest(
+    @SerializedName("Name") val name: String,
+    @SerializedName("Color") val color: String
+) {
+    /** Never the group's new name (2.2.10, B-117). */
+    override fun toString(): String = "UpdateLabelRequest(name=${SecretFields.shown(name)}, color=$color)"
+}
 
 /**
  * Request to add contact emails to a label via `PUT contacts/v4/contacts/emails/label`, or to

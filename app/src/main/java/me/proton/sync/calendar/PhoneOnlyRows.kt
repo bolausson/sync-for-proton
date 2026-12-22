@@ -21,6 +21,32 @@ internal object PhoneOnlyRows {
     fun isFromProton(id: Long, syncId: String?, originalSyncId: String?, mappedIds: Set<Long>): Boolean =
         id in mappedIds || !syncId.isNullOrBlank() || !originalSyncId.isNullOrBlank()
 
+    /** What the bulk-deletion restore does with one row of a calendar it downloads again ([restoreOf]). */
+    enum class Restore {
+        /** A row from Proton: deleted, and downloaded again. */
+        DELETE,
+
+        /** The phone's own row (not sent yet, waiting for the user's choice, kept here): it stays. */
+        PHONE_ONLY,
+
+        /** This account's own exclusion of an occurrence of a series it was invited to: it stays (review finding CAL-DL-2). */
+        GUEST_EXCLUSION,
+    }
+
+    /**
+     * What the bulk-deletion restore ("Keep on Proton") does with row [id] ([syncId], [originalSyncId] and [mark], the
+     * GuestExclusions.MARK_COLUMN, as read; [mappedIds] the calendar's mapped rows). A guest's own exclusion
+     * (GuestExclusions.MARK) carries its series' ORIGINAL_SYNC_ID, so it looked like Proton's and was deleted, but Proton keeps
+     * none of them: the guest's deleted occurrences came back for good. It stays now ([Restore.GUEST_EXCLUSION]), linked
+     * to its series by that id. Any other row from Proton ([isFromProton]) goes ([Restore.DELETE]); the rest is the phone's
+     * own ([Restore.PHONE_ONLY]). Pure.
+     */
+    fun restoreOf(id: Long, syncId: String?, originalSyncId: String?, mark: String?, mappedIds: Set<Long>): Restore = when {
+        mark == GuestExclusions.MARK -> Restore.GUEST_EXCLUSION
+        isFromProton(id, syncId, originalSyncId, mappedIds) -> Restore.DELETE
+        else -> Restore.PHONE_ONLY
+    }
+
     /** The rows that carry a Proton id, as an Events selection. Mapped rows without one are matched by id instead. */
     const val FROM_PROTON_SQL =
         "(TRIM(COALESCE(${CalendarContract.Events._SYNC_ID},'')) != '' OR " +

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import java.util.concurrent.ConcurrentHashMap
@@ -130,6 +131,16 @@ class SubscriptionManager @Inject constructor(
         } catch (e: Exception) {
             SyncLog.w(TAG, "BillingClient connect failed: ${e.message}")
         }
+    }
+
+    /**
+     * Settings' check when its screen opens or comes back, as its onResume did it up to 2.2.9: Billing connected
+     * ([connect], on the main thread), then the purchases read. The direct version's has the same name (2.2.10, B-010),
+     * where it is the one licence check of an opening.
+     */
+    suspend fun refreshForSettings() {
+        withContext(Dispatchers.Main) { connect() }
+        refreshState()
     }
 
     override fun onBillingSetupFinished(result: BillingResult) {

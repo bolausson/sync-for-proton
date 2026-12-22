@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.preference.PreferenceManager
 import kotlinx.coroutines.withTimeoutOrNull
 import me.proton.sync.LogNames
+import me.proton.sync.SignedInUnlock
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncScheduling
@@ -344,10 +345,13 @@ internal class DefaultCalendarService(
 
     /** The keys unlocked, so our own member is found by address; null when they are, else why the load ends. */
     private fun unlock(account: Account): Load.Failed? = try {
-        SyncUtils.ensureKeysUnlocked(account, sessionManager.getSession(account), keyManager, apiClient, TAG)
+        SyncUtils.ensureKeysUnlocked(account, sessionManager::signedInSession, keyManager, apiClient, TAG)
         null
     } catch (e: SyncUtils.KeysNotUnlockedException) {
-        failed(account.name, Kind.AUTH, "the keys could not be unlocked")
+        // Signed out, or the session replaced by a restore or a sign-in, while the keys were unlocked (SignedInUnlock): no
+        // reason to ask for a sign-in, and another try reads the session the account holds now (review finding ACC-1).
+        if (e.signedOut) failed(account.name, Kind.UNREACHABLE, "the keys could not be unlocked: ${SignedInUnlock.why(e)}")
+        else failed(account.name, Kind.AUTH, "the keys could not be unlocked")
     } catch (e: Exception) {
         failed(account.name, Kind.UNREACHABLE, "the keys could not be unlocked (${e.javaClass.simpleName})")
     }

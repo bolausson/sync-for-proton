@@ -1,13 +1,14 @@
 package me.proton.sync.backup
 
-import ezvcard.Ezvcard
 import ezvcard.VCard
-import ezvcard.property.RawProperty
+import me.proton.sync.SecretFields
 import me.proton.sync.SyncLog
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.api.models.ContactCard
+import me.proton.sync.contacts.VCardText
+import me.proton.sync.contacts.WebAddress
 import me.proton.sync.crypto.ContactDecryptor
 
 /**
@@ -18,8 +19,9 @@ import me.proton.sync.crypto.ContactDecryptor
  * for the authoritative ID set, the bulk export ([ProtonApiClient.exportContacts]) for
  * the card payloads, and an **individual-fetch fallback** ([ProtonApiClient.getContact])
  * for any contact the export endpoint misses. Without it the backup would
- * silently drop contacts. Decryption is [ContactDecryptor.decryptAndMergeCards];
- * the same `base64\,`→`base64,` data-URI unescape the sync uses is applied before parse.
+ * silently drop contacts. Decryption is [ContactDecryptor.decryptAndMergeCards], and the card is
+ * read as the sync reads it ([VCardText.read]); an address Proton web keeps as one list goes into the
+ * file in vCard's own form, which other programs read ([WebAddress.inVCardsForm]).
  *
  * Photos are kept at full resolution as decrypted (no Android display-resize) for a
  * faithful backup.
@@ -28,7 +30,11 @@ class ContactsBackupBuilder(
     private val apiClient: ProtonApiClient,
     private val contactDecryptor: ContactDecryptor,
 ) {
-    data class VcfResult(val vcf: String, val count: Int, val attempted: Int, val fetchFailed: Boolean)
+    data class VcfResult(val vcf: String, val count: Int, val attempted: Int, val fetchFailed: Boolean) {
+        /** The counts only, never the contacts (2.2.10, B-117). */
+        override fun toString(): String =
+            "VcfResult(vcf=${SecretFields.shown(vcf)}, count=$count, attempted=$attempted, fetchFailed=$fetchFailed)"
+    }
 
     suspend fun buildVcf(accountName: String): VcfResult {
         var fetchFailed = false
@@ -91,10 +97,8 @@ class ContactsBackupBuilder(
         for (id in orderedIds) {
             val cards = cardsById[id] ?: continue
             try {
-                val merged = contactDecryptor.decryptAndMergeCards(accountName, cards)
-                val fixed = merged.replace("base64\\,", "base64,")
-                val parsed = Ezvcard.parse(fixed).all()
-                if (parsed.isNotEmpty()) vcards.add(id to parsed.first())
+                val merged = contactDecryptor.decryptAndMergeCards(accountName, id, cards)
+                VCardText.read(merged)?.let { vcards.add(id to WebAddress.inVCardsForm(it)) }
             } catch (e: Exception) {
                 SyncLog.d(TAG, "Skipping undecryptable contact $id in backup: ${e.javaClass.simpleName}")
             }
@@ -119,8 +123,9 @@ class ContactsBackupBuilder(
      * ez-vcard validates on WRITE what it does not validate on READ. `VObjectWriter.validate`
      * throws IllegalArgumentException for a property name holding a character it dislikes or
      * starting with whitespace, for a group name the same, for a parameter with a null name, and
-     * for a parameter value containing an invalid character. Its reader checks none of that, so a
-     * card Proton stores and that parses perfectly here can still throw on the way out.
+     * for a parameter value containing an invalid character ([VCardText] writes those escaped since
+     * 2.2.10). Its reader checks none of that, so a card Proton stores and that parses perfectly
+     * here can still throw on the way out.
      *
      * That throw used to escape buildVcf, escape runBackup and land in the worker's catch-all,
      * which recorded the four words "Backup failed: IllegalArgumentException". Every scheduled
@@ -137,7 +142,7 @@ class ContactsBackupBuilder(
     private fun writeVcf(cards: List<Pair<String, VCard>>): Pair<String, Int> {
         if (cards.isEmpty()) return "" to 0
         try {
-            return Ezvcard.write(cards.map { it.second }).go() to 0
+            return VCardText.of(cards.map { it.second }) to 0
         } catch (e: Exception) {
             SyncLog.w(TAG, "vCard write failed for the whole set (${e.javaClass.simpleName}: ${e.message}); " +
                 "retrying one contact at a time to find the bad card")
@@ -145,23 +150,19 @@ class ContactsBackupBuilder(
         val sb = StringBuilder()
         var skipped = 0
         for ((id, card) in cards) {
-            try {
-                sb.append(Ezvcard.write(card).go())
-                continue
-            } catch (e: Exception) {
-                SyncLog.d(TAG, "Contact $id will not write as-is (${e.javaClass.simpleName}: ${e.message}); repairing")
-            }
-            // Second chance before giving up on somebody's contact. Dropping the card would lose a
-            // name, a number and an address to save a property nobody can read anyway.
-            val repairs = VCardRepair.repair(card)
-            try {
-                sb.append(Ezvcard.write(card).go())
-                SyncLog.w(TAG, "Contact $id needed $repairs property name repair(s) to be written; " +
-                    "the contact is backed up, the offending property name is not verbatim")
-            } catch (e: Exception) {
+            // With a second chance, repaired, before giving up on somebody's contact.
+            val one = VCardRepair.write(card)
+            val refusal = one.refusal?.let { "${it.javaClass.simpleName}: ${it.message}" }
+            if (one.text == null) {
                 skipped++
-                SyncLog.w(TAG, "Contact $id cannot be written as a vCard even after $repairs repair(s) " +
-                    "and was left out of the backup: ${e.javaClass.simpleName}: ${e.message}")
+                SyncLog.w(TAG, "Contact $id cannot be written as a vCard even after ${one.repairs} repair(s) " +
+                    "and was left out of the backup: $refusal")
+                continue
+            }
+            sb.append(one.text)
+            if (refusal != null) {
+                SyncLog.w(TAG, "Contact $id needed ${one.repairs} property name repair(s) to be written ($refusal); " +
+                    "the contact is backed up, the offending property name is not verbatim")
             }
         }
         return sb.toString() to skipped

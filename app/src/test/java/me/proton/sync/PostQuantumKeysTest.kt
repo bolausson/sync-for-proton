@@ -83,8 +83,10 @@ class PostQuantumKeysTest {
         assertTrue(BlankEventRepair.isBlank(row(null, dirty = true)))
         // A row being deleted is left to its deletion.
         assertFalse(BlankEventRepair.isBlank(row(null, deleted = true)))
-        // And the listing's stored modify time is cleared with the rest, for calendars on the windowed listing.
-        assertTrue(source(ADAPTER).contains("calendarEventSyncDao.upsert(m.copy(lastModified = 0L, cachedModifyTime = null))"))
+        // And the listing's stored modify time is cleared with the rest, for calendars on the windowed listing. The stamp is
+        // the repair's mark, which since 2.2.10 also holds such a row's upload until a download re-applied it (B-113).
+        assertTrue(source(ADAPTER).contains("calendarEventSyncDao.upsert(m.copy(lastModified = RepairHold.RESET_STAMP, cachedModifyTime = null))"))
+        assertEquals(0L, me.proton.sync.calendar.RepairHold.RESET_STAMP)
     }
 
     @Test
@@ -155,11 +157,22 @@ class PostQuantumKeysTest {
         val decrypt = source(DECRYPTOR).substringAfter("fun decryptEvent(").substringBefore("\n    }\n")
         assertTrue(decrypt.contains("if (undecrypted > 0 && calendarKeys.isNotEmpty()) {"))
         assertTrue(decrypt.contains("throw EventDecryptionIncomplete("))
-        // The download counts it as a failure of the run instead of a silent skip, in a subscribed calendar too.
+        // The download counts it as a failure of the run instead of a silent skip, in a subscribed calendar too. Since
+        // 2.2.10 the apply loop has one catch, whose handler tells this failure from the others (noteEventFailure).
         val adapter = source(ADAPTER)
-        assertTrue(adapter.contains("catch (e: me.proton.sync.crypto.EventDecryptionIncomplete) {\n                noteUndecryptableEvent(account, calInfo, e, syncResult, ctx)"))
-        // One left unchanged for want of a key keeps the calendar's cursor unsaved, so the next sync tries it again.
-        assertTrue(adapter.contains("calMapping, currentModelEventId, fetchHadFailures || applyCtx.retryUndecryptable.get(), backfilledReminders"))
+        assertTrue(adapter.contains("} catch (e: Throwable) {\n" +
+            "                // One handler, which tells the failures apart (noteEventFailure)"))
+        assertTrue(adapter.contains("noteEventFailure(account, calInfo, calLogName, event, e, syncResult, ctx)\n            }\n        }"))
+        assertTrue(adapter.contains(
+            "            is me.proton.sync.crypto.EventDecryptionIncomplete -> noteUndecryptableEvent(account, calInfo, event.id, e, syncResult, ctx)\n"
+        ))
+        // One left unchanged for want of a key keeps the calendar's cursor unsaved, so the next sync tries it again (and,
+        // since 2.2.10, defaults that could not be read or a reset event not fetched, retryCalendar: DefaultReminders and
+        // RepairHold; and one whose write failed while that fails the run: B-017).
+        assertTrue(adapter.contains(
+            "fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get(),\n" +
+                "            backfilledReminders"
+        ))
         // And the decryptor is still the singleton it was: the exception class sits before its annotation.
         assertTrue(source(DECRYPTOR).contains("@Singleton\nclass CalendarDecryptor @Inject constructor("))
         assertTrue(adapter.contains("if (!isExternalCalendar || e is me.proton.sync.crypto.EventDecryptionIncomplete) throw e"))

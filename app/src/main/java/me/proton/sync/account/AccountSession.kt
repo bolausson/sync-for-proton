@@ -1,5 +1,7 @@
 package me.proton.sync.account
 
+import me.proton.sync.SecretFields
+
 data class AccountSession(
     val accountName: String,
     val accessToken: String,
@@ -18,4 +20,17 @@ data class AccountSession(
      * continue to work via the single-password path.
      */
     val passwordMode: Int = 1
-)
+) {
+    /**
+     * The account's name and password mode, and of every other field only whether it is set (2.2.10, found with
+     * B-023): the generated toString printed the tokens, the mailbox password, the key salt and the encrypted key, so
+     * one session in a log line, an exception's message or a crash report gave the account away, and with the salt and
+     * the key a password could be guessed offline. The session id is hidden too: the accounts store it encrypted with
+     * the tokens (AccountSessionManager), and every request carries it beside the bearer token.
+     */
+    override fun toString(): String =
+        "AccountSession(accountName=$accountName, accessToken=${SecretFields.shown(accessToken)}, " +
+            "refreshToken=${SecretFields.shown(refreshToken)}, uid=${SecretFields.shown(uid)}, " +
+            "keySalt=${SecretFields.shown(keySalt)}, encPrivateKey=${SecretFields.shown(encPrivateKey)}, " +
+            "mailboxPassword=${SecretFields.shown(mailboxPassword)}, passwordMode=$passwordMode)"
+}

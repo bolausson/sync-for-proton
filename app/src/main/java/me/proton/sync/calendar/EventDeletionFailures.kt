@@ -7,7 +7,8 @@ import me.proton.sync.contacts.ContactUploadRefusals
 
 /**
  * An event deleted on this phone whose deletion Proton answered with a failure (CalendarSyncAdapter.settleDeleteResponse:
- * any HTTP status but the read-only calendar's 400, whose event is put back). The tombstone stays and the deletion is
+ * any HTTP status but the read-only calendar's 400, whose event is put back, and a "not found" that the run's list of the
+ * calendar confirms, which settles the deletion: deletionResult). The tombstone stays and the deletion is
  * sent again at every sync, as before. Until 2.2.0 every such answer counted an I/O failure with no reason: each sync
  * failed with "unexpected error", and a refusal for good did so at every sync for ever (owner, 2026-11-23).
  *
@@ -38,15 +39,19 @@ internal object EventDeletionFailures {
      */
     fun reason(httpCode: Int): String = "Proton did not delete an event deleted on this phone: HTTP $httpCode"
 
-    /** Whether Proton's answer [httpCode] refuses the deletion itself: the contacts' split (ContactDeletionFailures). */
-    fun isRefusal(httpCode: Int): Boolean = ContactDeletionFailures.isRefusal(httpCode)
+    /**
+     * Whether Proton's answer [httpCode] refuses the deletion itself: the contacts' split (ContactDeletionFailures), with
+     * the answer's Code [protonCode], so a human verification is the session's (2.2.10).
+     */
+    fun isRefusal(httpCode: Int, protonCode: Int? = null): Boolean = ContactDeletionFailures.isRefusal(httpCode, protonCode)
 
     /**
-     * Whether a deletion Proton answered [httpCode] fails its run: every time for a status about the connection or the
-     * session, and for a refusal ([isRefusal]) only while [refusals], this one included ([recordRefusal]), is one of the
-     * first [MAX_REPORTED_REFUSALS].
+     * Whether a deletion Proton answered [httpCode] (with its Code [protonCode]) fails its run: every time for a status
+     * about the connection or the session, and for a refusal ([isRefusal]) only while [refusals], this one included
+     * ([recordRefusal]), is one of the first [MAX_REPORTED_REFUSALS].
      */
-    fun failsRun(httpCode: Int, refusals: Int): Boolean = ContactDeletionFailures.failsRun(httpCode, null, refusals)
+    fun failsRun(httpCode: Int, refusals: Int, protonCode: Int? = null): Boolean =
+        ContactDeletionFailures.failsRun(httpCode, null, refusals, protonCode)
 
     // ---- Stored per account (the key suffix keeps account renames working) ---------------------------------------
 
@@ -121,5 +126,19 @@ internal object EventDeletionFailures {
      */
     fun forgetNoticed(prefs: SharedPreferences, accountName: String) {
         prefs.edit().remove(SyncPreferences.eventDeleteNoticedKey(accountName)).apply()
+    }
+
+    /**
+     * Every count and noticed id of [accountName], for the paths that take its calendar data off the phone
+     * (RemoteDeletionGuard.forgetHolds; 2.2.10, with review finding R2-CNP-4 of the round-2 merge): every deletion counted
+     * here is that of an event Proton has, whose tombstone those paths remove, so the notice named deletions no longer
+     * waiting, and with calendar sync switched off no upload withdrew it. The caller takes the notice down.
+     */
+    @Synchronized
+    fun forgetAll(prefs: SharedPreferences, accountName: String) {
+        prefs.edit()
+            .remove(SyncPreferences.eventDeleteStrikesKey(accountName))
+            .remove(SyncPreferences.eventDeleteNoticedKey(accountName))
+            .apply()
     }
 }

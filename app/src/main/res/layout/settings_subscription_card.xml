@@ -25,16 +25,19 @@
             android:orientation="horizontal"
             android:gravity="center_vertical">
 
+            <!-- Hidden from accessibility (2.2.10, B-123): its description repeated the title beside it, and the
+                 status line below says in words what the state's icon shows. The taps still reach it. -->
             <ImageView
                 android:id="@+id/icon_subscription"
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:layout_marginEnd="10dp"
                 android:src="@android:drawable/ic_lock_lock"
-                android:contentDescription="@string/label_subscription" />
+                android:importantForAccessibility="no" />
 
             <!-- Ten taps on it, or on the icon, show the hidden Remove licence key (HiddenLicenceButton). -->
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:id="@+id/text_subscription_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

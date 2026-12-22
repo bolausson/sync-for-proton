@@ -45,6 +45,9 @@
     <string name="exclude_external_calendars_summary">Spring abonnerede/importerede kalendere over (f.eks. fra Google)</string>
 
     <string name="label_expand">Udvid</string>
+    <string name="label_collapse">Skjul</string>
+    <string name="label_state_expanded">Udvidet</string>
+    <string name="label_state_collapsed">Skjult</string>
     <string name="label_display_name">Visningsnavn</string>
     <string name="label_fallback_full_sync">Reserve fuld synkronisering</string>
     <string name="label_notify_on_failure">Giv besked ved fejl</string>
@@ -53,7 +56,7 @@
     <string name="label_include_external_calendars">Inkludér eksterne kalendere</string>
     <string name="label_poll_attendee_status">Kontrollér deltagerstatus</string>
     <string name="label_send_email_invites">Send e-mail-invitationer</string>
-    <string name="label_send_email_updates">Send e-mailopdateringer</string>
+    <string name="label_send_email_updates">Send e-mail\u00ADop\u00ADda\u00ADte\u00ADrin\u00ADger</string>
     <string name="label_send_email_cancellations">Send e-mailafbud</string>
     <string name="label_invite_subject_include_title">Inkludér begivenhedsnavn i invitationsemne</string>
     <string name="btn_sync_calendar">Synkronisér kalender</string>
@@ -100,7 +103,6 @@
     <string name="label_sync_disabled">Synkronisering deaktiveret</string>
     <string name="label_never">Aldrig</string>
     <string name="label_off">Fra</string>
-    <string name="label_all">Alle</string>
     <string name="label_manual_only">Kun manuelt</string>
     <string name="label_sync_mode_all">Alle begivenheder</string>
     <string name="label_sync_mode_custom">Brugerdefineret interval</string>
@@ -118,9 +120,8 @@
     <string name="btn_local_to_remote">Lokal → Fjern</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Annullér</string>
-    <string name="dialog_message_enter_value">Indtast værdi i %s:</string>
-    <string name="label_days">dage</string>
-    <string name="label_minutes">minutter</string>
+    <string name="dialog_message_enter_days">Indtast antal dage:</string>
+    <string name="hint_custom_days">f.eks. %1$d</string>
     <string name="toast_contacts_sync_started">Kontaktsynkronisering startet</string>
     <string name="toast_calendar_sync_started">Kalendersynkronisering startet</string>
     <string name="toast_sync_started">Synkronisering startet</string>
@@ -145,6 +146,10 @@
     <plurals name="label_minutes_format">
         <item quantity="one">%d minut</item>
         <item quantity="other">%d minutter</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d timer</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
 
@@ -208,6 +213,8 @@
 
     <string name="toast_logs_copied">Logfiler kopieret til udklipsholder</string>
     <string name="toast_export_failed">Eksport mislykkedes: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Denne telefon har ingen app til at vælge en fil eller mappe. Aktivér appen Filer i Androids indstillinger, og prøv derefter igen.</string>
     <string name="error_log_share_restart">Android har stadig en gammel registrering af denne app, så fejlfindingsloggen kan ikke deles. Genstart telefonen, og prøv derefter igen.</string>
     <string name="toast_log_saved">Loggen er gemt</string>
     <string name="toast_save_failed">Lagring mislykkedes: %s</string>
@@ -283,6 +290,7 @@
 
     <string name="dialog_hint_display_name">Visningsnavn</string>
     <string name="toast_display_name_blank">Visningsnavnet må ikke være tomt.</string>
+    <string name="error_display_name_colon">Visningsnavnet må ikke indeholde kolon (:).</string>
     <string name="toast_display_name_taken">En konto ved navn \"%s\" findes allerede.</string>
     <string name="toast_display_name_renamed">Visningsnavn opdateret til \"%s\".</string>
     <string name="toast_display_name_failed">Kunne ikke opdatere visningsnavnet. Prøv igen.</string>
@@ -471,7 +479,8 @@
     <string name="backup_run_now">Sikkerhedskopiér nu</string>
     <string name="backup_running">Sikkerhedskopierer…</string>
     <string name="backup_last_never">Ingen sikkerhedskopi endnu.</string>
-    <string name="backup_last_run">Seneste sikkerhedskopi: %1$s, %2$s</string>
+    <string name="backup_last_run">Seneste sikkerhedskopi: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Seneste sikkerhedskopi: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Planlagt sikkerhedskopi sprunget over den %1$s: Androids automatiske synkronisering er slået fra</string>
     <string name="backup_decrypt_action">Dekrypter en sikkerhedskopi…</string>
     <string name="backup_decrypt_body">Vælg en krypteret sikkerhedskopifil (.gpg), og indtast dens adgangskode. Indholdet gemmes dekrypteret i din sikkerhedskopimappe.</string>
@@ -495,6 +504,16 @@
     </plurals>
     <string name="backup_result_skipped">Sprunget over: kilden returnerede ingen data, så den seneste gode sikkerhedskopi blev bevaret.</string>
     <string name="backup_result_failed">Sikkerhedskopiering mislykkedes: %1$s</string>
+    <string name="backup_result_failed_because">Sikkerhedskopiering mislykkedes. %1$s</string>
+    <string name="backup_failure_no_accounts">Ingen Proton-konto er forbundet.</string>
+    <string name="backup_failure_nothing_selected">Hverken kalendere eller kontakter er valgt.</string>
+    <string name="backup_failure_nothing_read">Intet kunne læses fra Proton. Tjek synkroniseringslogfilerne, og prøv igen.</string>
+    <string name="backup_failure_nothing_found">Der var intet at sikkerhedskopiere.</string>
+    <string name="backup_failure_nothing_saved">Ingen kalendere eller kontakter blev gemt.</string>
+    <string name="backup_failure_no_passphrase">Kryptering er slået til, men der er ikke indstillet nogen adgangskode.</string>
+    <string name="backup_failure_passphrase_unreadable">Denne telefon kan ikke længere læse din adgangskode til sikkerhedskopier. Indstil den igen.</string>
+    <string name="backup_failure_write_failed">Den kunne ikke gemmes i sikkerhedskopimappen.</string>
+    <string name="backup_failure_timeout">Det tog for lang tid.</string>
     <string name="backup_result_folder_lost">Sikkerhedskopimappen er ikke længere tilgængelig.</string>
     <string name="backup_notif_success_title">Sikkerhedskopiering fuldført</string>
     <string name="backup_notif_skipped_title">Sikkerhedskopiering sprunget over</string>
@@ -573,6 +592,7 @@
     <string name="notification_contacts_rejected_summary">Disse nye kontakter på %1$s kunne ikke gemmes i Proton. Indtil videre findes de kun på denne telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(uden navn)</string>
     <string name="notification_contacts_rejected_local_reason">kunne ikke gøres klar til upload på denne telefon</string>
+    <string name="notification_events_rejected_date">Proton Calendar tager kun imod begivenheder, der starter mellem 1970 og 2037. Denne begivenhed bliver liggende uændret på telefonen; skift dens startdato for at synkronisere den.</string>
     <string name="notification_events_rejected_guests_create">gæster kan kun inviteres i kalendere, du ejer. Begivenheden er kun gemt på denne telefon; fjern gæsterne eller flyt den til en af dine egne kalendere for at synkronisere den.</string>
     <string name="notification_events_rejected_guests_update">kun ejeren af denne delte kalender kan ændre begivenheder med gæster, så ændringen blev ikke gemt i Proton.</string>
     <string name="notification_events_rejected_delete">denne konto kan ikke slette den i Proton, så den kommer tilbage på denne telefon ved næste synkronisering.</string>
@@ -585,8 +605,18 @@
     <string name="notification_contacts_too_large_missing">ikke på denne telefon</string>
     <string name="notification_contacts_delete_refused_title">Nogle kontakter kunne ikke slettes i Proton</string>
     <string name="notification_contacts_delete_refused_summary">Disse kontakter på %1$s blev slettet på denne telefon, men Proton afviste at slette dem. De findes fortsat i Proton og på dine andre enheder:</string>
+    <string name="notification_contacts_remove_failed_title">Nogle kontakter kunne ikke fjernes fra denne telefon</string>
+    <string name="notification_contacts_remove_failed_summary">Disse kontakter på %1$s er ikke længere i Proton, men denne telefon kunne ikke fjerne dem:</string>
     <string name="notification_events_delete_refused_title">Nogle begivenheder kunne ikke slettes i Proton</string>
     <string name="notification_events_delete_refused_summary">Disse begivenheder på %1$s blev slettet på denne telefon, men Proton afviste at slette dem. De findes fortsat i Proton og på dine andre enheder:</string>
+    <string name="notification_events_download_failed_title">Nogle begivenheder kunne ikke hentes</string>
+    <string name="notification_events_download_failed_summary">Nogle begivenheder i disse kalendere på %1$s kunne ikke hentes, så de mangler på denne telefon eller vises i en ældre version. De findes fortsat i Proton og på dine andre enheder:</string>
+    <string name="notification_events_remove_failed_title">Nogle begivenheder kunne ikke fjernes fra denne telefon</string>
+    <string name="notification_events_remove_failed_summary">Disse begivenheder på %1$s er ikke længere i Proton, men denne telefon kunne ikke fjerne dem:</string>
+    <string name="notification_contacts_edit_refused_title">Nogle ændringer af kontakter kunne ikke gemmes i Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Disse kontakter på %1$s blev ændret på denne telefon, men ændringerne kunne ikke gemmes i Proton, så Proton og dine andre enheder har stadig den tidligere version. Denne telefon prøver igen ved hver synkronisering:</string>
+    <string name="notification_events_upload_refused_title">Nogle ændringer af begivenheder kunne ikke gemmes i Proton</string>
+    <string name="notification_events_upload_refused_summary">Disse begivenheder på %1$s blev oprettet eller ændret på denne telefon, men ændringerne kunne ikke gemmes i Proton, så Proton og dine andre enheder har dem ikke. Denne telefon prøver igen ved hver synkronisering:</string>
     <string name="notification_conflict_title">Begivenhed ændret to steder</string>
     <string name="notification_conflict_body">“%1$s” er redigeret på denne telefon og i Proton Calendar. Hvilken version vil du beholde?</string>
     <string name="notification_conflict_body_shared">“%1$s” er redigeret på denne telefon og af %2$s i Proton Calendar. Beholder du din version, erstattes hans.</string>
@@ -823,5 +853,36 @@
     <string name="sfp_hero_subtitle_sync_off">Synkronisering forbliver slået fra, indtil et abonnement er aktivt. Se Abonnement ovenfor.</string>
 
     <string name="toast_resync_skipped">Intet at synkronisere: synkronisering for %1$s er slået fra</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Synkroniseringen er stoppet på denne telefon</string>
+    <string name="recovery_notification_text">Åbn appen for at se, hvad du kan gøre.</string>
+    <string name="recovery_text_lost">Android har mistet den nøgle, der åbner denne apps data. Det er sjældent, men det kan ske efter en systemopdatering.</string>
+    <string name="recovery_text_not_answering">Appen kan ikke åbne sine data lige nu, fordi Androids sikre lager ikke svarer. Genstart telefonen, og åbn derefter appen igen.</string>
+    <string name="recovery_text_incomplete">Appen kan ikke åbne sine data, fordi installationen er ufuldstændig. Installér appen igen fra det sted, hvor du hentede den, uden at afinstallere den først.</string>
+    <string name="recovery_not_affected">Dine kontakter og begivenheder er ikke berørt. De er stadig på denne telefon og på din Proton-konto, og der ændres ikke noget, før du har besluttet dig.</string>
+    <string name="recovery_not_affected_waiting">Dine kontakter og begivenheder er ikke berørt. De er stadig på denne telefon, og synkroniseringen virker igen, så snart lageret svarer.</string>
+    <string name="recovery_nothing_waiting">Ingen ændringer på denne telefon venter på at blive sendt til Proton.</string>
+    <string name="recovery_not_on_proton">Ændret på denne telefon og endnu ikke i Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Appen kan ikke afgøre, om alt er gemt i Proton.</string>
+    <string name="recovery_only_here">Nogle kontakter, begivenheder eller enkelte oplysninger om dem findes kun på denne telefon og bliver liggende her.</string>
+    <string name="recovery_copy_title">Gem først en kopi</string>
+    <string name="recovery_copy_text">Proton-kontakterne og -begivenhederne på denne telefon som filer, der kan importeres i andre apps og i Proton. Du får kun brug for dem, hvis der mangler noget senere. Filerne er ikke krypteret.</string>
+    <string name="recovery_copy_contacts">Gem kontakter</string>
+    <string name="recovery_copy_events">Gem begivenheder</string>
+    <string name="recovery_saving">Gemmer…</string>
+    <string name="recovery_saved">Gemt: %1$s.</string>
+    <string name="recovery_not_saved">Kunne ikke gemmes: %1$s.</string>
+    <string name="recovery_too_large">Denne fil er for stor til at blive importeret i Proton. Andre apps kan måske importere den.</string>
+    <string name="recovery_unfinished">Den seneste kopi blev ikke færdig, og filen kan ikke bruges. Gem kopien igen.</string>
+    <string name="recovery_no_permission">Appen skal have tilladelse til at læse dem. Du kan give tilladelsen i Androids indstillinger for denne app.</string>
+    <string name="recovery_setup_title">Log ind igen</string>
+    <string name="recovery_setup_text">Når du har logget ind, downloader appen alt fra Proton. Dine kontakter og begivenheder bliver liggende på denne telefon imens. Kontakter kan stå dobbelt i nogle minutter. Dine appindstillinger bevares.</string>
+    <string name="recovery_setup_button">Log ind igen</string>
+    <string name="recovery_setup_question">Log ind igen?</string>
+    <string name="recovery_setup_uploaded_later">Ændringerne uploades, når du har logget ind.</string>
+    <string name="recovery_setup_contact_twice">En kontakt, du har ændret på denne telefon, kan bagefter stå dobbelt. Slet i så fald den, du ikke har brug for. En kontakt, du har slettet på denne telefon, kommer tilbage.</string>
+    <string name="recovery_try_again">Prøv igen</string>
+
     <string name="plural_rules_language">da</string>
 </resources>

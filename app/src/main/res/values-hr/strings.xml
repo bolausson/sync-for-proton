@@ -43,6 +43,9 @@
     <string name="exclude_external_calendars_title">Isključi vanjske kalendare</string>
     <string name="exclude_external_calendars_summary">Preskoči pretplaćene/uvezene kalendare (npr. iz Google)</string>
     <string name="label_expand">Proširi</string>
+    <string name="label_collapse">Sažmi</string>
+    <string name="label_state_expanded">Prošireno</string>
+    <string name="label_state_collapsed">Sažeto</string>
     <string name="label_display_name">Prikazni naziv</string>
     <string name="label_fallback_full_sync">Zamjenska potpuna sinkronizacija</string>
     <string name="label_notify_on_failure">Obavijesti o pogrešci</string>
@@ -97,7 +100,6 @@
     <string name="label_sync_disabled">Sinkronizacija onemogućena</string>
     <string name="label_never">Nikada</string>
     <string name="label_off">Isključeno</string>
-    <string name="label_all">Sve</string>
     <string name="label_manual_only">Samo ručno</string>
     <string name="label_sync_mode_all">Svi događaji</string>
     <string name="label_sync_mode_custom">Prilagođeni raspon</string>
@@ -105,6 +107,7 @@
     <string name="dialog_message_display_name">Odaberite novi prikazni naziv za ovaj račun. Koristi se u Postavke → Upravljanje računima i kao podnaslov „Račun“ u kontaktima.</string>
     <string name="dialog_hint_display_name">Prikazni naziv</string>
     <string name="toast_display_name_blank">Prikazni naziv ne može biti prazan.</string>
+    <string name="error_display_name_colon">Prikazni naziv ne može sadržavati dvotočku (:).</string>
     <string name="toast_display_name_taken">Račun pod nazivom \"%s\" već postoji.</string>
     <string name="toast_display_name_renamed">Prikazni naziv promijenjen u \"%s\".</string>
     <string name="toast_display_name_failed">Nije moguće ažurirati prikazni naziv. Pokušajte ponovo.</string>
@@ -127,9 +130,8 @@
     <string name="btn_local_to_remote">Lokalno → Udaljeno</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Odustani</string>
-    <string name="dialog_message_enter_value">Unesite vrijednost u %s:</string>
-    <string name="label_days">dana</string>
-    <string name="label_minutes">minuta</string>
+    <string name="dialog_message_enter_days">Unesite broj dana:</string>
+    <string name="hint_custom_days">npr. %1$d</string>
     <string name="toast_contacts_sync_started">Sinkronizacija kontakata je pokrenuta</string>
     <string name="toast_calendar_sync_started">Sinkronizacija kalendara je pokrenuta</string>
     <string name="toast_sync_started">Sinkronizacija je pokrenuta</string>
@@ -156,6 +158,11 @@
         <item quantity="one">%d minuta</item>
         <item quantity="few">%d minute</item>
         <item quantity="other">%d minuta</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d sat</item>
+        <item quantity="few">%d sata</item>
+        <item quantity="other">%d sati</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Pogreške sinkronizacije</string>
@@ -215,6 +222,8 @@
     <string name="error_captcha_cancelled">Provjera je otkazana</string>
     <string name="toast_logs_copied">Zapisi kopirani u međuspremnik</string>
     <string name="toast_export_failed">Izvoz nije uspio: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Na ovom telefonu nema aplikacije za odabir datoteke ili mape. Omogućite aplikaciju Datoteke u Androidovim postavkama, a zatim pokušajte ponovno.</string>
     <string name="error_log_share_restart">Android i dalje čuva stari unos za ovu aplikaciju, pa zapisnik za ispravljanje pogrešaka nije moguće podijeliti. Ponovno pokrenite telefon, a zatim pokušajte opet.</string>
     <string name="toast_log_saved">Zapisnik spremljen</string>
     <string name="toast_save_failed">Spremanje nije uspjelo: %s</string>
@@ -466,7 +475,8 @@
     <string name="backup_run_now">Sigurnosno kopiraj sada</string>
     <string name="backup_running">Sigurnosno kopiranje…</string>
     <string name="backup_last_never">Još nema sigurnosne kopije.</string>
-    <string name="backup_last_run">Posljednja sigurnosna kopija: %1$s, %2$s</string>
+    <string name="backup_last_run">Posljednja sigurnosna kopija: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Posljednja sigurnosna kopija: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Zakazana sigurnosna kopija preskočena je %1$s: automatska sinkronizacija u Androidu je isključena</string>
     <string name="backup_decrypt_action">Dešifriraj sigurnosnu kopiju…</string>
     <string name="backup_decrypt_body">Odaberite šifriranu datoteku sigurnosne kopije (.gpg) i unesite njezinu lozinku. Sadržaj će se, dešifriran, spremiti u vašu mapu za sigurnosne kopije.</string>
@@ -493,6 +503,16 @@
     </plurals>
     <string name="backup_result_skipped">Preskočeno: izvor nije vratio podatke, pa je zadržana posljednja ispravna sigurnosna kopija.</string>
     <string name="backup_result_failed">Sigurnosno kopiranje nije uspjelo: %1$s</string>
+    <string name="backup_result_failed_because">Sigurnosno kopiranje nije uspjelo. %1$s</string>
+    <string name="backup_failure_no_accounts">Nijedan Proton račun nije povezan.</string>
+    <string name="backup_failure_nothing_selected">Nisu odabrani ni kalendari ni kontakti.</string>
+    <string name="backup_failure_nothing_read">Iz Protona nije bilo moguće ništa pročitati. Provjerite zapise sinkronizacije, a zatim pokušajte ponovno.</string>
+    <string name="backup_failure_nothing_found">Nije bilo ničega za sigurnosno kopiranje.</string>
+    <string name="backup_failure_nothing_saved">Nije spremljen nijedan kalendar ni kontakt.</string>
+    <string name="backup_failure_no_passphrase">Šifriranje je uključeno, ali lozinka nije postavljena.</string>
+    <string name="backup_failure_passphrase_unreadable">Ovaj telefon više ne može pročitati vašu lozinku sigurnosne kopije. Ponovno je postavite.</string>
+    <string name="backup_failure_write_failed">Nije ju bilo moguće spremiti u mapu za sigurnosne kopije.</string>
+    <string name="backup_failure_timeout">Trajalo je predugo.</string>
     <string name="backup_result_folder_lost">Mapa za sigurnosne kopije više nije dostupna.</string>
     <string name="backup_notif_success_title">Sigurnosno kopiranje dovršeno</string>
     <string name="backup_notif_skipped_title">Sigurnosno kopiranje preskočeno</string>
@@ -572,6 +592,7 @@
     <string name="notification_contacts_rejected_summary">Ove nove kontakte na %1$s nije bilo moguće spremiti u Proton. Zasad postoje samo na ovom telefonu:</string>
     <string name="notification_contacts_rejected_unnamed">(bez imena)</string>
     <string name="notification_contacts_rejected_local_reason">nije ga bilo moguće pripremiti za prijenos na ovom telefonu</string>
+    <string name="notification_events_rejected_date">Proton Calendar prima samo događaje koji počinju između 1970. i 2037. godine. Ovaj ostaje nepromijenjen na ovom telefonu; promijenite mu datum početka da bi se sinkronizirao.</string>
     <string name="notification_events_rejected_guests_create">goste možete pozvati samo u kalendarima koje posjedujete. Događaj je ostao samo na ovom telefonu; uklonite goste ili ga premjestite u jedan od svojih kalendara da bi se sinkronizirao.</string>
     <string name="notification_events_rejected_guests_update">samo vlasnik ovog dijeljenog kalendara može mijenjati događaje s gostima, pa ova promjena nije spremljena u Proton.</string>
     <string name="notification_events_rejected_delete">ovaj ga račun ne može izbrisati u Protonu, pa će se vratiti na ovaj telefon pri sljedećoj sinkronizaciji.</string>
@@ -584,8 +605,18 @@
     <string name="notification_contacts_too_large_missing">nije na ovom telefonu</string>
     <string name="notification_contacts_delete_refused_title">Neke kontakte nije bilo moguće izbrisati u Protonu</string>
     <string name="notification_contacts_delete_refused_summary">Ovi kontakti na %1$s izbrisani su s ovog telefona, ali ih je Proton odbio izbrisati. I dalje postoje u Protonu i na vašim drugim uređajima:</string>
+    <string name="notification_contacts_remove_failed_title">Neke kontakte nije bilo moguće ukloniti s ovog telefona</string>
+    <string name="notification_contacts_remove_failed_summary">Ovi kontakti na %1$s više nisu u Protonu, ali ih ovaj telefon nije mogao ukloniti:</string>
     <string name="notification_events_delete_refused_title">Neke događaje nije bilo moguće izbrisati u Protonu</string>
     <string name="notification_events_delete_refused_summary">Ovi događaji na %1$s izbrisani su s ovog telefona, ali ih je Proton odbio izbrisati. I dalje postoje u Protonu i na vašim drugim uređajima:</string>
+    <string name="notification_events_download_failed_title">Neke događaje nije bilo moguće preuzeti</string>
+    <string name="notification_events_download_failed_summary">Neke događaje u ovim kalendarima na %1$s nije bilo moguće preuzeti, pa ih na ovom telefonu nema ili su u starijoj verziji. I dalje postoje u Protonu i na vašim drugim uređajima:</string>
+    <string name="notification_events_remove_failed_title">Neke događaje nije bilo moguće ukloniti s ovog telefona</string>
+    <string name="notification_events_remove_failed_summary">Ovi događaji na %1$s više nisu u Protonu, ali ih ovaj telefon nije mogao ukloniti:</string>
+    <string name="notification_contacts_edit_refused_title">Neke promjene kontakata nije bilo moguće spremiti u Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Ovi kontakti na %1$s promijenjeni su na ovom telefonu, ali promjene nije bilo moguće spremiti u Proton, pa Proton i vaši drugi uređaji i dalje imaju prethodnu verziju. Ovaj telefon pokušava ponovno pri svakoj sinkronizaciji:</string>
+    <string name="notification_events_upload_refused_title">Neke promjene događaja nije bilo moguće spremiti u Proton</string>
+    <string name="notification_events_upload_refused_summary">Ovi događaji na %1$s stvoreni su ili promijenjeni na ovom telefonu, ali promjene nije bilo moguće spremiti u Proton, pa ih Proton i vaši drugi uređaji nemaju. Ovaj telefon pokušava ponovno pri svakoj sinkronizaciji:</string>
     <string name="notification_conflict_title">Događaj promijenjen na dva mjesta</string>
     <string name="notification_conflict_body">„%1$s“ uređen je na ovom telefonu i u Proton Calendaru. Koju verziju želite zadržati?</string>
     <string name="notification_conflict_body_shared">„%1$s“ uređen je na ovom telefonu i od strane %2$s u Proton Calendaru. Zadržavanjem svoje verzije zamijenit ćete njegovu.</string>
@@ -838,5 +869,36 @@
     <string name="sfp_hero_subtitle_sync_off">Sinkronizacija ostaje isključena dok pretplata ne bude aktivna. Pogledajte odjeljak Pretplata iznad.</string>
 
     <string name="toast_resync_skipped">Nema se što sinkronizirati: sinkronizacija za %1$s je isključena</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Sinkronizacija se na ovom telefonu zaustavila</string>
+    <string name="recovery_notification_text">Otvorite aplikaciju kako biste vidjeli što možete učiniti.</string>
+    <string name="recovery_text_lost">Android je izgubio ključ za podatke ove aplikacije. To se rijetko događa, ali do toga može doći nakon ažuriranja sustava.</string>
+    <string name="recovery_text_not_answering">Aplikacija trenutačno ne može otvoriti svoje podatke jer Androidova sigurna pohrana ne reagira. Ponovno pokrenite telefon, a zatim opet otvorite aplikaciju.</string>
+    <string name="recovery_text_incomplete">Aplikacija ne može otvoriti svoje podatke jer je njezina instalacija nepotpuna. Ponovno je instalirajte iz istog izvora kao i prošli put, ali je prije toga nemojte deinstalirati.</string>
+    <string name="recovery_not_affected">Vaši kontakti i događaji ostali su netaknuti. I dalje su na ovom telefonu i na vašem Proton računu, a ništa se neće promijeniti dok ne odlučite.</string>
+    <string name="recovery_not_affected_waiting">Vaši kontakti i događaji ostali su netaknuti. I dalje su na ovom telefonu, a sinkronizacija će se nastaviti čim pohrana ponovno proradi.</string>
+    <string name="recovery_nothing_waiting">Na ovom telefonu nema promjena koje čekaju slanje u Proton.</string>
+    <string name="recovery_not_on_proton">Promijenjeno na ovom telefonu, a još nije poslano u Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Aplikacija ne može utvrditi je li sve u Protonu.</string>
+    <string name="recovery_only_here">Neki kontakti, događaji ili njihovi detalji postoje samo na ovom telefonu i na njemu ostaju.</string>
+    <string name="recovery_copy_title">Najprije spremite kopiju</string>
+    <string name="recovery_copy_text">Proton kontakte i događaje s ovog telefona možete spremiti kao datoteke koje se mogu uvesti u druge aplikacije i u Proton. Trebat će vam samo ako kasnije nešto bude nedostajalo. Datoteke nisu šifrirane.</string>
+    <string name="recovery_copy_contacts">Spremi kontakte</string>
+    <string name="recovery_copy_events">Spremi događaje</string>
+    <string name="recovery_saving">Spremanje…</string>
+    <string name="recovery_saved">Spremljeno: %1$s.</string>
+    <string name="recovery_not_saved">Nije bilo moguće spremiti: %1$s.</string>
+    <string name="recovery_too_large">Ova je datoteka prevelika za uvoz u Proton. Druge će je aplikacije možda prihvatiti.</string>
+    <string name="recovery_unfinished">Posljednja kopija nije dovršena i njezina se datoteka ne može koristiti. Spremite je ponovno.</string>
+    <string name="recovery_no_permission">Aplikaciji je potrebno dopuštenje da ih pročita. Možete ga dati u Androidovim postavkama za ovu aplikaciju.</string>
+    <string name="recovery_setup_title">Prijavite se ponovno</string>
+    <string name="recovery_setup_text">Nakon što se prijavite, aplikacija će preuzeti sve iz Protona. Vaši kontakti i događaji za to vrijeme ostaju na ovom telefonu. Kontakti se nekoliko minuta mogu prikazivati dvaput. Postavke aplikacije ostaju iste.</string>
+    <string name="recovery_setup_button">Prijavi se ponovno</string>
+    <string name="recovery_setup_question">Prijaviti se ponovno?</string>
+    <string name="recovery_setup_uploaded_later">Te će se promjene poslati nakon što se prijavite.</string>
+    <string name="recovery_setup_contact_twice">Kontakt koji ste promijenili na ovom telefonu može se nakon toga prikazivati dvaput. Izbrišite onaj koji vam ne treba. Kontakt koji ste izbrisali na ovom telefonu vratit će se.</string>
+    <string name="recovery_try_again">Pokušaj ponovno</string>
+
     <string name="plural_rules_language">hr</string>
 </resources>

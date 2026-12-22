@@ -87,12 +87,17 @@ class TranslationRegisterTest {
         const val CEDILLA = "\u015f\u0163\u015e\u0162"
     }
 
-    /** Every translatable text in one strings.xml as (key, text), one per plural or array item, \u escapes decoded. */
+    /**
+     * Every translatable text in one strings.xml as (key, text), one per plural or array item, \u escapes decoded and
+     * soft hyphens taken out: they are invisible break points inside words (2.2.10, B-032, SoftHyphens), and left in
+     * they would cut a word into pieces the markers read as words (Romanian "te·le·fon" as "te").
+     */
     private fun texts(xml: File): List<Pair<String, String>> =
         ENTRY.findAll(COMMENT.replace(xml.readText(), ""))
             .filterNot { it.groupValues[3].contains("translatable=\"false\"") }
             .flatMap { m ->
                 val body = ESCAPE.replace(m.groupValues[4]) { it.groupValues[1].toInt(16).toChar().toString() }
+                    .replace("\u00AD", "")
                 val parts = if (m.groupValues[1] == "string") listOf(body) else ITEM.findAll(body).map { it.groupValues[1] }.toList()
                 parts.map { m.groupValues[2] to it.replace("\\'", "'").replace("\\\"", "\"").replace("\\n", "\n") }
             }.toList()

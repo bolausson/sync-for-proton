@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton kalendorius</string>
     <string name="account_title_address_book">Proton kontaktai</string>
@@ -7,7 +12,7 @@
     <string name="hint_username">El. paštas arba naudotojo vardas</string>
     <string name="hint_password">Slaptažodis</string>
     <string name="btn_sign_in">Prisijungti</string>
-    <string name="sync_interval_title">Sinchronizavimo intervalas</string>
+    <string name="sync_interval_title">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo in\u00ADter\u00ADva\u00ADlas</string>
     <string name="settings_title">Nustatymai</string>
     <string name="error_login_failed">Prisijungimas nepavyko. Patikrinkite savo prisijungimo duomenis.</string>
     <string name="error_empty_credentials">Įveskite naudotojo vardą ir slaptažodį.</string>
@@ -37,37 +42,40 @@
     <string name="error_login_unexpected">Prisijungimas nepavyko dėl netikėtos klaidos (%1$s). Bandykite dar kartą.</string>
     <string name="sync_contacts">Kontaktai</string>
     <string name="sync_calendar">Kalendorius</string>
-    <string name="calendar_timeframe_title">Kalendoriaus sinchronizavimo diapazonas</string>
-    <string name="calendar_timeframe_past_title">Praeities įvykiai</string>
-    <string name="calendar_timeframe_future_title">Ateities įvykiai</string>
+    <string name="calendar_timeframe_title">Kalendoriaus sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo diapazonas</string>
+    <string name="calendar_timeframe_past_title">Pra\u00ADei\u00ADties įvykiai</string>
+    <string name="calendar_timeframe_future_title">Atei\u00ADties įvykiai</string>
     <string name="exclude_external_calendars_title">Neįtraukti išorinių kalendorių</string>
     <string name="exclude_external_calendars_summary">Praleisti prenumeruojamus/importuotus kalendorius (pvz., iš Google)</string>
     <string name="label_expand">Išskleisti</string>
-    <string name="label_display_name">Rodomas vardas</string>
+    <string name="label_collapse">Suskleisti</string>
+    <string name="label_state_expanded">Išskleista</string>
+    <string name="label_state_collapsed">Suskleista</string>
+    <string name="label_display_name">Ro\u00ADdo\u00ADmas vardas</string>
     <string name="label_fallback_full_sync">Atsarginė pilna sinchronizacija</string>
     <string name="label_notify_on_failure">Pranešti apie klaidas</string>
-    <string name="label_notify_in_progress">Rodyti pranešimą sinchronizavimo metu</string>
-    <string name="btn_sync_contacts">Sinchronizuoti kontaktus</string>
+    <string name="label_notify_in_progress">Rodyti pranešimą sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo metu</string>
+    <string name="btn_sync_contacts">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti kontaktus</string>
     <string name="label_include_external_calendars">Įtraukti išorinius kalendorius</string>
     <string name="label_poll_attendee_status">Tikrinti dalyvių būseną</string>
     <string name="label_send_email_invites">Siųsti kvietimus el. paštu</string>
     <string name="label_send_email_updates">Siųsti el. pašto naujinimus</string>
     <string name="label_send_email_cancellations">Siųsti el. pašto atšaukimus</string>
     <string name="label_invite_subject_include_title">Įtraukti renginio pavadinimą į kvietimo temą</string>
-    <string name="btn_sync_calendar">Sinchronizuoti kalendorių</string>
+    <string name="btn_sync_calendar">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti kalendorių</string>
     <string name="btn_sync_all_now">Sinchronizuoti viską dabar</string>
     <string name="label_long_press_hint">Ilgai paspauskite bet kurį sinchronizavimo mygtuką, kad atliktumėte priverstinę pilną pakartotinę sinchronizaciją</string>
     <string name="btn_reauthenticate">Pakartotinai autentifikuoti</string>
     <string name="btn_remove">Pašalinti</string>
     <string name="btn_add_another_account">Pridėti kitą Proton paskyrą</string>
-    <string name="btn_sync_all_accounts">Sinchronizuoti visas paskyras</string>
-    <string name="btn_sync_now">Sinchronizuoti</string>
+    <string name="btn_sync_all_accounts">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti visas paskyras</string>
+    <string name="btn_sync_now">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti</string>
     <string name="label_sync_all_long_press_hint">Ilgai paspauskite priverstinei pilnai pakartotinei sinchronizacijai</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Pilna pakartotinė sinchronizacija (%1$d paskyra)</item>
-        <item quantity="few">Pilna pakartotinė sinchronizacija (%1$d paskyros)</item>
-        <item quantity="many">Pilna pakartotinė sinchronizacija (%1$d paskyros)</item>
-        <item quantity="other">Pilna pakartotinė sinchronizacija (%1$d paskyrų)</item>
+        <item quantity="one">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja (%1$d paskyra)</item>
+        <item quantity="few">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja (%1$d paskyros)</item>
+        <item quantity="many">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja (%1$d paskyros)</item>
+        <item quantity="other">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja (%1$d paskyrų)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Pasirinkite sinchronizavimo kryptį visoms paskyroms:\n\nNuotolinis → Vietinis: Ištrinti vietinius duomenis ir iš naujo atsisiųsti iš Proton.\n\nVietinis → Nuotolinis: Įkelti visus vietinius duomenis į Proton (perrašo nuotolinius).</string>
     <plurals name="toast_sync_all_started">
@@ -76,9 +84,9 @@
         <item quantity="many">Sinchronizavimas pradėtas %d paskyros</item>
         <item quantity="other">Sinchronizavimas pradėtas %d paskyrų</item>
     </plurals>
-    <string name="label_background_sync_title">Foninė sinchronizacija neveikia?</string>
+    <string name="label_background_sync_title">Foninė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja neveikia?</string>
     <string name="btn_open_battery_settings">Atidaryti baterijos nustatymus</string>
-    <string name="btn_view_sync_logs">Peržiūrėti sinchronizavimo žurnalus</string>
+    <string name="btn_view_sync_logs">Peržiūrėti sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo žurnalus</string>
     <string name="label_verbose_logging_title">Išsamus žurnalas</string>
     <string name="label_file_logging_title">Įrašyti žurnalus į failą</string>
     <string name="label_timezone_updates_title">Atnaujinti laiko juostas internetu</string>
@@ -92,14 +100,13 @@
     <string name="send_report_chooser_title">Siųsti ataskaitą</string>
     <string name="toast_send_report_failed">Nepavyko atidaryti pašto programėlės: %s</string>
     <string name="title_sync_logs">Žurnalai</string>
-    <string name="btn_auto_scroll">Automatinis slinkimas</string>
+    <string name="btn_auto_scroll">Au\u00ADto\u00ADma\u00ADti\u00ADnis slin\u00ADki\u00ADmas</string>
     <string name="btn_sign_in_with_proton">Prisijungti su Proton</string>
-    <string name="label_authentication_required">Reikalingas autentifikavimas</string>
+    <string name="label_authentication_required">Reikalingas au\u00ADten\u00ADti\u00ADfi\u00ADka\u00ADvi\u00ADmas</string>
     <string name="label_syncing_status">Sinchronizuojama: %s</string>
     <string name="label_sync_disabled">Sinchronizavimas išjungtas</string>
     <string name="label_never">Niekada</string>
     <string name="label_off">Išjungta</string>
-    <string name="label_all">Visi</string>
     <string name="label_manual_only">Tik rankiniu būdu</string>
     <string name="label_sync_mode_all">Visi įvykiai</string>
     <string name="label_sync_mode_custom">Pasirinktinis intervalas</string>
@@ -107,6 +114,7 @@
     <string name="dialog_message_display_name">Pasirinkite naują rodomą šios paskyros vardą. Naudojamas Nustatymai → Tvarkyti paskyras ir kontakto „Paskyra“ paantraštėje.</string>
     <string name="dialog_hint_display_name">Rodomas vardas</string>
     <string name="toast_display_name_blank">Rodomas vardas negali būti tuščias.</string>
+    <string name="error_display_name_colon">Rodomame varde negali būti dvitaškio (:).</string>
     <string name="toast_display_name_taken">Paskyra pavadinimu \"%s\" jau egzistuoja.</string>
     <string name="toast_display_name_renamed">Rodomas vardas pakeistas į \"%s\".</string>
     <string name="toast_display_name_failed">Nepavyko atnaujinti rodomo vardo. Bandykite dar kartą.</string>
@@ -114,24 +122,23 @@
     <string name="dialog_message_display_name_recovery">Jūsų pasirinktinis rodomas šios paskyros vardas galėjo būti perrašytas ankstesniame atnaujinime. Nustatyti jį dabar?</string>
     <string name="btn_set_display_name">Nustatyti vardą</string>
     <string name="btn_skip">Praleisti</string>
-    <string name="dialog_title_sync_failed">Sinchronizavimas nepavyko</string>
+    <string name="dialog_title_sync_failed">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmas nepavyko</string>
     <string name="dialog_label_sync_last_failure">Paskutinė klaida: %s</string>
     <string name="dialog_label_sync_reason">Priežastis: %s</string>
     <string name="dialog_title_past_events">Praeities įvykiai</string>
     <string name="dialog_title_future_events">Ateities įvykiai</string>
-    <string name="dialog_title_contacts_fallback">Kontaktų atsarginė pilna sinchronizacija</string>
-    <string name="dialog_title_calendar_fallback">Kalendoriaus atsarginė pilna sinchronizacija</string>
+    <string name="dialog_title_contacts_fallback">Kon\u00ADtak\u00ADtų at\u00ADsar\u00ADgi\u00ADnė pilna sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja</string>
+    <string name="dialog_title_calendar_fallback">Ka\u00ADlen\u00ADdo\u00ADriaus at\u00ADsar\u00ADgi\u00ADnė pilna sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja</string>
     <string name="dialog_title_remove_account">Pašalinti paskyrą</string>
     <string name="dialog_message_remove_account">Pašalinti %s?\n\nVisi sinchronizuoti kontaktai ir kalendoriaus įvykiai bus ištrinti iš šio įrenginio.</string>
-    <string name="dialog_title_full_resync">Pilna pakartotinė sinchronizacija (%s)</string>
+    <string name="dialog_title_full_resync">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja (%s)</string>
     <string name="dialog_message_full_resync">Pasirinkite sinchronizavimo kryptį:\n\nNuotolinis → Vietinis: Ištrinti vietinius %1$s ir iš naujo atsisiųsti iš Proton.\n\nVietinis → Nuotolinis: Įkelti visus vietinius %2$s į Proton (perrašo nuotolinius).</string>
     <string name="btn_remote_to_local">Nuotolinis → Vietinis</string>
     <string name="btn_local_to_remote">Vietinis → Nuotolinis</string>
     <string name="btn_ok">Gerai</string>
     <string name="btn_cancel">Atšaukti</string>
-    <string name="dialog_message_enter_value">Įveskite reikšmę %s:</string>
-    <string name="label_days">dienos</string>
-    <string name="label_minutes">minutės</string>
+    <string name="dialog_message_enter_days">Įveskite dienų skaičių:</string>
+    <string name="hint_custom_days">pvz., %1$d</string>
     <string name="toast_contacts_sync_started">Kontaktų sinchronizavimas pradėtas</string>
     <string name="toast_calendar_sync_started">Kalendoriaus sinchronizavimas pradėtas</string>
     <string name="toast_sync_started">Sinchronizavimas pradėtas</string>
@@ -160,6 +167,12 @@
         <item quantity="few">%d minutės</item>
         <item quantity="many">%d minutės</item>
         <item quantity="other">%d minučių</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d valanda</item>
+        <item quantity="few">%d valandos</item>
+        <item quantity="many">%d valandos</item>
+        <item quantity="other">%d valandų</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Sinchronizavimo klaidos</string>
@@ -219,12 +232,14 @@
     <string name="error_captcha_cancelled">Patvirtinimas atšauktas</string>
     <string name="toast_logs_copied">Žurnalai nukopijuoti į iškarpinę</string>
     <string name="toast_export_failed">Eksportavimas nepavyko: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Šiame telefone nėra programėlės failui ar aplankui pasirinkti. Android nustatymuose įjunkite programėlę „Failai“, tada bandykite dar kartą.</string>
     <string name="error_log_share_restart">Android vis dar saugo seną įrašą apie šią programėlę, todėl derinimo žurnalo negalima bendrinti. Paleiskite telefoną iš naujo, tada bandykite dar kartą.</string>
     <string name="toast_log_saved">Žurnalas įrašytas</string>
     <string name="toast_save_failed">Nepavyko įrašyti: %s</string>
     <string name="label_export_logs_chooser">Eksportuoti žurnalus</string>
     <string name="label_language">Kalba</string>
-    <string name="label_language_auto">Automatinė (sistemos numatytoji)</string>
+    <string name="label_language_auto">Au\u00ADto\u00ADma\u00ADti\u00ADnė (sistemos nu\u00ADma\u00ADty\u00ADto\u00ADji)</string>
     <string name="label_subscription">Prenumerata</string>
     <string name="label_subscription_none">Sinchronizavimas išjungtas. Nemokamai 7 dienas, vėliau prasideda mokėjimas, jei neatšauksite.</string>
     <plurals name="label_subscription_trial_days">
@@ -270,14 +285,14 @@
         <item>6 mėnesiai</item>
         <item>1 metai</item>
         <item>2 metai</item>
-        <item>Pasirinktinis (dienos)…</item>
+        <item>Pa\u00ADsi\u00ADrink\u00ADti\u00ADnis (dienos)…</item>
     </string-array>
     <string-array name="calendar_future_entries">
         <item>3 mėnesiai</item>
         <item>6 mėnesiai</item>
         <item>1 metai</item>
         <item>2 metai</item>
-        <item>Pasirinktinis (dienos)…</item>
+        <item>Pa\u00ADsi\u00ADrink\u00ADti\u00ADnis (dienos)…</item>
     </string-array>
     <string-array name="sync_interval_entries">
         <item>15 minučių</item>
@@ -302,7 +317,7 @@
     <string name="info_sync_calendar_body">Kai įjungta, jūsų Proton kalendoriai sinchronizuojami į Android kalendorių, todėl įvykiai rodomi Google Calendar, Samsung Calendar ir bet kurioje kitoje kalendoriaus programėlėje. Dviem kryptimis: telefone atlikti pakeitimai įkeliami atgal į Proton kiekvienam kalendoriui, kurį galite redaguoti, įskaitant kalendorius, kuriuos kiti bendrina su jumis.</string>
     <string name="info_include_external_calendars_body">Proton gali talpinti prenumeruojamus kalendorius (pvz., išorinį ICS srautą) ir švenčių kalendorius. Proton pusėje jie skirti tik skaityti. Kai išjungta, programėlė juos praleidžia ir sinchronizuoja tik jūsų pačių redaguojamus kalendorius. Įjunkite, jei norite, kad šie tik skaitymui skirti kalendoriai taip pat būtų atspindėti jūsų telefone.</string>
     <string name="info_sync_mode_body">„Visi įvykiai“ sinchronizuoja visą jūsų kalendoriaus istoriją ir visus būsimus įvykius, geriausia, jei norite turėti viską savo telefone (pirmasis didelio kalendoriaus sinchronizavimas gali užtrukti kelias minutes). „Pasirinktinis intervalas“ sinchronizuoja tik dienų langą aplink šiandien, kad dideli kalendoriai išliktų greiti: jų įvykiai už lango ribų neatsisiunčiami, o šiame telefone jau esantys įvykiai lieka, nebent jų kalendoriui įjungta parinktis „Pašalinti senesnius įvykius iš šio telefono“. Maži kalendoriai visada sinchronizuojami visa apimtimi.</string>
-    <string name="label_trim_old_events">Pašalinti senesnius įvykius iš šio telefono</string>
+    <string name="label_trim_old_events">Pa\u00ADša\u00ADlin\u00ADti se\u00ADnes\u00ADnius įvykius iš šio te\u00ADle\u00ADfo\u00ADno</string>
     <string name="info_trim_old_events_body">Jūsų pasirinktų kalendorių įvykiai, pasibaigę daugiau nei dieną prieš jūsų intervalo pradžią, iš šio telefono pašalinami kito sinchronizavimo metu, o vėlesni, kai taps tokie pat seni. Jie lieka jūsų Proton paskyroje, o ten nieko neištrinama. Jūsų pačių kalendorių atsarginės kopijos daromos iš Proton, todėl jose šie įvykiai vis dar yra; prenumeruojamų kalendorių ir švenčių kalendorių atsarginės kopijos nedaromos. Pasikartojantis įvykis lieka su visomis savo ankstesnėmis datomis, kol jis tęsiasi jūsų intervale arba neturi pabaigos datos, nes telefonas pasikartojantį įvykį saugo kaip vieną įrašą. Taip pat paliekami įvykiai, kurių pakeitimai dar neišsiųsti į Proton, ir įvykiai, kurie buvo sukurti ar paskutinį kartą pakeisti per pastarąsias 7 dienas, sprendžiant pagal šiame telefone esančią versiją, o ne pagal tai, kada telefonas ją atsisiuntė. Pasirinkti galima tik kalendorius, kurie per dideli, kad būtų sinchronizuojami visa apimtimi, o įvykiai po jūsų intervalo pabaigos niekada nepašalinami. Norėdami susigrąžinti pašalintus įvykius, pasirinkite ilgesnį intervalą arba „Visi įvykiai“.</string>
     <string name="trim_dialog_title">Pašalinti senesnius įvykius iš šio telefono</string>
     <string name="trim_dialog_intro">Pasirinkite kalendorius, kuriuos norite sutvarkyti. Įvykiai, pasibaigę prieš %1$s, iš šio telefono pašalinami kito sinchronizavimo metu, o vėlesni, kai taps tokie pat seni. Jie lieka jūsų Proton paskyroje. Pasikartojantis įvykis, kuris tęsiasi po šios datos, lieka su visomis savo datomis.</string>
@@ -320,10 +335,10 @@
     <string name="trim_no_large_calendars">Nė vienas šios paskyros kalendorius nėra pakankamai didelis. Mažų kalendorių sinchronizuojami ir paliekami visi įvykiai.</string>
     <string name="trim_external_off_note">Švenčių kalendoriai ir prenumeruojami kalendoriai nesinchronizuojami, kai išjungta parinktis „Įtraukti išorinius kalendorius“, todėl jie sąraše nerodomi ir iš jų nieko nepašalinama.</string>
     <plurals name="trim_value_on">
-        <item quantity="one">Įjungta %1$d kalendoriui</item>
-        <item quantity="few">Įjungta %1$d kalendoriams</item>
-        <item quantity="many">Įjungta %1$d kalendoriaus</item>
-        <item quantity="other">Įjungta %1$d kalendorių</item>
+        <item quantity="one">Įjungta %1$d ka\u00ADlen\u00ADdo\u00ADriui</item>
+        <item quantity="few">Įjungta %1$d ka\u00ADlen\u00ADdo\u00ADriams</item>
+        <item quantity="many">Įjungta %1$d ka\u00ADlen\u00ADdo\u00ADriaus</item>
+        <item quantity="other">Įjungta %1$d ka\u00ADlen\u00ADdo\u00ADrių</item>
     </plurals>
     <string name="trim_dialog_save">Įrašyti</string>
     <string name="trim_read_failed">Nepavyko nuskaityti šio telefono kalendorių, todėl nieko nepakeista.</string>
@@ -335,7 +350,7 @@
     <string name="default_calendar_refused">Proton nepriėmė pakeitimo, todėl nieko nepakeista.</string>
     <string name="default_calendar_none_own">Ši paskyra neturi savo aktyvaus kalendoriaus, kuris galėtų būti numatytasis. Bendrinami, prenumeruojami ir švenčių kalendoriai negali būti numatytieji.</string>
     <string name="default_calendar_incomplete">Nepavyko nuskaityti visų šios paskyros kalendorių, todėl jos numatytojo kalendoriaus čia pakeisti negalima.</string>
-    <string name="notification_new_event_hold_title">Naujas įvykis bendrinamame kalendoriuje</string>
+    <string name="notification_new_event_hold_title">Naujas įvykis bend\u00ADri\u00ADna\u00ADma\u00ADme kalendoriuje</string>
     <string name="notification_new_event_hold_body">Programėlė %1$s įtraukė įvykį „%2$s“ į kalendorių %3$s. Jį matytų ir kiti, turintys prieigą prie šio kalendoriaus.</string>
     <string name="notification_new_event_hold_body_unknown_app">Kita programėlė įtraukė įvykį „%1$s“ į kalendorių %2$s. Jį matytų ir kiti, turintys prieigą prie šio kalendoriaus.</string>
     <string name="action_new_event_move">Perkelti į %1$s</string>
@@ -455,7 +470,7 @@
     <string name="backup_unit_days">dienas</string>
     <string name="backup_retention_label">Saugoti paskutines</string>
     <string name="backup_unit_runs">atsarginių kopijų</string>
-    <string name="backup_when_auto_sync_off_label">Atsarginės kopijos ir be automatinio sinchronizavimo</string>
+    <string name="backup_when_auto_sync_off_label">Atsarginės kopijos ir be automatinio sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo</string>
     <string name="info_backup_when_auto_sync_off_body">Android jungiklis „Automatiškai sinchronizuoti duomenis“ sustabdo visų programėlių foninį sinchronizavimą, o suplanuotos atsarginės kopijos jo paiso: kol jis išjungtas, suplanuota atsarginė kopija praleidžiama ir šiame ekrane tai nurodoma po mygtuku „Kurti atsarginę kopiją dabar“. Įjunkite šią parinktį, kad suplanuotos atsarginės kopijos vis tiek būtų kuriamos. Kuriant kiekvieną atsarginę kopiją iš Proton atsisiunčiami visi jūsų kalendoriai ir kontaktai, todėl gali būti sunaudota daug mobiliųjų duomenų. Mygtukas „Kurti atsarginę kopiją dabar“ veikia visada.</string>
     <string name="backup_section_contents">Ką įtraukti į atsarginę kopiją</string>
     <string name="backup_include_calendars_label">Kalendoriai (.ics)</string>
@@ -478,7 +493,8 @@
     <string name="backup_run_now">Kurti atsarginę kopiją dabar</string>
     <string name="backup_running">Kuriama atsarginė kopija…</string>
     <string name="backup_last_never">Atsarginės kopijos dar nėra.</string>
-    <string name="backup_last_run">Paskutinė atsarginė kopija: %1$s, %2$s</string>
+    <string name="backup_last_run">Paskutinė atsarginė kopija: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Paskutinė atsarginė kopija: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Suplanuota atsarginė kopija praleista %1$s: Android automatinis sinchronizavimas išjungtas</string>
     <string name="backup_decrypt_action">Iššifruoti atsarginę kopiją…</string>
     <string name="backup_decrypt_body">Pasirinkite šifruotą atsarginės kopijos failą (.gpg) ir įveskite jo slaptažodį. Turinys bus iššifruotas ir įrašytas į jūsų atsarginių kopijų aplanką.</string>
@@ -508,6 +524,16 @@
     </plurals>
     <string name="backup_result_skipped">Praleista: šaltinis negrąžino duomenų, todėl išsaugota paskutinė tinkama atsarginė kopija.</string>
     <string name="backup_result_failed">Atsarginės kopijos kūrimas nepavyko: %1$s</string>
+    <string name="backup_result_failed_because">Atsarginės kopijos kūrimas nepavyko. %1$s</string>
+    <string name="backup_failure_no_accounts">Neprijungta jokia Proton paskyra.</string>
+    <string name="backup_failure_nothing_selected">Nepasirinkti nei kalendoriai, nei kontaktai.</string>
+    <string name="backup_failure_nothing_read">Iš Proton nepavyko nieko nuskaityti. Patikrinkite sinchronizavimo žurnalus ir bandykite dar kartą.</string>
+    <string name="backup_failure_nothing_found">Nebuvo ką įtraukti į atsarginę kopiją.</string>
+    <string name="backup_failure_nothing_saved">Neišsaugotas nė vienas kalendorius ar kontaktas.</string>
+    <string name="backup_failure_no_passphrase">Šifravimas įjungtas, bet slaptažodis nenustatytas.</string>
+    <string name="backup_failure_passphrase_unreadable">Šis telefonas nebegali perskaityti jūsų atsarginės kopijos slaptažodžio. Nustatykite jį iš naujo.</string>
+    <string name="backup_failure_write_failed">Jos nepavyko įrašyti į atsarginių kopijų aplanką.</string>
+    <string name="backup_failure_timeout">Tai užtruko per ilgai.</string>
     <string name="backup_result_folder_lost">Atsarginių kopijų aplankas nebepasiekiamas.</string>
     <string name="backup_notif_success_title">Atsarginė kopija sukurta</string>
     <string name="backup_notif_skipped_title">Atsarginė kopija praleista</string>
@@ -541,8 +567,8 @@
         <item quantity="many">%1$d kalendoriaus įvykio nebėra Proton (%2$s). Siekiant apsaugoti jūsų duomenis, jie DAR nebuvo ištrinti iš šio telefono. Ištrinti juos ir čia ar palikti telefone?</item>
         <item quantity="other">%1$d kalendoriaus įvykių nebėra Proton (%2$s). Siekiant apsaugoti jūsų duomenis, jie DAR nebuvo ištrinti iš šio telefono. Ištrinti juos ir čia ar palikti telefone?</item>
     </plurals>
-    <string name="remote_deletion_delete">Ištrinti iš telefono</string>
-    <string name="remote_deletion_keep">Palikti telefone</string>
+    <string name="remote_deletion_delete">Ištrinti iš te\u00ADle\u00ADfo\u00ADno</string>
+    <string name="remote_deletion_keep">Palikti te\u00ADle\u00ADfo\u00ADne</string>
     <!-- Redesigned settings UI: sections, status hero, quick-tool tiles, sign-in & first-run -->
     <string name="sfp_group_account">Paskyra</string>
     <string name="sfp_group_contacts">Kontaktai</string>
@@ -553,16 +579,16 @@
     <string name="sfp_group_email_attendees">El. paštas dalyviams</string>
     <string name="sfp_section_accounts">Paskyros</string>
     <string name="sfp_section_app">Programėlė ir duomenys</string>
-    <string name="sfp_hero_ok">Viskas sinchronizuota</string>
-    <string name="sfp_hero_warn">Sinchronizavimui reikia dėmesio</string>
+    <string name="sfp_hero_ok">Viskas sin\u00ADchro\u00ADni\u00ADzuo\u00ADta</string>
+    <string name="sfp_hero_warn">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmui reikia dėmesio</string>
     <string name="sfp_hero_subtitle_ok">Visos įjungtos paskyros yra atnaujintos</string>
     <string name="sfp_hero_subtitle_warn">Vienai ar daugiau paskyrų reikia sinchronizavimo arba prisijungimo</string>
-    <string name="sfp_sync_all_now">Sinchronizuoti viską dabar</string>
+    <string name="sfp_sync_all_now">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti viską dabar</string>
     <string name="sfp_auto_sync_off">Android automatinis sinchronizavimas išjungtas: paskyros sinchronizuojamos tik bakstelėjus „Sinchronizuoti“</string>
-    <string name="sfp_tile_logs">Sinchronizavimo žurnalas</string>
-    <string name="sfp_tile_backup">Atsarginė kopija</string>
+    <string name="sfp_tile_logs">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo žurnalas</string>
+    <string name="sfp_tile_backup">At\u00ADsar\u00ADgi\u00ADnė kopija</string>
     <string name="sfp_tile_battery">Baterija</string>
-    <string name="sfp_stat_contacts">kontaktai</string>
+    <string name="sfp_stat_contacts">kon\u00ADtak\u00ADtai</string>
     <string name="sfp_stat_events">įvykiai</string>
     <string name="sfp_login_title">Prisijungti prie Proton</string>
     <string name="sfp_login_subtitle">Jūsų slaptažodis niekada nesiunčiamas į Proton: prisijungiama naudojant SRP.</string>
@@ -589,6 +615,7 @@
     <string name="notification_contacts_rejected_summary">Šių naujų kontaktų paskyroje %1$s nepavyko išsaugoti „Proton“. Kol kas jie yra tik šiame telefone:</string>
     <string name="notification_contacts_rejected_unnamed">(be vardo)</string>
     <string name="notification_contacts_rejected_local_reason">nepavyko paruošti įkėlimui šiame telefone</string>
+    <string name="notification_events_rejected_date">Proton Calendar priima tik įvykius, kurie prasideda nuo 1970 iki 2037 metų. Šis įvykis šiame telefone lieka nepakeistas; pakeiskite jo pradžios datą, kad jis būtų sinchronizuotas.</string>
     <string name="notification_events_rejected_guests_create">svečius galima kviesti tik į jums priklausančius kalendorius. Įvykis liko tik šiame telefone; pašalinkite svečius arba perkelkite jį į vieną iš savo kalendorių, kad jis būtų sinchronizuotas.</string>
     <string name="notification_events_rejected_guests_update">įvykius su svečiais gali keisti tik šio bendrinamo kalendoriaus savininkas, todėl šis pakeitimas nebuvo išsaugotas „Proton“.</string>
     <string name="notification_events_rejected_delete">ši paskyra negali jo ištrinti „Proton“, todėl per kitą sinchronizavimą jis grįš į šį telefoną.</string>
@@ -601,8 +628,18 @@
     <string name="notification_contacts_too_large_missing">nėra šiame telefone</string>
     <string name="notification_contacts_delete_refused_title">Kai kurių kontaktų nepavyko ištrinti „Proton“</string>
     <string name="notification_contacts_delete_refused_summary">Šie kontaktai paskyroje %1$s buvo ištrinti iš šio telefono, bet „Proton“ atsisakė juos ištrinti. Jie vis dar yra „Proton“ ir kituose jūsų įrenginiuose:</string>
+    <string name="notification_contacts_remove_failed_title">Kai kurių kontaktų nepavyko pašalinti iš šio telefono</string>
+    <string name="notification_contacts_remove_failed_summary">Šių kontaktų paskyroje %1$s nebėra „Proton“, bet šis telefonas negalėjo jų pašalinti:</string>
     <string name="notification_events_delete_refused_title">Kai kurių įvykių nepavyko ištrinti „Proton“</string>
     <string name="notification_events_delete_refused_summary">Šie įvykiai paskyroje %1$s buvo ištrinti iš šio telefono, bet „Proton“ atsisakė juos ištrinti. Jie vis dar yra „Proton“ ir kituose jūsų įrenginiuose:</string>
+    <string name="notification_events_download_failed_title">Kai kurių įvykių nepavyko atsisiųsti</string>
+    <string name="notification_events_download_failed_summary">Kai kurių įvykių šiuose kalendoriuose paskyroje %1$s nepavyko atsisiųsti, todėl šiame telefone jų nėra arba rodoma senesnė jų versija. Jie vis dar yra „Proton“ ir kituose jūsų įrenginiuose:</string>
+    <string name="notification_events_remove_failed_title">Kai kurių įvykių nepavyko pašalinti iš šio telefono</string>
+    <string name="notification_events_remove_failed_summary">Šių įvykių paskyroje %1$s nebėra „Proton“, bet šis telefonas negalėjo jų pašalinti:</string>
+    <string name="notification_contacts_edit_refused_title">Kai kurių kontaktų pakeitimų nepavyko išsaugoti „Proton“</string>
+    <string name="notification_contacts_edit_refused_summary">Šie kontaktai paskyroje %1$s buvo pakeisti šiame telefone, bet pakeitimų nepavyko išsaugoti „Proton“, todėl „Proton“ ir kituose jūsų įrenginiuose vis dar yra ankstesnė versija. Šis telefonas bando dar kartą per kiekvieną sinchronizavimą:</string>
+    <string name="notification_events_upload_refused_title">Kai kurių įvykių pakeitimų nepavyko išsaugoti „Proton“</string>
+    <string name="notification_events_upload_refused_summary">Šie įvykiai paskyroje %1$s buvo sukurti arba pakeisti šiame telefone, bet pakeitimų nepavyko išsaugoti „Proton“, todėl šių pakeitimų nėra „Proton“ ir kituose jūsų įrenginiuose. Šis telefonas bando dar kartą per kiekvieną sinchronizavimą:</string>
     <string name="notification_conflict_title">Įvykis pakeistas dviejose vietose</string>
     <string name="notification_conflict_body">„%1$s“ buvo redaguotas šiame telefone ir Proton Calendar. Kurią versiją norite išsaugoti?</string>
     <string name="notification_conflict_body_shared">„%1$s“ buvo redaguotas šiame telefone ir naudotojo %2$s Proton Calendar. Išsaugoję savo versiją, pakeisite jo versiją.</string>
@@ -629,18 +666,18 @@
     <string name="toast_log_too_large_to_copy">Žurnalas per didelis kopijuoti. Vietoj to naudokite Bendrinti arba Įrašyti.</string>
     <string name="label_log_filter_title">Sync arba Visi</string>
     <string name="info_log_filter_body">Nustato, kurios eilutės rodomos šiame ekrane. Sync rodo, ką atliko sinchronizavimas, taip pat visus įspėjimus ir klaidas. Visi prideda technines detales: raktus, prisijungimą, tinklą ir kalendoriaus vidinį veikimą.\n\nTai keičia tik tai, ką matote. Programa bet kuriuo atveju įrašo viską, o Kopijuoti, Įrašyti ir Bendrinti visada siunčia visą derinimo žurnalą.</string>
-    <string name="label_contact_filters">Kurie adresatai sinchronizuojami</string>
+    <string name="label_contact_filters">Kurie ad\u00ADre\u00ADsa\u00ADtai sin\u00ADchro\u00ADni\u00ADzuo\u00ADja\u00ADmi</string>
     <string name="title_contact_filters">Adresatų filtrai</string>
     <string name="info_contact_filters_body">Proton sukuria adresatą kiekvienam, su kuriuo susirašinėjate el. paštu, todėl telefonas prisipildo įrašų, kurių niekada nepridėjote. Taisyklės nusprendžia, kurie adresatai patenka į šį telefoną. Jos tikrinamos iš eilės ir nusprendžia pirmoji tinkanti, todėl eilės tvarka svarbi. Tai, ko nepaliečia jokia taisyklė, tvarko nuostata sąrašo apačioje. Adresatai niekada nešalinami iš jūsų Proton paskyros: taisyklė tik neleidžia jų kopijuoti čia, ir prieš pašalinant ką nors iš telefono visada klausiama.</string>
     <string name="contact_filters_value_all">Visi adresatai</string>
     <string name="contact_filters_value_filtered">Filtruota</string>
     <string name="contact_filters_empty_title">Taisyklių dar nėra</string>
     <string name="contact_filters_empty_body">Visi šios Proton paskyros adresatai sinchronizuojami į jūsų telefoną. Pridėkite taisyklę, kad tai pakeistumėte.</string>
-    <string name="contact_filters_add">Pridėti taisyklę</string>
-    <string name="contact_filters_templates">Naudoti šabloną</string>
+    <string name="contact_filters_add">Pridėti tai\u00ADsyk\u00ADlę</string>
+    <string name="contact_filters_templates">Nau\u00ADdo\u00ADti ša\u00ADblo\u00ADną</string>
     <string name="contact_filters_fallthrough">Visa kita</string>
-    <string name="contact_filters_action_sync">Sinchronizuoti</string>
-    <string name="contact_filters_action_exclude">Nesinchronizuoti</string>
+    <string name="contact_filters_action_sync">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti</string>
+    <string name="contact_filters_action_exclude">Ne\u00ADsin\u00ADchro\u00ADni\u00ADzuo\u00ADti</string>
     <string name="contact_filters_direction_download">Iš Proton</string>
     <string name="contact_filters_direction_upload">Į Proton</string>
     <string name="contact_filters_direction_both">Abiem kryptimis</string>
@@ -656,7 +693,7 @@
         <item quantity="other">Jūsų adresatų taisyklės nebeatitinka %1$d adresatų šiame telefone (%2$s). Jie tebėra jūsų Proton paskyroje ir ten nebus ištrinti. Pašalinti juos iš šio telefono ar palikti?</item>
     </plurals>
     <string name="contact_filter_removal_keep">Palikti telefone</string>
-    <string name="contact_filters_value_waiting">Laukiama jūsų pasirinkimo</string>
+    <string name="contact_filters_value_waiting">Laukiama jūsų pa\u00ADsi\u00ADrin\u00ADki\u00ADmo</string>
     <string name="contact_filter_kept_row">Palikti šiame telefone</string>
     <string name="contact_filter_kept_body">Šiems adresatams pasirinkote Palikti telefone, todėl jie lieka šiame telefone ir toliau sinchronizuojami, nors jūsų adresatų taisyklės jiems nebetinka. Bet kuriuo atveju jie yra jūsų Proton paskyroje. Pasirinkite Klausti dar kartą, ir kitas sinchronizavimas dar kartą paklaus, ar juos pašalinti iš šio telefono.</string>
     <string name="contact_filter_kept_ask_again">Klausti dar kartą</string>
@@ -675,7 +712,7 @@
     <string name="contact_filter_match_all">Visos sąlygos</string>
     <string name="contact_filter_match_any">Bet kuri sąlyga</string>
     <string name="contact_filter_add_condition">Pridėti sąlygą</string>
-    <string name="contact_filter_preview">Išbandyti taisykles</string>
+    <string name="contact_filter_preview">Iš\u00ADban\u00ADdy\u00ADti tai\u00ADsyk\u00ADles</string>
     <string name="contact_filter_save">Įrašyti</string>
     <string name="contact_filter_edit_title_new">Nauja taisyklė</string>
     <string name="contact_filter_edit_title">Redaguoti taisyklę</string>
@@ -792,14 +829,14 @@
     <string name="filter_op_count_lte">kiekis yra daugiausia</string>
     <string name="filter_op_only">yra tik</string>
     <string name="filter_op_exactly">yra tiksliai</string>
-    <string name="label_name_mode">Kontaktai, turintys tik rodomą vardą</string>
+    <string name="label_name_mode">Kon\u00ADtak\u00ADtai, turintys tik rodomą vardą</string>
     <string name="name_mode_title">Kontaktai, turintys tik rodomą vardą</string>
     <string name="name_mode_info">Proton sukuria kontaktą kiekvienam, su kuriuo susirašinėjate el. paštu, ir tokie kontaktai turi tik rodomą vardą, daugiau nieko. Android nesaugo vardo, kurio negali užpildyti iki galo, todėl jį išskaido iš rodomo vardo: adresas app@example.com virsta vardu app@example ir pavarde com, o telefone tada matomas vardas yra app@example com, kur taškas pakeistas tarpu.
 
 Jei lauką pasirenkate patys, Android nebeturi ko sugalvoti. Tai liečia tik tuos kontaktus, kurie Proton neturi nei vardo, nei pavardės, ir Proton pusėje niekas niekada nekeičiama.</string>
     <string name="name_mode_android">Leisti nuspręsti Android</string>
     <string name="name_mode_android_desc">Dabartinė veiksena. Android išskaido rodomą vardą ir gali jį parodyti neteisingai.</string>
-    <string name="name_mode_nickname">Slapyvardis</string>
+    <string name="name_mode_nickname">Sla\u00ADpy\u00ADvar\u00ADdis</string>
     <string name="name_mode_nickname_desc">Vardas rodomas teisingai. Vardo ir pavardės laukai lieka tušti, kaip iš tikrųjų yra Proton.</string>
     <string name="name_mode_given">Vardas</string>
     <string name="name_mode_given_desc">Vardas rodomas teisingai, visas rodomas vardas įrašomas į vardo lauką.</string>
@@ -857,13 +894,44 @@ Jei lauką pasirenkate patys, Android nebeturi ko sugalvoti. Tai liečia tik tuo
     <string name="setup_choose_save">Pradėti sinchronizavimą</string>
     <string name="setup_choose_none">Ne dabar</string>
     <string name="setup_choose_saved_inactive">Išsaugota. Sinchronizavimas prasidės, kai tik bus aktyvi prenumerata.</string>
-    <string name="sfp_hero_nothing_enabled">Dar niekas nesinchronizuojama</string>
+    <string name="sfp_hero_nothing_enabled">Dar niekas ne\u00ADsin\u00ADchro\u00ADni\u00ADzuo\u00ADja\u00ADma</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Pasirinkite kontaktus, kalendorių arba abu paskyroje žemiau</string>
-    <string name="sfp_hero_awaiting_first_sync">Laukiama pirmojo sinchronizavimo</string>
+    <string name="sfp_hero_awaiting_first_sync">Laukiama pirmojo sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Į šį telefoną dar nieko nenukopijuota</string>
-    <string name="sfp_hero_sync_off">Sinchronizavimas išjungtas</string>
+    <string name="sfp_hero_sync_off">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmas išjungtas</string>
     <string name="sfp_hero_subtitle_sync_off">Sinchronizavimas lieka išjungtas, kol nebus aktyvios prenumeratos. Žr. skiltį „Prenumerata“ aukščiau.</string>
 
     <string name="toast_resync_skipped">Nėra ko sinchronizuoti: sinchronizavimas išjungtas (%1$s)</string>
+
+    <!-- The recovery screen and its notification (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmas šiame telefone sustojo</string>
+    <string name="recovery_notification_text">Atidarykite programėlę, kad pamatytumėte, ką galite padaryti.</string>
+    <string name="recovery_text_lost">Android prarado raktą, kuriuo atrakinami šios programėlės duomenys. Taip nutinka retai, pavyzdžiui, po sistemos atnaujinimo.</string>
+    <string name="recovery_text_not_answering">Programėlė šiuo metu negali atidaryti savo duomenų, nes neatsako saugioji Android saugykla. Paleiskite telefoną iš naujo, tada vėl atidarykite programėlę.</string>
+    <string name="recovery_text_incomplete">Programėlė negali atidaryti savo duomenų, nes ji įdiegta ne visa. Įdiekite programėlę dar kartą iš ten, kur ją gavote, bet esamos prieš tai nepašalinkite.</string>
+    <string name="recovery_not_affected">Jūsų kontaktai ir įvykiai nenukentėjo. Jie tebėra šiame telefone ir jūsų Proton paskyroje, ir niekas nesikeis, kol nenuspręsite, ką daryti.</string>
+    <string name="recovery_not_affected_waiting">Jūsų kontaktai ir įvykiai nenukentėjo. Jie tebėra šiame telefone, o sinchronizavimas vėl veiks, kai tik saugykla atsakys.</string>
+    <string name="recovery_nothing_waiting">Šiame telefone nėra pakeitimų, laukiančių išsiuntimo į Proton.</string>
+    <string name="recovery_not_on_proton">Pakeista šiame telefone, bet dar neišsiųsta į Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Programėlė negali patikrinti, ar viskas jau išsiųsta į Proton.</string>
+    <string name="recovery_only_here">Kai kurie kontaktai, įvykiai ar dalis jų duomenų yra tik šiame telefone ir jame liks.</string>
+    <string name="recovery_copy_title">Pirmiausia įrašykite kopiją</string>
+    <string name="recovery_copy_text">Šiame telefone esančius Proton kontaktus ir įvykius galite įrašyti į failus, kuriuos galima importuoti į kitas programėles ir Proton. Jų prireiks tik tuo atveju, jei vėliau ko nors trūks. Failai nešifruojami.</string>
+    <string name="recovery_copy_contacts">Įrašyti kontaktus</string>
+    <string name="recovery_copy_events">Įrašyti įvykius</string>
+    <string name="recovery_saving">Įrašoma…</string>
+    <string name="recovery_saved">Įrašyta: %1$s.</string>
+    <string name="recovery_not_saved">Nepavyko įrašyti: %1$s.</string>
+    <string name="recovery_too_large">Šis failas per didelis, kad jį būtų galima importuoti į Proton. Kitoms programėlėms jis gali tikti.</string>
+    <string name="recovery_unfinished">Paskutinė kopija liko nebaigta, todėl jos failo naudoti negalima. Įrašykite ją dar kartą.</string>
+    <string name="recovery_no_permission">Programėlei reikia leidimo juos skaityti. Jį galite suteikti Android nustatymuose, šios programėlės skiltyje.</string>
+    <string name="recovery_setup_title">Prisijunkite iš naujo</string>
+    <string name="recovery_setup_text">Kai prisijungsite, programėlė viską atsisiųs iš Proton. Jūsų kontaktai ir įvykiai tuo metu liks šiame telefone. Kelias minutes kontaktai gali būti rodomi po du kartus. Programėlės nustatymai išliks.</string>
+    <string name="recovery_setup_button">Prisijungti iš naujo</string>
+    <string name="recovery_setup_question">Prisijungti iš naujo?</string>
+    <string name="recovery_setup_uploaded_later">Tai bus įkelta į Proton, kai prisijungsite.</string>
+    <string name="recovery_setup_contact_twice">Šiame telefone pakeistas kontaktas tada gali būti rodomas du kartus. Ištrinkite tą, kurio nereikia. Šiame telefone ištrintas kontaktas vėl atsiras.</string>
+    <string name="recovery_try_again">Bandyti dar kartą</string>
+
     <string name="plural_rules_language">lt</string>
 </resources>

@@ -7,11 +7,15 @@ import android.accounts.AccountManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import me.proton.sync.SyncLog
+import me.proton.sync.recovery.DataRecovery
 
 /**
  * The authenticator of the app's main account type (me.proton.sync). It adds accounts through LoginActivity and hands
  * out no tokens: the app reads its own session directly (AccountSessionManager, peekAuthToken), never through
- * getAuthToken.
+ * getAuthToken. Before Android removes an account it ends the account's session on Proton ([getAccountRemovalAllowed]).
  */
 class ProtonAccountAuthenticator(
     private val context: Context,
@@ -78,5 +82,44 @@ class ProtonAccountAuthenticator(
         features: Array<out String>
     ): Bundle {
         return Bundle().apply { putBoolean(AccountManager.KEY_BOOLEAN_RESULT, false) }
+    }
+
+    /**
+     * Android asks this before it removes an account (Settings, Accounts, or any app calling AccountManager.removeAccount;
+     * the app's own Remove button removes explicitly and ends the session itself). Up to 2.2.9 the default answered at
+     * once, and the account's Proton session stayed valid until it expired (B-022): the session is ended on Proton first
+     * now (RemovedAccountSession), and the answer waits for that, at most RemovedAccountSession.REMOVAL_WAIT_MS. It is
+     * always "allowed", sent once: offline, refused or slow, the removal goes ahead, and an end that failed is tried again
+     * at the app's next start. The answer carries the verdict only, never anything of the session.
+     */
+    override fun getAccountRemovalAllowed(response: AccountAuthenticatorResponse, account: Account): Bundle? {
+        // Its session cannot be read in the recovery state (2.2.10), so it is left to expire: allowed at once.
+        if (DataRecovery.stops(context, "Ending the session of the account being removed")) return removalAllowed()
+        val answer = RemovedAccountSession.AnswerOnce { response.onResult(removalAllowed()) }
+        val started = try {
+            SyncLog.i(TAG, "Android is removing the account '${account.name}': ending its session on Proton first")
+            RemovedAccountSession.end(context, account.name) { outcome ->
+                if (answer.send()) SyncLog.i(TAG, "Removal of '${account.name}' allowed; its session on Proton: ${RemovedAccountSession.describe(outcome)}")
+            }
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Could not start ending the session of the account being removed: ${e.javaClass.simpleName}")
+            false
+        }
+        // Every answer goes through the one AnswerOnce, so Android is never answered twice, whichever comes first.
+        if (!started) {
+            answer.send()
+            return null
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (answer.send()) SyncLog.i(TAG, "Removal of '${account.name}' allowed without Proton's answer; its session's end goes on, and is tried again at the next start if it fails")
+        }, RemovedAccountSession.REMOVAL_WAIT_MS)
+        return null
+    }
+
+    /** The answer to [getAccountRemovalAllowed]: always allowed, and nothing else. */
+    private fun removalAllowed() = Bundle().apply { putBoolean(AccountManager.KEY_BOOLEAN_RESULT, true) }
+
+    private companion object {
+        const val TAG = "UserAction"
     }
 }

@@ -167,6 +167,24 @@ class BackgroundSyncRuleTest {
     }
 
     @Test
+    fun `a forced retry counts as forced only while its re-sync's record is open`() {
+        // B-092 (2.2.10): Android's retry of a full re-sync's request keeps running whatever the switches say only while
+        // the re-sync's record is open; once its job is done (or the record expired) it follows the retry rule like any
+        // sync the user started, and when it runs it is an ordinary sync, as the record decides the rules.
+        val open = FullResyncRules.countsAsForced(forceFlag = true, recordOpen = true)
+        val done = FullResyncRules.countsAsForced(forceFlag = true, recordOpen = false)
+        assertTrue(open)
+        assertFalse(done)
+        assertFalse("no flag, no re-sync", FullResyncRules.countsAsForced(forceFlag = false, recordOpen = true))
+        assertEquals(StaleRun.NONE, stale(forced = open, masterSyncOn = false))
+        assertEquals(StaleRun.NONE, stale(forced = open, manualOnly = true))
+        assertEquals(StaleRun.RETRY_NOT_ALLOWED, stale(forced = done, masterSyncOn = false))
+        assertEquals(StaleRun.RETRY_NOT_ALLOWED, stale(forced = done, manualOnly = true))
+        assertEquals("automatic sync on: the late retry runs, as an ordinary sync", StaleRun.NONE, stale(forced = done))
+        assertEquals("the first attempt always runs", StaleRun.NONE, stale(forced = done, firstAttempt = true, masterSyncOn = false))
+    }
+
+    @Test
     fun `a manual background request an older version left queued never runs`() {
         // 2.1.0's event loop and Fallback full sync asked manual with the watchdog's flag; this version never does.
         for (firstAttempt in listOf(true, false)) {
@@ -268,6 +286,33 @@ class BackgroundSyncRuleTest {
         assertEquals(true, FullResyncHold.takeHeldAnswer(account))
         assertNull(FullResyncHold.takeHeldAnswer(account))
         assertNull(FullResyncHold.takeHeldAnswer("other@example.com"))
+    }
+
+    @Test
+    fun `the rows an answer is about are noted for the preparation that undoes it, once and only while it runs`() {
+        // Review finding R9CAL-REV-5: a Local to Remote preparation writes its stamps and its mark after an answer given
+        // while it runs, and carries the answer out on the noted rows afterwards (FullResyncWiringTest).
+        assertFalse("nothing is prepared", FullResyncHold.noteReleased(account, listOf(1L)))
+        assertFalse(FullResyncHold.noteDropped(account, 2L))
+        FullResyncHold.start(account, "contacts")
+        assertFalse("a contacts re-sync writes no event row", FullResyncHold.noteReleased(account, listOf(1L)))
+        assertNull(FullResyncHold.end(account))
+        assertEquals(emptySet<Long>(), FullResyncHold.takeReleased(account))
+
+        FullResyncHold.start(account, "all")
+        assertTrue(FullResyncHold.noteReleased(account, listOf(1L, 2L)))
+        assertTrue(FullResyncHold.noteReleased(account, listOf(2L, 3L)))
+        assertTrue(FullResyncHold.noteDropped(account, 4L))
+        assertFalse("another account's calendar is not prepared", FullResyncHold.noteReleased("other@example.com", listOf(5L)))
+        // Each kind at its own step, taken once; what comes later stays for nobody, as its answer finds the writes itself.
+        assertEquals(setOf(1L, 2L, 3L), FullResyncHold.takeReleased(account))
+        assertEquals(emptySet<Long>(), FullResyncHold.takeReleased(account))
+        assertTrue(FullResyncHold.noteReleased(account, listOf(6L)))
+        assertEquals(setOf(4L), FullResyncHold.takeDropped(account))
+        assertTrue(FullResyncHold.noteDropped(account, 7L))
+        assertNull("no settings change, so no request of theirs", FullResyncHold.end(account))
+        assertEquals("the preparation's end drops them", emptySet<Long>(), FullResyncHold.takeReleased(account))
+        assertEquals(emptySet<Long>(), FullResyncHold.takeDropped(account))
     }
 
     // ---- The request id that keeps a request from being lost to a running sync ----
@@ -526,7 +571,12 @@ class BackgroundSyncRuleTest {
         )
         // The catch-up's manual first sync follows the same rule; its other request is ordinary.
         assertTrue(squash(code(body(src, "private fun catchUpExtras("))).contains("val extras = if (manual) manualExtras(retries) else Bundle()"))
-        assertTrue(squash(code(body(src, "fun requestCatchUpSyncs("))).contains("retries = userSyncRetries(masterSyncOn = masterSync, manualOnly = interval < 0)"))
+        // Manual only as every reader reads it: -1 or any period of 0 or below (2.2.10; until then "interval < 0" here).
+        val catchUp = squash(code(body(src, "fun requestCatchUpSyncs(")))
+        assertTrue(catchUp, catchUp.contains("val manualOnly = SyncPreferences.isManualOnlyInterval(interval)"))
+        assertTrue(catchUp, catchUp.contains("retries = userSyncRetries(masterSyncOn = masterSync, manualOnly = manualOnly)"))
+        assertTrue(catchUp, catchUp.contains("if (manualOnly && !calendarAsked && !contactsAsked) manual++"))
+        assertFalse(catchUp, catchUp.contains("interval < 0"))
         // The half at the start of a run reads the flags it decides by.
         val stale = squash(code(body(src, "fun endsStaleManualRun(")))
         for (wired in listOf(
@@ -535,8 +585,10 @@ class BackgroundSyncRuleTest {
             "scheduledByWorker = extras.getBoolean(SyncConstants.EXTRA_SCHEDULED_BY_WORKER, false)",
             "firstAttempt = extras.getBoolean(ContentResolver.SYNC_EXTRAS_IGNORE_BACKOFF, false)",
             "doNotRetry = extras.getBoolean(ContentResolver.SYNC_EXTRAS_DO_NOT_RETRY, false)",
-            "forced = extras.getBoolean(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL, false) || " +
-                "extras.getBoolean(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE, false)",
+            // A forced run counts as forced only while its re-sync's record is open (B-092): a late retry follows the rule.
+            "forced = FullResyncRuns.countsAsForced( context, parentAccountName, syncTypeLabel.lowercase(), " +
+                "forceFlag = extras.getBoolean(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL, false) || " +
+                "extras.getBoolean(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE, false), tag = tag, ),",
             "masterSyncOn = masterSyncOn",
             "manualOnly = isManualOnly(context, parentAccountName)",
             "StaleRun.NONE -> return false",
@@ -619,7 +671,8 @@ class BackgroundSyncRuleTest {
     fun `every sync the user starts takes its extras from SyncScheduling`() {
         val helper = Regex("""^SyncScheduling\.(userSyncExtras|forcedResyncExtras)\(""")
         // A function that only passes its caller's bundle on; its callers are checked like any other.
-        val passesOn = mapOf("SyncSettingsActivity.kt" to "fun requestSyncIfEnabled(")
+        // DataRecovery's is the request Android runs just then, asked for again as the process ends (2.2.10).
+        val passesOn = mapOf("SyncSettingsActivity.kt" to "fun requestSyncIfEnabled(", "DataRecovery.kt" to "fun endsSync(")
         var examined = 0
         for (file in kotlinSources().filter { it.name != "SyncScheduling.kt" }) {
             val lines = codeLines(file)
@@ -880,10 +933,17 @@ class BackgroundSyncRuleTest {
         // The catch-up, both kinds.
         val catchUp = squash(code(body(scheduling(), "private fun catchUpExtras(")))
         assertTrue(catchUp, catchUp.contains("putBoolean(SyncConstants.EXTRA_CATCH_UP, true) putBoolean(SyncConstants.EXTRA_APP_REQUEST, true)"))
-        // SyncScheduling asks Android in those two places only. Every request made anywhere else takes userSyncExtras or
+        // SyncScheduling asks Android in those two places, and for the one more sync a change left by the user's own waits for
+        // (requestFollowUpSync, 2.2.10), with userSyncExtras. Every request made anywhere else takes userSyncExtras or
         // forcedResyncExtras ("every sync the user starts takes its extras from SyncScheduling", above).
-        assertEquals(2, src.lines().count { it.contains("ContentResolver.requestSync(") })
+        assertEquals(3, src.lines().count { it.contains("ContentResolver.requestSync(") })
         assertTrue(squash(code(body(scheduling(), "fun requestCatchUpSyncs("))).contains("ContentResolver.requestSync( account, authority, catchUpExtras("))
+        assertTrue(squash(code(body(scheduling(), "internal fun requestFollowUpSync("))).contains(
+            "val extras = userSyncExtras(context, account.name, answering = account) extras.putBoolean(SyncConstants.EXTRA_FOLLOW_UP, true) " +
+                "ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, extras)"
+        ))
+        // Its mark is put there alone, and read by the run it starts.
+        assertEquals(listOf("SyncScheduling.kt"), filesContaining("SyncConstants.EXTRA_FOLLOW_UP"))
         assertEquals(emptyList<String>(), filesContaining("SyncRequest.Builder"))
         assertEquals(emptyList<String>(), filesContaining("requestSyncAsUser("))
         // Android's periodic syncs carry none (Bundle.EMPTY, from one writer), and on Manual only there is none to carry it.

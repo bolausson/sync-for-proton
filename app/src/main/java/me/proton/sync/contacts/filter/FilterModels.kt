@@ -1,6 +1,7 @@
 package me.proton.sync.contacts.filter
 
 import com.google.gson.annotations.SerializedName
+import me.proton.sync.SecretFields
 
 /**
  * The persisted shape of a per-account contact filter.
@@ -62,6 +63,11 @@ data class FilterRule(
 ) {
     fun appliesTo(direction: RuleDirection): Boolean =
         this.direction == RuleDirection.BOTH || this.direction == direction
+
+    /** Never the rule's name, which the user wrote (2.2.10, B-117); each condition hides its values. */
+    override fun toString(): String =
+        "FilterRule(id=$id, name=${SecretFields.shown(name)}, enabled=$enabled, action=$action, direction=$direction, " +
+            "match=$match, conditions=$conditions)"
 }
 
 data class Condition(
@@ -80,7 +86,11 @@ data class Condition(
      */
     @SerializedName("ids") val refIds: List<String> = emptyList(),
     @SerializedName("num") val number: Long? = null,
-)
+) {
+    /** The values only as a count (2.2.10, B-117): names, addresses or group names the user typed. */
+    override fun toString(): String =
+        "Condition(field=$field, op=$op, negate=$negate, values=${values.size}, refIds=$refIds, number=$number)"
+}
 
 enum class RuleAction {
     @SerializedName("sync") SYNC,

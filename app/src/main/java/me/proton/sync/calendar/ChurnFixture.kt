@@ -26,8 +26,9 @@ import java.util.UUID
  * old copies outside the range go as well, once one inside it was replaced. Except in the calendar's first complete
  * pass in 2.1.0 or later, which asks about whatever is not on the phone again.
  *
- * Events the deletion guard tracks by id keep their ids: kept with Keep on phone, held for the question, or re-keyed
- * from a deleted calendar (RemoteDeletionGuard). Renamed, they would lose that protection and go without the question.
+ * Events the deletion guard tracks by id keep their ids: kept with Keep on phone, held for the question, confirmed with
+ * Delete from phone and not removed yet (2.2.10), or re-keyed from a deleted calendar (RemoteDeletionGuard). Renamed,
+ * they would lose that protection and go without the question, or lose the answer given to it.
  *
  * Meant for subscribed and holiday calendars. A view-only calendar shared from another Proton account is read-only
  * too but not external: there the next sync treats the made-up ids as deleted events, so from ten events it asks, and
@@ -90,6 +91,7 @@ internal object ChurnFixture {
             val gType = RemoteDeletionGuard.TYPE_CALENDAR
             val tracked = RemoteDeletionGuard.keptIds(context, gType, account.name) +
                 RemoteDeletionGuard.pendingIds(context, gType, account.name) +
+                RemoteDeletionGuard.confirmedIds(context, gType, account.name) +
                 RemoteDeletionGuard.rekeyedIds(context, account.name)
             calendarDao.upsert(cal.copy(lastModelEventId = null))
             val (untouched, events) = eventDao.getAllByCalendar(account.name, cal.protonCalendarId)

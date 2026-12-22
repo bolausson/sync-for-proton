@@ -42,9 +42,9 @@ enum class ContactNameMode {
         private const val REAPPLY_KEY = "contact_name_mode_reapply"
 
         /**
-         * Per-account, and keyed by *suffix* on purpose: `ProtonSyncApp` rewrites preference keys on
-         * an account rename with a regex anchored to the trailing name, so a suffixed key survives a
-         * rename with no extra code. Internal, not private, for the settings backup's type test: both
+         * Per-account, and keyed by *suffix* on purpose: `ProtonSyncApp` moves an account's preference
+         * keys on a rename by their prefixes (SyncPreferences.renamedAccountKey), so a suffixed key
+         * survives a rename with no extra code. Internal, not private, for the settings backup's type test: both
          * keys travel in a backup, the mode as a String and the re-apply flag as a Boolean.
          */
         internal fun key(accountName: String) = "${KEY}_$accountName"

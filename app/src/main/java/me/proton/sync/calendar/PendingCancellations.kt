@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
 import com.google.gson.reflect.TypeToken
+import me.proton.sync.SecretFields
 
 /**
  * Cancellation emails that could not be sent, kept so a later sync sends them.
@@ -42,12 +43,27 @@ internal data class PendingCancellation(
 ) {
     /** One cancellation per event or occurrence: the same key merges. */
     val key: String get() = PendingCancellations.keyOf(uid, recurrenceIdLine)
+
+    /**
+     * Ids, times and counts, never the title, place or organiser (2.2.10, B-117), as CalendarInviteSender.EventInfo shows
+     * the invitation it becomes; each recipient hides its own address.
+     */
+    override fun toString(): String =
+        "PendingCancellation(uid=$uid, recurrenceIdLine=$recurrenceIdLine, rruleLine=$rruleLine, " +
+            "summary=${SecretFields.shown(summary)}, location=${SecretFields.shown(location)}, dtStart=$dtStart, dtEnd=$dtEnd, " +
+            "timezone=$timezone, allDay=$allDay, sequence=$sequence, organizer=${SecretFields.shown(organizer)}, " +
+            "organizerName=${SecretFields.shown(organizerName)}, recipients=$recipients, wholeEvent=$wholeEvent, " +
+            "createdAt=$createdAt, attempts=$attempts, nextAttemptAt=$nextAttemptAt, sharedEventId=$sharedEventId)"
 }
 
 internal data class PendingRecipient(
     @SerializedName("email") val email: String,
     @SerializedName("name") val name: String?
-)
+) {
+    /** Never the guest's address or name, only whether they are there (2.2.10, B-117). */
+    override fun toString(): String =
+        "PendingRecipient(email=${SecretFields.shown(email)}, name=${SecretFields.shown(name)})"
+}
 
 internal object PendingCancellations {
     const val MAX_ATTEMPTS = 5

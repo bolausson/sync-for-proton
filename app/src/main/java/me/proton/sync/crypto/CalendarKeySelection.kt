@@ -77,12 +77,16 @@ internal class CalendarKeySelection {
         if (tookRing || holder?.keyId == keyId) holders[slot] = Holder(keyId, isPrimary)
     }
 
-    /** Forget one account's keys (sign-out). Key ids and slots are both prefixed "account:". */
+    /**
+     * Forget one account's keys (sign-out). Key ids ("account:<hash>") and slots ("account:cal:<calendar id>") are both
+     * prefixed "account:", and only [accountName]'s own go: not those of an account in [otherNames] (the names keys are
+     * held under, KeyManager.accountNames) whose name starts with [accountName] and a colon, nor, for an account named so,
+     * those of the account its name starts with (2.2.10, [AccountKeyNames]).
+     */
     @Synchronized
-    fun clearAccount(accountName: String) {
-        val prefix = "$accountName:"
-        unlocked.removeAll { it.startsWith(prefix) }
-        holders.keys.removeAll { it.startsWith(prefix) }
+    fun clearAccount(accountName: String, otherNames: Collection<String> = emptyList()) {
+        unlocked.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.MARK, otherNames) }
+        holders.keys.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.CALENDAR, otherNames) }
     }
 
     @Synchronized

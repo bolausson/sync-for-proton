@@ -21,7 +21,12 @@ import me.proton.sync.SyncLog
  * waited, blank, and with the keys back it would go up and replace Proton's title, description and location. The download
  * runs before the upload, and a server copy newer than a dirty row goes to the collision guard (EventConflictGuard):
  * a reminder or colour edit keeps its dirty flag over Proton's titled copy, any other edit is held and the user is asked,
- * and a held row is never uploaded.
+ * and a held row is never uploaded. Since 2.2.10 such a row's upload also waits until a download has re-applied it, and
+ * the download fetches it by id when its own fetch missed it, on every sync (RepairHold, B-113): before, a row outside a
+ * custom range, or one whose request failed, went up blank or stale all the same. A reminder or colour edit, or an
+ * answer to an invitation, is kept itself then, not only its dirty flag (PendingPersonalPart); a row Proton has not
+ * changed since the phone's copy goes up as it is instead of behind a prompt (RepairHold.unchangedOnProton); and a new
+ * occurrence a calendar app made from a blank or stale series takes the series' restored fields (RepairHold.copiedFields).
  *
  * The provider is only read here; the adapter writes the app's own database. Non-suspend, for the ART limits.
  */

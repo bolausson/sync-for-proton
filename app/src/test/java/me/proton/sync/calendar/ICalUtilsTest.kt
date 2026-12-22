@@ -13,11 +13,12 @@ class ICalUtilsTest {
 
     // ---- PRODID ----
 
-    /** This app, its maker and a plain x.y.z version. */
+    /** This app, as the owner too (since 2.2.10, B-057: not the seller), and a plain x.y.z version. */
     @Test
     fun prodId_namesThisAppAndItsVersion() {
-        assertEquals("-//BEO//Sync for Proton ${me.proton.sync.BuildConfig.VERSION_NAME}//EN", ICalUtils.PRODID)
-        assertTrue(ICalUtils.PRODID, Regex("""-//BEO//Sync for Proton \d+\.\d+\.\d+//EN""").matches(ICalUtils.PRODID))
+        assertEquals("-//Sync for Proton//Sync for Proton ${me.proton.sync.BuildConfig.VERSION_NAME}//EN", ICalUtils.PRODID)
+        assertTrue(ICalUtils.PRODID, Regex("""-//Sync for Proton//Sync for Proton \d+\.\d+\.\d+//EN""").matches(ICalUtils.PRODID))
+        assertEquals("the owner field", "Sync for Proton", ICalUtils.PRODID.split("//")[1])
     }
 
     // ---- formatTimestamp (UTC) ----

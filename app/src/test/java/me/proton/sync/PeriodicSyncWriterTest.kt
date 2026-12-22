@@ -32,9 +32,11 @@ class PeriodicSyncWriterTest {
     @Test
     fun `nothing arms the default hour directly`() {
         val users = kotlinSources().filter { it.readText().contains("DEFAULT_INITIAL_PERIODIC_SYNC_SECONDS") }.map { it.name }.toSet()
+        // And the account card's Sync interval row, which shows that schedule for an unset or unreadable value (2.2.10,
+        // B-122: CardValueLabels).
         assertTrue(
             "the default interval is only read as the default of an unset schedule: $users",
-            setOf("SyncConstants.kt", "SyncUtils.kt", "SyncScheduling.kt").containsAll(users),
+            setOf("SyncConstants.kt", "SyncUtils.kt", "SyncScheduling.kt", "CardValueLabels.kt").containsAll(users),
         )
     }
 

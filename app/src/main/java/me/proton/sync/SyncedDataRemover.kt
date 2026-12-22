@@ -166,8 +166,8 @@ object SyncedDataRemover {
         // downloaded from anywhere, so nothing can restore them, and the dialog offering this
         // promises the opposite by saying the copy in Proton is safe. A contact with no mapping
         // has no copy in Proton to be safe.
-        val fromProton = db.contactSyncDao().getAllByAccount(parentAccountName)
-            .mapNotNull { it.androidRawContactId }
+        val mappings = db.contactSyncDao().getAllByAccount(parentAccountName)
+        val fromProton = mappings.mapNotNull { it.androidRawContactId }
         var purged = 0
         try {
             for (chunk in fromProton.chunked(400)) {
@@ -189,6 +189,12 @@ object SyncedDataRemover {
             SyncLog.i(TAG, "Kept $kept contact(s) that exist only on this phone for '$parentAccountName'")
         }
         db.contactSyncDao().deleteAllByAccount(parentAccountName)
+        // The collision answers and prompts about those contacts go with them (2.2.10, with review finding SH-1): kept, an
+        // answer applied to the copy downloaded once contacts sync is switched on again, and "Use Proton's" dropped its
+        // next edit on the phone.
+        me.proton.sync.contacts.ContactConflictPrompts.forgetRemovedCopies(
+            context, parentAccountName, mappings.map { it.protonContactId }
+        )
         // The removal-prompt bookkeeping goes, because it is all about mapped contacts that have
         // just been deleted. The kept-local set does NOT: it is the only thing standing between a
         // phone-only contact and the orphan sweep, which deletes any row with no mapping and no
@@ -242,11 +248,14 @@ object SyncedDataRemover {
         return n
     }
 
-    /** The stored fetch windows, so a later re-enable starts from a clean full download. */
+    /**
+     * The stored fetch windows, so a later re-enable starts from a clean full download. The account's own only, not those
+     * of an account whose name starts with this one's and an underscore (2.2.10, SyncPreferences.rangeKeysOf).
+     */
     private fun clearRangePrefs(context: Context, accountName: String) {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-        val prefix = SyncPreferences.lastSyncRangeKey(accountName, "")
-        val stale = prefs.all.keys.filter { it.startsWith(prefix) }
+        val names = android.accounts.AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).map { it.name }
+        val stale = SyncPreferences.rangeKeysOf(prefs.all.keys, accountName, names)
         if (stale.isEmpty()) return
         prefs.edit().apply {
             stale.forEach { remove(it) }

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton kalendārs</string>
     <string name="account_title_address_book">Proton kontakti</string>
@@ -7,7 +12,7 @@
     <string name="hint_username">E-pasts vai lietotājvārds</string>
     <string name="hint_password">Parole</string>
     <string name="btn_sign_in">Pierakstīties</string>
-    <string name="sync_interval_title">Sinhronizācijas intervāls</string>
+    <string name="sync_interval_title">Sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADjas intervāls</string>
     <string name="settings_title">Iestatījumi</string>
     <string name="error_login_failed">Pieteikšanās neizdevās. Lūdzu, pārbaudiet savus akreditācijas datus.</string>
     <string name="error_empty_credentials">Lūdzu, ievadiet lietotājvārdu un paroli.</string>
@@ -37,21 +42,24 @@
     <string name="error_login_unexpected">Pierakstīšanās neizdevās neparedzētas kļūdas dēļ (%1$s). Lūdzu, mēģiniet vēlreiz.</string>
     <string name="sync_contacts">Kontakti</string>
     <string name="sync_calendar">Kalendārs</string>
-    <string name="calendar_timeframe_title">Kalendāra sinhronizācijas diapazons</string>
-    <string name="calendar_timeframe_past_title">Pagātnes notikumi</string>
-    <string name="calendar_timeframe_future_title">Nākotnes notikumi</string>
+    <string name="calendar_timeframe_title">Kalendāra sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADjas diapazons</string>
+    <string name="calendar_timeframe_past_title">Pa\u00ADgāt\u00ADnes no\u00ADti\u00ADku\u00ADmi</string>
+    <string name="calendar_timeframe_future_title">Nā\u00ADkot\u00ADnes no\u00ADti\u00ADku\u00ADmi</string>
     <string name="exclude_external_calendars_title">Izslēgt ārējos kalendārus</string>
     <string name="exclude_external_calendars_summary">Izlaist abonētos/importētos kalendārus (piem., no Google)</string>
     <string name="label_expand">Izvērst</string>
-    <string name="label_display_name">Parādāmais vārds</string>
+    <string name="label_collapse">Sakļaut</string>
+    <string name="label_state_expanded">Izvērsts</string>
+    <string name="label_state_collapsed">Sakļauts</string>
+    <string name="label_display_name">Pa\u00ADrā\u00ADdā\u00ADmais vārds</string>
     <string name="label_fallback_full_sync">Rezerves pilna sinhronizācija</string>
     <string name="label_notify_on_failure">Paziņot par kļūmēm</string>
-    <string name="label_notify_in_progress">Rādīt paziņojumu sinhronizācijas laikā</string>
+    <string name="label_notify_in_progress">Rādīt paziņojumu sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADjas laikā</string>
     <string name="btn_sync_contacts">Sinhronizēt kontaktus</string>
     <string name="label_include_external_calendars">Iekļaut ārējos kalendārus</string>
     <string name="label_poll_attendee_status">Aptaujāt dalībnieku statusu</string>
     <string name="label_send_email_invites">Sūtīt e-pasta ielūgumus</string>
-    <string name="label_send_email_updates">Sūtīt e-pasta atjauninājumus</string>
+    <string name="label_send_email_updates">Sūtīt e-pasta at\u00ADjau\u00ADni\u00ADnā\u00ADju\u00ADmus</string>
     <string name="label_send_email_cancellations">Sūtīt e-pasta atcelšanas</string>
     <string name="label_invite_subject_include_title">Iekļaut pasākuma nosaukumu ielūguma tēmā</string>
     <string name="btn_sync_calendar">Sinhronizēt kalendāru</string>
@@ -76,7 +84,7 @@
     </plurals>
     <string name="label_background_sync_title">Fona sinhronizācija nedarbojas?</string>
     <string name="btn_open_battery_settings">Atvērt akumulatora iestatījumus</string>
-    <string name="btn_view_sync_logs">Skatīt sinhronizācijas žurnālus</string>
+    <string name="btn_view_sync_logs">Skatīt sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADjas žurnālus</string>
     <string name="label_verbose_logging_title">Detalizēta žurnalēšana</string>
     <string name="label_file_logging_title">Saglabāt žurnālus failā</string>
     <string name="label_timezone_updates_title">Atjaunināt laika joslas tiešsaistē</string>
@@ -90,14 +98,13 @@
     <string name="send_report_chooser_title">Sūtīt ziņojumu</string>
     <string name="toast_send_report_failed">Nevarēja atvērt e-pasta lietotni: %s</string>
     <string name="title_sync_logs">Žurnāli</string>
-    <string name="btn_auto_scroll">Automātiskā ritināšana</string>
+    <string name="btn_auto_scroll">Au\u00ADto\u00ADmā\u00ADtis\u00ADkā ri\u00ADti\u00ADnā\u00ADša\u00ADna</string>
     <string name="btn_sign_in_with_proton">Pierakstīties ar Proton</string>
     <string name="label_authentication_required">Nepieciešama autentifikācija</string>
     <string name="label_syncing_status">Sinhronizē: %s</string>
     <string name="label_sync_disabled">Sinhronizācija atspējota</string>
     <string name="label_never">Nekad</string>
     <string name="label_off">Izslēgts</string>
-    <string name="label_all">Visi</string>
     <string name="label_manual_only">Tikai manuāli</string>
     <string name="label_sync_mode_all">Visi notikumi</string>
     <string name="label_sync_mode_custom">Pielāgots diapazons</string>
@@ -105,6 +112,7 @@
     <string name="dialog_message_display_name">Izvēlieties jaunu parādāmo vārdu šim kontam. To izmanto sadaļā Iestatījumi → Pārvaldīt kontus un kā kontaktu apakšvirsrakstu „Konts“.</string>
     <string name="dialog_hint_display_name">Parādāmais vārds</string>
     <string name="toast_display_name_blank">Parādāmais vārds nedrīkst būt tukšs.</string>
+    <string name="error_display_name_colon">Parādāmais vārds nedrīkst saturēt kolu (:).</string>
     <string name="toast_display_name_taken">Konts ar nosaukumu \"%s\" jau pastāv.</string>
     <string name="toast_display_name_renamed">Parādāmais vārds atjaunināts uz \"%s\".</string>
     <string name="toast_display_name_failed">Neizdevās atjaunināt parādāmo vārdu. Lūdzu, mēģiniet vēlreiz.</string>
@@ -117,8 +125,8 @@
     <string name="dialog_label_sync_reason">Iemesls: %s</string>
     <string name="dialog_title_past_events">Pagātnes notikumi</string>
     <string name="dialog_title_future_events">Nākotnes notikumi</string>
-    <string name="dialog_title_contacts_fallback">Kontaktu rezerves pilna sinhronizācija</string>
-    <string name="dialog_title_calendar_fallback">Kalendāra rezerves pilna sinhronizācija</string>
+    <string name="dialog_title_contacts_fallback">Kon\u00ADtak\u00ADtu rezerves pilna sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADja</string>
+    <string name="dialog_title_calendar_fallback">Ka\u00ADlen\u00ADdā\u00ADra rezerves pilna sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADja</string>
     <string name="dialog_title_remove_account">Noņemt kontu</string>
     <string name="dialog_message_remove_account">Noņemt %s?\n\nVisi sinhronizētie kontakti un kalendāra notikumi tiks dzēsti no šīs ierīces.</string>
     <string name="dialog_title_full_resync">Pilna atkārtota sinhronizācija (%s)</string>
@@ -127,9 +135,8 @@
     <string name="btn_local_to_remote">Lokālais → Attālais</string>
     <string name="btn_ok">Labi</string>
     <string name="btn_cancel">Atcelt</string>
-    <string name="dialog_message_enter_value">Ievadiet vērtību %s:</string>
-    <string name="label_days">dienas</string>
-    <string name="label_minutes">minūtes</string>
+    <string name="dialog_message_enter_days">Ievadiet dienu skaitu:</string>
+    <string name="hint_custom_days">piem., %1$d</string>
     <string name="toast_contacts_sync_started">Kontaktu sinhronizācija sākta</string>
     <string name="toast_calendar_sync_started">Kalendāra sinhronizācija sākta</string>
     <string name="toast_sync_started">Sinhronizācija sākta</string>
@@ -156,6 +163,11 @@
         <item quantity="zero">%d minūtes</item>
         <item quantity="one">%d minūte</item>
         <item quantity="other">%d minūtes</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="zero">%d stundas</item>
+        <item quantity="one">%d stunda</item>
+        <item quantity="other">%d stundas</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Sinhronizācijas kļūmes</string>
@@ -215,12 +227,14 @@
     <string name="error_captcha_cancelled">Verifikācija atcelta</string>
     <string name="toast_logs_copied">Žurnāli nokopēti starpliktuvē</string>
     <string name="toast_export_failed">Eksportēšana neizdevās: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Šajā tālrunī nav lietotnes, ar kuru izvēlēties failu vai mapi. Android iestatījumos iespējojiet lietotni Faili un pēc tam mēģiniet vēlreiz.</string>
     <string name="error_log_share_restart">Android joprojām glabā vecu ierakstu par šo lietotni, tāpēc atkļūdošanas žurnālu nevar kopīgot. Restartējiet tālruni un pēc tam mēģiniet vēlreiz.</string>
     <string name="toast_log_saved">Žurnāls saglabāts</string>
     <string name="toast_save_failed">Neizdevās saglabāt: %s</string>
     <string name="label_export_logs_chooser">Eksportēt žurnālus</string>
     <string name="label_language">Valoda</string>
-    <string name="label_language_auto">Automātiski (sistēmas noklusējums)</string>
+    <string name="label_language_auto">Au\u00ADto\u00ADmā\u00ADtis\u00ADki (sistēmas no\u00ADklu\u00ADsē\u00ADjums)</string>
     <string name="label_subscription">Abonements</string>
     <string name="label_subscription_none">Sinhronizācija ir izslēgta. Bez maksas 7 dienas, pēc tam sāksies norēķini, ja neatcelsiet.</string>
     <plurals name="label_subscription_trial_days">
@@ -297,7 +311,7 @@
     <string name="info_sync_calendar_body">Kad ieslēgts, jūsu Proton kalendāri sinhronizējas Android kalendārā, tāpēc notikumi parādās Google Calendar, Samsung Calendar un jebkurā citā kalendāra lietotnē. Divvirzienu: tālrunī veiktās izmaiņas tiek augšupielādētas atpakaļ uz Proton visiem kalendāriem, kurus varat rediģēt, arī tiem, ko citi koplieto ar jums.</string>
     <string name="info_include_external_calendars_body">Proton var saturēt abonētus kalendārus (piem., ārēju ICS plūsmu) un svētku kalendārus. Tie ir tikai lasāmi Proton pusē. Kad izslēgts, lietotne tos izlaiž un sinhronizē tikai jūsu pašu rediģējamos kalendārus. Ieslēdziet, ja vēlaties, lai arī šie tikai lasāmie kalendāri tiktu atspoguļoti jūsu tālrunī.</string>
     <string name="info_sync_mode_body">„Visi notikumi“ sinhronizē visu jūsu kalendāra vēsturi un visus turpmākos notikumus, vislabāk, ja vēlaties visu savā tālrunī (liela kalendāra pirmā sinhronizācija var aizņemt vairākas minūtes). „Pielāgots diapazons“ saglabā lielus kalendārus ātrus, sinhronizējot tikai dienu logu ap šodienu: to notikumi ārpus loga netiek lejupielādēti, un šajā tālrunī jau esošie notikumi paliek, ja vien to kalendāram nav ieslēgts iestatījums „Noņemt vecākos notikumus no šī tālruņa“. Mazie kalendāri vienmēr tiek sinhronizēti pilnībā.</string>
-    <string name="label_trim_old_events">Noņemt vecākos notikumus no šī tālruņa</string>
+    <string name="label_trim_old_events">No\u00ADņemt ve\u00ADcā\u00ADkos no\u00ADti\u00ADku\u00ADmus no šī tāl\u00ADru\u00ADņa</string>
     <string name="info_trim_old_events_body">Jūsu izvēlēto kalendāru notikumi, kas beidzās vairāk nekā dienu pirms jūsu diapazona sākuma, tiek noņemti no šī tālruņa nākamajā sinhronizācijā, bet vēlākie, kad tie kļūs tikpat veci. Tie paliek jūsu Proton kontā, un tur nekas netiek dzēsts. Jūsu pašu kalendāru dublējumi tiek veidoti no Proton datiem, tāpēc šie notikumi tajos joprojām ir; abonētie kalendāri un svētku kalendāri netiek dublēti. Atkārtots notikums paliek ar visiem saviem iepriekšējiem datumiem, kamēr tas turpinās jūsu diapazonā vai tam nav beigu datuma, jo tālrunis glabā atkārtotu notikumu kā vienu ierakstu. Paliek arī notikumi ar izmaiņām, kas vēl nav nosūtītas uz Proton, un notikumi, kas ir izveidoti vai pēdējoreiz mainīti pēdējo 7 dienu laikā, spriežot pēc šajā tālrunī esošās versijas, nevis pēc tā, kad tālrunis to lejupielādēja. Var izvēlēties tikai kalendārus, kas ir pārāk lieli, lai tos sinhronizētu pilnībā, un notikumi pēc jūsu diapazona nekad netiek noņemti. Lai atgūtu noņemtos notikumus, izvēlieties garāku diapazonu vai „Visi notikumi“.</string>
     <string name="trim_dialog_title">Noņemt vecākos notikumus no šī tālruņa</string>
     <string name="trim_dialog_intro">Izvēlieties kalendārus, kurus vēlaties sakārtot. Notikumi, kas beidzās pirms %1$s, tiek noņemti no šī tālruņa nākamajā sinhronizācijā, bet vēlākie, kad tie kļūs tikpat veci. Tie paliek jūsu Proton kontā. Atkārtots notikums, kas turpinās pēc šī datuma, paliek ar visiem saviem datumiem.</string>
@@ -314,9 +328,9 @@
     <string name="trim_no_large_calendars">Neviens šī konta kalendārs nav pietiekami liels. Mazie kalendāri tiek sinhronizēti pilnībā un saglabā visus notikumus.</string>
     <string name="trim_external_off_note">Svētku kalendāri un abonētie kalendāri netiek sinhronizēti, kamēr iestatījums „Iekļaut ārējos kalendārus“ ir izslēgts, tāpēc tie sarakstā netiek rādīti un no tiem nekas netiek noņemts.</string>
     <plurals name="trim_value_on">
-        <item quantity="zero">Ieslēgts %1$d kalendāriem</item>
-        <item quantity="one">Ieslēgts %1$d kalendāram</item>
-        <item quantity="other">Ieslēgts %1$d kalendāriem</item>
+        <item quantity="zero">Ieslēgts %1$d ka\u00ADlen\u00ADdā\u00ADriem</item>
+        <item quantity="one">Ieslēgts %1$d ka\u00ADlen\u00ADdā\u00ADram</item>
+        <item quantity="other">Ieslēgts %1$d ka\u00ADlen\u00ADdā\u00ADriem</item>
     </plurals>
     <string name="trim_dialog_save">Saglabāt</string>
     <string name="trim_read_failed">Neizdevās nolasīt šī tālruņa kalendārus, tāpēc nekas netika mainīts.</string>
@@ -466,7 +480,8 @@
     <string name="backup_run_now">Dublēt tagad</string>
     <string name="backup_running">Dublē…</string>
     <string name="backup_last_never">Vēl nav neviena dublējuma.</string>
-    <string name="backup_last_run">Pēdējais dublējums: %1$s, %2$s</string>
+    <string name="backup_last_run">Pēdējais dublējums: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Pēdējais dublējums: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Plānotā dublēšana izlaista %1$s: Android automātiskā sinhronizācija ir izslēgta</string>
     <string name="backup_decrypt_action">Atšifrēt dublējumu…</string>
     <string name="backup_decrypt_body">Izvēlieties šifrētu dublējuma failu (.gpg) un ievadiet tā paroli. Saturs tiks saglabāts atšifrēts jūsu dublējumu mapē.</string>
@@ -493,6 +508,16 @@
     </plurals>
     <string name="backup_result_skipped">Izlaists: avots neatgrieza datus, tāpēc tika paturēts pēdējais labais dublējums.</string>
     <string name="backup_result_failed">Dublēšana neizdevās: %1$s</string>
+    <string name="backup_result_failed_because">Dublēšana neizdevās. %1$s</string>
+    <string name="backup_failure_no_accounts">Nav pievienots neviens Proton konts.</string>
+    <string name="backup_failure_nothing_selected">Nav izvēlēti ne kalendāri, ne kontakti.</string>
+    <string name="backup_failure_nothing_read">No Proton neizdevās neko nolasīt. Pārbaudiet sinhronizācijas žurnālus un pēc tam mēģiniet vēlreiz.</string>
+    <string name="backup_failure_nothing_found">Nebija nekā, ko dublēt.</string>
+    <string name="backup_failure_nothing_saved">Netika saglabāts neviens kalendārs vai kontakts.</string>
+    <string name="backup_failure_no_passphrase">Šifrēšana ir ieslēgta, bet parole nav iestatīta.</string>
+    <string name="backup_failure_passphrase_unreadable">Šis tālrunis vairs nevar nolasīt jūsu dublējuma paroli. Iestatiet to vēlreiz.</string>
+    <string name="backup_failure_write_failed">To neizdevās saglabāt dublējumu mapē.</string>
+    <string name="backup_failure_timeout">Tas aizņēma pārāk ilgu laiku.</string>
     <string name="backup_result_folder_lost">Dublējumu mape vairs nav pieejama.</string>
     <string name="backup_notif_success_title">Dublēšana pabeigta</string>
     <string name="backup_notif_skipped_title">Dublēšana izlaista</string>
@@ -524,8 +549,8 @@
         <item quantity="one">%1$d kalendāra notikuma vairs nav pakalpojumā Proton (%2$s). Lai aizsargātu jūsu datus, tas VĒL nav izdzēsts no šī tālruņa. Vai dzēst to arī šeit vai paturēt tālrunī?</item>
         <item quantity="other">%1$d kalendāra notikumu vairs nav pakalpojumā Proton (%2$s). Lai aizsargātu jūsu datus, tie VĒL nav izdzēsti no šī tālruņa. Vai dzēst tos arī šeit vai paturēt tālrunī?</item>
     </plurals>
-    <string name="remote_deletion_delete">Dzēst no tālruņa</string>
-    <string name="remote_deletion_keep">Paturēt tālrunī</string>
+    <string name="remote_deletion_delete">Dzēst no tāl\u00ADru\u00ADņa</string>
+    <string name="remote_deletion_keep">Pa\u00ADtu\u00ADrēt tālrunī</string>
     <!-- Redesigned settings UI: sections, hero, tiles, sign-in, empty state -->
     <string name="sfp_group_account">Konts</string>
     <string name="sfp_group_contacts">Kontakti</string>
@@ -536,15 +561,15 @@
     <string name="sfp_group_email_attendees">E-pasts dalībniekiem</string>
     <string name="sfp_section_accounts">Konti</string>
     <string name="sfp_section_app">Lietotne un dati</string>
-    <string name="sfp_hero_ok">Viss sinhronizēts</string>
-    <string name="sfp_hero_warn">Sinhronizācijai nepieciešama uzmanība</string>
+    <string name="sfp_hero_ok">Viss sin\u00ADhro\u00ADni\u00ADzēts</string>
+    <string name="sfp_hero_warn">Sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADjai ne\u00ADpie\u00ADcie\u00ADša\u00ADma uzmanība</string>
     <string name="sfp_hero_subtitle_ok">Visi iespējotie konti ir atjaunināti</string>
     <string name="sfp_hero_subtitle_warn">Vienam vai vairākiem kontiem nepieciešama sinhronizācija vai pierakstīšanās</string>
     <string name="sfp_sync_all_now">Sinhronizēt visu tagad</string>
     <string name="sfp_auto_sync_off">Android automātiskā sinhronizācija ir izslēgta: konti tiek sinhronizēti tikai ar pogu Sinhronizēt</string>
-    <string name="sfp_tile_logs">Sinhronizācijas žurnāls</string>
-    <string name="sfp_tile_backup">Dublējums</string>
-    <string name="sfp_tile_battery">Akumulators</string>
+    <string name="sfp_tile_logs">Sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADjas žurnāls</string>
+    <string name="sfp_tile_backup">Dub\u00ADlē\u00ADjums</string>
+    <string name="sfp_tile_battery">Aku\u00ADmu\u00ADla\u00ADtors</string>
     <string name="sfp_stat_contacts">kontakti</string>
     <string name="sfp_stat_events">notikumi</string>
     <string name="sfp_login_title">Pierakstīties Proton</string>
@@ -572,6 +597,7 @@
     <string name="notification_contacts_rejected_summary">Šos jaunos kontaktus kontā %1$s neizdevās saglabāt Proton. Pagaidām tie ir tikai šajā tālrunī:</string>
     <string name="notification_contacts_rejected_unnamed">(bez vārda)</string>
     <string name="notification_contacts_rejected_local_reason">to neizdevās sagatavot augšupielādei šajā tālrunī</string>
+    <string name="notification_events_rejected_date">Proton Calendar pieņem tikai notikumus, kas sākas no 1970. līdz 2037. gadam. Šis notikums paliek šajā tālrunī bez izmaiņām; mainiet tā sākuma datumu, lai to sinhronizētu.</string>
     <string name="notification_events_rejected_guests_create">viesus var uzaicināt tikai jums piederošos kalendāros. Notikums palika tikai šajā tālrunī; noņemiet viesus vai pārvietojiet to uz kādu no saviem kalendāriem, lai to sinhronizētu.</string>
     <string name="notification_events_rejected_guests_update">notikumus ar viesiem var mainīt tikai šī koplietotā kalendāra īpašnieks, tāpēc šīs izmaiņas netika saglabātas Proton.</string>
     <string name="notification_events_rejected_delete">šis konts nevar to izdzēst Proton, tāpēc nākamajā sinhronizācijā tas atgriezīsies šajā tālrunī.</string>
@@ -584,8 +610,18 @@
     <string name="notification_contacts_too_large_missing">nav šajā tālrunī</string>
     <string name="notification_contacts_delete_refused_title">Dažus kontaktus neizdevās izdzēst no Proton</string>
     <string name="notification_contacts_delete_refused_summary">Šie kontakti kontā %1$s tika izdzēsti šajā tālrunī, bet Proton atteicās tos izdzēst. Tie joprojām pastāv Proton un jūsu citās ierīcēs:</string>
+    <string name="notification_contacts_remove_failed_title">Dažus kontaktus neizdevās noņemt no šī tālruņa</string>
+    <string name="notification_contacts_remove_failed_summary">Šie kontakti kontā %1$s vairs nav Proton, bet šis tālrunis tos nevarēja noņemt:</string>
     <string name="notification_events_delete_refused_title">Dažus notikumus neizdevās izdzēst no Proton</string>
     <string name="notification_events_delete_refused_summary">Šie notikumi kontā %1$s tika izdzēsti šajā tālrunī, bet Proton atteicās tos izdzēst. Tie joprojām pastāv Proton un jūsu citās ierīcēs:</string>
+    <string name="notification_events_download_failed_title">Dažus notikumus neizdevās lejupielādēt</string>
+    <string name="notification_events_download_failed_summary">Dažus notikumus šajos kalendāros kontā %1$s neizdevās lejupielādēt, tāpēc šajā tālrunī to nav vai tiem ir vecāka versija. Tie joprojām pastāv Proton un jūsu citās ierīcēs:</string>
+    <string name="notification_events_remove_failed_title">Dažus notikumus neizdevās noņemt no šī tālruņa</string>
+    <string name="notification_events_remove_failed_summary">Šie notikumi kontā %1$s vairs nav Proton, bet šis tālrunis tos nevarēja noņemt:</string>
+    <string name="notification_contacts_edit_refused_title">Dažas kontaktu izmaiņas neizdevās saglabāt Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Šie kontakti kontā %1$s tika mainīti šajā tālrunī, bet izmaiņas neizdevās saglabāt Proton, tāpēc Proton un jūsu citās ierīcēs joprojām ir iepriekšējā versija. Šis tālrunis mēģina vēlreiz katrā sinhronizācijā:</string>
+    <string name="notification_events_upload_refused_title">Dažas notikumu izmaiņas neizdevās saglabāt Proton</string>
+    <string name="notification_events_upload_refused_summary">Šie notikumi kontā %1$s tika izveidoti vai mainīti šajā tālrunī, bet izmaiņas neizdevās saglabāt Proton, tāpēc Proton un jūsu citās ierīcēs šo izmaiņu nav. Šis tālrunis mēģina vēlreiz katrā sinhronizācijā:</string>
     <string name="notification_conflict_title">Notikums mainīts divās vietās</string>
     <string name="notification_conflict_body">“%1$s” tika rediģēts šajā tālrunī un Proton Calendar. Kuru versiju vēlaties saglabāt?</string>
     <string name="notification_conflict_body_shared">“%1$s” tika rediģēts šajā tālrunī, un lietotājs %2$s to rediģēja Proton Calendar. Saglabājot savu versiju, tiks aizstāta viņa versija.</string>
@@ -611,18 +647,18 @@
     <string name="toast_log_too_large_to_copy">Žurnāls ir pārāk liels, lai to kopētu. Tā vietā izmantojiet Kopīgot vai Saglabāt.</string>
     <string name="label_log_filter_title">Sync vai Visi</string>
     <string name="info_log_filter_body">Nosaka, kuras rindas tiek rādītas šajā ekrānā. Sync rāda, ko paveica sinhronizācija, kā arī visus brīdinājumus un kļūdas. Visi pievieno tehniskās detaļas: atslēgas, pieteikšanos, tīklu un kalendāra iekšējo darbību.\n\nTas maina tikai redzamo. Lietotne jebkurā gadījumā reģistrē visu, un Kopēt, Saglabāt un Kopīgot vienmēr nosūta pilnu atkļūdošanas žurnālu.</string>
-    <string name="label_contact_filters">Kuras kontaktpersonas sinhronizējas</string>
+    <string name="label_contact_filters">Kuras kon\u00ADtakt\u00ADper\u00ADso\u00ADnas sin\u00ADhro\u00ADni\u00ADzē\u00ADjas</string>
     <string name="title_contact_filters">Kontaktu filtri</string>
     <string name="info_contact_filters_body">Proton izveido kontaktpersonu ikvienam, ar ko apmaināties e-pastiem, tāpēc tālrunis piepildās ar ierakstiem, ko nekad neesat pievienojis. Noteikumi izlemj, kuras kontaktpersonas nonāk šajā tālrunī. Tie tiek pārbaudīti pēc kārtas un izšķir pirmais atbilstošais, tāpēc secībai ir nozīme. To, ko neskar neviens noteikums, apstrādā iestatījums saraksta beigās. Kontaktpersonas nekad netiek dzēstas no jūsu Proton konta: noteikums tikai neļauj tās kopēt uz šejieni, un pirms kaut kā noņemšanas no tālruņa vienmēr tiek jautāts.</string>
-    <string name="contact_filters_value_all">Visas kontaktpersonas</string>
+    <string name="contact_filters_value_all">Visas kon\u00ADtakt\u00ADper\u00ADso\u00ADnas</string>
     <string name="contact_filters_value_filtered">Filtrēts</string>
     <string name="contact_filters_empty_title">Vēl nav noteikumu</string>
     <string name="contact_filters_empty_body">Visas šī Proton konta kontaktpersonas sinhronizējas ar jūsu tālruni. Pievienojiet noteikumu, lai to mainītu.</string>
-    <string name="contact_filters_add">Pievienot noteikumu</string>
-    <string name="contact_filters_templates">Izmantot veidni</string>
+    <string name="contact_filters_add">Pie\u00ADvie\u00ADnot no\u00ADtei\u00ADku\u00ADmu</string>
+    <string name="contact_filters_templates">Iz\u00ADman\u00ADtot veidni</string>
     <string name="contact_filters_fallthrough">Viss pārējais</string>
-    <string name="contact_filters_action_sync">Sinhronizēt</string>
-    <string name="contact_filters_action_exclude">Nesinhronizēt</string>
+    <string name="contact_filters_action_sync">Sin\u00ADhro\u00ADni\u00ADzēt</string>
+    <string name="contact_filters_action_exclude">Ne\u00ADsin\u00ADhro\u00ADni\u00ADzēt</string>
     <string name="contact_filters_direction_download">No Proton</string>
     <string name="contact_filters_direction_upload">Uz Proton</string>
     <string name="contact_filters_direction_both">Abos virzienos</string>
@@ -630,7 +666,7 @@
     <string name="contact_filters_move_down">Pārvietot lejup</string>
     <string name="contact_filters_delete">Dzēst</string>
     <string name="contact_filters_saved">Noteikumi saglabāti. Tie stāsies spēkā nākamajā sinhronizācijā.</string>
-    <string name="contact_filter_removal_title">Kontaktpersonu noteikumi noņemtu kontaktpersonas</string>
+    <string name="contact_filter_removal_title">Kon\u00ADtakt\u00ADper\u00ADso\u00ADnu noteikumi noņemtu kon\u00ADtakt\u00ADper\u00ADso\u00ADnas</string>
     <plurals name="contact_filter_removal_body">
         <item quantity="zero">Jūsu kontaktpersonu noteikumi vairs neatbilst %1$d kontaktpersonām šajā tālrunī (%2$s). Tās joprojām ir jūsu Proton kontā un tur netiks dzēstas. Noņemt tās no šī tālruņa vai paturēt?</item>
         <item quantity="one">Jūsu kontaktpersonu noteikumi vairs neatbilst %1$d kontaktpersonai šajā tālrunī (%2$s). Tā joprojām ir jūsu Proton kontā un tur netiks dzēsta. Noņemt to no šī tālruņa vai paturēt?</item>
@@ -641,13 +677,13 @@
     <string name="contact_filter_kept_row">Paturēti šajā tālrunī</string>
     <string name="contact_filter_kept_body">Šīm kontaktpersonām izvēlējāties Paturēt tālrunī, tāpēc tās paliek šajā tālrunī un joprojām tiek sinhronizētas, lai gan jūsu kontaktpersonu noteikumi tām vairs neatbilst. Jūsu Proton kontā tās ir jebkurā gadījumā. Izvēlieties Jautāt vēlreiz, un nākamā sinhronizācija vēlreiz jautās, vai tās noņemt no šī tālruņa.</string>
     <string name="contact_filter_kept_ask_again">Jautāt vēlreiz</string>
-    <string name="contact_filter_tpl_auto_created">Kontaktpersonas, ko Proton izveidoja automātiski</string>
+    <string name="contact_filter_tpl_auto_created">Kon\u00ADtakt\u00ADper\u00ADso\u00ADnas, ko Proton izveidoja automātiski</string>
     <string name="contact_filter_tpl_auto_created_desc">Izslēdz kontaktpersonas, kurām ir tikai attēlojamais vārds un e-pasta adrese, bez vārda vai uzvārda. Tieši tāda ir kontaktpersona, ko Proton izveido no e-pasta.</string>
-    <string name="contact_filter_tpl_only_email">Kontaktpersonas tikai ar e-pasta adresi</string>
+    <string name="contact_filter_tpl_only_email">Kon\u00ADtakt\u00ADper\u00ADso\u00ADnas tikai ar e-pasta adresi</string>
     <string name="contact_filter_tpl_only_email_desc">Izslēdz kontaktpersonas, kurām nav nekā cita kā e-pasta adrese, pat ne vārda.</string>
-    <string name="contact_filter_tpl_name_and_email">Kontaktpersonas tikai ar vārdu un e-pastu</string>
+    <string name="contact_filter_tpl_name_and_email">Kon\u00ADtakt\u00ADper\u00ADso\u00ADnas tikai ar vārdu un e-pastu</string>
     <string name="contact_filter_tpl_name_and_email_desc">Izslēdz kontaktpersonas bez tālruņa numura, adreses vai citām ziņām. Tas skar arī jūsu pašu ievadītās kontaktpersonas, tāpēc pārbaudiet priekšskatījumu.</string>
-    <string name="contact_filter_tpl_in_any_group">Sinhronizēt tikai kontaktpersonas, kas ir grupā</string>
+    <string name="contact_filter_tpl_in_any_group">Sinhronizēt tikai kon\u00ADtakt\u00ADper\u00ADso\u00ADnas, kas ir grupā</string>
     <string name="contact_filter_tpl_in_any_group_desc">Sinhronizē kontaktpersonas, kas pieder vismaz vienai Proton grupai, un pārējo iestata uz nesinhronizēšanu.</string>
     <string name="contact_filter_edit_name">Noteikuma nosaukums</string>
     <string name="contact_filter_edit_action">Šis noteikums</string>
@@ -656,8 +692,8 @@
     <string name="contact_filter_match_all">Visi nosacījumi</string>
     <string name="contact_filter_match_any">Jebkurš nosacījums</string>
     <string name="contact_filter_add_condition">Pievienot nosacījumu</string>
-    <string name="contact_filter_preview">Pārbaudīt noteikumus</string>
-    <string name="contact_filter_save">Saglabāt</string>
+    <string name="contact_filter_preview">Pār\u00ADbau\u00ADdīt no\u00ADtei\u00ADku\u00ADmus</string>
+    <string name="contact_filter_save">Sa\u00ADgla\u00ADbāt</string>
     <string name="contact_filter_edit_title_new">Jauns noteikums</string>
     <string name="contact_filter_edit_title">Rediģēt noteikumu</string>
     <string name="contact_filter_condition_field">Lauks</string>
@@ -768,7 +804,7 @@
     <string name="filter_op_count_lte">skaits nepārsniedz</string>
     <string name="filter_op_only">ir tikai</string>
     <string name="filter_op_exactly">ir tieši</string>
-    <string name="label_name_mode">Kontakti tikai ar attēlojamo vārdu</string>
+    <string name="label_name_mode">Kon\u00ADtak\u00ADti tikai ar at\u00ADtē\u00ADlo\u00ADja\u00ADmo vārdu</string>
     <string name="name_mode_title">Kontakti tikai ar attēlojamo vārdu</string>
     <string name="name_mode_info">Proton izveido kontaktu katram, ar kuru sarakstāties pa e-pastu, un tiem ir tikai attēlojamais vārds un nekas vairāk. Android neglabā vārdu, ko nevar papildināt, tāpēc tas vārdu izdala no attēlojamā vārda: adrese app@example.com kļūst par vārdu app@example un uzvārdu com, un tālrunī pēc tam redzams vārds app@example com, kur punkts ir pārvērsts par atstarpi.\n\nJa lauku izvēlaties pats, Android nav ko izdomāt. Tas skar tikai tos kontaktus, kuriem Proton nav ne vārda, ne uzvārda, un Proton pusē nekas netiek mainīts.</string>
     <string name="name_mode_android">Ļaut Android izlemt</string>
@@ -826,13 +862,44 @@
     <string name="setup_choose_save">Sākt sinhronizāciju</string>
     <string name="setup_choose_none">Ne tagad</string>
     <string name="setup_choose_saved_inactive">Saglabāts. Sinhronizācija sāksies, tiklīdz būs aktīvs abonements.</string>
-    <string name="sfp_hero_nothing_enabled">Vēl nekas netiek sinhronizēts</string>
+    <string name="sfp_hero_nothing_enabled">Vēl nekas netiek sin\u00ADhro\u00ADni\u00ADzēts</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Izvēlieties kontaktus, kalendāru vai abus kontā zemāk</string>
-    <string name="sfp_hero_awaiting_first_sync">Gaida pirmo sinhronizāciju</string>
+    <string name="sfp_hero_awaiting_first_sync">Gaida pirmo sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADju</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Šajā tālrunī vēl nekas nav kopēts</string>
-    <string name="sfp_hero_sync_off">Sinhronizācija ir izslēgta</string>
+    <string name="sfp_hero_sync_off">Sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADja ir izslēgta</string>
     <string name="sfp_hero_subtitle_sync_off">Sinhronizācija paliek izslēgta, līdz abonements būs aktīvs. Skatiet sadaļu Abonements augstāk.</string>
 
     <string name="toast_resync_skipped">Nav ko sinhronizēt: sinhronizācija ir izslēgta (%1$s)</string>
+
+    <!-- The recovery screen and its notification (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADja šajā tālrunī ir apstājusies</string>
+    <string name="recovery_notification_text">Atveriet lietotni, lai redzētu, ko varat darīt.</string>
+    <string name="recovery_text_lost">Android ir pazaudējis atslēgu, kas atver šīs lietotnes datus. Tas gadās reti, piemēram, pēc sistēmas atjaunināšanas.</string>
+    <string name="recovery_text_not_answering">Lietotne pašlaik nevar atvērt savus datus, jo Android drošā krātuve nereaģē. Restartējiet tālruni un pēc tam vēlreiz atveriet lietotni.</string>
+    <string name="recovery_text_incomplete">Lietotne nevar atvērt savus datus, jo tā nav pilnībā instalēta. Instalējiet lietotni vēlreiz no tās pašas vietas, kur to ieguvāt, bet esošo pirms tam nenoņemiet.</string>
+    <string name="recovery_not_affected">Jūsu kontakti un notikumi nav skarti. Tie joprojām ir šajā tālrunī un jūsu Proton kontā, un nekas nemainīsies, līdz izdarīsiet izvēli.</string>
+    <string name="recovery_not_affected_waiting">Jūsu kontakti un notikumi nav skarti. Tie joprojām ir šajā tālrunī, un sinhronizācija atkal darbosies, tiklīdz krātuve reaģēs.</string>
+    <string name="recovery_nothing_waiting">Šajā tālrunī nav izmaiņu, kas gaidītu nosūtīšanu uz Proton.</string>
+    <string name="recovery_not_on_proton">Izmaiņas šajā tālrunī, kas vēl nav nosūtītas uz Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Lietotne nevar noteikt, vai viss jau ir nosūtīts uz Proton.</string>
+    <string name="recovery_only_here">Daži kontakti, notikumi vai daļa to datu ir tikai šajā tālrunī un tur arī paliks.</string>
+    <string name="recovery_copy_title">Vispirms saglabājiet kopiju</string>
+    <string name="recovery_copy_text">Šajā tālrunī esošos Proton kontaktus un notikumus varat saglabāt failos, ko var importēt citās lietotnēs un pakalpojumā Proton. Tie būs vajadzīgi tikai tad, ja vēlāk kaut kā trūks. Faili nav šifrēti.</string>
+    <string name="recovery_copy_contacts">Saglabāt kontaktus</string>
+    <string name="recovery_copy_events">Saglabāt notikumus</string>
+    <string name="recovery_saving">Saglabā…</string>
+    <string name="recovery_saved">Kopija saglabāta: %1$s.</string>
+    <string name="recovery_not_saved">Neizdevās saglabāt: %1$s.</string>
+    <string name="recovery_too_large">Šis fails ir pārāk liels, lai to importētu pakalpojumā Proton. Citas lietotnes to, iespējams, pieņems.</string>
+    <string name="recovery_unfinished">Pēdējā kopija netika pabeigta, un tās failu nevar izmantot. Saglabājiet kopiju vēlreiz.</string>
+    <string name="recovery_no_permission">Lietotnei ir nepieciešama atļauja tos lasīt. To varat piešķirt Android iestatījumos, šīs lietotnes sadaļā.</string>
+    <string name="recovery_setup_title">Pie\u00ADrak\u00ADstie\u00ADties vēlreiz</string>
+    <string name="recovery_setup_text">Kad pierakstīsieties, lietotne lejupielādēs visu no Proton. Jūsu kontakti un notikumi tikmēr paliks šajā tālrunī. Dažas minūtes kontakti var būt redzami divreiz. Lietotnes iestatījumi saglabāsies.</string>
+    <string name="recovery_setup_button">Pierakstīties vēlreiz</string>
+    <string name="recovery_setup_question">Vai pierakstīties vēlreiz?</string>
+    <string name="recovery_setup_uploaded_later">Tās tiks augšupielādētas, kad pierakstīsieties.</string>
+    <string name="recovery_setup_contact_twice">Kontakts, ko mainījāt šajā tālrunī, pēc tam var būt redzams divreiz. Izdzēsiet to, kurš jums nav vajadzīgs. Kontakts, ko izdzēsāt šajā tālrunī, parādīsies atkal.</string>
+    <string name="recovery_try_again">Mēģināt vēlreiz</string>
+
     <string name="plural_rules_language">lv</string>
 </resources>

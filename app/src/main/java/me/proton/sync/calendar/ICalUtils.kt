@@ -13,12 +13,14 @@ object ICalUtils {
 
     /**
      * This app's PRODID (RFC 5545 3.7.3) on every iCalendar object it sends: the parts it uploads and the
-     * invitation .ics, and on the merged download it keeps on the phone. It names this app, its maker and
-     * its version. Backups use [me.proton.sync.backup.CalendarBackupBuilder.PRODID], which has no version.
-     * Proton's clients never branch on PRODID: Proton web's unwrap() (WebClients calendar helper.ts) drops
-     * the VCALENDAR header, PRODID included, before a stored part is parsed.
+     * invitation .ics, and on the merged download it keeps on the phone. It names this app, in the owner
+     * field too, and its version. Backups use [me.proton.sync.backup.CalendarBackupBuilder.PRODID], the
+     * same without the version. Proton's clients never branch on PRODID: Proton web's unwrap() (WebClients
+     * calendar helper.ts) drops the VCALENDAR header, PRODID included, before a stored part is parsed.
+     * Since 2.2.10 (B-057) the owner field is this app's name: from 2.0.0 to 2.2.9 it named the seller,
+     * which guests saw in every invitation file, and nothing read it.
      */
-    const val PRODID = "-//BEO//Sync for Proton ${me.proton.sync.BuildConfig.VERSION_NAME}//EN"
+    const val PRODID = "-//Sync for Proton//Sync for Proton ${me.proton.sync.BuildConfig.VERSION_NAME}//EN"
 
     /**
      * Format epoch millis as a UTC iCal timestamp: `yyyyMMdd'T'HHmmss'Z'`
@@ -271,7 +273,9 @@ object ICalUtils {
      * so nothing but the other clients depends on its form. [created] is set on a create only. An
      * occurrence's RECURRENCE-ID goes only into the signed part (sharedStructuralPart), as neither Proton
      * client writes it here (B-101). Title, description and location are already cut to Proton's limits,
-     * which apply before escaping.
+     * which apply before escaping. [extraLines] are the properties of Proton's stored part the upload does not
+     * write itself (EventCarryOver, B-011, 2.2.10: CREATED on an update, a video meeting's X-PM-CONFERENCE-URL),
+     * whole folded lines each with its CRLF, written as they are.
      */
     fun sharedEncryptedPart(
         prodIdLine: String,
@@ -280,7 +284,8 @@ object ICalUtils {
         created: String?,
         title: String,
         description: String,
-        location: String
+        location: String,
+        extraLines: String = ""
     ): String {
         val cr = "\r\n"
         return "BEGIN:VCALENDAR${cr}${prodIdLine}VERSION:2.0${cr}BEGIN:VEVENT${cr}" +
@@ -290,6 +295,7 @@ object ICalUtils {
             textProperty("SUMMARY", title) +
             (if (description.isNotEmpty()) textProperty("DESCRIPTION", description) else "") +
             (if (location.isNotEmpty()) textProperty("LOCATION", location) else "") +
+            extraLines +
             "END:VEVENT${cr}END:VCALENDAR"
     }
 
@@ -370,6 +376,10 @@ object ICalUtils {
      * own for a create, which has nothing else. [sequence] must be 0 on a create, or the parent's value
      * for a RECURRENCE-ID exception, or Gmail and Outlook drop the override as an old version
      * (RFC 5546 3.2.2.2); on an update it must climb monotonically and never fall below the parent's.
+     *
+     * [extraLines] are the properties of Proton's stored part the upload does not write itself (EventCarryOver,
+     * B-011, 2.2.10: a video meeting's X-PM-CONFERENCE-ID), whole folded lines each with its CRLF, written as they
+     * are, before SEQUENCE.
      */
     fun sharedStructuralPart(
         prodIdLine: String,
@@ -380,7 +390,8 @@ object ICalUtils {
         rruleLine: String,
         exdateLine: String,
         organizerLine: String,
-        sequence: Int
+        sequence: Int,
+        extraLines: String = ""
     ): String {
         val cr = "\r\n"
         return "BEGIN:VCALENDAR${cr}${prodIdLine}VERSION:2.0${cr}BEGIN:VEVENT${cr}" +
@@ -391,6 +402,7 @@ object ICalUtils {
             rruleLine +
             exdateLine +
             organizerLine +
+            extraLines +
             "SEQUENCE:$sequence${cr}" +
             "END:VEVENT${cr}END:VCALENDAR"
     }
@@ -402,15 +414,63 @@ object ICalUtils {
      * [timezone] the event's own zone. The three shapes are the three RFC 5545 allows and Proton accepts:
      * a DATE for an all-day occurrence, a zoned local time, or UTC.
      *
-     * Shared because two places have to agree on it exactly: the upload, which sends it, and the
-     * cancellation retry, which decides whether a queued cancellation is still about a live occurrence by
-     * rebuilding this line for each candidate row and comparing. A disagreement there is silent: the
-     * cancellation is dropped and the guest keeps a meeting that no longer exists.
+     * Shared because two places have to agree on it: the upload, which sends it, and the cancellation
+     * retry, which decides whether a guest is on the occurrence again by rebuilding this line for each
+     * candidate row and comparing ([sameOccurrence]). A disagreement there is silent: the guest is told
+     * that an occurrence they are invited to was canceled.
      */
     fun recurrenceIdLine(instanceMillis: Long, allDay: Boolean, timezone: String): String = when {
         allDay -> "RECURRENCE-ID;VALUE=DATE:${formatDate(instanceMillis)}\r\n"
         timezone != "UTC" ->
             "RECURRENCE-ID;TZID=$timezone:${formatLocalTimestamp(instanceMillis, timezone)}\r\n"
         else -> "RECURRENCE-ID:${formatTimestamp(instanceMillis)}\r\n"
+    }
+
+    /**
+     * The RECURRENCE-ID line an event mapping's recorded `cached_recurrence_id` ([cached]) stands for, ended as
+     * [recurrenceIdLine] ends one, or "" when it names no occurrence exactly (2.2.10, round 9): for the update of a single
+     * edit whose row gives none, one the download could not link to its series (no ORIGINAL_ID), whose line cannot be
+     * rebuilt from the row. Through round 9 such an update's signed card went without a RECURRENCE-ID, so did its
+     * emails, and its mapping lost the recorded one. The whole line as recorded (Proton's, as the download read it, or one
+     * an upload sent), or the bare value an older version recorded where that says the occurrence by itself: a date
+     * (VALUE=DATE) or a UTC time. A bare local time, whose zone was not recorded, and text that is no single RECURRENCE-ID
+     * value give "": the update then takes Proton's own line from the read it is built on
+     * (CalendarSyncAdapter.settleRecurrenceId, review finding R9CAL-REV-2), checked the same way here.
+     */
+    fun cachedRecurrenceIdLine(cached: String?): String {
+        val text = cached?.trim()?.takeIf { it.isNotEmpty() } ?: return ""
+        val line = if (text.uppercase().startsWith("RECURRENCE-ID")) text else when {
+            text.length == 8 -> "RECURRENCE-ID;VALUE=DATE:$text"
+            text.endsWith("Z") -> "RECURRENCE-ID:$text"
+            else -> return ""
+        }
+        val parsed = IcalPropLine.parse(line) ?: return ""
+        if (parsed.name != "RECURRENCE-ID" || IcalTimeValues.single(parsed) == null) return ""
+        return "$line\r\n"
+    }
+
+    /**
+     * Whether RECURRENCE-ID lines [a] and [b] name the same occurrence of a series: the same text, or the same date
+     * (VALUE=DATE) or the same instant with the phone's rules, in whatever zone each is written (2.2.10, review finding
+     * R9CAL-REV-3). One occurrence can be written in several: Proton's line in the series' zone, the upload's in the single
+     * edit's own, by the name Proton takes ([normalizeTimezone]: a phone in Europe/Bratislava sends Europe/Prague). A wall
+     * time that occurs twice is read as the provider expands a series (LocalTimes.toInstant). False when either is missing,
+     * or the texts differ and one of them is no line this can read.
+     */
+    fun sameOccurrence(a: String?, b: String?): Boolean {
+        val x = a?.trim().orEmpty()
+        val y = b?.trim().orEmpty()
+        if (x.isEmpty() || y.isEmpty()) return false
+        if (x == y) return true
+        val occurrence = occurrenceOf(x) ?: return false
+        return occurrence == occurrenceOf(y)
+    }
+
+    /** The occurrence RECURRENCE-ID line [line] names, a date or an instant, for [sameOccurrence]; null when that cannot be told. */
+    private fun occurrenceOf(line: String): Any? = when (val value = IcalPropLine.parse(line)?.let { IcalTimeValues.single(it) }) {
+        is IcalTimeValue.Day -> value.date
+        is IcalTimeValue.Utc -> value.instant
+        is IcalTimeValue.Zoned -> EventZones.resolve(value.tzid)?.let { LocalTimes.toInstant(value.local, it.zone.rules, providerExpands = true) }
+        is IcalTimeValue.Floating, null -> null
     }
 }

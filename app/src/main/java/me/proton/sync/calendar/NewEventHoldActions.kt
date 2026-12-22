@@ -17,6 +17,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.proton.sync.FullResyncHold
+import me.proton.sync.FullResyncRecord
+import me.proton.sync.FullResyncRuns
 import me.proton.sync.LogNames
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
@@ -48,6 +50,13 @@ import me.proton.sync.db.SyncDatabase
  * is applied by the next sync. While a full re-sync of the account's calendar is being prepared, the request waits
  * until the re-sync's own request is posted (FullResyncHold). Keep asks for nothing. Each answer is stored before that
  * request, and committed.
+ *
+ * Publish and Move release a new event, never a full re-sync's reconciliation: the stamps an open Local to Remote full
+ * re-sync put on the series' rows come off first ([stampedForResync]; 2.2.10, review finding RV-1 of the round-2 merge),
+ * Move's in its own batch, Publish's before the answer is stored, so the event goes up as any new event does, with its
+ * invitations. Kept, the stamps sent it as the re-sync's, with no emails (Move leaves what the stamp covers as it was):
+ * the event reached Proton and its guests were never invited. An answer given while that re-sync is still being prepared
+ * notes its rows, and the preparation takes the stamps off them once they are written (review finding R9CAL-REV-5).
  *
  * The answers are safe against a sync that runs meanwhile: the upload takes its snapshot of the entries before it
  * reads the dirty rows, Move writes the provider before it drops the entry, and Keep and Publish are one
@@ -184,10 +193,18 @@ internal object NewEventHoldActions {
                 ) {
                     return Result(Outcome.FAILED, "its calendar is not synced or not writable now", source)
                 }
+                // Before the answer is stored (review finding RV-1): a failure stores nothing, and the stamps of a series still
+                // waiting are inert once taken off.
+                val released = unstampForPublish(context, client, account, entry, mappedEventIds)
+                    ?: return Result(Outcome.FAILED, "the event's rows could not be read or written", source)
                 if (!NewEventHoldStore.transition(prefs, account.name, entry, entry.copy(state = State.PUBLISHED), commit = true)) {
                     return Result(Outcome.NOT_WAITING, "it changed meanwhile", source)
                 }
-                Result(Outcome.DONE, "goes to the shared calendar with the next sync; " + requestCalendarSync(context, account, requestSync), source)
+                Result(
+                    Outcome.DONE,
+                    "goes to the shared calendar with the next sync; " + releasedLine(released) + requestCalendarSync(context, account, requestSync),
+                    source
+                )
             }
             Choice.MOVE -> move(context, client, prefs, account, entry, expectedTarget, mappedCalendarIds, mappedEventIds, source, requestSync)
         }
@@ -216,6 +233,9 @@ internal object NewEventHoldActions {
         if (rows.none { it.id == entry.eventId }) {
             return gone(context, client, prefs, account, entry, null, mappedEventIds, source)
         }
+        // The rows an open Local to Remote full re-sync stamped, whose stamps come off in the batch below (review finding RV-1).
+        val released = stampedForResync(context, client, account) { rows.map { it.id } }
+            ?: return Result(Outcome.FAILED, "the event's rows could not be read", source)
         val organizers = NewEventHoldRules.movePlan(rows, source?.ownerAccount, target.ownerAccount)
         val from = entry.calendarId.toString()
         val ops = ArrayList<ContentProviderOperation>()
@@ -258,6 +278,10 @@ internal object NewEventHoldActions {
                 .withExpectedCount(0)
                 .build()
         )
+        // And in the same transaction, after the moves: the stamps of an open Local to Remote full re-sync come off the moved
+        // rows (review finding RV-1), as the sync adapter, which alone may write them. The series then goes up from its new
+        // calendar as a new event, with its invitations, not as the re-sync's: the move leaves what the stamp covers as it was.
+        ops.addAll(ResyncFingerprint.unstampOps(account, released))
         val results = try {
             client.applyBatch(ops)
         } catch (e: OperationApplicationException) {
@@ -286,10 +310,62 @@ internal object NewEventHoldActions {
         return Result(
             Outcome.DONE,
             "${rows.size} row(s) moved to calendar ${target.calendarId}${LogNames.named(target.name)}, ${organizers.size} organizer(s) " +
-                "rewritten; " + requestCalendarSync(context, account, requestSync),
+                "rewritten; " + releasedLine(released.size) + requestCalendarSync(context, account, requestSync),
             source
         )
     }
+
+    /**
+     * Of the series' rows ([ids], read only when needed; null when they could not be read), those an open Local to Remote
+     * full re-sync of [account]'s calendar stamped and that are still as it stamped them (FullResyncCalendar.stillPrepared;
+     * 2.2.10, review finding RV-1 of the round-2 merge): Move and Publish take their stamps off (ResyncFingerprint
+     * .unstampOps). Still stamped, the rows went up as the re-sync's, with no emails, also days later while a row Proton
+     * kept refusing held the record open: the new event reached Proton and its guests were never invited. Released, it goes
+     * up as any new event does, whatever record is open. Empty without such a record, with no read; null when the rows
+     * cannot be read.
+     *
+     * While a full re-sync of the calendar is being prepared, the rows are noted before the record and their stamps are read
+     * (FullResyncHold.noteReleased; review finding R9CAL-REV-5): the preparation writes its stamps some time after it
+     * started, and takes those of the noted rows off again. An answer given before them found nothing to take off, and the
+     * event went up as the re-sync's all the same.
+     */
+    private fun stampedForResync(context: Context, client: ContentProviderClient, account: Account, ids: () -> List<Long>?): List<Long>? {
+        fun open() = FullResyncRuns.open(context, account.name, FullResyncRecord.TYPE_CALENDAR, TAG)?.takeIf { it.localToRemote }
+        if (open() == null && !FullResyncHold.isPreparing(account.name, SyncConstants.AUTHORITY_CALENDAR)) return emptyList()
+        return try {
+            val rows = ids() ?: return null
+            FullResyncHold.noteReleased(account.name, rows)
+            open()?.let { FullResyncCalendar.stillPrepared(client, it, rows) } ?: emptyList()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Publish's part of [stampedForResync]: the rows Move would take ([seriesRows], the series in its calendar), their
+     * stamps taken off in one batch. How many, or null when the rows could not be read or written.
+     */
+    private fun unstampForPublish(
+        context: Context,
+        client: ContentProviderClient,
+        account: Account,
+        entry: Entry,
+        mappedEventIds: Set<Long>,
+    ): Int? {
+        val released = stampedForResync(context, client, account) { seriesRows(client, entry, mappedEventIds)?.rows?.map { it.id } }
+            ?: return null
+        if (released.isEmpty()) return 0
+        return try {
+            client.applyBatch(ResyncFingerprint.unstampOps(account, released))
+            released.size
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The answer's log line about the stamps taken off ([stampedForResync]); nothing when none was. */
+    private fun releasedLine(released: Int): String =
+        if (released == 0) "" else "$released stamp(s) of the open full re-sync taken off, so it goes up as any new event; "
 
     /**
      * The parent row of [entry] is gone or sits in another calendar ([row] as read, null when gone or not known): the
@@ -315,7 +391,11 @@ internal object NewEventHoldActions {
     /**
      * The rows Move takes along, with their ORGANIZER: the parent, its exceptions (ORIGINAL_ID), and, with a stored UID,
      * the rows of that UID without a parent that carry nothing of Proton's (a "this and following" split's clone) and
-     * their own exceptions. Only live rows of the entry's calendar. Null when the provider could not be read.
+     * their own exceptions. Only live rows of the entry's calendar. Null when the provider could not be read. A row of
+     * that UID is one whose UID the upload's plan takes for the series' (NewEventHoldRules.sameUid: compared as a new
+     * event's UID is cut, B-033, 2.2.10), read by the exact UID where that finds them all (NewEventHoldRules
+     * .exactUidFinds), else from every row of the calendar without a parent and kept by [moveRows]. Through 2.2.9 the exact
+     * UID alone was read while the plan compared UIDs cut, so Move could leave a row of the series in the shared calendar.
      */
     private fun seriesRows(client: ContentProviderClient, entry: Entry, mappedEventIds: Set<Long>): Series? {
         val where = StringBuilder(
@@ -323,12 +403,15 @@ internal object NewEventHoldActions {
                 "(${CalendarContract.Events._ID} = ? OR ${CalendarContract.Events.ORIGINAL_ID} = ?"
         )
         val args = arrayListOf(entry.calendarId.toString(), entry.eventId.toString(), entry.eventId.toString())
-        entry.uid?.takeIf { it.isNotBlank() }?.let {
+        val uid = entry.uid?.takeIf { it.isNotBlank() }
+        if (uid != null && NewEventHoldRules.exactUidFinds(uid)) {
             where.append(" OR (${CalendarContract.Events.UID_2445} = ? AND ${CalendarContract.Events.ORIGINAL_ID} IS NULL)")
-            args.add(it)
+            args.add(uid)
+        } else if (uid != null) {
+            where.append(" OR ${CalendarContract.Events.ORIGINAL_ID} IS NULL")
         }
         where.append(")")
-        val series = moveRows(client, entry, where.toString(), args, mappedEventIds) ?: return null
+        val series = moveRows(client, entry, where.toString(), args, mappedEventIds, seriesUid = uid) ?: return null
         // The exceptions of the rows found by UID, which no ORIGINAL_ID of the parent's names.
         val clones = series.filter { !it.left && it.row.id != entry.eventId && !it.exception }.map { it.row.id }
         val ofClones = if (clones.isEmpty()) emptyList<Found>() else moveRows(
@@ -353,6 +436,8 @@ internal object NewEventHoldActions {
     /**
      * The live rows of [where] ([args]) with their ORGANIZER, for [seriesRows]. A row of the parent (itself, or an
      * exception of it) always moves; any other row ([ofUidRows]: every row) only when it carries nothing of Proton's.
+     * [seriesUid]: the series' UID when the read took rows by it; another row is kept only when its UID is the series' as
+     * the plan compares them (NewEventHoldRules.sameUid, 2.2.10).
      */
     private fun moveRows(
         client: ContentProviderClient,
@@ -361,12 +446,13 @@ internal object NewEventHoldActions {
         args: List<String>,
         mappedEventIds: Set<Long>,
         ofUidRows: Boolean = false,
+        seriesUid: String? = null,
     ): List<Found>? = try {
         client.query(
             CalendarContract.Events.CONTENT_URI,
             arrayOf(
                 CalendarContract.Events._ID, CalendarContract.Events.ORGANIZER, CalendarContract.Events.ORIGINAL_ID,
-                CalendarContract.Events._SYNC_ID, CalendarContract.Events.ORIGINAL_SYNC_ID,
+                CalendarContract.Events._SYNC_ID, CalendarContract.Events.ORIGINAL_SYNC_ID, CalendarContract.Events.UID_2445,
             ),
             where, args.toTypedArray(), null
         )?.use { c ->
@@ -376,6 +462,8 @@ internal object NewEventHoldActions {
                 val id = c.getLong(0)
                 val exception = !c.isNull(2) && c.getLong(2) == entry.eventId
                 val ofParent = !ofUidRows && (id == entry.eventId || exception)
+                // A row read for its UID that the plan does not take for the series' is no row of it at all.
+                if (!ofParent && seriesUid != null && !NewEventHoldRules.sameUid(text(5), seriesUid)) continue
                 // A row matched by UID, or an exception of one, never takes an event of Proton's along.
                 val left = !ofParent && PhoneOnlyRows.isFromProton(id, text(3), text(4), mappedEventIds)
                 out.add(Found(NewEventHoldRules.MoveRow(id, text(1)), exception, left))

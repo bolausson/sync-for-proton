@@ -33,6 +33,15 @@ class AccountSessionManager @Inject constructor(
         }
     }
 
+    /**
+     * The session of [accountName] while the account is on the phone, null once it is gone (2.2.10, B-120 review): what a
+     * sync's preflight starts from, and what an unlock of its keys reads under the account's unlock lock
+     * (SyncUtils.runSyncPreflight and ensureKeysUnlocked, SignedInUnlock). [getSession] by name still answers from memory
+     * after Android's Settings removed the account, until the accounts listener drops it, and [getSession] with the
+     * Account reads a removed account back in as an empty session.
+     */
+    fun signedInSession(accountName: String): AccountSession? = if (getAccount(accountName) == null) null else getSession(accountName)
+
     fun storeSession(account: Account, session: AccountSession) {
         synchronized(writeLock) {
             sessions[account.name] = session
@@ -150,9 +159,30 @@ class AccountSessionManager @Inject constructor(
         sessions.remove(accountName)
     }
 
-    fun removeStaleAccounts(activeNames: Set<String>) {
+    /**
+     * The session [account] holds goes, in memory and in AccountManager: its tokens and id, its keys and their passphrase
+     * (2.2.10, the user's start-over, recovery.StartOver: the key that sealed them is lost, so nothing reads them any more).
+     * The account stays, with the Proton name a sign-in finds it by, and asks to sign in again, as after a session Proton
+     * ended; until then it has nothing to send a request with. Returns what could still be read of the session.
+     */
+    fun dropSession(account: Account): AccountSession = synchronized(writeLock) {
+        val held = loadFromAccountManager(account)
+        sessions.remove(account.name)
+        accountManager.peekAuthToken(account, AUTH_TOKEN_TYPE)?.let { accountManager.invalidateAuthToken(account.type, it) }
+        for (key in listOf(KEY_REFRESH_TOKEN, KEY_UID, KEY_SALT, KEY_ENC_PRIVATE_KEY, KEY_MAILBOX_PASSWORD)) {
+            accountManager.setUserData(account, key, null)
+        }
+        held
+    }
+
+    /**
+     * Drops the in-memory sessions of accounts no longer on the phone; returns their names (2.2.10: the caller drops their
+     * unlocked keys too, B-022).
+     */
+    fun removeStaleAccounts(activeNames: Set<String>): Set<String> {
         val stale = sessions.keys - activeNames
         stale.forEach { sessions.remove(it) }
+        return stale
     }
 
     fun getAccount(accountName: String): Account? {

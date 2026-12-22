@@ -24,7 +24,8 @@ import me.proton.sync.api.HumanVerification
  * name, where the account's settings card, its syncs and its backups took it for the account's own session; a
  * re-authentication backed out of at the second factor left the card saying "authentication required".) [finish] ends
  * on Proton the session the final account had stored before the final one replaced it. [abandon] lets the attempt go
- * and ends its session on Proton. A process that ends first leaves a record of the attempt ([remember]) that the app's
+ * and ends its session on Proton, and drops the keys its key reads left under the typed name where no account owns them
+ * ([forgetKeys], SignInKeyCopies). A process that ends first leaves a record of the attempt ([remember]) that the app's
  * next start ends (PendingSessionEnds). Never the final session: everything is compared by session id (uid). Two
  * sign-in screens at once each hold and end only their own attempt.
  *
@@ -43,6 +44,12 @@ internal class SignInSessions(
     private val remember: (AccountSession) -> String? = { null },
     /** Drops such a record: the attempt became an account's session, or a replaced session turned out to be the final one. */
     private val unremember: (String) -> Unit = {},
+    /**
+     * Drops the unlocked keys an abandoned attempt's key reads may have left under the name it was typed with, given that
+     * name (2.2.10, from the sign-out review): only where they are a copy no account here owns (SignInKeyCopies.drop),
+     * never an account's own keys.
+     */
+    private val forgetKeys: (String) -> Unit = {},
 ) {
     /** The record of the held attempt for the next start ([remember]). */
     private var record: String? = null
@@ -93,14 +100,21 @@ internal class SignInSessions(
     }
 
     /**
-     * The sign-in will not finish ([why], for the log): the attempt is let go and its session ended on Proton. Nothing
-     * when no attempt is held. The record stays until the end is settled, so a failed end (no network) is tried again at
-     * the next start.
+     * The sign-in will not finish ([why], for the log): the attempt is let go and its session ended on Proton, and the keys
+     * its key reads may have unlocked under the name it was typed with are dropped where they are only a copy
+     * ([forgetKeys]; 2.2.10: until then they stayed in memory until the next change of the accounts). Keys a key read still
+     * running puts in place after this go when that read ends (LoginActivity.finishLogin's cancellation,
+     * SignInKeyCopies.dropAfterCancelledReads; review finding R6-1). Nothing when no attempt is held. The record stays
+     * until the end is settled, so a failed end (no network) is tried again at the next start.
      */
     fun abandon(why: String) {
         val attempt = owner.release() ?: return
         val pending = record
         record = null
-        revoke(attempt, why, pending)
+        try {
+            revoke(attempt, why, pending)
+        } finally {
+            forgetKeys(attempt.accountName)
+        }
     }
 }

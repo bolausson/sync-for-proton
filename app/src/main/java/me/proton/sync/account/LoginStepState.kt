@@ -6,6 +6,7 @@ import me.proton.sync.api.HumanVerification
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.SessionRevoker
 import me.proton.sync.api.SrpAuthHandler
+import me.proton.sync.crypto.KeyManager
 
 /**
  * The sign-in screen's progress, kept in memory while Android recreates the screen: the second-factor step, the
@@ -45,16 +46,18 @@ internal class LoginStepState : ViewModel() {
         private set
 
     /**
-     * Sets up [signInSessions] once, over this screen's tag, the API and the app's preferences ([appContext], the
-     * application context: singletons only, nothing of a screen is kept).
+     * Sets up [signInSessions] once, over this screen's tag, the API, the app's preferences and its keys ([appContext], the
+     * application context: singletons only, nothing of a screen is kept; [keyManager], the app's, for the keys an abandoned
+     * attempt leaves under the name it was typed with, SignInKeyCopies).
      */
-    fun attach(appContext: Context, api: ProtonApiClient) {
+    fun attach(appContext: Context, api: ProtonApiClient, keyManager: KeyManager) {
         if (signInSessions != null) return
         signInSessions = SignInSessions(
             owner = signInOwner,
             revoke = { session, why, record -> PendingSessionEnds.end(appContext, api, record, session, why) },
             remember = { PendingSessionEnds.remember(appContext, it) },
             unremember = { PendingSessionEnds.forget(appContext, it) },
+            forgetKeys = { typedName -> SignInKeyCopies.drop(appContext, keyManager, typedName, finalName = null, "attempt abandoned") },
         )
     }
 
@@ -76,7 +79,7 @@ internal class LoginStepState : ViewModel() {
         HumanVerification.dropPendings(ownPendings)
         ownPendings.clear()
         // A sign-in that got past the password and never finished: the attempt is let go and its session ended on Proton
-        // (the account's own session was never touched).
+        // (the account's own session was never touched), and a copy of the keys it unlocked under the typed name dropped.
         signInSessions?.abandon("the sign-in screen closed before the sign-in finished")
     }
 }

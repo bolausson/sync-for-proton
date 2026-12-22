@@ -65,7 +65,7 @@ internal class PickedExportFile(private val remove: () -> Unit) {
         }
 
         /** The document's size column, null when its provider gives none. */
-        private fun sizeOf(resolver: ContentResolver, uri: Uri): Long? =
+        internal fun sizeOf(resolver: ContentResolver, uri: Uri): Long? =
             resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { cursor ->
                 val column = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 if (column >= 0 && cursor.moveToFirst() && !cursor.isNull(column)) cursor.getLong(column) else null

@@ -1,7 +1,6 @@
 package me.proton.sync.contacts.filter
 
 import android.accounts.Account
-import ezvcard.Ezvcard
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncUtils
 import me.proton.sync.account.AccountSessionManager
@@ -10,6 +9,7 @@ import me.proton.sync.api.exportContacts
 import me.proton.sync.api.models.ContactCard
 import me.proton.sync.api.models.ContactMeta
 import me.proton.sync.api.protonErrorSuffix
+import me.proton.sync.contacts.VCardText
 import me.proton.sync.crypto.ContactDecryptor
 import me.proton.sync.crypto.KeyManager
 import me.proton.sync.db.daos.ContactSyncDao
@@ -55,7 +55,12 @@ class ContactFilterServerPreview(
         val unreadable: Int,
         /** How many contacts had to be decrypted, so the log can show what the run actually cost. */
         val decrypted: Int,
-    )
+    ) {
+        /** The contacts only as counts, never their names (2.2.10, B-117). */
+        override fun toString(): String =
+            "Result(total=$total, synced=$synced, removedFromPhone=${removedFromPhone.size}, " +
+                "notDownloaded=${notDownloaded.size}, unreadable=$unreadable, decrypted=$decrypted)"
+    }
 
     /** Thrown when the run cannot produce a trustworthy answer; the message reaches the user. */
     class Unavailable(message: String) : Exception(message)
@@ -73,11 +78,12 @@ class ContactFilterServerPreview(
     ): Result {
         val accountName = account.name
 
-        // Address-key material is what most contact cards are encrypted to. Without this the
-        // decryption below fails for nearly every contact and the run reports them unreadable.
+        // The account's keys, as a sync unlocks them: Proton encrypts and signs contact cards with the primary user key
+        // (WebClients useSaveVCardContact.tsx; corrected in 2.2.10, review finding ACC-6: this said the address keys).
+        // Without this the decryption below fails for nearly every contact and the run reports them unreadable.
         try {
             SyncUtils.ensureKeysUnlocked(
-                account, sessionManager.getSession(account), keyManager, apiClient, TAG
+                account, sessionManager::signedInSession, keyManager, apiClient, TAG
             )
         } catch (e: Exception) {
             throw Unavailable("keys locked (${e.javaClass.simpleName})")
@@ -190,9 +196,9 @@ class ContactFilterServerPreview(
     ): RuleAction? {
         if (cards == null) return null
         return try {
-            val merged = contactDecryptor.decryptAndMergeCards(accountName, cards)
-            // The same data-URI unescape the sync and the backup apply before parsing.
-            val vCard = Ezvcard.parse(merged.replace("base64\\,", "base64,")).first() ?: return null
+            val merged = contactDecryptor.decryptAndMergeCards(accountName, meta.id, cards)
+            // Read as the sync and the backup read it.
+            val vCard = VCardText.read(merged) ?: return null
             val view = VCardContactView(
                 vCard = vCard,
                 header = header,

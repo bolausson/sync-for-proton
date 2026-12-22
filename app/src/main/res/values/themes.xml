@@ -59,12 +59,32 @@
          neither the button nor its own style sets: Material's Button plus hyphenation. Without it a word
          wider than its button is split between two letters with no mark, and not even a hyphen in the
          word is a break point. simple, TextView's own default for buttons, still breaks a label where
-         it fits word by word and hyphenates only a word that cannot fit on a line of its own. A language
-         the phone has no hyphenation patterns for still splits such a word between letters. Dialog
+         it fits word by word and hyphenates only a word that cannot fit on a line of its own. Where the
+         phone has no hyphenation patterns for the language (Android 12: Italian, Dutch, Czech, Swedish,
+         Greek, Slovak, Latvian, Lithuanian, Polish, Romanian, Finnish, Maltese), or the word has a hyphen,
+         the long words of these labels carry soft hyphens in their translations (2.2.10, B-032,
+         SoftHyphens), which act only with hyphenation on. Android spaces a soft hyphen as a letter, so a
+         button that keeps Material's letter spacing (0.089em: this style, Ghost, Danger, text and dialog
+         buttons) shows them only once a word needs them (SoftHyphenViews). Dialog
          buttons get it too: Material's alert dialog overlays set only buttonBarButtonStyle. A button
          held to one line with an ellipsis needs hyphenationFrequency none (as Segment), or Android draws
          a hyphen after the "...". -->
     <style name="Widget.SyncForProton.MaterialButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:breakStrategy">simple</item>
+        <item name="android:hyphenationFrequency">normal</item>
+    </style>
+
+    <!-- A short label that may wrap: a row's title or value, a switch's or a checkbox's label, a heading, a screen's
+         or an empty state's title (2.2.10, B-032, the owner's choice: per label, not app-wide). AppCompat's TextView
+         style keeps hyphenation off, under which a word wider than its line splits between two letters with no mark
+         (German "Synchronisierungsintervall" beside a row's value at a large font size). Here it hyphenates as the
+         buttons and the overview's tiles do (Widget.SyncForProton.MaterialButton): simple, so a label still breaks
+         between words wherever it can and hyphenates only a word that does not fit a line of its own; a label that
+         fits looks as before. Where Android has no hyphenation rules for the language, the long words of these labels
+         carry soft hyphens (SoftHyphens). Only the two line-break attributes: every other attribute still comes from
+         the view's own default style. Paragraphs, messages, user data and anything cut to one line with "..." keep
+         TextView's own (LabelHyphenationTest lists them). The section labels set the same in their own styles. -->
+    <style name="Widget.SyncForProton.Label" parent="">
         <item name="android:breakStrategy">simple</item>
         <item name="android:hyphenationFrequency">normal</item>
     </style>
@@ -179,12 +199,17 @@
         <item name="android:letterSpacing">-0.02</item>
     </style>
 
+    <!-- Used as a section label's style, so the two line-break attributes apply too: a heading hyphenates as
+         Widget.SyncForProton.Label does (2.2.10, B-032). Its 0.06em letter spacing would widen a word at each soft
+         hyphen, so these labels carry none (SoftHyphenStringsTest): they break where Android has rules. -->
     <style name="TextAppearance.SyncForProton.SectionLabel" parent="TextAppearance.MaterialComponents.Overline">
         <item name="android:textSize">@dimen/sfp_text_section_label</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">true</item>
         <item name="android:letterSpacing">0.06</item>
         <item name="android:textColor">@color/sfp_text_faint</item>
+        <item name="android:breakStrategy">simple</item>
+        <item name="android:hyphenationFrequency">normal</item>
     </style>
 
     <!-- filter chip (Sync log) -->

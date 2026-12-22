@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Féilire Proton</string>
     <string name="account_title_address_book">Teagmhálaithe Proton</string>
@@ -43,6 +48,9 @@
     <string name="exclude_external_calendars_title">Eisiamh féilirí seachtracha</string>
     <string name="exclude_external_calendars_summary">Scipeáil féilirí síntiúis/iompórtáilte (m.sh. ó Google)</string>
     <string name="label_expand">Leathnaigh</string>
+    <string name="label_collapse">Laghdaigh</string>
+    <string name="label_state_expanded">Leathnaithe</string>
+    <string name="label_state_collapsed">Laghdaithe</string>
     <string name="label_display_name">Ainm taispeána</string>
     <string name="label_fallback_full_sync">Sioncronú iomlán cúltaca</string>
     <string name="label_notify_on_failure">Fógraigh ar theip</string>
@@ -57,7 +65,7 @@
     <string name="btn_sync_calendar">Sioncronaigh féilire</string>
     <string name="btn_sync_all_now">Sioncronaigh gach rud anois</string>
     <string name="label_long_press_hint">Brúigh go fada ar aon chnaipe sioncronaithe le haghaidh ath-shioncronú iomlán éigeantach</string>
-    <string name="btn_reauthenticate">Ath-fhíordheimhnigh</string>
+    <string name="btn_reauthenticate">Ath-fhíor\u00ADdheimh\u00ADnigh</string>
     <string name="btn_remove">Bain</string>
     <string name="btn_add_another_account">Cuir cuntas Proton eile leis</string>
     <string name="btn_sync_all_accounts">Sioncronaigh gach cuntas</string>
@@ -101,7 +109,6 @@
     <string name="label_sync_disabled">Sioncronú díchumasaithe</string>
     <string name="label_never">Riamh</string>
     <string name="label_off">As</string>
-    <string name="label_all">Gach ceann</string>
     <string name="label_manual_only">De láimh amháin</string>
     <string name="label_sync_mode_all">Gach imeacht</string>
     <string name="label_sync_mode_custom">Raon saincheaptha</string>
@@ -109,6 +116,7 @@
     <string name="dialog_message_display_name">Roghnaigh ainm taispeána nua don chuntas seo. Úsáidtear é i Socruithe → Bainistigh cuntais agus mar fhotheideal „Cuntas“ sa teagmhálaí.</string>
     <string name="dialog_hint_display_name">Ainm taispeána</string>
     <string name="toast_display_name_blank">Ní féidir leis an ainm taispeána a bheith folamh.</string>
+    <string name="error_display_name_colon">Ní féidir idirstad (:) a bheith san ainm taispeána.</string>
     <string name="toast_display_name_taken">Tá cuntas darb ainm \"%s\" ann cheana.</string>
     <string name="toast_display_name_renamed">Ainm taispeána athraithe go \"%s\".</string>
     <string name="toast_display_name_failed">Níorbh fhéidir an t-ainm taispeána a nuashonrú. Bain triail eile as.</string>
@@ -131,9 +139,8 @@
     <string name="btn_local_to_remote">Áitiúil → Cianda</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Cealaigh</string>
-    <string name="dialog_message_enter_value">Cuir isteach luach i %s:</string>
-    <string name="label_days">laethanta</string>
-    <string name="label_minutes">nóiméid</string>
+    <string name="dialog_message_enter_days">Cuir isteach líon na laethanta:</string>
+    <string name="hint_custom_days">m.sh. %1$d</string>
     <string name="toast_contacts_sync_started">Sioncronú teagmhálaithe tosaithe</string>
     <string name="toast_calendar_sync_started">Sioncronú féilire tosaithe</string>
     <string name="toast_sync_started">Sioncronú tosaithe</string>
@@ -164,6 +171,13 @@
         <item quantity="few">%d nóiméad</item>
         <item quantity="many">%d nóiméad</item>
         <item quantity="other">%d nóiméad</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d uair</item>
+        <item quantity="two">%d uair</item>
+        <item quantity="few">%d uair</item>
+        <item quantity="many">%d uair</item>
+        <item quantity="other">%d uair</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Teipeanna sioncronaithe</string>
@@ -223,6 +237,8 @@
     <string name="error_captcha_cancelled">Fíorú curtha ar ceal</string>
     <string name="toast_logs_copied">Logaí cóipeáilte go gearrthaisce</string>
     <string name="toast_export_failed">Theip ar easpórtáil: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Android has no Irish, so the phone shows it as Files. -->
+    <string name="error_no_files_app">Níl aon aip ar an bhfón seo chun comhad nó fillteán a roghnú. Cumasaigh an aip Files i socruithe Android, agus ansin bain triail eile as.</string>
     <string name="error_log_share_restart">Coinníonn Android seantaifead ar an aip seo fós, mar sin ní féidir an logchomhad dífhabhtaithe a chomhroinnt. Atosaigh an guthán, agus ansin bain triail eile as.</string>
     <string name="toast_log_saved">Loga sábháilte</string>
     <string name="toast_save_failed">Theip ar an sábháil: %s</string>
@@ -490,7 +506,8 @@
     <string name="backup_run_now">Déan cúltaca anois</string>
     <string name="backup_running">Ag cúltacáil…</string>
     <string name="backup_last_never">Níl aon chúltaca déanta go fóill.</string>
-    <string name="backup_last_run">Cúltaca is déanaí: %1$s, %2$s</string>
+    <string name="backup_last_run">Cúltaca is déanaí: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Cúltaca is déanaí: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Cúltaca sceidealta scipeáilte ar %1$s: tá sioncronú uathoibríoch Android múchta</string>
     <string name="backup_decrypt_action">Díchriptigh cúltaca…</string>
     <string name="backup_decrypt_body">Roghnaigh comhad cúltaca criptithe (.gpg) agus cuir isteach a phasfhocal. Sábhálfar an t-ábhar, díchriptithe, i d\'fhillteán cúltaca.</string>
@@ -523,6 +540,16 @@
     </plurals>
     <string name="backup_result_skipped">Scipeáilte: níor sheol an fhoinse aon sonraí, mar sin coinníodh an cúltaca maith deireanach.</string>
     <string name="backup_result_failed">Theip ar an gcúltaca: %1$s</string>
+    <string name="backup_result_failed_because">Theip ar an gcúltaca. %1$s</string>
+    <string name="backup_failure_no_accounts">Níl aon chuntas Proton nasctha.</string>
+    <string name="backup_failure_nothing_selected">Níl féilirí ná teagmhálaithe roghnaithe.</string>
+    <string name="backup_failure_nothing_read">Níorbh fhéidir aon rud a léamh ó Proton. Seiceáil na logaí sioncronaithe, ansin bain triail eile as.</string>
+    <string name="backup_failure_nothing_found">Ní raibh aon rud ann le cúltaca a dhéanamh de.</string>
+    <string name="backup_failure_nothing_saved">Níor sábháladh aon fhéilire ná teagmhálaí.</string>
+    <string name="backup_failure_no_passphrase">Tá criptiú ar siúl, ach níl pasfhocal socraithe.</string>
+    <string name="backup_failure_passphrase_unreadable">Ní féidir leis an bhfón seo pasfhocal do chúltaca a léamh a thuilleadh. Socraigh arís é.</string>
+    <string name="backup_failure_write_failed">Níorbh fhéidir é a shábháil san fhillteán cúltaca.</string>
+    <string name="backup_failure_timeout">Thóg sé rófhada.</string>
     <string name="backup_result_folder_lost">Níl an fillteán cúltaca inrochtana a thuilleadh.</string>
     <string name="backup_notif_success_title">Cúltaca críochnaithe</string>
     <string name="backup_notif_skipped_title">Cúltaca scipeáilte</string>
@@ -606,6 +633,7 @@
     <string name="notification_contacts_rejected_summary">Níorbh fhéidir na teagmhálaithe nua seo ar %1$s a shábháil in Proton. Faoi láthair níl siad ach ar an bhfón seo:</string>
     <string name="notification_contacts_rejected_unnamed">(gan ainm)</string>
     <string name="notification_contacts_rejected_local_reason">níorbh fhéidir é a ullmhú le huaslódáil ar an bhfón seo</string>
+    <string name="notification_events_rejected_date">ní ghlacann Proton Calendar ach le himeachtaí a thosaíonn idir 1970 agus 2037. Fanann an ceann seo mar atá ar an bhfón seo; athraigh a dháta tosaithe chun é a shioncrónú.</string>
     <string name="notification_events_rejected_guests_create">ní féidir aíonna a thabhairt isteach ach i bhféilirí is leatsa. D\'fhan an t-imeacht ar an bhfón seo amháin; bain na haíonna nó bog é chuig ceann de d\'fhéilirí féin chun é a shioncrónú.</string>
     <string name="notification_events_rejected_guests_update">ní féidir ach le húinéir an fhéilire chomhroinnte seo imeachtaí le haíonna a athrú, mar sin níor sábháladh an t-athrú seo in Proton.</string>
     <string name="notification_events_rejected_delete">ní féidir leis an gcuntas seo é a scriosadh in Proton, mar sin tiocfaidh sé ar ais ar an bhfón seo leis an gcéad sioncrónú eile.</string>
@@ -618,8 +646,18 @@
     <string name="notification_contacts_too_large_missing">níl sé ar an bhfón seo</string>
     <string name="notification_contacts_delete_refused_title">Níor scriosadh roinnt teagmhálaithe in Proton</string>
     <string name="notification_contacts_delete_refused_summary">Scriosadh na teagmhálaithe seo ar %1$s den fhón seo, ach dhiúltaigh Proton iad a scriosadh. Tá siad fós in Proton agus ar do ghléasanna eile:</string>
+    <string name="notification_contacts_remove_failed_title">Níorbh fhéidir roinnt teagmhálaithe a bhaint den fhón seo</string>
+    <string name="notification_contacts_remove_failed_summary">Níl na teagmhálaithe seo ar %1$s in Proton a thuilleadh, ach níorbh fhéidir leis an bhfón seo iad a bhaint:</string>
     <string name="notification_events_delete_refused_title">Níor scriosadh roinnt imeachtaí in Proton</string>
     <string name="notification_events_delete_refused_summary">Scriosadh na himeachtaí seo ar %1$s den fhón seo, ach dhiúltaigh Proton iad a scriosadh. Tá siad fós in Proton agus ar do ghléasanna eile:</string>
+    <string name="notification_events_download_failed_title">Níorbh fhéidir roinnt imeachtaí a íoslódáil</string>
+    <string name="notification_events_download_failed_summary">Níorbh fhéidir roinnt imeachtaí sna féilirí seo ar %1$s a íoslódáil, mar sin tá siad in easnamh ar an bhfón seo nó tá leagan níos sine díobh air. Tá siad fós in Proton agus ar do ghléasanna eile:</string>
+    <string name="notification_events_remove_failed_title">Níorbh fhéidir roinnt imeachtaí a bhaint den fhón seo</string>
+    <string name="notification_events_remove_failed_summary">Níl na himeachtaí seo ar %1$s in Proton a thuilleadh, ach níorbh fhéidir leis an bhfón seo iad a bhaint:</string>
+    <string name="notification_contacts_edit_refused_title">Níorbh fhéidir roinnt athruithe ar theagmhálaithe a shábháil in Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Athraíodh na teagmhálaithe seo ar %1$s ar an bhfón seo, ach níorbh fhéidir na hathruithe a shábháil in Proton, mar sin tá an leagan roimhe sin fós in Proton agus ar do ghléasanna eile. Déanann an fón seo iarracht arís le gach sioncrónú:</string>
+    <string name="notification_events_upload_refused_title">Níorbh fhéidir roinnt athruithe ar imeachtaí a shábháil in Proton</string>
+    <string name="notification_events_upload_refused_summary">Cruthaíodh nó athraíodh na himeachtaí seo ar %1$s ar an bhfón seo, ach níorbh fhéidir na hathruithe a shábháil in Proton, mar sin níl na hathruithe in Proton ná ar do ghléasanna eile. Déanann an fón seo iarracht arís le gach sioncrónú:</string>
     <string name="notification_conflict_title">Athraíodh an t-imeacht in dhá áit</string>
     <string name="notification_conflict_body">Cuireadh “%1$s” in eagar ar an bhfón seo agus i Proton Calendar. Cén leagan ar mhaith leat a choinneáil?</string>
     <string name="notification_conflict_body_shared">Cuireadh “%1$s” in eagar ar an bhfón seo agus ag %2$s i Proton Calendar. Má choinníonn tú do leagan féin, cuirfear a leagan sin in ionad.</string>
@@ -898,5 +936,36 @@ Má roghnaíonn tú féin réimse, ní bhíonn aon rud fágtha ag Android le cum
     <string name="sfp_hero_subtitle_sync_off">Fanann sioncronú múchta go dtí go mbeidh síntiús gníomhach. Féach Síntiús thuas.</string>
 
     <string name="toast_resync_skipped">Níl aon rud le sioncronú: tá sioncronú do %1$s múchta</string>
+
+    <!-- The recovery screen and its notification (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Tá an sioncronú stoptha ar an bhfón seo</string>
+    <string name="recovery_notification_text">Oscail an aip chun a fheiceáil cad is féidir leat a dhéanamh.</string>
+    <string name="recovery_text_lost">Chaill Android an eochair a osclaíonn sonraí na haipe seo. Is annamh a tharlaíonn sé seo, ach d\'fhéadfadh sé tarlú tar éis nuashonraithe córais.</string>
+    <string name="recovery_text_not_answering">Ní féidir leis an aip a cuid sonraí a oscailt faoi láthair, mar níl stóráil shlán Android ag freagairt. Atosaigh an fón, agus ansin oscail an aip arís.</string>
+    <string name="recovery_text_incomplete">Ní féidir leis an aip a cuid sonraí a oscailt, mar níl sí suiteáilte ina hiomláine. Suiteáil an aip arís ón áit a bhfuair tú í, gan í a bhaint ar dtús.</string>
+    <string name="recovery_not_affected">Níor cuireadh isteach ar do theagmhálaithe ná ar d\'imeachtaí. Tá siad fós ar an bhfón seo agus i do chuntas Proton, agus ní athróidh aon rud go dtí go ndéanfaidh tú cinneadh.</string>
+    <string name="recovery_not_affected_waiting">Níor cuireadh isteach ar do theagmhálaithe ná ar d\'imeachtaí. Tá siad fós ar an bhfón seo, agus oibreoidh an sioncronú arís a luaithe a fhreagróidh an stóráil.</string>
+    <string name="recovery_nothing_waiting">Níl aon athrú ar an bhfón seo ag fanacht le dul chuig Proton.</string>
+    <string name="recovery_not_on_proton">Athruithe ar an bhfón seo nár seoladh chuig Proton fós: %1$s.</string>
+    <string name="recovery_cannot_tell">Ní féidir leis an aip a rá an bhfuil gach rud in Proton.</string>
+    <string name="recovery_only_here">Tá roinnt teagmhálaithe nó imeachtaí, nó cuid dá sonraí, ar an bhfón seo amháin, agus fanfaidh siad ann.</string>
+    <string name="recovery_copy_title">Sábháil cóip ar dtús</string>
+    <string name="recovery_copy_text">Is féidir leat na teagmhálaithe agus na himeachtaí Proton atá ar an bhfón seo a shábháil i gcomhaid ar féidir le haipeanna eile agus le Proton iad a iompórtáil. Ní bheidh siad ag teastáil uait ach amháin má bhíonn rud éigin ar iarraidh níos déanaí. Níl na comhaid criptithe.</string>
+    <string name="recovery_copy_contacts">Sábháil teagmhálaithe</string>
+    <string name="recovery_copy_events">Sábháil imeachtaí</string>
+    <string name="recovery_saving">Ag sábháil…</string>
+    <string name="recovery_saved">Sábháilte: %1$s.</string>
+    <string name="recovery_not_saved">Níorbh fhéidir %1$s a shábháil.</string>
+    <string name="recovery_too_large">Tá an comhad seo rómhór le hiompórtáil isteach in Proton. Seans go nglacfaidh aipeanna eile leis.</string>
+    <string name="recovery_unfinished">Níor críochnaíodh an chóip is déanaí, agus ní féidir a comhad a úsáid. Sábháil arís í.</string>
+    <string name="recovery_no_permission">Tá cead ag teastáil ón aip chun iad a léamh. Is féidir leat é a thabhairt i socruithe Android don aip seo.</string>
+    <string name="recovery_setup_title">Sínigh isteach arís</string>
+    <string name="recovery_setup_text">Tar éis duit síniú isteach, íoslódálfaidh an aip gach rud ó Proton. Fanfaidh do theagmhálaithe agus d\'imeachtaí ar an bhfón seo idir an dá linn. D\'fhéadfadh teagmhálaithe a bheith le feiceáil faoi dhó ar feadh cúpla nóiméad. Fanfaidh socruithe na haipe mar atá.</string>
+    <string name="recovery_setup_button">Sínigh isteach arís</string>
+    <string name="recovery_setup_question">Síniú isteach arís?</string>
+    <string name="recovery_setup_uploaded_later">Uaslódálfar iad tar éis duit síniú isteach.</string>
+    <string name="recovery_setup_contact_twice">Má d\'athraigh tú teagmhálaí ar an bhfón seo, d\'fhéadfadh sé a bheith le feiceáil faoi dhó ina dhiaidh sin. Scrios an ceann nach bhfuil ag teastáil uait. Má scrios tú teagmhálaí ar an bhfón seo, tiocfaidh sé ar ais.</string>
+    <string name="recovery_try_again">Bain triail eile as</string>
+
     <string name="plural_rules_language">ga</string>
 </resources>

@@ -1,0 +1,294 @@
+package me.proton.sync.calendar
+
+import android.provider.CalendarContract
+import me.proton.sync.api.models.EventNotification
+
+/**
+ * This member's own part of an event as the phone and Proton last agreed on it: the event's reminder rows, its colour, and
+ * whether Proton's reminders were the calendar's defaults then (2.2.10, from the second round's review of the invitation's
+ * personal part, F1).
+ *
+ * Proton keeps a member's reminders and colour per event apart from the event (its personal part), and a change of them on
+ * Proton moves only the event's ModifyTime, never the LastEditTime the download compares (CalendarEventDetail.modifyTime).
+ * So the phone kept its old reminders and colour when they changed on Proton web or Proton's apps (the backfill fills only
+ * rows without reminders, and a colour is never cleared), and an upload sent the phone's copy back over them: an
+ * invitation's upload with every answer (the first 2.2.10 round), an organiser's update since 1.6.25 (its personal part
+ * always goes, as the update resets the reminders). Proton's own clients send the personal part with an answer only when
+ * they mean to change it (web getChangePartstatActions; Proton's Android calendar, UpdateParticipationStatusUseCase: "if
+ * null, we don't update personal part"), and their copy of it is Proton's own.
+ *
+ * So the mapping records it ([encode], CalendarEventSyncEntity.personalBaseline) right after a sync wrote or sent this part
+ * of the event, in Proton's Type 0 calendars ([recorded]), the only ones the app uploads to; null on rows synced before
+ * 2.2.10 ("not known"), which get one at their next unchanged download ([firstRecord]). After an organiser's upload whose
+ * personal part Proton did not take it is [UNSAVED] ([afterPush]): the phone's part is the user's then, and Proton's is its
+ * old one or the update's reset. With it:
+ *  - an invitation's upload sends the personal part only for a change made on the phone ([remindersEdited], [colorEdited]),
+ *    and what the phone did not change as Proton holds it now (InviteePersonalPart);
+ *  - an organiser's reminders that are still the inherited defaults go up as the defaults ([keepsInheriting]), so a change
+ *    of the calendar's defaults no longer pins the old ones on the event at its next edit on the phone;
+ *  - the download brings Proton's change of this part down, each of the two parts only while the phone has not changed it
+ *    since ([refresh]), and the backfill never fills a row whose reminders the phone removed since ([allowsBackfill]).
+ * On an invitation synced before 2.2.10 the phone's reminders can be the user's own, which those versions never sent, or older
+ * than Proton's: nothing tells which ([firstRecord]). Such a record says so ([Decoded.apart]), and neither side's go to the
+ * other until one of them changes.
+ * A colour gone from the row is no change of the phone's: calendar apps drop the column on some edits, and the download never
+ * clears one (CalendarMapper). Pure, so it is tested without a device.
+ */
+internal object PersonalBaseline {
+
+    /**
+     * The phone's own part of an event: its reminder rows as [remindersText] writes them, and its colour as the upload sends
+     * it ([colorOf]: the nearest of Proton's colours, null for none).
+     */
+    data class State(val reminders: String, val color: String?)
+
+    private const val SEPARATOR = "|"
+    private const val INHERITS = "i"
+
+    /**
+     * The record after an organiser's upload whose personal part Proton did not take ([afterPush]): no reminder rows ever read
+     * so, so the phone's reminders always differ from it, as after a change made on the phone. Its next upload sends the
+     * phone's part again, the download never writes over it, and the backfill never fills it.
+     */
+    const val UNSAVED = "?"
+
+    /** Whether events of a calendar of Proton's [calendarType] get a record: Type 0, the only one the app uploads to. */
+    fun recorded(calendarType: Int): Boolean = calendarType == 0
+
+    /**
+     * Reminder rows (minutes before the start, CalendarContract method) as the upload sends them: 0 for an email, 1 for any
+     * other method (CalendarSyncAdapter.buildIcalParts), with the minutes; each once, in a fixed order.
+     */
+    fun remindersText(rows: Collection<Pair<Int, Int>>): String =
+        rows.map { (minutes, method) -> "${if (method == CalendarContract.Reminders.METHOD_EMAIL) 0 else 1}:$minutes" }
+            .distinct().sorted().joinToString(",")
+
+    /**
+     * Proton's reminders as the download writes them into rows (CalendarMapper: the same minutes, an email for type 0, an
+     * alert otherwise), in [remindersText]'s form; one whose trigger does not convert is left out, as the download leaves it.
+     */
+    fun remindersText(notifications: List<EventNotification>): String =
+        notifications.mapNotNull { n ->
+            CalendarMapper.triggerToMinutesBefore(n.trigger)?.let { "${if (n.type == 0) 0 else 1}:$it" }
+        }.distinct().sorted().joinToString(",")
+
+    /** The colour of a row's EVENT_COLOR ([argb]) as the upload sends it: the nearest of Proton's colours, null for none. */
+    fun colorOf(argb: Int?): String? = argb?.let { ProtonColors.nearestAccentHex(it) }
+
+    /** Proton's colour ("#RRGGBB") in [colorOf]'s form, so the two compare; null for none or a value that does not read. */
+    fun colorOf(hex: String?): String? {
+        val digits = hex?.trim()?.removePrefix("#") ?: return null
+        if (digits.length != 6 && digits.length != 8) return null
+        return digits.toLongOrNull(16)?.let { ProtonColors.nearestAccentHex(it.toInt()) }
+    }
+
+    /** The phone's part of an event from its reminder rows and EVENT_COLOR ([argb], null for none). */
+    fun state(rows: Collection<Pair<Int, Int>>, argb: Int?): State = State(remindersText(rows), colorOf(argb))
+
+    /** The record: [state], and whether Proton's reminders were the calendar's defaults ([inherits]). */
+    fun encode(state: State, inherits: Boolean): String = encode(state, inherits, apart = null)
+
+    private fun encode(state: State, inherits: Boolean, apart: String?): String =
+        state.reminders + SEPARATOR + (state.color ?: "") + SEPARATOR + (if (inherits) INHERITS else "") + (if (apart == null) "" else SEPARATOR + apart)
+
+    /** [apart]: Proton's reminders ([protonsText]) when the phone's were found to be others ([firstRecord]); null where the two agreed. */
+    private class Decoded(val reminders: String, val color: String?, val inherits: Boolean, val apart: String?)
+
+    private fun decode(baseline: String): Decoded {
+        val parts = baseline.split(SEPARATOR)
+        return Decoded(parts[0], parts.getOrNull(1)?.ifEmpty { null }, parts.getOrNull(2) == INHERITS, parts.getOrNull(3))
+    }
+
+    /** Proton's reminders for [Decoded.apart]: the calendar's defaults, whatever those are ([inherits]), or its own list. */
+    private fun protonsText(reminders: List<EventNotification>?, inherits: Boolean): String =
+        if (inherits) INHERITS else "=" + remindersText(reminders.orEmpty())
+
+    /** Whether the phone's reminders ([current]) changed since the [baseline]; never without one ("not known"). */
+    fun remindersEdited(baseline: String?, current: State): Boolean =
+        baseline != null && decode(baseline).reminders != current.reminders
+
+    /**
+     * Whether the phone's colour ([current]) changed to another one since the [baseline]; never without one. A colour gone
+     * from the row is not counted: calendar apps drop the column on some edits, and Proton's would be cleared for it.
+     */
+    fun colorEdited(baseline: String?, current: State): Boolean =
+        baseline != null && current.color != null && current.color != decode(baseline).color
+
+    /**
+     * Whether an upload sends the phone's reminders as the calendar's defaults (null) whatever the defaults are now: Proton's
+     * were the defaults at the [baseline], and the phone's ([current]) are still the rows written for them. Comparing them
+     * with the calendar's current defaults instead pinned the old ones on the event once the defaults changed.
+     */
+    fun keepsInheriting(baseline: String?, current: State): Boolean =
+        baseline != null && decode(baseline).let { it.inherits && it.reminders == current.reminders }
+
+    /**
+     * Whether the backfill may give a row that has no reminder rows the calendar's defaults: not when the [baseline] says it
+     * had reminders at the last sync, as the phone has removed them since, and that removal is the user's, sent or not.
+     */
+    fun allowsBackfill(baseline: String?): Boolean = baseline == null || decode(baseline).reminders.isEmpty()
+
+    /** The [baseline] once the backfill wrote [written] into the row: its colour as it was, Proton's state now ([inherits]). */
+    fun afterBackfill(baseline: String, written: List<EventNotification>, inherits: Boolean): String =
+        encode(State(remindersText(written), decode(baseline).color), inherits)
+
+    /** Whether Proton's reminders for an event are the calendar's defaults: no list of its own ([protonList]) and no mark. */
+    fun inheritsAfterDownload(protonList: List<EventNotification>?, cleared: Boolean): Boolean = protonList == null && !cleared
+
+    /**
+     * The first record of a clean row that has none (synced before 2.2.10), read from the row ([phone]) at an unchanged
+     * download: its reminders count as the inherited defaults only when Proton's are the defaults ([inherits]) and the row
+     * has exactly the reminders they amount to ([protonReminders], ClearedReminders.effective). A row that differs may hold
+     * an older copy, or a change of the phone's own that never reached Proton, and sending it as the defaults would drop it.
+     *
+     * The user's own events went up with their reminders under those versions (but for July to September 2026, 1.6.25 to
+     * 1.10.57), so there Proton's are the newer ones, and come down with its next change. An [invitation]'s never did
+     * (InviteePersonalPart): the two are recorded as apart. Taken as agreed, the reminder the user had set for a meeting gave way
+     * to the calendar's default as soon as a guest answered (review finding K1-1). Not where the phone has just the calendar's
+     * [defaults], which the app wrote itself, and Proton a list of its own with a reminder in it: that was set there, and comes
+     * down (CAL-UPG-1, [firstLook]). Beside an empty list of Proton's the defaults are the user's own too, as the app writes none
+     * for one: an invitation from another Proton account comes with it.
+     *
+     * Null for an invitation whose calendar's defaults could not be read this time ([defaultsKnown] false): nothing tells the
+     * app's own reminder from the user's then, and the record is made once.
+     */
+    fun firstRecord(
+        phone: State,
+        protonReminders: List<EventNotification>?,
+        inherits: Boolean,
+        invitation: Boolean,
+        defaults: List<EventNotification>?,
+        defaultsKnown: Boolean
+    ): String? {
+        if (invitation && !defaultsKnown) return null
+        val same = remindersText(protonReminders.orEmpty()) == phone.reminders
+        val asWritten = !inherits && !protonReminders.isNullOrEmpty() && remindersText(defaults.orEmpty()) == phone.reminders
+        val apart = if (invitation && !same && !asWritten) protonsText(protonReminders, inherits) else null
+        return encode(phone, inherits && protonReminders != null && same, apart)
+    }
+
+    /** What the first look at a row without a record leaves: its [record], and what it writes into the row at once ([refresh]). */
+    class FirstLook(val record: String?, val refresh: Refresh?)
+
+    /**
+     * The first look at a clean row that has no record ([firstRecord]). For an [invitation] Proton's reminders come down with it
+     * where the record does not hold the phone's apart from them: the look counts the event's last change as seen, so left for
+     * the next one, a reminder set in Proton web came only once the event changed again (second check, CAL-D-1). The colour
+     * stays as it is, and so do the user's own events, whose reminders those versions sent.
+     */
+    fun firstLook(
+        phone: State,
+        protonReminders: List<EventNotification>?,
+        inherits: Boolean,
+        invitation: Boolean,
+        defaults: List<EventNotification>?,
+        defaultsKnown: Boolean
+    ): FirstLook {
+        val record = firstRecord(phone, protonReminders, inherits, invitation, defaults, defaultsKnown)
+        val now = if (invitation) refresh(record, phone, protonReminders, protonColor = null, inherits)?.takeIf { it.reminders != null } else null
+        return FirstLook(now?.baseline ?: record, now)
+    }
+
+    /**
+     * The record after this member's personal part went up: the phone's part ([phone]) once Proton took it ([saved]), with
+     * [sent] telling whether its reminders went as the defaults. When Proton did not take it, an organiser's upload
+     * ([organiser]: its update may have reset Proton's part) records [UNSAVED], and an invitation's keeps the one [before],
+     * from which its next upload tells again what the phone changed. Where only the colour was the phone's own
+     * ([remindersFromPhone] false), Proton's reminders went back as they were, and the record of the reminders stays: taken as
+     * agreed, ones recorded as apart gave way to the calendar's defaults at the next sync (review finding CAL-UPG-2).
+     */
+    fun afterPush(
+        before: String?,
+        phone: State,
+        sent: List<EventNotification>?,
+        saved: Boolean,
+        organiser: Boolean,
+        remindersFromPhone: Boolean = true
+    ): String? =
+        when {
+            saved && !remindersFromPhone && before != null && before != UNSAVED ->
+                decode(before).let { encode(State(it.reminders, phone.color), it.inherits, it.apart) }
+            saved -> encode(phone, inherits = sent == null)
+            organiser -> UNSAVED
+            else -> before
+        }
+
+    /**
+     * Whether the calendar's defaults changed since the [baseline] for an event that inherits them ([inherits], and
+     * [protonReminders]: the defaults as they are now, null when not known or there are none): such a change moves no
+     * ModifyTime of the event, so the download looks at its reminders for it too.
+     */
+    fun defaultsMoved(baseline: String?, protonReminders: List<EventNotification>?, inherits: Boolean): Boolean {
+        if (baseline == null || baseline == UNSAVED || !inherits || protonReminders == null) return false
+        val before = decode(baseline)
+        val now = remindersText(protonReminders)
+        return before.inherits && now.isNotEmpty() && now != before.reminders
+    }
+
+    /**
+     * What a download writes of this member's part ([refresh]): [reminders] and [color] (null: left as they are) and the
+     * record afterwards ([baseline]).
+     */
+    class Refresh(val reminders: List<EventNotification>?, val color: String?, val baseline: String)
+
+    /**
+     * Proton's change of this member's part for a row the download did not write it into: each of the two parts only while
+     * the phone's ([current], null when it could not be read) is still the [baseline]'s, as a change made on the phone since
+     * is the user's, sent or not. Null when nothing can be learnt: no record, the record [UNSAVED], or both parts changed on
+     * the phone. Proton's reminders ([protonReminders]: its list, none for the mark of cleared reminders, or the calendar's
+     * defaults; null when that is not known or there are none, which leaves the rows alone) are written when they differ, and
+     * Proton's colour ([protonColor]) when it has one that differs (none never clears the row's, as in CalendarMapper); a list
+     * none of whose triggers converts is left alone, as the download leaves it. Reminders recorded as apart ([firstRecord])
+     * count as the phone's own while Proton's are still the ones of then. The record then has Proton's part for what
+     * the phone did not change ([inherits]: Proton's reminders are the defaults) and the old record's for what it did.
+     */
+    fun refresh(
+        baseline: String?,
+        current: State?,
+        protonReminders: List<EventNotification>?,
+        protonColor: String?,
+        inherits: Boolean
+    ): Refresh? {
+        if (baseline == null || baseline == UNSAVED || current == null) return null
+        val before = decode(baseline)
+        val remindersOwn = before.reminders != current.reminders || before.apart != null && before.apart == protonsText(protonReminders, inherits)
+        val colorOwn = current.color != null && current.color != before.color
+        if (remindersOwn && colorOwn) return null
+        val reminders = if (remindersOwn) null else protonReminders?.takeIf { list ->
+            val text = remindersText(list)
+            (list.isEmpty() || text.isNotEmpty()) && text != current.reminders
+        }
+        val protonState = colorOf(protonColor)
+        val color = if (colorOwn) null else protonColor?.trim()?.takeIf { protonState != null && protonState != current.color }
+        val record = encode(
+            State(
+                reminders = when {
+                    remindersOwn -> before.reminders
+                    reminders != null -> remindersText(reminders)
+                    else -> current.reminders
+                },
+                color = when {
+                    colorOwn -> before.color
+                    color != null -> protonState
+                    else -> current.color
+                }
+            ),
+            inherits = if (remindersOwn) before.inherits else inherits,
+            apart = if (remindersOwn) before.apart else null
+        )
+        return Refresh(reminders, color, record)
+    }
+
+    /** The record's state for the debug build's event-cache verb: never a value, only whether the phone's part matches. */
+    fun describe(baseline: String?, current: State?): String = when {
+        baseline == null -> "not recorded (synced before 2.2.10, or not in a calendar the app uploads to: an answer goes alone)"
+        baseline == UNSAVED -> "not saved (Proton did not take the last one: the next upload sends the phone's)"
+        current == null -> "recorded (the phone's reminders or colour could not be read)"
+        else -> "recorded (" + listOfNotNull(
+            "reminders changed on this phone".takeIf { remindersEdited(baseline, current) },
+            "colour changed on this phone".takeIf { colorEdited(baseline, current) }
+        ).ifEmpty { listOf("the phone's reminders and colour match it") }.joinToString(", ") +
+            (if (decode(baseline).inherits) "; Proton's reminders were the calendar's defaults" else "") +
+            (if (decode(baseline).apart != null) "; the phone's reminders are others than Proton's since before 2.2.10, and stay" else "") + ")"
+    }
+}

@@ -25,7 +25,14 @@ object AppModule {
         // Converts an existing plaintext database on the way past, and hands back the passphrase.
         // Null means encryption could not be delivered this launch; see DatabaseEncryption for why
         // that is answered by carrying on rather than by refusing to open anything.
-        val passphrase = me.proton.sync.db.DatabaseEncryption.prepare(context)
+        val prepared = me.proton.sync.db.DatabaseEncryption.prepare(context)
+        // An encrypted database that does not open at this start (2.2.10): the app starts in the recovery state, where
+        // nothing syncs, on an empty database in memory. The file is not touched, not even opened.
+        prepared.closed?.let { reason ->
+            me.proton.sync.recovery.DataRecovery.enter(reason)
+            return Room.inMemoryDatabaseBuilder(context, SyncDatabase::class.java).build()
+        }
+        val passphrase = prepared.passphrase
         val builder = Room.databaseBuilder(
             context,
             SyncDatabase::class.java,
@@ -43,7 +50,11 @@ object AppModule {
             SyncDatabase.MIGRATION_10_11,
             SyncDatabase.MIGRATION_11_12,
             SyncDatabase.MIGRATION_12_13,
-            SyncDatabase.MIGRATION_13_14
+            SyncDatabase.MIGRATION_13_14,
+            SyncDatabase.MIGRATION_14_15,
+            SyncDatabase.MIGRATION_15_16,
+            SyncDatabase.MIGRATION_16_17,
+            SyncDatabase.MIGRATION_17_18
         )
         if (passphrase != null) {
             // SQLCipher clears the array it is handed, so the factory gets a copy and the value

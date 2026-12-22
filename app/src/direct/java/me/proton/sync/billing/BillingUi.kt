@@ -493,6 +493,12 @@ object BillingUi {
         sm.debugApplyFixture(status)
     }
 
+    /** Debug builds: the throttled background licence check, shown or run now (SubscriptionManager.debugLicenceCheck, B-010). */
+    @Suppress("UNUSED_PARAMETER")
+    fun debugLicenceCheck(activity: SyncSettingsActivity, sm: SubscriptionManager, mode: String?, minutesAgo: Long?) {
+        sm.debugLicenceCheck(mode, minutesAgo)
+    }
+
     /**
      * Debug builds: the subscription dialog's Activate with [text] in the field, through the button's own
      * submit, so the inline message can be checked on screen as well as in the log. {stored} and {STORED}

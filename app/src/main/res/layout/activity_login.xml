@@ -42,6 +42,7 @@
                 android:contentDescription="@string/app_name" />
 
             <TextView
+                style="@style/Widget.SyncForProton.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/sfp_login_title"
@@ -236,13 +237,14 @@
                 android:gravity="center_vertical"
                 android:layout_marginTop="20dp">
 
+                <!-- Hidden from accessibility (2.2.10, B-123): TalkBack read its description, the line beside it, twice. -->
                 <ImageView
                     android:layout_width="15dp"
                     android:layout_height="15dp"
                     android:layout_marginEnd="7dp"
                     android:src="@drawable/ic_sfp_shield"
                     app:tint="@color/sfp_good"
-                    android:contentDescription="@string/sfp_login_reassurance" />
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="wrap_content"

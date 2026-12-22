@@ -32,6 +32,8 @@ class ToolbarTitleTest {
         "activity_contact_filter_rule_editor.xml" to "ContactFilterRuleEditorActivity",
         "activity_log_viewer.xml" to "LogViewerActivity",
         "activity_backup_settings.xml" to "BackupSettingsActivity",
+        // Two short words in no need of it; no back arrow, as Back leaves the app (2.2.10).
+        "activity_recovery.xml" to "RecoveryActivity",
     )
 
     /** Every element named [tag] in the XML file [file], in document order. */

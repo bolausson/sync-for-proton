@@ -11,6 +11,11 @@ internal const val RECIPIENT_TYPE_INTERNAL = 1
  * The armored public key to encrypt to when [body], a `GET keys?Email=` response, describes a
  * Proton user; null for anyone else.
  *
+ * Since 2.2.10 (review finding INV-6) only the fallback for when `GET core/v4/keys/all` fails
+ * (calendar.GuestKeyLookup, read by [GuestKeyChoice]); up to 2.2.9 the only rule. It takes the first
+ * key whatever its flags, and that is a post-quantum guest's v4 key: the rule the app had, kept as it
+ * was for a fallback rather than made to guess what the older route lists.
+ *
  * A Proton user is `RecipientType == 1`, exactly as Proton's web client decides it
  * (`getIsInternalUser` in WebClients `packages/shared/lib/keys/publicKeys.ts`). It is NOT "the response
  * has keys": an ordinary external address normally comes back as HTTP 200 with `RecipientType` 2,
@@ -44,6 +49,15 @@ internal fun protonRecipientKey(body: Map<String, Any>?): String? {
  */
 internal val NOT_A_PROTON_ADDRESS_CODES: Set<Int> = setOf(33102, 33103)
 
+/**
+ * The other answers about the address itself (WebClients `EMAIL_ERRORS`): 33101 KEY_GET_INPUT_INVALID
+ * and 33104 KEY_GET_INVALID_KT. Logged as [unexpectedKeyLookupFailure] logs them, and since 2.2.10
+ * (INV-6) never a reason to ask the older key route instead (calendar.GuestKeyLookup): they say what
+ * Proton holds for the address, not that the route failed, and the older route would answer a key
+ * transparency refusal with keys that bypass it.
+ */
+internal val ADDRESS_ERROR_CODES: Set<Int> = setOf(33101, 33104)
+
 private val PROTON_CODE = Regex("\"Code\"\\s*:\\s*(\\d+)")
 
 /** The numeric Proton `Code` in a response body, or null when the body carries none. */
@@ -57,8 +71,9 @@ internal fun protonErrorCode(body: String?): Int? =
  * Both callers turn a failed lookup into "not a Proton user". For a genuinely external or missing
  * address that is right. For a lookup that failed for any other reason it silently handles a Proton
  * attendee as external, so the invitation loses end-to-end encryption to them, and until this
- * existed nothing was logged. The route is a legacy one (Proton's web client moved to `keys/all` in
- * 2023; Proton Mail Bridge still calls it), so a retirement would show up as a run of these warnings
+ * existed nothing was logged. Since 2.2.10 (INV-6) a failure of `keys/all` that is not an answer
+ * about the address is followed by one try of the older route, and only when that fails too is the
+ * guest handled as external, so a retirement of either route shows up as a run of these warnings
  * rather than as silence.
  *
  * Matching is on the whole number, so a code such as 331020 is not mistaken for 33102.

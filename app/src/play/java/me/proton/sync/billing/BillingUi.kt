@@ -303,6 +303,12 @@ object BillingUi {
         sm.debugApplyFixture(status)
     }
 
+    /** Debug builds: the direct version's throttled licence check (B-010); this version asks Google Play, not a proxy. */
+    @Suppress("UNUSED_PARAMETER")
+    fun debugLicenceCheck(activity: SyncSettingsActivity, sm: SubscriptionManager, mode: String?, minutesAgo: Long?) {
+        SyncLog.i(DEBUG_TAG, "licence_check: not applicable in the play flavor (Google Play Billing, no licence proxy)")
+    }
+
     /** Debug builds: subscription ids are Paddle's, which this version never takes. */
     @Suppress("UNUSED_PARAMETER")
     fun debugLicenseEnter(activity: SyncSettingsActivity, sm: SubscriptionManager, text: String, offline: Boolean) {

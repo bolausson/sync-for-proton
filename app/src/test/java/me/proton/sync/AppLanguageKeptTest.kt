@@ -154,12 +154,12 @@ class AppLanguageKeptTest {
                 ".remove(SyncPreferences.KEY_PENDING_APP_LANGUAGE) .remove(SyncPreferences.KEY_PENDING_APP_LANGUAGE_OVER) .apply()"
             )
         )
-        val waiting = function("backup/ImportManager.kt", "fun applyPendingLanguage(context: Context): Boolean {")
+        val waiting = function("backup/ImportManager.kt", "fun applyPendingLanguage(context: Context) {")
         assertTrue(
             waiting,
             waiting.startsWith(
                 "val prefs = PreferenceManager.getDefaultSharedPreferences(context) " +
-                    "val tag = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE, null) ?: return false " +
+                    "val tag = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE, null) ?: return " +
                     "val over = prefs.getString(SyncPreferences.KEY_PENDING_APP_LANGUAGE_OVER, null) " +
                     "clearPendingLanguage(context) " +
                     "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && over != null) { " +
@@ -167,8 +167,9 @@ class AppLanguageKeptTest {
                     "if (now != null && now != over) {"
             )
         )
-        // A language dropped for a newer choice counts as not applied, so settings still checks its screen (realign).
-        assertTrue(waiting, waiting.endsWith("return false } } applyRestoredLanguage(context, tag) return true"))
+        // A language dropped for a newer choice is not applied; either way a screen created again is checked against the
+        // app's language after its onCreate (AppLanguageHandOver.restoredScreens, 2.2.10), so no caller needs an answer.
+        assertTrue(waiting, waiting.endsWith("return } } applyRestoredLanguage(context, tag)"))
         assertTrue(
             function("settings/SyncSettingsActivity.kt", "private fun applyAppLanguage(language: String) {")
                 .startsWith("ImportManager.clearPendingLanguage(this)")
@@ -286,13 +287,14 @@ class AppLanguageKeptTest {
             "openSettings()",
         )
         assertFalse(login, login.contains("SyncSettingsActivity::class.java"))
-        // Settings applies one as it starts, right before super.onCreate, and on 13 and later a settings screen back
-        // from Recents after the app ended takes the app's language again if its record kept an older one.
+        // Settings applies one as it starts, right before super.onCreate. On 13 and later a settings screen back from
+        // Recents after the app ended takes the app's language again if its record kept an older one, as every screen of
+        // the app does since 2.2.10 (the next test): no call of its own any more.
         assertTrue(
             function("settings/SyncSettingsActivity.kt", "override fun onCreate(savedInstanceState: Bundle?) {").contains(
-                "enableEdgeToEdge() val restoredLanguageApplied = ImportManager.applyPendingLanguage(this) " +
-                    "super.onCreate(savedInstanceState) if (savedInstanceState != null && !restoredLanguageApplied) " +
-                    "AppLanguageHandOver.realignRestoredScreen(this)"
+                "enableEdgeToEdge() ImportManager.applyPendingLanguage(this) " +
+                    "super.onCreate(savedInstanceState) if (DataRecovery.showsInsteadOf(this)) return " +
+                    "restoredInstance = savedInstanceState != null"
             )
         )
         // Android's own setting is the reference (the process, and with it the application context, takes the language
@@ -314,6 +316,45 @@ class AppLanguageKeptTest {
                     "realigned = true manager.applicationLocales = held"
             )
         )
+    }
+
+    @Test
+    fun `every screen of the app created again from its saved state is checked against the app's language`() {
+        // 2.2.10, B-026: 2.2.3 checked the settings screen alone, so the sign-in screen, the log viewer, the backup
+        // settings, the contact filter list and its editor and the licences came back from Recents in a language the app
+        // had left. One callback for every screen, once its onCreate is done: a screen that finishes there is left alone,
+        // or its request would use up the turn the next stale screen needs.
+        val callbacks = code(
+            source("AppLanguageHandOver.kt").substringAfter("val restoredScreens: Application.ActivityLifecycleCallbacks =")
+                .substringBefore("\n    }\n")
+        )
+        assertTrue(
+            callbacks,
+            callbacks.contains(
+                "override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) { " +
+                    "if (isRestoredScreen(savedInstanceState != null, activity.isFinishing)) realignRestoredScreen(activity) }"
+            )
+        )
+        // The other callbacks do nothing.
+        assertEquals(callbacks, 1, Regex.fromLiteral("realignRestoredScreen(").findAll(callbacks).count())
+        assertEquals(callbacks, 7, Regex.fromLiteral(") = Unit").findAll(callbacks).count())
+        assertTrue(AppLanguageHandOver.isRestoredScreen(restored = true, finishing = false))
+        assertFalse(AppLanguageHandOver.isRestoredScreen(restored = true, finishing = true))
+        assertFalse(AppLanguageHandOver.isRestoredScreen(restored = false, finishing = false))
+        assertFalse(AppLanguageHandOver.isRestoredScreen(restored = false, finishing = true))
+        // Registered by the app itself, in Application.onCreate: before any screen, restored ones included, is created.
+        assertInOrder(
+            code(source("ProtonSyncApp.kt").substringAfter("override fun onCreate() {").substringBefore("\n    }\n")),
+            "super.onCreate()",
+            "registerActivityLifecycleCallbacks(AppLanguageHandOver.restoredScreens)",
+            "FileLogController.initFromPrefs(this)",
+        )
+        // No screen asks on its own any more (settings did until 2.2.10): one check per restored screen, the callback's.
+        val callers = File("src/main/java").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "AppLanguageHandOver.kt" }
+            .filter { code(it.readText()).contains("realignRestoredScreen(") }
+            .map { it.name }.toList()
+        assertEquals(emptyList<String>(), callers)
     }
 
     @Test

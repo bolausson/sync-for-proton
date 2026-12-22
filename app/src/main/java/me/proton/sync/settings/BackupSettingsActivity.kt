@@ -30,6 +30,7 @@ import me.proton.sync.backup.BackupScheduleWorker
 import me.proton.sync.backup.SafBackupStorage
 import me.proton.sync.crypto.SecureStorage
 import me.proton.sync.databinding.ActivityBackupSettingsBinding
+import me.proton.sync.recovery.DataRecovery
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +64,7 @@ class BackupSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (DataRecovery.showsInsteadOf(this)) return
         binding = ActivityBackupSettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         // Edge-to-edge (forced on Android 15 / targetSdk 35): pad the root by the system bars so
@@ -175,7 +177,7 @@ class BackupSettingsActivity : AppCompatActivity() {
     }
 
     private fun wireListeners() {
-        binding.btnChooseFolder.setOnClickListener { pickFolderLauncher.launch(null) }
+        binding.btnChooseFolder.setOnClickListener { FileDialogs.open(this, pickFolderLauncher, null) }
 
         binding.switchBackupEnabled.setOnCheckedChangeListener { _, checked ->
             if (drawing) return@setOnCheckedChangeListener
@@ -254,7 +256,7 @@ class BackupSettingsActivity : AppCompatActivity() {
         }
         binding.btnTestPassphrase.setOnClickListener { promptTestPassphrase() }
         binding.btnBackupNow.setOnClickListener { runManualBackup() }
-        binding.btnDecryptBackup.setOnClickListener { pickEncryptedBackupLauncher.launch(arrayOf("*/*")) }
+        binding.btnDecryptBackup.setOnClickListener { FileDialogs.open(this, pickEncryptedBackupLauncher, arrayOf("*/*")) }
     }
 
     override fun onPause() {
@@ -313,7 +315,7 @@ class BackupSettingsActivity : AppCompatActivity() {
         AppDialogBuilder(this)
             .setTitle(R.string.backup_data_title)
             .setMessage(R.string.backup_need_folder_body)
-            .setPositiveButton(R.string.backup_choose_folder) { _, _ -> pickFolderLauncher.launch(null) }
+            .setPositiveButton(R.string.backup_choose_folder) { _, _ -> FileDialogs.open(this, pickFolderLauncher, null) }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -461,14 +463,15 @@ class BackupSettingsActivity : AppCompatActivity() {
         SyncLog.i(TAG, "Manual backup started ($label)")
         // The run itself belongs to the application, not to this screen. Started on lifecycleScope
         // it was cancelled at ON_DESTROY, so backing out mid-backup killed it partway and recorded
-        // nothing, leaving the label describing some older run. startRecorded owns both the run and
-        // the recording; awaiting it here is only so this screen can update its own dialog, and
-        // dropping the await changes nothing about the backup.
+        // nothing, leaving the label describing some older run. startRecorded owns the run, the
+        // recording and the "Manual backup finished" line (BackupDataExporter.record: until 2.2.10
+        // this screen logged that line, and lost it when closed during the backup); awaiting it here
+        // is only so this screen can update its own dialog, and dropping the await changes nothing
+        // about the backup.
         val run = BackupDataExporter.startRecorded(this, label)
         lifecycleScope.launch {
             val outcome = run.await()
             val summary = BackupDataExporter.summaryOf(this@BackupSettingsActivity, outcome)
-            SyncLog.i(TAG, "Manual backup finished: $summary")
             if (!isFinishing && !isDestroyed) {
                 progress.dismiss()
                 when (outcome) {
@@ -486,11 +489,12 @@ class BackupSettingsActivity : AppCompatActivity() {
 
 
     private fun showBackupResultDialog(result: BackupDataExporter.Result) {
+        // A backup's counts and a failure's reason as the screen's line words them (BackupResultLines.wording): until
+        // 2.2.10 a failure showed its reason's code ("Backup failed: no_passphrase").
         val msg = when (result) {
-            is BackupDataExporter.Result.Success -> BackupDataExporter.successText(this, result)
+            is BackupDataExporter.Result.Success, is BackupDataExporter.Result.Failure -> BackupDataExporter.summaryFor(this, result)
             BackupDataExporter.Result.SkippedEmptyGuard -> getString(R.string.backup_notif_skipped_body)
             BackupDataExporter.Result.NoFolder -> getString(R.string.backup_folder_none)
-            is BackupDataExporter.Result.Failure -> getString(R.string.backup_result_failed, result.reason)
         }
         AppDialogBuilder(this)
             .setTitle(R.string.backup_data_title)

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Proton Calendar</string>
     <string name="account_title_address_book">Proton Contacte</string>
@@ -7,7 +12,7 @@
     <string name="hint_username">E-mail sau nume de utilizator</string>
     <string name="hint_password">Parol\u0103</string>
     <string name="btn_sign_in">Conectare</string>
-    <string name="sync_interval_title">Interval de sincronizare</string>
+    <string name="sync_interval_title">Interval de sin\u00ADcro\u00ADni\u00ADza\u00ADre</string>
     <string name="settings_title">Setări</string>
     <string name="error_login_failed">Conectarea a e\u0219uat. Verifica\u021bi datele de autentificare.</string>
     <string name="error_empty_credentials">Introduce\u021bi numele de utilizator \u0219i parola.</string>
@@ -38,11 +43,14 @@
     <string name="sync_contacts">Contacte</string>
     <string name="sync_calendar">Calendar</string>
     <string name="calendar_timeframe_title">Intervalul de sincronizare a calendarului</string>
-    <string name="calendar_timeframe_past_title">Evenimente trecute</string>
-    <string name="calendar_timeframe_future_title">Evenimente viitoare</string>
+    <string name="calendar_timeframe_past_title">Eve\u00ADni\u00ADmen\u00ADte tre\u00ADcu\u00ADte</string>
+    <string name="calendar_timeframe_future_title">Eve\u00ADni\u00ADmen\u00ADte vii\u00ADtoa\u00ADre</string>
     <string name="exclude_external_calendars_title">Excludere calendare externe</string>
     <string name="exclude_external_calendars_summary">Omitere calendare abonate/importate (de ex. din Google)</string>
     <string name="label_expand">Extindere</string>
+    <string name="label_collapse">Restrângere</string>
+    <string name="label_state_expanded">Extins</string>
+    <string name="label_state_collapsed">Restrâns</string>
     <string name="label_display_name">Nume afi\u0219at</string>
     <string name="label_fallback_full_sync">Sincronizare complet\u0103 de rezerv\u0103</string>
     <string name="label_notify_on_failure">Notificare la e\u0219ec</string>
@@ -90,14 +98,13 @@
     <string name="send_report_chooser_title">Trimitere raport</string>
     <string name="toast_send_report_failed">Nu s-a putut deschide aplicația de e-mail: %s</string>
     <string name="title_sync_logs">Jurnale</string>
-    <string name="btn_auto_scroll">Derulare automat\u0103</string>
+    <string name="btn_auto_scroll">De\u00ADru\u00ADla\u00ADre au\u00ADto\u00ADma\u00ADt\u0103</string>
     <string name="btn_sign_in_with_proton">Conectare cu Proton</string>
     <string name="label_authentication_required">Autentificare necesar\u0103</string>
     <string name="label_syncing_status">Se sincronizeaz\u0103: %s</string>
     <string name="label_sync_disabled">Sincronizare dezactivat\u0103</string>
     <string name="label_never">Niciodat\u0103</string>
     <string name="label_off">Oprit</string>
-    <string name="label_all">Toate</string>
     <string name="label_manual_only">Doar manual</string>
     <string name="label_sync_mode_all">Toate evenimentele</string>
     <string name="label_sync_mode_custom">Interval personalizat</string>
@@ -105,8 +112,8 @@
     <string name="dialog_message_display_name">Alegeți un nou nume afișat pentru acest cont. Folosit în Setări → Gestionare conturi și ca subtitlu \"Cont\" în contacte.</string>
     <string name="dialog_title_past_events">Evenimente trecute</string>
     <string name="dialog_title_future_events">Evenimente viitoare</string>
-    <string name="dialog_title_contacts_fallback">Sincronizare complet\u0103 de rezerv\u0103 contacte</string>
-    <string name="dialog_title_calendar_fallback">Sincronizare complet\u0103 de rezerv\u0103 calendar</string>
+    <string name="dialog_title_contacts_fallback">Sin\u00ADcro\u00ADni\u00ADza\u00ADre com\u00ADple\u00ADt\u0103 de rezerv\u0103 con\u00ADtac\u00ADte</string>
+    <string name="dialog_title_calendar_fallback">Sin\u00ADcro\u00ADni\u00ADza\u00ADre com\u00ADple\u00ADt\u0103 de rezerv\u0103 calendar</string>
     <string name="dialog_title_remove_account">Eliminare cont</string>
     <string name="dialog_message_remove_account">Elimina\u021bi %s?\n\nToate contactele \u0219i evenimentele de calendar sincronizate vor fi \u0219terse de pe acest dispozitiv.</string>
     <string name="dialog_title_full_resync">Re-sincronizare complet\u0103 (%s)</string>
@@ -115,9 +122,8 @@
     <string name="btn_local_to_remote">Local \u2192 Server</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Anulare</string>
-    <string name="dialog_message_enter_value">Introduce\u021bi valoarea \u00een %s:</string>
-    <string name="label_days">zile</string>
-    <string name="label_minutes">minute</string>
+    <string name="dialog_message_enter_days">Introduceți numărul de zile:</string>
+    <string name="hint_custom_days">de ex. %1$d</string>
     <string name="toast_contacts_sync_started">Sincronizarea contactelor a \u00eenceput</string>
     <string name="toast_calendar_sync_started">Sincronizarea calendarului a \u00eenceput</string>
     <string name="toast_sync_started">Sincronizarea a \u00eenceput</string>
@@ -130,11 +136,11 @@
     <string name="label_contacts_lower">contacte</string>
     <string name="label_calendar_lower">calendar</string>
     <string name="label_all_data">toate datele</string>
-    <string name="dialog_title_battery">Activare baterie nerestric\u021bionat\u0103</string>
+    <string name="dialog_title_battery">Activare baterie ne\u00ADres\u00ADtric\u00AD\u021bi\u00ADo\u00ADna\u00ADt\u0103</string>
     <string name="dialog_message_battery">Pentru o sincronizare fiabil\u0103 \u00een fundal, seta\u021bi utilizarea bateriei pe \u201eNerestric\u021bionat\u201d pe ecranul urm\u0103tor.\n\nMerge\u021bi la Baterie \u2192 Nerestric\u021bionat.</string>
     <string name="btn_open_settings">Deschidere set\u0103ri</string>
     <string name="btn_later">Mai t\u00e2rziu</string>
-    <string name="label_custom_suffix">, Personalizat</string>
+    <string name="label_custom_suffix">, personalizat</string>
     <plurals name="label_days_format">
         <item quantity="one">%d zi</item>
         <item quantity="few">%d zile</item>
@@ -144,6 +150,11 @@
         <item quantity="one">%d minut</item>
         <item quantity="few">%d minute</item>
         <item quantity="other">%d de minute</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d or\u0103</item>
+        <item quantity="few">%d ore</item>
+        <item quantity="other">%d de ore</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Erori de sincronizare</string>
@@ -203,6 +214,8 @@
     <string name="error_captcha_cancelled">Verificare anulată</string>
     <string name="toast_logs_copied">Jurnalele au fost copiate \u00een clipboard</string>
     <string name="toast_export_failed">Exportul a e\u0219uat: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">Pe acest telefon nu există nicio aplicație cu care să alegeți un fișier sau un dosar. Activați aplicația Fișiere în setările Android, apoi încercați din nou.</string>
     <string name="error_log_share_restart">Android încă păstrează informații vechi despre această aplicație, așa că jurnalul de depanare nu poate fi partajat. Reporniți telefonul, apoi încercați din nou.</string>
     <string name="toast_log_saved">Jurnal salvat</string>
     <string name="toast_save_failed">Salvarea a eșuat: %s</string>
@@ -254,28 +267,29 @@
         <item>6 luni</item>
         <item>1 an</item>
         <item>2 ani</item>
-        <item>Personalizat (zile)\u2026</item>
+        <item>Per\u00ADso\u00ADna\u00ADli\u00ADzat (zile)\u2026</item>
     </string-array>
     <string-array name="calendar_future_entries">
         <item>3 luni</item>
         <item>6 luni</item>
         <item>1 an</item>
         <item>2 ani</item>
-        <item>Personalizat (zile)\u2026</item>
+        <item>Per\u00ADso\u00ADna\u00ADli\u00ADzat (zile)\u2026</item>
     </string-array>
     <string-array name="sync_interval_entries">
         <item>15 minute</item>
-        <item>30 minute</item>
+        <item>30 de minute</item>
         <item>1 or\u0103</item>
         <item>2 ore</item>
         <item>4 ore</item>
         <item>6 ore</item>
         <item>12 ore</item>
-        <item>24 ore</item>
+        <item>24 de ore</item>
         <item>Doar manual</item>
     </string-array>
     <string name="dialog_hint_display_name">Nume afișat</string>
     <string name="toast_display_name_blank">Numele afișat nu poate fi gol.</string>
+    <string name="error_display_name_colon">Numele afișat nu poate conține două puncte (:).</string>
     <string name="toast_display_name_taken">Există deja un cont numit \"%s\".</string>
     <string name="toast_display_name_renamed">Nume afișat actualizat la \"%s\".</string>
     <string name="toast_display_name_failed">Nu s-a putut actualiza numele afișat. Încercați din nou.</string>
@@ -298,7 +312,7 @@
     <string name="info_sync_calendar_body">Când este activat, calendarele dumneavoastră Proton se sincronizează în calendarul Android, astfel încât evenimentele apar în Google Calendar, Samsung Calendar și orice altă aplicație de calendar. Bidirecțional: modificările pe care le faceți pe telefon se încarcă înapoi în Proton pentru fiecare calendar pe care îl puteți edita, inclusiv pentru calendarele pe care alții le partajează cu dumneavoastră.</string>
     <string name="info_include_external_calendars_body">Proton poate găzdui calendare abonate (de ex. un flux ICS extern) și calendare de sărbători. Acestea sunt doar pentru citire pe partea Proton. Când este dezactivat, aplicația le omite și sincronizează doar propriile dumneavoastră calendare editabile. Activați dacă doriți ca și acele calendare doar pentru citire să fie oglindite pe telefonul dumneavoastră.</string>
     <string name="info_sync_mode_body">\"Toate evenimentele\" sincronizează întregul istoric al calendarului dumneavoastră și toate evenimentele viitoare, cel mai bine dacă doriți totul pe telefon (prima sincronizare a unui calendar mare poate dura câteva minute). \"Interval personalizat\" păstrează calendarele mari rapide sincronizând doar o fereastră de zile din jurul zilei de azi: evenimentele lor din afara ferestrei nu sunt descărcate, iar cele aflate deja pe acest telefon rămân, cu excepția cazului în care opțiunea \"Eliminare evenimente vechi de pe acest telefon\" este activată pentru calendarul lor. Calendarele mici se sincronizează întotdeauna integral.</string>
-    <string name="label_trim_old_events">Eliminare evenimente vechi de pe acest telefon</string>
+    <string name="label_trim_old_events">Eli\u00ADmi\u00ADna\u00ADre eve\u00ADni\u00ADmen\u00ADte vechi de pe acest te\u00ADle\u00ADfon</string>
     <string name="info_trim_old_events_body">Pentru calendarele pe care le alegeți, evenimentele încheiate cu mai mult de o zi înainte de începutul intervalului ales sunt eliminate de pe acest telefon la următoarea sincronizare, iar cele ulterioare, odată ce devin la fel de vechi. Ele rămân în contul dumneavoastră Proton și acolo nu se șterge nimic. Copiile de rezervă ale propriilor dumneavoastră calendare se fac din Proton, așa că le conțin în continuare; calendarele abonate și cele de sărbători nu sunt incluse în copiile de rezervă. Un eveniment recurent rămâne, cu toate datele sale anterioare, cât timp se întinde până în interval sau nu are dată de sfârșit, deoarece telefonul păstrează un eveniment recurent ca o singură intrare. Rămân și evenimentele cu modificări încă netrimise către Proton, precum și cele create sau modificate ultima dată în ultimele 7 zile, în funcție de versiunea de pe acest telefon, nu de momentul în care acest telefon a descărcat-o. Pot fi alese doar calendarele prea mari pentru a fi sincronizate integral, iar evenimentele de după interval nu sunt eliminate niciodată. Pentru a recupera evenimentele eliminate, alegeți un interval mai lung sau \"Toate evenimentele\".</string>
     <string name="trim_dialog_title">Eliminare evenimente vechi de pe acest telefon</string>
     <string name="trim_dialog_intro">Alegeți calendarele pe care doriți să le curățați. Evenimentele încheiate înainte de %1$s sunt eliminate de pe acest telefon la următoarea sincronizare, iar cele ulterioare, odată ce devin la fel de vechi. Ele rămân în contul dumneavoastră Proton. Un eveniment recurent care continuă după această dată rămâne, cu toate datele sale.</string>
@@ -338,9 +352,9 @@
     <string name="notification_new_event_hold_keep">Păstrați</string>
     <string name="notification_new_event_hold_publish">Publicați</string>
     <plurals name="label_new_event_holds">
-        <item quantity="one">%d eveniment așteaptă alegerea dumneavoastră</item>
-        <item quantity="few">%d evenimente așteaptă alegerea dumneavoastră</item>
-        <item quantity="other">%d de evenimente așteaptă alegerea dumneavoastră</item>
+        <item quantity="one">%d eveniment așteaptă alegerea dum\u00ADnea\u00ADvoas\u00ADtră</item>
+        <item quantity="few">%d evenimente așteaptă alegerea dum\u00ADnea\u00ADvoas\u00ADtră</item>
+        <item quantity="other">%d de evenimente așteaptă alegerea dum\u00ADnea\u00ADvoas\u00ADtră</item>
     </plurals>
     <plurals name="label_new_event_kept">
         <item quantity="one">%d eveniment păstrat doar pe acest telefon</item>
@@ -467,7 +481,8 @@
     <string name="backup_run_now">Faceți o copie de rezervă acum</string>
     <string name="backup_running">Se face copia de rezervă…</string>
     <string name="backup_last_never">Nicio copie de rezervă încă.</string>
-    <string name="backup_last_run">Ultima copie de rezervă: %1$s, %2$s</string>
+    <string name="backup_last_run">Ultima copie de rezervă: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Ultima copie de rezervă: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Copie de rezervă programată omisă la %1$s: sincronizarea automată Android este oprită</string>
     <string name="backup_decrypt_action">Decriptați o copie de rezervă…</string>
     <string name="backup_decrypt_body">Alegeți un fișier de copie de rezervă criptat (.gpg) și introduceți parola lui. Conținutul va fi salvat, decriptat, în dosarul dumneavoastră pentru copii de rezervă.</string>
@@ -494,6 +509,16 @@
     </plurals>
     <string name="backup_result_skipped">Omis: sursa nu a returnat date, așa că ultima copie de rezervă validă a fost păstrată.</string>
     <string name="backup_result_failed">Copia de rezervă a eșuat: %1$s</string>
+    <string name="backup_result_failed_because">Copia de rezervă a eșuat. %1$s</string>
+    <string name="backup_failure_no_accounts">Niciun cont Proton nu este conectat.</string>
+    <string name="backup_failure_nothing_selected">Nu sunt selectate nici calendarele, nici contactele.</string>
+    <string name="backup_failure_nothing_read">Nu s-a putut citi nimic din Proton. Verificați jurnalele de sincronizare, apoi încercați din nou.</string>
+    <string name="backup_failure_nothing_found">Nu a existat nimic de salvat.</string>
+    <string name="backup_failure_nothing_saved">Nu s-a salvat niciun calendar sau contact.</string>
+    <string name="backup_failure_no_passphrase">Criptarea este activată, dar nu este setată nicio parolă.</string>
+    <string name="backup_failure_passphrase_unreadable">Acest telefon nu mai poate citi parola pentru copiile de rezervă. Setați-o din nou.</string>
+    <string name="backup_failure_write_failed">Nu a putut fi salvată în dosarul pentru copii de rezervă.</string>
+    <string name="backup_failure_timeout">A durat prea mult.</string>
     <string name="backup_result_folder_lost">Dosarul pentru copii de rezervă nu mai este accesibil.</string>
     <string name="backup_notif_success_title">Copie de rezervă finalizată</string>
     <string name="backup_notif_skipped_title">Copie de rezervă omisă</string>
@@ -503,7 +528,7 @@
     <string name="backup_notif_folder_lost_body">Sync for Proton nu mai poate scrie în dosarul ales de dumneavoastră pentru copii de rezervă. Deschideți aplicația și alegeți dosarul din nou.</string>
     <string name="notification_channel_backup">Copii de rezervă ale datelor</string>
     <string name="notification_channel_backup_description">Rezultatele copiilor de rezervă automate ale calendarului și contactelor.</string>
-    <string name="backup_reminder_title">Păstrați o copie de rezervă a datelor dumneavoastră</string>
+    <string name="backup_reminder_title">Păstrați o copie de rezervă a datelor dum\u00ADnea\u00ADvoas\u00ADtră</string>
     <string name="backup_reminder_body">Programele pot avea erori, iar oamenii pot greși! Faceți-vă copii de rezervă!\n\nCalendarele și contactele dumneavoastră se află pe Proton, dar este înțelept să păstrați și propriile copii. Sync for Proton le poate salva automat pe acest dispozitiv. Puteți exporta oricând și de pe site-ul Proton.</string>
     <string name="backup_reminder_enable">Configurați copiile de rezervă</string>
     <string name="backup_reminder_proton_export">Export web Proton</string>
@@ -525,8 +550,8 @@
         <item quantity="few">%1$d evenimente din calendar nu mai sunt în Proton (%2$s). Pentru a vă proteja datele, ÎNCĂ nu au fost șterse de pe acest telefon. Le ștergeți și aici sau le păstrați pe telefon?</item>
         <item quantity="other">%1$d de evenimente din calendar nu mai sunt în Proton (%2$s). Pentru a vă proteja datele, ÎNCĂ nu au fost șterse de pe acest telefon. Le ștergeți și aici sau le păstrați pe telefon?</item>
     </plurals>
-    <string name="remote_deletion_delete">Ștergeți de pe telefon</string>
-    <string name="remote_deletion_keep">Păstrați pe telefon</string>
+    <string name="remote_deletion_delete">Șter\u00ADge\u00ADți de pe te\u00ADle\u00ADfon</string>
+    <string name="remote_deletion_keep">Păs\u00ADtra\u00ADți pe te\u00ADle\u00ADfon</string>
     <string name="sfp_group_account">Cont</string>
     <string name="sfp_group_contacts">Contacte</string>
     <string name="sfp_group_calendar">Calendar</string>
@@ -537,20 +562,20 @@
     <string name="sfp_section_accounts">Conturi</string>
     <string name="sfp_section_app">Aplicație și date</string>
     <string name="sfp_hero_ok">Totul este sincronizat</string>
-    <string name="sfp_hero_warn">Sincronizarea necesită atenție</string>
+    <string name="sfp_hero_warn">Sin\u00ADcro\u00ADni\u00ADza\u00ADrea necesită atenție</string>
     <string name="sfp_hero_subtitle_ok">Toate conturile activate sunt la zi</string>
     <string name="sfp_hero_subtitle_warn">Unul sau mai multe conturi necesită o sincronizare sau o conectare</string>
     <string name="sfp_sync_all_now">Sincronizare totală acum</string>
     <string name="sfp_auto_sync_off">Sincronizarea automată Android este oprită: conturile se sincronizează doar când atingeți Sincronizare</string>
-    <string name="sfp_tile_logs">Jurnal de sincronizare</string>
+    <string name="sfp_tile_logs">Jurnal de sin\u00ADcro\u00ADni\u00ADza\u00ADre</string>
     <string name="sfp_tile_backup">Copie de rezervă</string>
     <string name="sfp_tile_battery">Baterie</string>
-    <string name="sfp_stat_contacts">contacte</string>
-    <string name="sfp_stat_events">evenimente</string>
+    <string name="sfp_stat_contacts">con\u00ADtac\u00ADte</string>
+    <string name="sfp_stat_events">eve\u00ADni\u00ADmen\u00ADte</string>
     <string name="sfp_login_title">Conectare la Proton</string>
     <string name="sfp_login_subtitle">Parola nu este trimisă niciodată către Proton: conectarea folosește SRP.</string>
     <string name="sfp_login_reassurance">Criptarea proprie Proton · zero urmărire</string>
-    <string name="sfp_empty_title">Viața dumneavoastră Proton, pe telefon</string>
+    <string name="sfp_empty_title">Viața dum\u00ADnea\u00ADvoas\u00ADtră Proton, pe telefon</string>
     <string name="sfp_empty_subtitle">Sincronizați în siguranță contactele și calendarul Proton cu fiecare aplicație de pe dispozitiv.</string>
     <string name="sfp_empty_contacts_desc">Sincronizare bidirecțională a numelor, numerelor, fotografiilor și grupurilor.</string>
     <string name="sfp_empty_calendar_desc">Sincronizare bidirecțională a evenimentelor, mementourilor și recurențelor.</string>
@@ -572,6 +597,7 @@
     <string name="notification_contacts_rejected_summary">Aceste contacte noi din %1$s nu au putut fi salvate în Proton. Deocamdată există doar pe acest telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(fără nume)</string>
     <string name="notification_contacts_rejected_local_reason">nu a putut fi pregătit pentru încărcare pe acest telefon</string>
+    <string name="notification_events_rejected_date">Proton Calendar acceptă doar evenimente care încep între 1970 și 2037. Acesta rămâne neschimbat pe acest telefon; schimbați-i data de început pentru a-l sincroniza.</string>
     <string name="notification_events_rejected_guests_create">invitații pot fi adăugați doar în calendarele pe care le dețineți. Evenimentul a rămas doar pe acest telefon; eliminați invitații sau mutați-l într-unul dintre calendarele dvs. pentru a-l sincroniza.</string>
     <string name="notification_events_rejected_guests_update">doar proprietarul acestui calendar partajat poate modifica evenimentele cu invitați, așa că această modificare nu a fost salvată în Proton.</string>
     <string name="notification_events_rejected_delete">acest cont nu îl poate șterge în Proton, așa că va reveni pe acest telefon la următoarea sincronizare.</string>
@@ -584,8 +610,18 @@
     <string name="notification_contacts_too_large_missing">nu este pe acest telefon</string>
     <string name="notification_contacts_delete_refused_title">Unele contacte nu au putut fi șterse din Proton</string>
     <string name="notification_contacts_delete_refused_summary">Aceste contacte din %1$s au fost șterse de pe acest telefon, dar Proton a refuzat să le șteargă. Ele există încă în Proton și pe celelalte dispozitive ale dumneavoastră:</string>
+    <string name="notification_contacts_remove_failed_title">Unele contacte nu au putut fi eliminate de pe acest telefon</string>
+    <string name="notification_contacts_remove_failed_summary">Aceste contacte din %1$s nu mai sunt în Proton, dar acest telefon nu le-a putut elimina:</string>
     <string name="notification_events_delete_refused_title">Unele evenimente nu au putut fi șterse din Proton</string>
     <string name="notification_events_delete_refused_summary">Aceste evenimente din %1$s au fost șterse de pe acest telefon, dar Proton a refuzat să le șteargă. Ele există încă în Proton și pe celelalte dispozitive ale dumneavoastră:</string>
+    <string name="notification_events_download_failed_title">Unele evenimente nu au putut fi descărcate</string>
+    <string name="notification_events_download_failed_summary">Unele evenimente din aceste calendare din %1$s nu au putut fi descărcate, deci lipsesc de pe acest telefon sau apar într-o versiune mai veche. Ele există încă în Proton și pe celelalte dispozitive ale dumneavoastră:</string>
+    <string name="notification_events_remove_failed_title">Unele evenimente nu au putut fi eliminate de pe acest telefon</string>
+    <string name="notification_events_remove_failed_summary">Aceste evenimente din %1$s nu mai sunt în Proton, dar acest telefon nu le-a putut elimina:</string>
+    <string name="notification_contacts_edit_refused_title">Unele modificări ale contactelor nu au putut fi salvate în Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Aceste contacte din %1$s au fost modificate pe acest telefon, dar modificările nu au putut fi salvate în Proton, așa că Proton și celelalte dispozitive ale dumneavoastră au încă versiunea anterioară. Acest telefon încearcă din nou la fiecare sincronizare:</string>
+    <string name="notification_events_upload_refused_title">Unele modificări ale evenimentelor nu au putut fi salvate în Proton</string>
+    <string name="notification_events_upload_refused_summary">Aceste evenimente din %1$s au fost create sau modificate pe acest telefon, dar modificările nu au putut fi salvate în Proton, așa că Proton și celelalte dispozitive ale dumneavoastră nu le au. Acest telefon încearcă din nou la fiecare sincronizare:</string>
     <string name="notification_conflict_title">Eveniment modificat în două locuri</string>
     <string name="notification_conflict_body">„%1$s“ a fost modificat pe acest telefon și în Proton Calendar. Ce versiune doriți să păstrați?</string>
     <string name="notification_conflict_body_shared">„%1$s“ a fost modificat pe acest telefon și de %2$s în Proton Calendar. Păstrarea versiunii dvs. o va înlocui pe a lui.</string>
@@ -611,18 +647,18 @@
     <string name="toast_log_too_large_to_copy">Jurnalul este prea mare pentru a fi copiat. Folosiți Partajare sau Salvare.</string>
     <string name="label_log_filter_title">Sync sau Toate</string>
     <string name="info_log_filter_body">Stabilește ce linii apar pe acest ecran. Sync arată ce a făcut sincronizarea, plus toate avertismentele și erorile. Toate adaugă detaliile tehnice: chei, autentificare, rețea și funcționarea internă a calendarului.\n\nAceasta schimbă doar ce vedeți. Aplicația înregistrează oricum totul, iar Copiere, Salvare și Partajare trimit întotdeauna jurnalul de depanare complet.</string>
-    <string name="label_contact_filters">Ce contacte se sincronizează</string>
+    <string name="label_contact_filters">Ce con\u00ADtac\u00ADte se sin\u00ADcro\u00ADni\u00ADzea\u00ADză</string>
     <string name="title_contact_filters">Filtre de contacte</string>
     <string name="info_contact_filters_body">Proton creează un contact pentru fiecare persoană cu care schimbați e-mailuri, așa că telefonul se umple cu intrări pe care nu le-ați adăugat niciodată. Regulile decid ce contacte ajung pe acest telefon. Sunt verificate în ordine și decide prima care se potrivește, deci ordinea contează. Ce nu prinde nicio regulă este tratat de setarea de la sfârșitul listei. Contactele nu sunt niciodată șterse din contul dvs. Proton: o regulă doar împiedică copierea lor aici, iar înainte de a elimina ceva de pe telefon veți fi întrebat de fiecare dată.</string>
-    <string name="contact_filters_value_all">Toate contactele</string>
+    <string name="contact_filters_value_all">Toate con\u00ADtac\u00ADte\u00ADle</string>
     <string name="contact_filters_value_filtered">Filtrate</string>
     <string name="contact_filters_empty_title">Încă nicio regulă</string>
     <string name="contact_filters_empty_body">Fiecare contact din acest cont Proton se sincronizează pe telefonul dvs. Adăugați o regulă pentru a schimba acest lucru.</string>
-    <string name="contact_filters_add">Adăugare regulă</string>
-    <string name="contact_filters_templates">Folosire șablon</string>
+    <string name="contact_filters_add">Adău\u00ADga\u00ADre regulă</string>
+    <string name="contact_filters_templates">Fo\u00ADlo\u00ADsi\u00ADre șablon</string>
     <string name="contact_filters_fallthrough">Tot restul</string>
-    <string name="contact_filters_action_sync">Sincronizare</string>
-    <string name="contact_filters_action_exclude">Fără sincronizare</string>
+    <string name="contact_filters_action_sync">Sin\u00ADcro\u00ADni\u00ADza\u00ADre</string>
+    <string name="contact_filters_action_exclude">Fără sin\u00ADcro\u00ADni\u00ADza\u00ADre</string>
     <string name="contact_filters_direction_download">De la Proton</string>
     <string name="contact_filters_direction_upload">Către Proton</string>
     <string name="contact_filters_direction_both">În ambele sensuri</string>
@@ -656,8 +692,8 @@
     <string name="contact_filter_match_all">Toate condițiile</string>
     <string name="contact_filter_match_any">Orice condiție</string>
     <string name="contact_filter_add_condition">Adăugare condiție</string>
-    <string name="contact_filter_preview">Testare reguli</string>
-    <string name="contact_filter_save">Salvare</string>
+    <string name="contact_filter_preview">Tes\u00ADta\u00ADre reguli</string>
+    <string name="contact_filter_save">Sal\u00ADva\u00ADre</string>
     <string name="contact_filter_edit_title_new">Regulă nouă</string>
     <string name="contact_filter_edit_title">Editare regulă</string>
     <string name="contact_filter_condition_field">Câmp</string>
@@ -768,12 +804,12 @@
     <string name="filter_op_count_lte">numărul este cel mult</string>
     <string name="filter_op_only">sunt doar</string>
     <string name="filter_op_exactly">sunt exact</string>
-    <string name="label_name_mode">Contacte care au doar un nume afișat</string>
+    <string name="label_name_mode">Con\u00ADtac\u00ADte care au doar un nume afișat</string>
     <string name="name_mode_title">Contacte care au doar un nume afișat</string>
     <string name="name_mode_info">Proton creează un contact pentru fiecare persoană cu care faceți schimb de e-mailuri, iar acele contacte au un nume afișat și nimic altceva. Android nu stochează un nume pe care nu îl poate completa, așa că împarte numele afișat: o adresă precum app@example.com devine prenumele app@example și numele de familie com, iar numele pe care telefonul îl arată apoi este app@example com, cu punctul transformat în spațiu.\n\nDacă alegeți singur un câmp, Android nu mai are ce să inventeze. Sunt afectate doar contactele care nu au prenume sau nume de familie pe Proton, iar pe Proton nu se modifică niciodată nimic.</string>
     <string name="name_mode_android">Lăsați Android să decidă</string>
     <string name="name_mode_android_desc">Comportamentul actual. Android împarte numele afișat și îl poate arăta greșit.</string>
-    <string name="name_mode_nickname">Pseudonim</string>
+    <string name="name_mode_nickname">Pseu\u00ADdo\u00ADnim</string>
     <string name="name_mode_nickname_desc">Numele apare corect. Prenumele și numele de familie rămân goale, exact cum sunt pe Proton.</string>
     <string name="name_mode_given">Prenume</string>
     <string name="name_mode_given_desc">Numele apare corect, cu tot numele afișat în câmpul prenume.</string>
@@ -828,14 +864,45 @@
     <string name="setup_choose_save">Începeți sincronizarea</string>
     <string name="setup_choose_none">Nu acum</string>
     <string name="setup_choose_saved_inactive">Salvat. Sincronizarea începe după ce un abonament devine activ.</string>
-    <string name="sfp_hero_nothing_enabled">Încă nu se sincronizează nimic</string>
+    <string name="sfp_hero_nothing_enabled">Încă nu se sin\u00ADcro\u00ADni\u00ADzea\u00ADză nimic</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Alegeți contacte, calendar sau ambele în contul de mai jos</string>
-    <string name="sfp_hero_awaiting_first_sync">Se așteaptă prima sincronizare</string>
+    <string name="sfp_hero_awaiting_first_sync">Se așteaptă prima sin\u00ADcro\u00ADni\u00ADza\u00ADre</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Încă nu a fost copiat nimic pe acest telefon</string>
 
-    <string name="sfp_hero_sync_off">Sincronizarea este oprită</string>
+    <string name="sfp_hero_sync_off">Sin\u00ADcro\u00ADni\u00ADza\u00ADrea este oprită</string>
     <string name="sfp_hero_subtitle_sync_off">Sincronizarea rămâne oprită până când există un abonament activ. Consultați secțiunea Abonament de mai sus.</string>
 
     <string name="toast_resync_skipped">Nimic de sincronizat: sincronizarea pentru %1$s este dezactivată</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Sin\u00ADcro\u00ADni\u00ADza\u00ADrea s-a oprit pe acest telefon</string>
+    <string name="recovery_notification_text">Deschideți aplicația pentru a vedea ce puteți face.</string>
+    <string name="recovery_text_lost">Android a pierdut cheia care deschide datele acestei aplicații. Se întâmplă rar, dar este posibil după o actualizare de sistem.</string>
+    <string name="recovery_text_not_answering">Momentan, aplicația nu își poate deschide datele, deoarece stocarea securizată din Android nu răspunde. Reporniți telefonul, apoi deschideți din nou aplicația.</string>
+    <string name="recovery_text_incomplete">Aplicația nu își poate deschide datele, deoarece această copie a aplicației este incompletă. Instalați din nou aplicația din locul de unde ați obținut-o, fără să dezinstalați mai întâi această copie.</string>
+    <string name="recovery_not_affected">Contactele și evenimentele dvs. nu sunt afectate. Se află în continuare pe acest telefon și în contul dvs. Proton, iar nimic nu se schimbă până când nu luați o decizie.</string>
+    <string name="recovery_not_affected_waiting">Contactele și evenimentele dvs. nu sunt afectate. Se află în continuare pe acest telefon, iar sincronizarea va funcționa din nou imediat ce stocarea securizată răspunde.</string>
+    <string name="recovery_nothing_waiting">Nicio modificare de pe acest telefon nu așteaptă să fie trimisă către Proton.</string>
+    <string name="recovery_not_on_proton">Modificări făcute pe acest telefon și încă netrimise către Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">Aplicația nu poate ști dacă totul se află în Proton.</string>
+    <string name="recovery_only_here">Unele contacte sau evenimente, ori unele dintre detaliile lor, există doar pe acest telefon și rămân aici.</string>
+    <string name="recovery_copy_title">Salvați mai întâi o copie</string>
+    <string name="recovery_copy_text">Contactele și evenimentele Proton de pe acest telefon, sub formă de fișiere pe care Proton și alte aplicații le pot importa. Veți avea nevoie de aceste fișiere doar dacă mai târziu lipsește ceva. Ele nu sunt criptate.</string>
+    <string name="recovery_copy_contacts">Salvați contactele</string>
+    <string name="recovery_copy_events">Salvați evenimentele</string>
+    <string name="recovery_saving">Se salvează…</string>
+    <string name="recovery_saved">Copie salvată: %1$s.</string>
+    <string name="recovery_not_saved">Salvare nereușită: %1$s.</string>
+    <string name="recovery_too_large">Acest fișier este prea mare pentru a fi importat în Proton. Este posibil ca alte aplicații să îl accepte.</string>
+    <string name="recovery_unfinished">Ultima copie nu a fost finalizată, iar fișierul nu poate fi folosit. Salvați-o din nou.</string>
+    <string name="recovery_no_permission">Aplicația are nevoie de permisiune pentru a le citi. O puteți acorda în setările Android pentru această aplicație.</string>
+    <string name="recovery_setup_title">Conectați-vă din nou</string>
+    <string name="recovery_setup_text">După ce vă conectați, aplicația va descărca totul din Proton. Între timp, contactele și evenimentele dvs. rămân pe acest telefon. Timp de câteva minute, contactele pot apărea de două ori. Setările aplicației se păstrează.</string>
+    <string name="recovery_setup_button">Conectați-vă din nou</string>
+    <string name="recovery_setup_question">Vă conectați din nou?</string>
+    <string name="recovery_setup_uploaded_later">Vor fi trimise către Proton după ce vă conectați.</string>
+    <string name="recovery_setup_contact_twice">Un contact pe care l-ați modificat pe acest telefon poate apărea apoi de două ori. În acest caz, ștergeți-l pe cel de care nu aveți nevoie. Un contact pe care l-ați șters de pe acest telefon va apărea din nou.</string>
+    <string name="recovery_try_again">Încercați din nou</string>
+
     <string name="plural_rules_language">ro</string>
 </resources>

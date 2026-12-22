@@ -256,14 +256,17 @@ internal object RangeTrimPass {
     class Guards(val heldIds: Set<String>, val cancellationUids: Set<String>, val inviteWorkIds: Set<String>)
 
     /**
-     * [Guards] for [accountName]: collision holds and "keep mine" (EventConflictGuard), the deletion guard's kept and
-     * pending calendar ids, queued guest cancellations, and invitation work left on any of [protonIds].
+     * [Guards] for [accountName]: collision holds and "keep mine" (EventConflictGuard), the deletion guard's kept,
+     * pending and, since 2.2.10, confirmed calendar ids (those "Delete from phone" confirmed that the phone has not
+     * removed yet: the confirmed pass removes them, and counts what it cannot), queued guest cancellations, and invitation
+     * work left on any of [protonIds].
      */
     fun guards(context: android.content.Context, prefs: SharedPreferences, accountName: String, protonIds: Collection<String>): Guards {
         val t = me.proton.sync.RemoteDeletionGuard.TYPE_CALENDAR
         val held = EventConflictGuard.heldIds(context, accountName) + EventConflictGuard.localWinsIds(context, accountName) +
             me.proton.sync.RemoteDeletionGuard.keptIds(context, t, accountName) +
-            me.proton.sync.RemoteDeletionGuard.pendingIds(context, t, accountName)
+            me.proton.sync.RemoteDeletionGuard.pendingIds(context, t, accountName) +
+            me.proton.sync.RemoteDeletionGuard.confirmedIds(context, t, accountName)
         val uids = PendingCancellationStore.read(prefs, accountName).mapTo(HashSet()) { it.uid }
         val invites = protonIds.filterTo(HashSet()) { prefs.contains("invite_pending_$it") || prefs.contains("invite_retry_count_$it") }
         return Guards(held, uids, invites)

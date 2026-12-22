@@ -43,6 +43,9 @@
     <string name="exclude_external_calendars_title">Excluir calendarios externos</string>
     <string name="exclude_external_calendars_summary">Omitir calendarios suscritos/importados (p. ej. de Google)</string>
     <string name="label_expand">Expandir</string>
+    <string name="label_collapse">Contraer</string>
+    <string name="label_state_expanded">Expandido</string>
+    <string name="label_state_collapsed">Contraído</string>
     <string name="label_display_name">Nombre para mostrar</string>
     <string name="label_fallback_full_sync">Sincronización completa de respaldo</string>
     <string name="label_notify_on_failure">Notificar en caso de error</string>
@@ -97,7 +100,6 @@
     <string name="label_sync_disabled">Sincronización desactivada</string>
     <string name="label_never">Nunca</string>
     <string name="label_off">Desactivado</string>
-    <string name="label_all">Todos</string>
     <string name="label_sync_mode_all">Todos los eventos</string>
     <string name="label_sync_mode_custom">Rango personalizado</string>
     <string name="label_manual_only">Solo manual</string>
@@ -105,6 +107,7 @@
     <string name="dialog_message_display_name">Elija un nuevo nombre para mostrar para esta cuenta. Se usa en Ajustes → Administrar cuentas y en el subtítulo «Cuenta» del contacto.</string>
     <string name="dialog_hint_display_name">Nombre para mostrar</string>
     <string name="toast_display_name_blank">El nombre para mostrar no puede estar vacío.</string>
+    <string name="error_display_name_colon">El nombre para mostrar no puede contener dos puntos (:).</string>
     <string name="toast_display_name_taken">Ya existe una cuenta con el nombre \"%s\".</string>
     <string name="toast_display_name_renamed">Nombre para mostrar cambiado a \"%s\".</string>
     <string name="toast_display_name_failed">No se pudo actualizar el nombre para mostrar. Inténtelo de nuevo.</string>
@@ -127,9 +130,8 @@
     <string name="btn_local_to_remote">Local → Servidor</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Cancelar</string>
-    <string name="dialog_message_enter_value">Introduzca un valor en %s:</string>
-    <string name="label_days">días</string>
-    <string name="label_minutes">minutos</string>
+    <string name="dialog_message_enter_days">Introduzca el número de días:</string>
+    <string name="hint_custom_days">p. ej. %1$d</string>
     <string name="toast_contacts_sync_started">Sincronización de contactos iniciada</string>
     <string name="toast_calendar_sync_started">Sincronización del calendario iniciada</string>
     <string name="toast_sync_started">Sincronización iniciada</string>
@@ -156,6 +158,11 @@
         <item quantity="one">%d minuto</item>
         <item quantity="many">%d de minutos</item>
         <item quantity="other">%d minutos</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d hora</item>
+        <item quantity="many">%d de horas</item>
+        <item quantity="other">%d horas</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Errores de sincronización</string>
@@ -215,6 +222,8 @@
     <string name="error_captcha_cancelled">Verificación cancelada</string>
     <string name="toast_logs_copied">Registros copiados al portapapeles</string>
     <string name="toast_export_failed">Error de exportación: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Its name here is the one Android shows. -->
+    <string name="error_no_files_app">En este teléfono no hay ninguna aplicación para elegir un archivo o una carpeta. Active la aplicación Archivos en los ajustes de Android y, después, inténtelo de nuevo.</string>
     <string name="error_log_share_restart">Android aún conserva información antigua sobre esta aplicación, así que no se puede compartir el registro de depuración. Reinicie el teléfono y, después, inténtelo de nuevo.</string>
     <string name="toast_log_saved">Registro guardado</string>
     <string name="toast_save_failed">Error al guardar: %s</string>
@@ -466,7 +475,8 @@
     <string name="backup_run_now">Hacer copia ahora</string>
     <string name="backup_running">Haciendo copia de seguridad…</string>
     <string name="backup_last_never">Aún no hay ninguna copia de seguridad.</string>
-    <string name="backup_last_run">Última copia: %1$s, %2$s</string>
+    <string name="backup_last_run">Última copia: %1$s. %2$s</string>
+    <string name="backup_last_run_date">Última copia: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Copia programada omitida el %1$s: la sincronización automática de Android está desactivada</string>
     <string name="backup_decrypt_action">Descifrar una copia de seguridad…</string>
     <string name="backup_decrypt_body">Elija un archivo de copia de seguridad cifrado (.gpg) e introduzca su contraseña. El contenido se guardará, descifrado, en su carpeta de copias de seguridad.</string>
@@ -493,6 +503,16 @@
     </plurals>
     <string name="backup_result_skipped">Omitido: la fuente no devolvió datos, por lo que se conservó la última copia válida.</string>
     <string name="backup_result_failed">Error en la copia de seguridad: %1$s</string>
+    <string name="backup_result_failed_because">Error en la copia de seguridad. %1$s</string>
+    <string name="backup_failure_no_accounts">No hay ninguna cuenta de Proton conectada.</string>
+    <string name="backup_failure_nothing_selected">No hay calendarios ni contactos seleccionados.</string>
+    <string name="backup_failure_nothing_read">No se pudo leer nada de Proton. Revise los registros de sincronización y vuelva a intentarlo.</string>
+    <string name="backup_failure_nothing_found">No había nada que copiar.</string>
+    <string name="backup_failure_nothing_saved">No se guardó ningún calendario ni contacto.</string>
+    <string name="backup_failure_no_passphrase">El cifrado está activado, pero no se ha establecido ninguna contraseña.</string>
+    <string name="backup_failure_passphrase_unreadable">Este teléfono ya no puede leer la contraseña de sus copias de seguridad. Vuelva a establecerla.</string>
+    <string name="backup_failure_write_failed">No se pudo guardar en la carpeta de copias de seguridad.</string>
+    <string name="backup_failure_timeout">Tardó demasiado.</string>
     <string name="backup_result_folder_lost">Ya no se puede acceder a la carpeta de copias de seguridad.</string>
     <string name="backup_notif_success_title">Copia de seguridad completada</string>
     <string name="backup_notif_skipped_title">Copia de seguridad omitida</string>
@@ -571,6 +591,7 @@
     <string name="notification_contacts_rejected_summary">Estos contactos nuevos en %1$s no se pudieron guardar en Proton. Por ahora solo existen en este teléfono:</string>
     <string name="notification_contacts_rejected_unnamed">(sin nombre)</string>
     <string name="notification_contacts_rejected_local_reason">no se pudo preparar para subirlo en este teléfono</string>
+    <string name="notification_events_rejected_date">Proton Calendar solo admite eventos que empiecen entre 1970 y 2037. Este se queda tal como está en este teléfono; cambie su fecha de inicio para sincronizarlo.</string>
     <string name="notification_events_rejected_guests_create">solo puede invitar a personas en calendarios que le pertenecen. El evento se ha quedado solo en este teléfono; quite a los invitados o muévalo a uno de sus calendarios para sincronizarlo.</string>
     <string name="notification_events_rejected_guests_update">solo el propietario de este calendario compartido puede cambiar eventos con invitados, así que este cambio no se ha guardado en Proton.</string>
     <string name="notification_events_rejected_delete">esta cuenta no puede eliminarlo en Proton, así que volverá a este teléfono con la próxima sincronización.</string>
@@ -583,8 +604,18 @@
     <string name="notification_contacts_too_large_missing">no está en este teléfono</string>
     <string name="notification_contacts_delete_refused_title">Algunos contactos no se eliminaron en Proton</string>
     <string name="notification_contacts_delete_refused_summary">Estos contactos en %1$s se eliminaron en este teléfono, pero Proton se negó a eliminarlos. Siguen existiendo en Proton y en sus otros dispositivos:</string>
+    <string name="notification_contacts_remove_failed_title">Algunos contactos no se pudieron quitar de este teléfono</string>
+    <string name="notification_contacts_remove_failed_summary">Estos contactos en %1$s ya no están en Proton, pero este teléfono no pudo quitarlos:</string>
     <string name="notification_events_delete_refused_title">Algunos eventos no se eliminaron en Proton</string>
     <string name="notification_events_delete_refused_summary">Estos eventos en %1$s se eliminaron en este teléfono, pero Proton se negó a eliminarlos. Siguen existiendo en Proton y en sus otros dispositivos:</string>
+    <string name="notification_events_download_failed_title">Algunos eventos no se pudieron descargar</string>
+    <string name="notification_events_download_failed_summary">Algunos eventos de estos calendarios en %1$s no se pudieron descargar, así que faltan en este teléfono o aparecen en una versión anterior. Siguen existiendo en Proton y en sus otros dispositivos:</string>
+    <string name="notification_events_remove_failed_title">Algunos eventos no se pudieron quitar de este teléfono</string>
+    <string name="notification_events_remove_failed_summary">Estos eventos en %1$s ya no están en Proton, pero este teléfono no pudo quitarlos:</string>
+    <string name="notification_contacts_edit_refused_title">Algunos cambios en contactos no se pudieron guardar en Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Estos contactos en %1$s se cambiaron en este teléfono, pero los cambios no se pudieron guardar en Proton, así que Proton y sus otros dispositivos aún tienen la versión anterior. Este teléfono lo vuelve a intentar en cada sincronización:</string>
+    <string name="notification_events_upload_refused_title">Algunos cambios en eventos no se pudieron guardar en Proton</string>
+    <string name="notification_events_upload_refused_summary">Estos eventos en %1$s se crearon o cambiaron en este teléfono, pero los cambios no se pudieron guardar en Proton, así que Proton y sus otros dispositivos no los tienen. Este teléfono lo vuelve a intentar en cada sincronización:</string>
     <string name="notification_conflict_title">Evento modificado en dos lugares</string>
     <string name="notification_conflict_body">«%1$s» se modificó en este teléfono y en Proton Calendar. ¿Qué versión quiere conservar?</string>
     <string name="notification_conflict_body_shared">«%1$s» se modificó en este teléfono y %2$s lo modificó en Proton Calendar. Si conserva su versión, reemplazará la de esa persona.</string>
@@ -838,5 +869,36 @@
     <string name="sfp_hero_subtitle_sync_off">La sincronización permanece desactivada hasta que haya una suscripción activa. Consulte Suscripción más arriba.</string>
 
     <string name="toast_resync_skipped">Nada que sincronizar: la sincronización de %1$s está desactivada</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Sincronización detenida en este teléfono</string>
+    <string name="recovery_notification_text">Abra la aplicación para saber qué hacer.</string>
+    <string name="recovery_text_lost">Android ha perdido la clave de cifrado que permite abrir los datos de esta aplicación. Es poco frecuente, pero puede ocurrir tras una actualización del sistema.</string>
+    <string name="recovery_text_not_answering">En este momento no se pueden abrir los datos de la aplicación, porque el almacenamiento seguro de Android no responde. Reinicie el teléfono y, después, vuelva a abrir la aplicación.</string>
+    <string name="recovery_text_incomplete">No se pueden abrir los datos de la aplicación, porque esta copia de la aplicación está incompleta. Vuelva a instalar la aplicación desde donde la obtuvo, sin desinstalar antes esta copia.</string>
+    <string name="recovery_not_affected">Sus contactos y eventos no se ven afectados. Siguen en este teléfono y en su cuenta de Proton, y nada cambiará hasta que usted lo decida.</string>
+    <string name="recovery_not_affected_waiting">Sus contactos y eventos no se ven afectados. Siguen en este teléfono, y la sincronización volverá a funcionar en cuanto el almacenamiento responda.</string>
+    <string name="recovery_nothing_waiting">No hay ningún cambio de este teléfono pendiente de enviar a Proton.</string>
+    <string name="recovery_not_on_proton">Cambios hechos en este teléfono que aún no están en Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">La aplicación no puede saber si todo está en Proton.</string>
+    <string name="recovery_only_here">Algunos contactos o eventos, o algunos de sus detalles, solo existen en este teléfono y se quedan en él.</string>
+    <string name="recovery_copy_title">Guardar primero una copia</string>
+    <string name="recovery_copy_text">Los contactos y eventos de Proton que hay en este teléfono, en archivos que Proton y otras aplicaciones pueden importar. Solo necesitará estos archivos si más adelante falta algo. No están cifrados.</string>
+    <string name="recovery_copy_contacts">Guardar contactos</string>
+    <string name="recovery_copy_events">Guardar eventos</string>
+    <string name="recovery_saving">Guardando…</string>
+    <string name="recovery_saved">Copia guardada: %1$s.</string>
+    <string name="recovery_not_saved">No se ha podido guardar lo siguiente: %1$s.</string>
+    <string name="recovery_too_large">Este archivo es demasiado grande para importarlo en Proton. Es posible que otras aplicaciones sí lo acepten.</string>
+    <string name="recovery_unfinished">La última copia no se completó y el archivo no se puede usar. Vuelva a guardarla.</string>
+    <string name="recovery_no_permission">La aplicación necesita permiso para leerlos. Puede concederlo en los ajustes de Android para esta aplicación.</string>
+    <string name="recovery_setup_title">Iniciar sesión de nuevo</string>
+    <string name="recovery_setup_text">Cuando inicie sesión, la aplicación descargará todo desde Proton. Mientras tanto, sus contactos y eventos siguen en este teléfono. Durante unos minutos, los contactos pueden aparecer duplicados. Los ajustes de la aplicación se conservan.</string>
+    <string name="recovery_setup_button">Iniciar sesión de nuevo</string>
+    <string name="recovery_setup_question">¿Iniciar sesión de nuevo?</string>
+    <string name="recovery_setup_uploaded_later">Se subirán a Proton cuando inicie sesión.</string>
+    <string name="recovery_setup_contact_twice">Un contacto que haya modificado en este teléfono puede aparecer duplicado después. En ese caso, elimine el que no necesite. Un contacto que haya eliminado en este teléfono volverá a aparecer.</string>
+    <string name="recovery_try_again">Reintentar</string>
+
     <string name="plural_rules_language">es</string>
 </resources>

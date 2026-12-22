@@ -1,5 +1,6 @@
 package me.proton.sync.calendar
 
+import me.proton.sync.SecretFields
 import me.proton.sync.api.models.EventAttendee
 
 import android.provider.CalendarContract
@@ -109,7 +110,11 @@ internal data class LocalGuest(
     val androidStatus: Int,
     val own: Boolean,
     val tokens: List<String>
-)
+) {
+    /** Never the guest's address (2.2.10, B-117); the tokens are Proton's own ids for the guest. */
+    override fun toString(): String =
+        "LocalGuest(email=${SecretFields.shown(email)}, androidStatus=$androidStatus, own=$own, tokens=$tokens)"
+}
 
 /**
  * The planner's view of an event's attendee rows (index-aligned with [emails]).
@@ -148,6 +153,11 @@ internal data class InviteRecipients(
 ) {
     val isEmpty: Boolean get() = invitees.isEmpty() && updatees.isEmpty() && removed.isEmpty()
 
+    /** How many of each, never who (2.2.10, B-117): each set holds guests' addresses. */
+    override fun toString(): String =
+        "InviteRecipients(invitees=${invitees.size}, updatees=${updatees.size}, removed=${removed.size}, " +
+            "alreadyReached=${alreadyReached.size})"
+
     companion object {
         val NONE = InviteRecipients(emptySet(), emptySet(), emptySet())
     }
@@ -178,6 +188,17 @@ internal data class InviteRecipients(
  * ([sharedChanged], the same fingerprint the collision check uses) or the guest list itself. A
  * reminder or colour of the organiser's own is nobody else's business. A failed earlier email is
  * retried: to an invitee if they never received anything, to an updatee otherwise.
+ *
+ * A removed guest gets a cancellation, unless no email ever reached them ([prevFailed] without [prevSent]): nothing of the
+ * event is in their calendar. So it is after a create whose answer was lost (SentCreate.invitations), which mailed nobody: a
+ * guest taken off before the next sync was told that a meeting they had never heard of was off (2.2.10, review finding
+ * R12-REV-1). The guests who do have it had them on their list, so for them the list changed.
+ *
+ * [owedUpdates] and [owedCancellations] are the guests an earlier update was to tell, whose answer did not
+ * arrive (2.2.10, round 11): no email goes out before Proton acknowledged an update, so they have heard
+ * nothing, while Proton may have it. Then nothing of it is left to be seen as a change: a guest it removed is
+ * no longer listed, which reads as removed in Proton web, and one it added is, which with [sendInvites] off
+ * reads as added there. They are told with this update.
  */
 internal fun planInviteRecipients(
     previous: Set<String>?,
@@ -192,7 +213,9 @@ internal fun planInviteRecipients(
     onServer: Set<String>? = null,
     pending: Set<String> = emptySet(),
     recordedOnServer: Set<String>? = null,
-    previousFromProton: Boolean = false
+    previousFromProton: Boolean = false,
+    owedUpdates: Set<String> = emptySet(),
+    owedCancellations: Set<String> = emptySet()
 ): InviteRecipients {
     val cur = current - own
     val listed = onServer?.let { it - own }
@@ -207,18 +230,22 @@ internal fun planInviteRecipients(
     val prev = (recorded ?: emptySet()) + reachedByProton
     val newGuests = cur - prev
     val existing = cur intersect prev
-    // A recorded guest Proton no longer lists was removed in Proton, whose client already told them.
-    val removed = ((recorded ?: emptySet()) - cur).filter { recordedOnServer == null || it in recordedOnServer }.toSet()
-    val neverReached = (prevFailed - prevSent - reachedByProton) intersect cur
+    // A recorded guest Proton no longer lists was removed in Proton, whose client already told them, unless it was this
+    // app's own update that removed them, whose answer did not arrive ([owedCancellations]).
+    val removed = ((recorded ?: emptySet()) - cur)
+        .filter { recordedOnServer == null || it in recordedOnServer || it in owedCancellations }.toSet()
+    val unreached = prevFailed - prevSent
+    val neverReached = (unreached - reachedByProton) intersect cur
     val invitees = if (sendInvites) newGuests + neverReached else emptySet()
     val visibleChange = sharedChanged || newGuests.isNotEmpty() || removed.isNotEmpty()
     // A failed email is retried under whichever switch sent it, so under either.
     val retry = if (sendUpdates || sendInvites) prevFailed intersect existing else emptySet()
-    val updatees = ((if (sendUpdates && visibleChange) existing else emptySet()) + retry) - invitees
+    val owed = if (sendUpdates) owedUpdates intersect existing else emptySet()
+    val updatees = ((if (sendUpdates && visibleChange) existing else emptySet()) + retry + owed) - invitees
     return InviteRecipients(
         invitees = invitees,
         updatees = updatees,
-        removed = if (sendCancellations) removed else emptySet(),
+        removed = if (sendCancellations) removed - unreached else emptySet(),
         alreadyReached = reachedByProton
     )
 }
@@ -246,6 +273,24 @@ internal fun downloadedGuestRecord(
     if (!hasGuests) return if (!current.isNullOrEmpty()) emptySet() else null
     val guests = readGuests().map { normalizeGuestEmail(it) }.filter { '@' in it }.toSet()
     return if (guests.isEmpty() || guests == current) null else guests
+}
+
+/**
+ * Who hears that an event deleted on this phone is cancelled (CalendarSyncAdapter.mailDeletionCancellations; 2.2.10, with
+ * review finding R9CAL-REV-1): the guests of its deleted row ([onRow], which Android keeps until the sync adapter removes the
+ * row) while they are still the ones the event's last sync left there ([asSynced], GuestBaseline). That is Proton's own list,
+ * everybody who has the meeting in their calendar, nobody included. The recorded guests ([recorded]) are not always: once this
+ * app emailed about an event it keeps that record itself and no download changes it ([downloadedGuestRecord]), so a guest
+ * added on Proton web since then was never told that the meeting is off, and one taken off there, who was told there, was
+ * mailed again.
+ *
+ * Else the recorded ones, as before: with guests changed on the phone and not sent (one added there was never invited, one
+ * removed there still has the meeting), rows the phone lost, and for an event last synced before the baseline was kept. The
+ * row's without a record. Normalised; rows without '@' are dropped, as the upload drops them.
+ */
+internal fun deletedEventGuests(recorded: Set<String>?, onRow: Collection<String>, asSynced: Boolean): Set<String> {
+    if (recorded == null || asSynced) return onRow.map { normalizeGuestEmail(it) }.filter { '@' in it }.toSet()
+    return recorded.map { normalizeGuestEmail(it) }.toSet()
 }
 
 /**
@@ -437,6 +482,56 @@ internal fun collectAttendeePages(
 }
 
 /**
+ * The guests' answers the download hands the mapper, by lower-cased token (2.2.10, B-015): Proton's ([server], from every
+ * page of its list that could be read) as they are when the list is [complete]. When a page could not be read, each guest
+ * of the phone's rows ([local]: address and Android status) that no read token names keeps the phone's answer, under
+ * every token Proton may hold for it ([buildLocalGuests], under [uids]), so the mapper finds it whichever token the
+ * encrypted card carries. Without that such a guest fell back to the PARTSTAT the card was created with, which Proton
+ * never updates, and an answer the phone already had was lost until the event changed on Proton again.
+ */
+internal fun downloadStatusesByToken(
+    server: Map<String, Int>,
+    complete: Boolean,
+    local: List<Pair<String, Int>>,
+    uids: List<String>
+): Map<String, Int> {
+    if (complete || local.isEmpty()) return server
+    val out = HashMap(server)
+    val guests = buildLocalGuests(local.map { it.first }, local.map { it.second }, emptySet(), uids)
+    for (g in guests) {
+        if (g.tokens.any { it.lowercase() in server }) continue
+        val status = androidToProtonStatus(g.androidStatus)
+        for (t in g.tokens) out.putIfAbsent(t.lowercase(), status)
+    }
+    return out
+}
+
+/**
+ * The optional guest-status check's changes (CalendarSyncAdapter.checkAttendeeStatusChanges, 2.2.10, B-015): for the
+ * phone's attendee rows of an event ([emails] and [androidStatuses], index-aligned), the index and the new Android status
+ * of each row whose answer on Proton ([statusByToken], lower-cased token to Proton status, every page read) differs.
+ * Matched by every token Proton may hold for the row ([buildLocalGuests] under [uids]: the exact address and Proton web's
+ * canonical form, never another row's exact token), as the upload matches guests. Until 2.2.10 only the exact address
+ * under Proton's UID was tried, so a guest Proton web had tokenised by the canonical form (a Gmail address with dots or
+ * a +tag) never got their answer, and only the first page of Proton's list was read. A row no token matches is left.
+ */
+internal fun polledStatusChanges(
+    emails: List<String>,
+    androidStatuses: List<Int>,
+    statusByToken: Map<String, Int>,
+    uids: List<String>
+): List<Pair<Int, Int>> {
+    val guests = buildLocalGuests(emails, androidStatuses, emptySet(), uids)
+    val out = ArrayList<Pair<Int, Int>>()
+    for ((i, g) in guests.withIndex()) {
+        val protonStatus = g.tokens.firstNotNullOfOrNull { statusByToken[it.lowercase()] } ?: continue
+        val expected = protonToAndroidStatus(protonStatus)
+        if (androidStatuses[i] != expected) out.add(i to expected)
+    }
+    return out
+}
+
+/**
  * Which of [emails] Proton lists, by the same token candidates as the local guests, never by a token
  * that belongs to one of the current guests ([taken]).
  */
@@ -491,6 +586,34 @@ internal fun isBreakingChange(
     }
     return !isSameOrShortenedRecurrence(serverRrule, currentRrule, currentDtStart)
 }
+
+/**
+ * Whether an update that puts the phone's version of an event over a newer one of Proton's, the answer "Keep mine" (review
+ * finding R13-CAL-4), shows its guests something else than Proton's version told them: other times or another rule, a series
+ * that ends sooner again too, which [isBreakingChange] lets pass, as nobody has to answer again for it; or a day that is
+ * excluded in Proton's copy ([protonCards], its cleartext parts) and not in the update ([exdateLines]): whoever was mailed that
+ * day's cancellation hears that it is on. Until its review only the first was told, so a day deleted in Proton web came back
+ * on Proton with no email to anyone.
+ */
+internal fun undoesProtonsChange(
+    serverDtStart: String?,
+    serverDtEnd: String?,
+    serverRrule: String?,
+    currentDtStart: String?,
+    currentDtEnd: String?,
+    currentRrule: String?,
+    protonCards: List<String?>,
+    exdateLines: String
+): Boolean = isBreakingChange(serverDtStart, serverDtEnd, serverRrule, currentDtStart, currentDtEnd, currentRrule) ||
+    isBreakingChange(currentDtStart, currentDtEnd, currentRrule, serverDtStart, serverDtEnd, serverRrule) ||
+    (excludedDays(protonCards) - excludedDays(listOf(exdateLines))).isNotEmpty()
+
+/** The occurrences the EXDATE lines of [cards] exclude, each by its instant (GuestExclusions.instantsOf), a date by its UTC midnight. */
+private fun excludedDays(cards: List<String?>): Set<Long> = cards.filterNotNull().flatMap { it.replace(Regex("\r?\n[ \t]"), "").lines() }
+    .filter { it.startsWith("EXDATE") && ':' in it }.flatMapTo(HashSet()) { line ->
+        val zone = line.substringBefore(':').split(';').firstOrNull { it.startsWith("TZID=", ignoreCase = true) }?.substringAfter('=')?.trim('"')
+        GuestExclusions.instantsOf(line.substringAfter(':').trim(), zone ?: "UTC")
+    }
 
 /** A parsed DTSTART/DTEND: whether it is a date, and its instant (dates as their UTC midnight). */
 internal data class IcalTime(val allDay: Boolean, val epochSecond: Long)

@@ -153,6 +153,8 @@ class BackupFlowController(
         val checkbox = MaterialCheckBox(activity).apply {
             text = activity.getString(R.string.backup_include_accounts)
             isChecked = false
+            // A box's label hyphenates, as the layouts' ones do (2.2.10, B-032).
+            me.proton.sync.settings.LabelHyphenation.set(this)
         }
         val explainer = TextView(activity).apply {
             text = activity.getString(R.string.backup_explainer_settings_only)
@@ -178,7 +180,7 @@ class BackupFlowController(
             .setView(container)
             .setPositiveButton(R.string.backup_btn_export) { _, _ ->
                 pendingExportIncludeAccounts = checkbox.isChecked
-                exportLauncher.launch(suggestedBackupFileName())
+                me.proton.sync.settings.FileDialogs.open(activity, exportLauncher, suggestedBackupFileName())
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()

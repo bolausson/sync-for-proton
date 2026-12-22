@@ -29,13 +29,30 @@ internal object AddressSigningKeyChoice {
         keys.filter { it.active }
             .groupBy { it.email?.lowercase() }
             .values
-            .mapNotNull { group ->
-                (group.firstOrNull { it.primary && it.version != 6 }
-                    ?: group.firstOrNull { it.primary }
-                    ?: group.firstOrNull { it.version != 6 }
-                    ?: group.firstOrNull())?.id
-            }
+            .mapNotNull { signer(it)?.id }
             .toSet()
+
+    /**
+     * The ids of the keys each address encrypts its own copies to (2.2.10, B-113): the sender's copy of an invitation, its
+     * draft and the key packet of its calendar file. Proton's web encrypts those to the address's v6 primary key when it
+     * has one, else to its v4 primary key, and keeps signing with the v4 one (WebClients useSendIcs.ts asks
+     * getAddressKeysByUsage for withV6SupportForEncryption true, withV6SupportForSigning false;
+     * getPrimaryActiveAddressKeyForEncryption). Before 2.2.10 the app encrypted them to the key it signs with, the v4
+     * one. Per address: its first active primary v6 key, else the key it signs with ([preferred]).
+     */
+    fun forOwnCopies(keys: List<Candidate>): Set<String> =
+        keys.filter { it.active }
+            .groupBy { it.email?.lowercase() }
+            .values
+            .mapNotNull { group -> (group.firstOrNull { it.primary && it.version == 6 } ?: signer(group))?.id }
+            .toSet()
+
+    /** The key one address's active keys ([group]) sign with, in the order Proton lists them. */
+    private fun signer(group: List<Candidate>): Candidate? =
+        group.firstOrNull { it.primary && it.version != 6 }
+            ?: group.firstOrNull { it.primary }
+            ?: group.firstOrNull { it.version != 6 }
+            ?: group.firstOrNull()
 }
 
 /**

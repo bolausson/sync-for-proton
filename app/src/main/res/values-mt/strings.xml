@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- \u00AD in a word is a soft hyphen (2.2.10, B-032): an invisible break point, used only where the
+         word does not fit its button, tile or screen title, and drawn there as a hyphen. Android hyphenates a
+         word by its language's rules, but Android 12 has none for several of the app's languages, and no version
+         applies them to a word with a hyphen in it: such a word broke between any two letters. Keep the marks
+         when you edit the word (SoftHyphenStringsTest). -->
     <string name="app_name">Sync for Proton</string>
     <string name="account_type_label">Kalendarju Proton</string>
     <string name="account_title_address_book">Kuntatti Proton</string>
@@ -7,7 +12,7 @@
     <string name="hint_username">Email jew username</string>
     <string name="hint_password">Password</string>
     <string name="btn_sign_in">Idħol</string>
-    <string name="sync_interval_title">Intervall tas-sinkronizzazzjoni</string>
+    <string name="sync_interval_title">Intervall tas-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="settings_title">Settings</string>
     <string name="error_login_failed">Id-dħul falla. Jekk jogħġbok iċċekkja l-kredenzjali tiegħek.</string>
     <string name="error_empty_credentials">Jekk jogħġbok daħħal l-username u l-password.</string>
@@ -37,22 +42,25 @@
     <string name="error_login_unexpected">Id-dħul falla minħabba żball mhux mistenni (%1$s). Jekk jogħġbok erġa\' pprova.</string>
     <string name="sync_contacts">Kuntatti</string>
     <string name="sync_calendar">Kalendarju</string>
-    <string name="calendar_timeframe_title">Medda tas-sinkronizzazzjoni tal-kalendarju</string>
-    <string name="calendar_timeframe_past_title">Avvenimenti passati</string>
-    <string name="calendar_timeframe_future_title">Avvenimenti futuri</string>
+    <string name="calendar_timeframe_title">Medda tas-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni tal-kalendarju</string>
+    <string name="calendar_timeframe_past_title">Av\u00ADve\u00ADni\u00ADmen\u00ADti pas\u00ADsa\u00ADti</string>
+    <string name="calendar_timeframe_future_title">Av\u00ADve\u00ADni\u00ADmen\u00ADti futuri</string>
     <string name="exclude_external_calendars_title">Eskludi kalendarji esterni</string>
     <string name="exclude_external_calendars_summary">Aqbeż kalendarji abbonati/importati (eż. minn Google)</string>
     <string name="label_expand">Espandi</string>
+    <string name="label_collapse">Ikkollassa</string>
+    <string name="label_state_expanded">Espandut</string>
+    <string name="label_state_collapsed">Ikkollassat</string>
     <string name="label_display_name">Isem tal-wiri</string>
     <string name="label_fallback_full_sync">Sinkronizzazzjoni sħiħa ta\' riżerva</string>
     <string name="label_notify_on_failure">Avża meta jkun hemm żball</string>
-    <string name="label_notify_in_progress">Uri notifika waqt is-sinkronizzazzjoni</string>
+    <string name="label_notify_in_progress">Uri notifika waqt is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="btn_sync_contacts">Sinkronizza l-kuntatti</string>
     <string name="label_include_external_calendars">Inkludi kalendarji esterni</string>
     <string name="label_poll_attendee_status">Staqsi għall-istatus tal-parteċipanti</string>
     <string name="label_send_email_invites">Ibgħat stediniet bl-email</string>
     <string name="label_send_email_updates">Ibgħat aġġornamenti bl-email</string>
-    <string name="label_send_email_cancellations">Ibgħat kanċellazzjonijiet bl-email</string>
+    <string name="label_send_email_cancellations">Ibgħat kan\u00ADċel\u00ADlaz\u00ADzjo\u00ADni\u00ADjiet bl-email</string>
     <string name="label_invite_subject_include_title">Inkludi t-titlu tal-avveniment fis-suġġett tal-istedina</string>
     <string name="btn_sync_calendar">Sinkronizza l-kalendarju</string>
     <string name="btn_sync_all_now">Sinkronizza kollox issa</string>
@@ -64,11 +72,11 @@
     <string name="btn_sync_now">Sinkronizza</string>
     <string name="label_sync_all_long_press_hint">Agħfas fit-tul għal ri-sinkronizzazzjoni sħiħa sfurzata</string>
     <plurals name="dialog_title_full_resync_all">
-        <item quantity="one">Ri-sinkronizzazzjoni sħiħa (%1$d kont)</item>
-        <item quantity="two">Ri-sinkronizzazzjoni sħiħa (%1$d kontijiet)</item>
-        <item quantity="few">Ri-sinkronizzazzjoni sħiħa (%1$d kontijiet)</item>
-        <item quantity="many">Ri-sinkronizzazzjoni sħiħa (%1$d kont)</item>
-        <item quantity="other">Ri-sinkronizzazzjoni sħiħa (%1$d kont)</item>
+        <item quantity="one">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%1$d kont)</item>
+        <item quantity="two">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%1$d kontijiet)</item>
+        <item quantity="few">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%1$d kontijiet)</item>
+        <item quantity="many">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%1$d kont)</item>
+        <item quantity="other">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%1$d kont)</item>
     </plurals>
     <string name="dialog_message_full_resync_all">Agħżel id-direzzjoni tas-sinkronizzazzjoni għall-kontijiet kollha:\n\nServer → Lokali: Ħassar id-data lokali u erġa\' niżżel minn Proton.\n\nLokali → Server: Ittrasferixxi d-data lokali kollha fuq Proton (jikteb fuq is-server).</string>
     <plurals name="toast_sync_all_started">
@@ -78,9 +86,9 @@
         <item quantity="many">Sinkronizzazzjoni bdiet għal %d kont</item>
         <item quantity="other">Sinkronizzazzjoni bdiet għal %d kont</item>
     </plurals>
-    <string name="label_background_sync_title">Is-sinkronizzazzjoni fl-isfond mhix taħdem?</string>
+    <string name="label_background_sync_title">Is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni fl-isfond mhix taħdem?</string>
     <string name="btn_open_battery_settings">Iftaħ is-settings tal-batterija</string>
-    <string name="btn_view_sync_logs">Ara l-logs tas-sinkronizzazzjoni</string>
+    <string name="btn_view_sync_logs">Ara l-logs tas-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="label_verbose_logging_title">Logging dettaljat</string>
     <string name="label_file_logging_title">Issejvja l-logs f\'fajl</string>
     <string name="label_timezone_updates_title">Aġġorna ż-żoni tal-ħin online</string>
@@ -94,14 +102,13 @@
     <string name="send_report_chooser_title">Ibgħat rapport</string>
     <string name="toast_send_report_failed">Ma setgħetx tinfetaħ l-app tal-email: %s</string>
     <string name="title_sync_logs">Logs</string>
-    <string name="btn_auto_scroll">Scroll awtomatiku</string>
+    <string name="btn_auto_scroll">Scroll aw\u00ADto\u00ADma\u00ADti\u00ADku</string>
     <string name="btn_sign_in_with_proton">Idħol b\'Proton</string>
-    <string name="label_authentication_required">Awtentikazzjoni meħtieġa</string>
+    <string name="label_authentication_required">Aw\u00ADten\u00ADti\u00ADkaz\u00ADzjo\u00ADni meħtieġa</string>
     <string name="label_syncing_status">Qed jissinkronizza: %s</string>
     <string name="label_sync_disabled">Sinkronizzazzjoni diżattivata</string>
     <string name="label_never">Qatt</string>
     <string name="label_off">Mitfi</string>
-    <string name="label_all">Kollha</string>
     <string name="label_manual_only">Manwali biss</string>
     <string name="label_sync_mode_all">L-avvenimenti kollha</string>
     <string name="label_sync_mode_custom">Firxa personalizzata</string>
@@ -109,6 +116,7 @@
     <string name="dialog_message_display_name">Agħżel isem tal-wiri ġdid għal dan il-kont. Jintuża f\'Settings → Immaniġġja l-kontijiet u bħala s-sottotitlu „Kont“ tal-kuntatt.</string>
     <string name="dialog_hint_display_name">Isem tal-wiri</string>
     <string name="toast_display_name_blank">L-isem tal-wiri ma jistax ikun vojt.</string>
+    <string name="error_display_name_colon">L-isem tal-wiri ma jistax ikun fih żewġ punti (:).</string>
     <string name="toast_display_name_taken">Diġà jeżisti kont bl-isem \"%s\".</string>
     <string name="toast_display_name_renamed">L-isem tal-wiri nbidel għal \"%s\".</string>
     <string name="toast_display_name_failed">Ma rnexxiex l-aġġornament tal-isem tal-wiri. Jekk jogħġbok erġa\' pprova.</string>
@@ -116,24 +124,23 @@
     <string name="dialog_message_display_name_recovery">L-isem tal-wiri personalizzat tiegħek għal dan il-kont jista\' jkun ġie miktub fuqu f\'aġġornament preċedenti. Issettjah issa?</string>
     <string name="btn_set_display_name">Issettja l-isem</string>
     <string name="btn_skip">Aqbeż</string>
-    <string name="dialog_title_sync_failed">Sinkronizzazzjoni falliet</string>
+    <string name="dialog_title_sync_failed">Sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni falliet</string>
     <string name="dialog_label_sync_last_failure">L-aħħar falliment: %s</string>
     <string name="dialog_label_sync_reason">Raġuni: %s</string>
     <string name="dialog_title_past_events">Avvenimenti passati</string>
     <string name="dialog_title_future_events">Avvenimenti futuri</string>
-    <string name="dialog_title_contacts_fallback">Sinkronizzazzjoni sħiħa ta\' riżerva tal-kuntatti</string>
-    <string name="dialog_title_calendar_fallback">Sinkronizzazzjoni sħiħa ta\' riżerva tal-kalendarju</string>
+    <string name="dialog_title_contacts_fallback">Sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa ta\' riżerva tal-kuntatti</string>
+    <string name="dialog_title_calendar_fallback">Sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa ta\' riżerva tal-ka\u00ADlen\u00ADdar\u00ADju</string>
     <string name="dialog_title_remove_account">Neħħi l-kont</string>
     <string name="dialog_message_remove_account">Tneħħi %s?\n\nIl-kuntatti u l-avvenimenti tal-kalendarju kollha sinkronizzati jitħassru minn dan l-apparat.</string>
-    <string name="dialog_title_full_resync">Ri-sinkronizzazzjoni sħiħa (%s)</string>
+    <string name="dialog_title_full_resync">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%s)</string>
     <string name="dialog_message_full_resync">Agħżel id-direzzjoni tas-sinkronizzazzjoni:\n\nServer → Lokali: Ħassar %1$s lokali u erġa\' niżżel minn Proton.\n\nLokali → Server: Ittrasferixxi l-%2$s lokali kollha fuq Proton (jikteb fuq is-server).</string>
     <string name="btn_remote_to_local">Server → Lokali</string>
     <string name="btn_local_to_remote">Lokali → Server</string>
     <string name="btn_ok">OK</string>
     <string name="btn_cancel">Ikkanċella</string>
-    <string name="dialog_message_enter_value">Daħħal valur f\'%s:</string>
-    <string name="label_days">jiem</string>
-    <string name="label_minutes">minuti</string>
+    <string name="dialog_message_enter_days">Daħħal in-numru ta\' jiem:</string>
+    <string name="hint_custom_days">eż. %1$d</string>
     <string name="toast_contacts_sync_started">Is-sinkronizzazzjoni tal-kuntatti bdiet</string>
     <string name="toast_calendar_sync_started">Is-sinkronizzazzjoni tal-kalendarju bdiet</string>
     <string name="toast_sync_started">Is-sinkronizzazzjoni bdiet</string>
@@ -164,6 +171,13 @@
         <item quantity="few">%d minuti</item>
         <item quantity="many">%d minuta</item>
         <item quantity="other">%d minuta</item>
+    </plurals>
+    <plurals name="label_hours_format">
+        <item quantity="one">%d siegħa</item>
+        <item quantity="two">%d sigħat</item>
+        <item quantity="few">%d sigħat</item>
+        <item quantity="many">%d siegħa</item>
+        <item quantity="other">%d siegħa</item>
     </plurals>
     <string name="label_joiner">" &amp; "</string>
     <string name="notification_channel_sync_failures">Fallimenti tas-sinkronizzazzjoni</string>
@@ -223,12 +237,14 @@
     <string name="error_captcha_cancelled">Il-verifika ġiet ikkanċellata</string>
     <string name="toast_logs_copied">Il-logs ġew ikkopjati fil-clipboard</string>
     <string name="toast_export_failed">L-esportazzjoni falliet: %s</string>
+    <!-- Android's own Files app is removed or turned off (2.2.10). Android has no Maltese, so the phone shows it as Files. -->
+    <string name="error_no_files_app">Fuq dan it-telefon m\'hemmx app biex tagħżel fajl jew folder. Attiva l-app Files fis-settings ta\' Android, imbagħad erġa\' pprova.</string>
     <string name="error_log_share_restart">Android għadu jżomm rekord qadim ta\' din l-app, għalhekk ir-reġistru tad-debug ma jistax jiġi xxerjat. Erġa\' ibda t-telefon, imbagħad erġa\' pprova.</string>
     <string name="toast_log_saved">Ir-reġistru ġie ssejvjat</string>
     <string name="toast_save_failed">Is-salvataġġ falla: %s</string>
     <string name="label_export_logs_chooser">Esporta l-logs</string>
     <string name="label_language">Lingwa</string>
-    <string name="label_language_auto">Awtomatiku (default tas-sistema)</string>
+    <string name="label_language_auto">Aw\u00ADto\u00ADma\u00ADti\u00ADku (default tas-sistema)</string>
     <string name="label_subscription">Abbonament</string>
     <string name="label_subscription_none">Is-sinkronizzazzjoni hija mitfija. Bla ħlas għal 7 ijiem, imbagħad jibda l-ħlas jekk ma tikkanċellax.</string>
     <plurals name="label_subscription_trial_days">
@@ -275,14 +291,14 @@
         <item>6 xhur</item>
         <item>Sena 1</item>
         <item>Sentejn</item>
-        <item>Personalizzat (jiem)…</item>
+        <item>Per\u00ADso\u00ADna\u00ADliz\u00ADzat (jiem)…</item>
     </string-array>
     <string-array name="calendar_future_entries">
         <item>3 xhur</item>
         <item>6 xhur</item>
         <item>Sena 1</item>
         <item>Sentejn</item>
-        <item>Personalizzat (jiem)…</item>
+        <item>Per\u00ADso\u00ADna\u00ADliz\u00ADzat (jiem)…</item>
     </string-array>
     <string-array name="sync_interval_entries">
         <item>15-il minuta</item>
@@ -307,7 +323,7 @@
     <string name="info_sync_calendar_body">Meta mixgħula, il-kalendarji Proton tiegħek jissinkronizzaw mal-kalendarju ta\' Android, biex l-avvenimenti jidhru f\'Google Calendar, Samsung Calendar u kwalunkwe app oħra tal-kalendarju. F\'żewġ direzzjonijiet: l-editjar li tagħmel fuq it-telefon jittella\' lura fuq Proton għal kull kalendarju li tista\' teditja, inklużi l-kalendarji li oħrajn jaqsmu miegħek.</string>
     <string name="info_include_external_calendars_body">Proton jista\' jżomm kalendarji abbonati (eż. feed ICS estern) u kalendarji tal-vaganzi. Dawn huma għall-qari biss fuq in-naħa ta\' Proton. Meta mitfija, l-app taqbiżhom u tissinkronizza biss il-kalendarji editabbli tiegħek stess. Ixegħel jekk trid li dawk il-kalendarji għall-qari biss jiġu mirrurjati wkoll fuq it-telefon tiegħek.</string>
     <string name="info_sync_mode_body">„L-avvenimenti kollha“ jissinkronizza l-istorja kollha tal-kalendarju tiegħek u l-avvenimenti futuri kollha, l-aħjar jekk trid kollox fuq it-telefon tiegħek (l-ewwel sinkronizzazzjoni ta\' kalendarju kbir tista\' tieħu diversi minuti). „Firxa personalizzata“ żżomm kalendarji kbar mgħaġġla billi tissinkronizza biss tieqa ta\' jiem madwar illum: l-avvenimenti tagħhom barra t-tieqa ma jitniżżlux, u dawk li diġà jinsabu f\'dan it-telefon jibqgħu, ħlief jekk „Neħħi avvenimenti qodma minn dan it-telefon“ ikun mixgħul għall-kalendarju tagħhom. Il-kalendarji żgħar dejjem jissinkronizzaw sħaħ.</string>
-    <string name="label_trim_old_events">Neħħi avvenimenti qodma minn dan it-telefon</string>
+    <string name="label_trim_old_events">Neħħi av\u00ADve\u00ADni\u00ADmen\u00ADti qod\u00ADma minn dan it-te\u00ADle\u00ADfon</string>
     <string name="info_trim_old_events_body">Għall-kalendarji li tagħżel, l-avvenimenti li spiċċaw aktar minn jum qabel ma tibda l-firxa tiegħek jitneħħew minn dan it-telefon fis-sinkronizzazzjoni li jmiss, u dawk ta\' wara meta jsiru qodma daqshekk. Jibqgħu fil-kont Proton tiegħek u hemmhekk ma jitħassar xejn. Il-kopji ta\' riżerva tal-kalendarji tiegħek stess isiru minn Proton, għalhekk xorta jinkludu dawn l-avvenimenti; ma jsirux kopji ta\' riżerva tal-kalendarji abbonati u ta\' dawk tal-vaganzi. Avveniment rikorrenti jibqa\', bid-dati preċedenti kollha tiegħu, dment li jkompli sal-firxa tiegħek jew m\'għandux data tat-tmiem, għax it-telefon iżomm avveniment rikorrenti bħala entrata waħda. L-avvenimenti li għandhom bidliet li għadhom ma ntbagħtux lil Proton jibqgħu wkoll, u l-istess jgħodd għal dawk li nħolqu jew inbidlu fl-aħħar 7 ijiem, skont il-verżjoni tagħhom fuq dan it-telefon u mhux skont meta dan it-telefon niżżilha. Jistgħu jintgħażlu biss kalendarji kbar wisq biex jissinkronizzaw sħaħ, u l-avvenimenti wara l-firxa tiegħek qatt ma jitneħħew. Biex tirkupra l-avvenimenti mneħħija, agħżel firxa itwal jew „L-avvenimenti kollha“.</string>
     <string name="trim_dialog_title">Neħħi avvenimenti qodma minn dan it-telefon</string>
     <string name="trim_dialog_intro">Agħżel il-kalendarji li trid tnaddaf. L-avvenimenti li spiċċaw qabel %1$s jitneħħew minn dan it-telefon fis-sinkronizzazzjoni li jmiss, u dawk ta\' wara meta jsiru qodma daqshekk. Jibqgħu fil-kont Proton tiegħek. Avveniment rikorrenti li jkompli wara dik id-data jibqa\', bid-dati kollha tiegħu.</string>
@@ -326,11 +342,11 @@
     <string name="trim_no_large_calendars">L-ebda kalendarju ta\' dan il-kont mhu kbir biżżejjed. Il-kalendarji żgħar jissinkronizzaw sħaħ u jżommu kull avveniment.</string>
     <string name="trim_external_off_note">Il-kalendarji abbonati u dawk tal-vaganzi ma jissinkronizzawx dment li „Inkludi kalendarji esterni“ ikun mitfi, għalhekk ma jidhrux fil-lista u ma jitneħħa xejn minnhom.</string>
     <plurals name="trim_value_on">
-        <item quantity="one">Mixgħul għal %1$d kalendarju</item>
+        <item quantity="one">Mixgħul għal %1$d ka\u00ADlen\u00ADdar\u00ADju</item>
         <item quantity="two">Mixgħul għal %1$d kalendarji</item>
         <item quantity="few">Mixgħul għal %1$d kalendarji</item>
-        <item quantity="many">Mixgħul għal %1$d kalendarju</item>
-        <item quantity="other">Mixgħul għal %1$d kalendarju</item>
+        <item quantity="many">Mixgħul għal %1$d ka\u00ADlen\u00ADdar\u00ADju</item>
+        <item quantity="other">Mixgħul għal %1$d ka\u00ADlen\u00ADdar\u00ADju</item>
     </plurals>
     <string name="trim_dialog_save">Salva</string>
     <string name="trim_read_failed">Il-kalendarji fuq dan it-telefon ma setgħux jinqraw, għalhekk ma nbidel xejn.</string>
@@ -467,7 +483,7 @@
     <string name="backup_unit_days">jiem</string>
     <string name="backup_retention_label">Żomm l-aħħar</string>
     <string name="backup_unit_runs">backups</string>
-    <string name="backup_when_auto_sync_off_label">Ħu backup anke meta s-sinkronizzazzjoni awtomatika tkun mitfija</string>
+    <string name="backup_when_auto_sync_off_label">Ħu backup anke meta s-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni awtomatika tkun mitfija</string>
     <string name="info_backup_when_auto_sync_off_body">L-iswiċċ “Auto sync data” ta\' Android iwaqqaf is-sinkronizzazzjoni fl-isfond għall-apps kollha, u l-backups skedati jsegwuh: meta jkun mitfi, backup skedat jinqabeż, u dan l-iskrin jgħid hekk taħt “Ħu backup issa”. Ixgħel din l-għażla biex il-backups skedati jsiru xorta waħda. Kull backup iniżżel il-kalendarji u l-kuntatti kollha tiegħek minn Proton, u dan jista\' juża ħafna data mobbli. “Ħu backup issa” dejjem jaħdem.</string>
     <string name="backup_section_contents">X\'għandu jiġi backed up</string>
     <string name="backup_include_calendars_label">Kalendarji (.ics)</string>
@@ -490,7 +506,8 @@
     <string name="backup_run_now">Ħu backup issa</string>
     <string name="backup_running">Qed jieħu backup…</string>
     <string name="backup_last_never">Għadu l-ebda backup.</string>
-    <string name="backup_last_run">L-aħħar backup: %1$s, %2$s</string>
+    <string name="backup_last_run">L-aħħar backup: %1$s. %2$s</string>
+    <string name="backup_last_run_date">L-aħħar backup: %1$s.</string>
     <string name="backup_last_skipped_auto_sync_off">Backup skedat inqabeż fi %1$s: is-sinkronizzazzjoni awtomatika ta\' Android mitfija</string>
     <string name="backup_decrypt_action">Iddekripta backup…</string>
     <string name="backup_decrypt_body">Agħżel fajl ta\' backup ikkriptat (.gpg) u daħħal il-password tiegħu. Il-kontenut jiġi ssejvjat, dekriptat, fil-folder tal-backup tiegħek.</string>
@@ -523,6 +540,16 @@
     </plurals>
     <string name="backup_result_skipped">Maqbuż: is-sors ma rritorna l-ebda data, għalhekk inżamm l-aħħar backup tajjeb.</string>
     <string name="backup_result_failed">Il-backup falla: %1$s</string>
+    <string name="backup_result_failed_because">Il-backup falla. %1$s</string>
+    <string name="backup_failure_no_accounts">Mhemm l-ebda kont Proton imqabbad.</string>
+    <string name="backup_failure_nothing_selected">La l-kalendarji u lanqas il-kuntatti ma huma magħżulin.</string>
+    <string name="backup_failure_nothing_read">Ma setax jinqara xejn minn Proton. Iċċekkja l-logs tas-sinkronizzazzjoni, imbagħad erġa\' pprova.</string>
+    <string name="backup_failure_nothing_found">Ma kien hemm xejn għall-backup.</string>
+    <string name="backup_failure_nothing_saved">Ma nħażen l-ebda kalendarju jew kuntatt.</string>
+    <string name="backup_failure_no_passphrase">Il-kriptaġġ huwa mixgħul, iżda ma ġiet issettjata l-ebda password.</string>
+    <string name="backup_failure_passphrase_unreadable">Dan it-telefon ma jistax jibqa\' jaqra l-password tal-backup tiegħek. Issettjaha mill-ġdid.</string>
+    <string name="backup_failure_write_failed">Ma setax jinħażen fil-folder tal-backup.</string>
+    <string name="backup_failure_timeout">Dam wisq.</string>
     <string name="backup_result_folder_lost">Il-folder tal-backup m\'għadux aċċessibbli.</string>
     <string name="backup_notif_success_title">Il-backup tlesta</string>
     <string name="backup_notif_skipped_title">Il-backup inqabeż</string>
@@ -558,28 +585,28 @@
         <item quantity="many">%1$d avveniment tal-kalendarju m\'għadhomx fuq Proton (%2$s). Biex nipproteġu d-data tiegħek, GĦADHOM ma tħassrux minn dan it-telefon. Tħassarhom hawn ukoll jew iżżommhom fuq it-telefon?</item>
         <item quantity="other">%1$d avveniment tal-kalendarju m\'għadhomx fuq Proton (%2$s). Biex nipproteġu d-data tiegħek, GĦADHOM ma tħassrux minn dan it-telefon. Tħassarhom hawn ukoll jew iżżommhom fuq it-telefon?</item>
     </plurals>
-    <string name="remote_deletion_delete">Ħassar mit-telefon</string>
-    <string name="remote_deletion_keep">Żomm fuq it-telefon</string>
+    <string name="remote_deletion_delete">Ħas\u00ADsar mit-te\u00ADle\u00ADfon</string>
+    <string name="remote_deletion_keep">Żomm fuq it-te\u00ADle\u00ADfon</string>
     <string name="sfp_group_account">Kont</string>
     <string name="sfp_group_contacts">Kuntatti</string>
     <string name="sfp_group_calendar">Kalendarju</string>
-    <string name="sfp_event_loop_subtitle">Kemm-il darba tfittex bidliet remoti dment li s-sinkronizzazzjoni awtomatika ta\' Android tkun mixgħula</string>
+    <string name="sfp_event_loop_subtitle">Kemm-il darba tfittex bidliet remoti dment li Android jissinkronizza b\'mod awtomatiku</string>
     <string name="sfp_show_advanced">Uri l-email u l-għażliet avvanzati</string>
     <string name="sfp_hide_advanced">Aħbi l-email u l-għażliet avvanzati</string>
     <string name="sfp_group_email_attendees">Email lill-parteċipanti</string>
     <string name="sfp_section_accounts">Kontijiet</string>
     <string name="sfp_section_app">App u data</string>
-    <string name="sfp_hero_ok">Kollox sinkronizzat</string>
-    <string name="sfp_hero_warn">Is-sinkronizzazzjoni teħtieġ attenzjoni</string>
+    <string name="sfp_hero_ok">Kollox sin\u00ADkro\u00ADniz\u00ADzat</string>
+    <string name="sfp_hero_warn">Is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni teħtieġ attenzjoni</string>
     <string name="sfp_hero_subtitle_ok">Il-kontijiet attivati kollha huma aġġornati</string>
     <string name="sfp_hero_subtitle_warn">Kont wieħed jew aktar jeħtieġ sinkronizzazzjoni jew dħul</string>
     <string name="sfp_sync_all_now">Sinkronizza kollox issa</string>
     <string name="sfp_auto_sync_off">Is-sinkronizzazzjoni awtomatika ta\' Android mitfija: il-kontijiet jissinkronizzaw biss meta tagħfas Sinkronizza</string>
-    <string name="sfp_tile_logs">Log tas-sinkronizzazzjoni</string>
+    <string name="sfp_tile_logs">Log tas-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="sfp_tile_backup">Backup</string>
-    <string name="sfp_tile_battery">Batterija</string>
+    <string name="sfp_tile_battery">Bat\u00ADte\u00ADri\u00ADja</string>
     <string name="sfp_stat_contacts">kuntatti</string>
-    <string name="sfp_stat_events">avvenimenti</string>
+    <string name="sfp_stat_events">av\u00ADve\u00ADni\u00ADmen\u00ADti</string>
     <string name="sfp_login_title">Idħol f\'Proton</string>
     <string name="sfp_login_subtitle">Il-password tiegħek qatt ma tintbagħat lil Proton: id-dħul juża SRP.</string>
     <string name="sfp_login_reassurance">Il-kriptaġġ ta\' Proton stess · l-ebda traċċar</string>
@@ -605,6 +632,7 @@
     <string name="notification_contacts_rejected_summary">Dawn il-kuntatti ġodda fuq %1$s ma setgħux jiġu ssejvjati fi Proton. Għalissa jeżistu biss fuq dan it-telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(bla isem)</string>
     <string name="notification_contacts_rejected_local_reason">ma setax jiġi ppreparat għat-tlugħ fuq dan it-telefon</string>
+    <string name="notification_events_rejected_date">Proton Calendar jaċċetta biss avvenimenti li jibdew bejn l-1970 u l-2037. Dan jibqa\' kif inhu fuq dan it-telefon; ibdel id-data tal-bidu tiegħu biex jiġi sinkronizzat.</string>
     <string name="notification_events_rejected_guests_create">il-mistednin jistgħu jiġu mistiedna biss fil-kalendarji tiegħek. L-avveniment baqa\' biss fuq dan it-telefon; neħħi l-mistednin jew ċaqlaqu għal wieħed mill-kalendarji tiegħek biex jiġi sinkronizzat.</string>
     <string name="notification_events_rejected_guests_update">is-sid ta\' dan il-kalendarju kondiviż biss jista\' jibdel avvenimenti b\'mistednin, għalhekk din il-bidla ma ġietx issejvjata fi Proton.</string>
     <string name="notification_events_rejected_delete">dan il-kont ma jistax iħassru fi Proton, għalhekk jerġa\' lura fuq dan it-telefon mas-sinkronizzazzjoni li jmiss.</string>
@@ -617,8 +645,18 @@
     <string name="notification_contacts_too_large_missing">mhux fuq dan it-telefon</string>
     <string name="notification_contacts_delete_refused_title">Xi kuntatti ma setgħux jitħassru fi Proton</string>
     <string name="notification_contacts_delete_refused_summary">Dawn il-kuntatti fuq %1$s tħassru minn dan it-telefon, iżda Proton irrifjuta li jħassarhom. Għadhom jeżistu fi Proton u fuq l-apparati l-oħra tiegħek:</string>
+    <string name="notification_contacts_remove_failed_title">Xi kuntatti ma setgħux jitneħħew minn dan it-telefon</string>
+    <string name="notification_contacts_remove_failed_summary">Dawn il-kuntatti fuq %1$s m\'għadhomx fi Proton, iżda dan it-telefon ma setax ineħħihom:</string>
     <string name="notification_events_delete_refused_title">Xi avvenimenti ma setgħux jitħassru fi Proton</string>
     <string name="notification_events_delete_refused_summary">Dawn l-avvenimenti fuq %1$s tħassru minn dan it-telefon, iżda Proton irrifjuta li jħassarhom. Għadhom jeżistu fi Proton u fuq l-apparati l-oħra tiegħek:</string>
+    <string name="notification_events_download_failed_title">Xi avvenimenti ma setgħux jitniżżlu</string>
+    <string name="notification_events_download_failed_summary">Xi avvenimenti f\'dawn il-kalendarji fuq %1$s ma setgħux jitniżżlu, għalhekk huma neqsin minn dan it-telefon jew jidhru f\'verżjoni eqdem. Għadhom jeżistu fi Proton u fuq l-apparati l-oħra tiegħek:</string>
+    <string name="notification_events_remove_failed_title">Xi avvenimenti ma setgħux jitneħħew minn dan it-telefon</string>
+    <string name="notification_events_remove_failed_summary">Dawn l-avvenimenti fuq %1$s m\'għadhomx fi Proton, iżda dan it-telefon ma setax ineħħihom:</string>
+    <string name="notification_contacts_edit_refused_title">Xi bidliet f\'kuntatti ma setgħux jiġu ssejvjati fi Proton</string>
+    <string name="notification_contacts_edit_refused_summary">Dawn il-kuntatti fuq %1$s inbidlu fuq dan it-telefon, iżda l-bidliet ma setgħux jiġu ssejvjati fi Proton, għalhekk Proton u l-apparati l-oħra tiegħek għad għandhom il-verżjoni ta\' qabel. Dan it-telefon jerġa\' jipprova ma\' kull sinkronizzazzjoni:</string>
+    <string name="notification_events_upload_refused_title">Xi bidliet f\'avvenimenti ma setgħux jiġu ssejvjati fi Proton</string>
+    <string name="notification_events_upload_refused_summary">Dawn l-avvenimenti fuq %1$s inħolqu jew inbidlu fuq dan it-telefon, iżda l-bidliet ma setgħux jiġu ssejvjati fi Proton, għalhekk Proton u l-apparati l-oħra tiegħek m\'għandhomx dawn il-bidliet. Dan it-telefon jerġa\' jipprova ma\' kull sinkronizzazzjoni:</string>
     <string name="notification_conflict_title">L-avveniment inbidel f\'żewġ postijiet</string>
     <string name="notification_conflict_body">“%1$s” ġie editjat fuq dan it-telefon u f\'Proton Calendar. Liema verżjoni tixtieq iżżomm?</string>
     <string name="notification_conflict_body_shared">“%1$s” ġie editjat fuq dan it-telefon u minn %2$s f\'Proton Calendar. Jekk iżżomm il-verżjoni tiegħek, tissostitwixxi tiegħu.</string>
@@ -646,7 +684,7 @@
     <string name="toast_log_too_large_to_copy">Ir-reġistru huwa kbir wisq biex jiġi kkupjat. Uża Ixxerja jew Issejvja minflok.</string>
     <string name="label_log_filter_title">Sync jew Kollha</string>
     <string name="info_log_filter_body">Jiddetermina liema linji jidhru f\'dan l-iskrin. Sync juri x\'għamlet is-sinkronizzazzjoni, flimkien mat-twissijiet u l-iżbalji kollha. Kollha jżid id-dettalji tekniċi: ċwievet, login, netwerk u l-ħidma interna tal-kalendarju.\n\nDan ibiddel biss dak li tara. L-app tirreġistra kollox xorta waħda, u Ikkopja, Issejvja u Ixxerja dejjem jibagħtu r-reġistru tad-debug sħiħ.</string>
-    <string name="label_contact_filters">Liema kuntatti jiġu ssinkronizzati</string>
+    <string name="label_contact_filters">Liema kuntatti jiġu ssin\u00ADkro\u00ADniz\u00ADza\u00ADti</string>
     <string name="title_contact_filters">Filtri tal-kuntatti</string>
     <string name="info_contact_filters_body">Proton joħloq kuntatt għal kull min tiskambja miegħu emails, u għalhekk it-telefon jimtela b\'entrati li qatt ma żidt int. Ir-regoli jiddeċiedu liema kuntatti jaslu f\'dan it-telefon. Jiġu ċċekkjati f\'ordni u tiddeċiedi l-ewwel waħda li taqbel, mela l-ordni tgħodd. Dak li ma jaqbadx ebda regola jiġi ttrattat mis-setting fl-aħħar tal-lista. Il-kuntatti qatt ma jitħassru mill-kont Proton tiegħek: regola biss twaqqafhom milli jiġu kkupjati hawn, u dejjem tiġi mistoqsi qabel ma jitneħħa xi ħaġa mit-telefon.</string>
     <string name="contact_filters_value_all">Il-kuntatti kollha</string>
@@ -656,8 +694,8 @@
     <string name="contact_filters_add">Żid regola</string>
     <string name="contact_filters_templates">Uża mudell</string>
     <string name="contact_filters_fallthrough">Kull ma jifdal</string>
-    <string name="contact_filters_action_sync">Issinkronizza</string>
-    <string name="contact_filters_action_exclude">Tissinkronizzax</string>
+    <string name="contact_filters_action_sync">Is\u00ADsin\u00ADkro\u00ADniz\u00ADza</string>
+    <string name="contact_filters_action_exclude">Tis\u00ADsin\u00ADkro\u00ADniz\u00ADzax</string>
     <string name="contact_filters_direction_download">Minn Proton</string>
     <string name="contact_filters_direction_upload">Lejn Proton</string>
     <string name="contact_filters_direction_both">Fiż-żewġ direzzjonijiet</string>
@@ -678,7 +716,7 @@
     <string name="contact_filter_kept_row">Miżmuma fuq dan it-telefon</string>
     <string name="contact_filter_kept_body">Għażilt Żomm fuq it-telefon għal dawn il-kuntatti, għalhekk jibqgħu fuq dan it-telefon u jibqgħu jiġu sinkronizzati, għalkemm ir-regoli tal-kuntatti tiegħek ma għadhomx jaqblu magħhom. Huma fil-kont Proton tiegħek xorta waħda. Agħżel Erġa\' staqsi, u s-sinkronizzazzjoni li jmiss terġa\' tistaqsi darba oħra jekk għandhomx jitneħħew minn dan it-telefon.</string>
     <string name="contact_filter_kept_ask_again">Erġa\' staqsi</string>
-    <string name="contact_filter_tpl_auto_created">Kuntatti li Proton ħoloq awtomatikament</string>
+    <string name="contact_filter_tpl_auto_created">Kuntatti li Proton ħoloq aw\u00ADto\u00ADma\u00ADti\u00ADka\u00ADment</string>
     <string name="contact_filter_tpl_auto_created_desc">Iħalli barra kuntatti li għandhom biss isem tal-wiri u indirizz tal-email, mingħajr isem jew kunjom. Hekk jidher eżatt kuntatt li Proton joħloq minn email.</string>
     <string name="contact_filter_tpl_only_email">Kuntatti bl-indirizz tal-email biss</string>
     <string name="contact_filter_tpl_only_email_desc">Iħalli barra kuntatti li m\'għandhom xejn ħlief indirizz tal-email, lanqas isem.</string>
@@ -788,7 +826,7 @@
     <string name="filter_field_address_postal_code">Kodiċi postali</string>
     <string name="filter_field_address_country">Pajjiż</string>
     <string name="filter_field_address_type">Tikketta tal-indirizz</string>
-    <string name="filter_field_organization">Organizzazzjoni</string>
+    <string name="filter_field_organization">Or\u00ADga\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="filter_field_title">Titlu tax-xogħol</string>
     <string name="filter_field_role">Rwol</string>
     <string name="filter_field_note">Nota</string>
@@ -815,7 +853,7 @@
     <string name="filter_op_count_lte">l-għadd mhuwiex aktar minn</string>
     <string name="filter_op_only">huma biss</string>
     <string name="filter_op_exactly">huma eżattament</string>
-    <string name="label_name_mode">Kuntatti li għandhom biss isem tal-wiri</string>
+    <string name="label_name_mode">Kuntatti li għand\u00ADhom biss isem tal-wiri</string>
     <string name="name_mode_title">Kuntatti li għandhom biss isem tal-wiri</string>
     <string name="name_mode_info">Proton joħloq kuntatt għal kull min tiskambja email miegħu, u dawk ikollhom isem tal-wiri u xejn aktar. Android ma jaħżinx isem li ma jistax ilesti, għalhekk jaqsam wieħed mill-isem tal-wiri: indirizz bħal app@example.com isir l-isem app@example u l-kunjom com, u l-isem li mbagħad juri t-telefon tiegħek ikun app@example com, bit-tikka mibdula fi spazju.\n\nJekk tagħżel il-qasam int stess, Android ma jibqagħlu xejn x\'jivvinta. Jintlaqtu biss il-kuntatti li m\'għandhomx isem jew kunjom fuq Proton, u qatt ma jinbidel xejn fuq Proton.</string>
     <string name="name_mode_android">Ħalli lil Android jiddeċiedi</string>
@@ -883,14 +921,45 @@
     <string name="setup_choose_save">Ibda s-sinkronizzazzjoni</string>
     <string name="setup_choose_none">Mhux issa</string>
     <string name="setup_choose_saved_inactive">Ġie ssejvjat. Is-sinkronizzazzjoni tibda hekk kif ikun hemm abbonament attiv.</string>
-    <string name="sfp_hero_nothing_enabled">Għadu xejn ma qed jiġi sinkronizzat</string>
+    <string name="sfp_hero_nothing_enabled">Għadu xejn ma qed jiġi sin\u00ADkro\u00ADniz\u00ADzat</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Agħżel kuntatti, kalendarju jew it-tnejn fil-kont hawn taħt</string>
-    <string name="sfp_hero_awaiting_first_sync">Fl-istennija tal-ewwel sinkronizzazzjoni</string>
+    <string name="sfp_hero_awaiting_first_sync">Fl-istennija tal-ewwel sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="sfp_hero_subtitle_awaiting_first_sync">Għadu xejn ma ġie kkupjat fuq dan it-telefon</string>
 
-    <string name="sfp_hero_sync_off">Is-sinkronizzazzjoni mitfija</string>
+    <string name="sfp_hero_sync_off">Is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni mitfija</string>
     <string name="sfp_hero_subtitle_sync_off">Is-sinkronizzazzjoni tibqa\' mitfija sakemm ikun hemm abbonament attiv. Ara Abbonament hawn fuq.</string>
 
     <string name="toast_resync_skipped">Xejn xi jiġi sinkronizzat: is-sinkronizzazzjoni ta %1$s hija mitfija</string>
+
+    <!-- The recovery screen (2.2.10): the app's own data does not open at a start. -->
+    <string name="recovery_title">Is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni waqfet fuq dan it-telefon</string>
+    <string name="recovery_notification_text">Iftaħ l-app biex tara x\'tista\' tagħmel.</string>
+    <string name="recovery_text_lost">Android tilef iċ-ċavetta li tiftaħ id-data ta\' din l-app. Dan rari jiġri, iżda jista\' jseħħ wara aġġornament tas-sistema.</string>
+    <string name="recovery_text_not_answering">Bħalissa l-app ma tistax tiftaħ id-data tagħha, għax il-ħażna sigura ta\' Android mhix qed tirrispondi. Erġa\' ibda t-telefon tiegħek, imbagħad erġa\' iftaħ l-app.</string>
+    <string name="recovery_text_incomplete">L-app ma tistax tiftaħ id-data tagħha, għax din il-kopja tal-app mhix kompluta. Erġa\' installa l-app minn fejn ġibtha, mingħajr ma l-ewwel tneħħi din il-kopja.</string>
+    <string name="recovery_not_affected">Il-kuntatti u l-avvenimenti tiegħek ma ntlaqtux. Għadhom fuq dan it-telefon u fil-kont Proton tiegħek, u xejn ma jinbidel qabel ma tiddeċiedi int.</string>
+    <string name="recovery_not_affected_waiting">Il-kuntatti u l-avvenimenti tiegħek ma ntlaqtux. Għadhom fuq dan it-telefon, u s-sinkronizzazzjoni terġa\' taħdem hekk kif il-ħażna tirrispondi.</string>
+    <string name="recovery_nothing_waiting">M\'hemmx bidliet fuq dan it-telefon li għadhom iridu jintbagħtu lil Proton.</string>
+    <string name="recovery_not_on_proton">Bidliet li saru fuq dan it-telefon u li għadhom ma ntbagħtux lil Proton: %1$s.</string>
+    <string name="recovery_cannot_tell">L-app ma tistax tkun taf jekk kollox jinsabx fi Proton.</string>
+    <string name="recovery_only_here">Xi kuntatti, avvenimenti jew dettalji tagħhom jeżistu biss fuq dan it-telefon, u jibqgħu hemm.</string>
+    <string name="recovery_copy_title">L-ewwel issejvja kopja</string>
+    <string name="recovery_copy_text">Il-kuntatti u l-avvenimenti Proton fuq dan it-telefon, bħala fajls li Proton u apps oħra jistgħu jimportaw. Dawn il-fajls ikollok bżonnhom biss jekk aktar tard tkun nieqsa xi ħaġa. Mhumiex ikkriptati.</string>
+    <string name="recovery_copy_contacts">Issejvja l-kuntatti</string>
+    <string name="recovery_copy_events">Issejvja l-avvenimenti</string>
+    <string name="recovery_saving">Qed jissejvja…</string>
+    <string name="recovery_saved">Kopja ssejvjata: %1$s.</string>
+    <string name="recovery_not_saved">Is-salvataġġ ma rnexxiex: %1$s.</string>
+    <string name="recovery_too_large">Dan il-fajl huwa kbir wisq biex jiġi importat fi Proton. Jista\' jkun li apps oħra jaċċettawh.</string>
+    <string name="recovery_unfinished">L-aħħar kopja ma tlestietx, u l-fajl tagħha ma jistax jintuża. Erġa\' ssejvjaha.</string>
+    <string name="recovery_no_permission">L-app teħtieġ permess biex taqrahom. Tista\' tagħti dan il-permess fis-settings ta\' Android għal din l-app.</string>
+    <string name="recovery_setup_title">Erġa\' idħol</string>
+    <string name="recovery_setup_text">Wara li tidħol, l-app tniżżel kollox minn Proton. Sadanittant, il-kuntatti u l-avvenimenti tiegħek jibqgħu fuq dan it-telefon. Għal ftit minuti, il-kuntatti jistgħu jidhru darbtejn. Is-settings tal-app jibqgħu kif inhuma.</string>
+    <string name="recovery_setup_button">Erġa\' idħol</string>
+    <string name="recovery_setup_question">Terġa\' tidħol?</string>
+    <string name="recovery_setup_uploaded_later">Jintbagħtu lil Proton wara li tidħol.</string>
+    <string name="recovery_setup_contact_twice">Kuntatt li bdilt fuq dan it-telefon jista\' mbagħad jidher darbtejn. F\'dak il-każ, ħassar dak li m\'għandekx bżonn. Kuntatt li ħassart minn dan it-telefon jerġa\' jidher.</string>
+    <string name="recovery_try_again">Erġa\' pprova</string>
+
     <string name="plural_rules_language">mt</string>
 </resources>
