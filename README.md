@@ -1,8 +1,13 @@
 # Sync for Proton (unofficial)
 
-**Sync for Proton (unofficial)** syncs your Proton Contacts and Proton Calendar into Android's
-native contacts and calendar, so they work everywhere on your phone: the dialer,
-lock screen, smartwatch, and any calendar or contacts app. No Google account required.
+Sync your Proton Mail contacts and Proton Calendar events directly to your Android device, securely and automatically.
+
+Free to install. Syncing needs a paid subscription after a 7-day free trial.
+
+**Sync for Proton (unofficial)** is an independent sync client that brings your Proton contacts and calendar events to your phone's native Contacts and Calendar apps. Most of your contact and event data is end-to-end encrypted with OpenPGP using your own Proton keys, in the same format Proton's own apps use.
+
+Your contacts and events work everywhere on your phone: the dialer, lock screen, smartwatch,
+and any calendar or contacts app. No Google account required.
 
 This repository hosts **signed APK releases** for installing outside the Google Play
 Store (for example on GrapheneOS or any de-Googled Android), and the **source code of
@@ -13,10 +18,23 @@ commit here with exactly the source that release was built from.
 
 **[⬇ Download the latest APK](https://github.com/bolausson/sync-for-proton/releases/latest/download/Sync-for-Proton.apk)**: a permanent link that always points to the newest release.
 
-## Requirements
+## Key features
 
-- Android 10 (API 29) or newer
-- A Proton account
+- **Two-way sync**: changes made on your phone sync back to Proton, and vice versa
+- **Encryption**: most contact and event fields are end-to-end encrypted with your own Proton keys before they leave your phone, in the format Proton's own apps use
+- **Native integration**: contacts appear in your phone's Contacts app; events appear in your Calendar app
+- **Background sync**: every 15 or 30 minutes or every 1, 2, 4, 6, 12 or 24 hours while Android's automatic sync is on, or manual only
+- **Secure authentication**: SRP protocol with two-factor authentication (TOTP) support
+- **Contact groups**: Proton labels sync as Android contact groups
+- **Full calendar support**: recurring events, reminders, attendees and multiple calendars
+- **Backups**: save your Proton contacts and calendars as standard .vcf and .ics files in a folder you choose, on demand or on a schedule, with optional password protection
+- **No tracking**: no analytics, no ads, no tracking SDKs
+- **Battery friendly**: uses Android's native sync framework with configurable sync windows
+
+## What you need
+
+- A Proton Mail account (free or paid)
+- Android 10 (API 29) or later
 - A subscription: **7-day free trial**, then €2.39 / month or €23.99 / year (see *Subscribing* below)
 
 ## Install with Obtainium (recommended)
@@ -77,6 +95,15 @@ Play subscription does not unlock this build: it only works in the Google Play v
 Manage or cancel anytime: **Manage subscription** on the app's Subscription card, or the links in
 Paddle's email. Paddle asks for the email address you subscribed with and emails you a sign-in link.
 
+## Privacy & security
+
+- Contacts and events are encrypted with OpenPGP using your own Proton keys; a few fields, such as contact names and event times, stay readable to Proton, as they do in Proton's own apps
+- Beta support for Proton's post-quantum encryption keys (RFC 9980)
+- Your password never leaves your device (SRP authentication)
+- Session tokens and keys are encrypted on your device with an Android Keystore key, hardware-backed on supported devices
+- Your contacts and events go only to Proton's servers, apart from the names of your events' time zones if you switch on Update time zones online; the subscription check receives your subscription ID and no account data
+- No analytics, crash reporting or tracking SDKs
+
 ## Updates & signing
 
 APKs are signed with a stable key, and Android installs an update only if it carries the
@@ -130,6 +157,10 @@ It is not an open-source licence.
 
 Third-party components keep their own licences: see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Disclaimer
+
+This app is not affiliated with, endorsed by, or officially connected to Proton AG or any of its subsidiaries. "Proton", "Proton Mail", and "Proton Calendar" are trademarks of Proton AG. This app uses Proton's publicly available API to provide sync functionality.
 
 ## Links
 
