@@ -49,4 +49,20 @@ class EventListPagingTest {
         assertTrue(adapter.contains("if (EventListPaging.hasMore(resp.body()?.more, pageSize, events.size, page)) {"))
         assertFalse(adapter.contains("if (events.size < pageSize) {"))
     }
+
+    @Test
+    fun `the list of ids goes on after a short page while the calendar holds more events`() {
+        fun more(received: Int, fresh: Int, soFar: Int, total: Int?) = EventListPaging.moreIds(100, received, fresh, soFar, total)
+        assertTrue(more(received = 97, fresh = 97, soFar = 97, total = 180))
+        assertFalse(more(received = 83, fresh = 83, soFar = 180, total = 180))
+        assertTrue(more(received = 100, fresh = 100, soFar = 100, total = 100))
+        // Nothing new ends it whatever the count says, or it would never end.
+        assertFalse(more(received = 0, fresh = 0, soFar = 97, total = 180))
+        assertFalse(more(received = 100, fresh = 0, soFar = 100, total = 180))
+        // Without a count the short page is the last, as before.
+        for (total in listOf(null, -1)) assertFalse(more(received = 97, fresh = 97, soFar = 97, total = total))
+        val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText()
+        assertEquals(2, adapter.split("EventListPaging.moreIds(").size - 1)
+        assertFalse(adapter.contains("if (pageIds.size < 100) break"))
+    }
 }

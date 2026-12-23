@@ -241,6 +241,14 @@ class ShownFieldsTest {
         fun row(id: Long, version: Long) = DataRow(id, ContactsMapper.SAMSUNG_PROFILE_CARD_MIMETYPE, emptyMap(), version)
         assertTrue(record.isRow(Kind.PORTRAIT, row(8, 1)))
         for (other in listOf(row(8, 2), row(9, 1), null)) assertFalse("$other", record.isRow(Kind.PORTRAIT, other))
+        // Named by a download and by an upload that sent it; never without Proton's having had it, nor for rows of an older version (B-133).
+        val portrait = ";${ContactsMapper.PORTRAIT_PARAM_NAME}=${ContactsMapper.PORTRAIT_PARAM_VALUE}"
+        val card = ProtonCopy.of(inline(1), inline(2, portrait)).card
+        val rows = mapOf(Kind.PORTRAIT to row(8, 1))
+        assertTrue(ShownFields.ofDownload(card, null, avatar = true, portrait = true, photoRows = rows).isRow(Kind.PORTRAIT, row(8, 1)))
+        assertTrue(ShownFields.ofUpload(card, ShownFields.Own(card), null, null, rows).isRow(Kind.PORTRAIT, row(8, 1)))
+        assertFalse(ShownFields.ofDownload(ProtonCopy.of(inline(1)).card, null, avatar = true, portrait = false, photoRows = rows).isRow(Kind.PORTRAIT, row(8, 1)))
+        assertFalse(ShownFields.ofLegacyRows(card, emptyMap()).isRow(Kind.PORTRAIT, row(8, 1)))
         val write = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText()
             .substringAfter("private suspend fun writeFetchedContact(").substringBefore("\n    }\n")
         val steps = listOf(

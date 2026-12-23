@@ -58,6 +58,9 @@ object FilterTag {
         rule.enabled && rule.conditions.any { it.field.name.startsWith("ADDRESS_") || it.field == RuleField.POPULATED_FIELDS }
     }
 
+    /** [readsPhoneNumbers] for a contact's company. */
+    fun readsCompanies(rules: FilterRuleSet): Boolean = rules.rules.any { rule -> rule.enabled && rule.conditions.any { it.field == RuleField.ORGANIZATION } }
+
     fun staleOnlyByRules(tag: String?, currentInputsHash: String): Boolean =
         tag.isNullOrEmpty() || inputsHashOf(tag) == currentInputsHash
 

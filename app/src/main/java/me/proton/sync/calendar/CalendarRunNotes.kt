@@ -32,7 +32,39 @@ import java.util.concurrent.ConcurrentHashMap
  * The adapter holds one at a time (CalendarSyncAdapter.runNotes), from the start of a run to its end. Its calendars download
  * in parallel, its events upload three at a time. Pure but for [noEditOf] and [pendingRows].
  */
-internal class CalendarRunNotes {
+internal class CalendarRunNotes(
+    /** When the run began, before its keys were looked at. */
+    val startedMs: Long = 0L
+) {
+
+    /**
+     * What only the user can put right, the first of it (KeyAttention, 2.2.12): the account shows it as it shows a failure, while for Android the run
+     * went well. As a failed one it would have made Android wait up to an hour with every change of the account's other calendars, and try again for good.
+     */
+    @Volatile
+    var attention: String? = null
+        private set
+
+    private val setAside: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The user has to look at [reason]; with a [calendarId], that calendar is left alone in this run ([isSetAside]). */
+    @Synchronized
+    fun needsAttention(reason: String, calendarId: String? = null) {
+        if (attention == null) attention = reason
+        if (calendarId != null) setAside += calendarId
+    }
+
+    /** A calendar's key was refused: the account's keys are read again at the next sync. */
+    @Volatile
+    var keysInDoubt = false
+
+    private val keysReadAgain = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** Whether this run may read the account's keys again for a refused calendar key: once, however many calendars are. */
+    fun mayReadKeysAgain(): Boolean = keysReadAgain.compareAndSet(false, true)
+
+    /** Whether calendar [calendarId] is left alone for a reason only the user can end ([needsAttention]). */
+    fun isSetAside(calendarId: String): Boolean = calendarId in setAside
 
     /** What this run's download learnt of one calendar. */
     private class Look(

@@ -7,9 +7,12 @@ import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
 import me.proton.sync.api.models.ContactCard
+import me.proton.sync.api.models.ContactDetail
+import me.proton.sync.api.models.ContactMeta
 import me.proton.sync.contacts.ContactsMapper
 import me.proton.sync.contacts.VCardText
 import me.proton.sync.contacts.WebAddress
+import me.proton.sync.contacts.WebOrganization
 import me.proton.sync.crypto.ContactDecryptor
 
 /**
@@ -27,9 +30,10 @@ import me.proton.sync.crypto.ContactDecryptor
  * Photos are kept at full resolution as decrypted (no Android display-resize) for a
  * faithful backup.
  */
-class ContactsBackupBuilder(
+class ContactsBackupBuilder internal constructor(
     private val apiClient: ProtonApiClient,
     private val contactDecryptor: ContactDecryptor,
+    private val patience: BackupPatience = BackupPatience(),
 ) {
     data class VcfResult(val vcf: String, val count: Int, val attempted: Int, val fetchFailed: Boolean) {
         /** The counts only, never the contacts (2.2.10, B-117). */
@@ -38,20 +42,26 @@ class ContactsBackupBuilder(
     }
 
     suspend fun buildVcf(accountName: String): VcfResult {
+        patience.account = accountName
         var fetchFailed = false
         // 1) Authoritative ID set from the metadata list.
         val ids = LinkedHashSet<String>()
         var page = 0
         while (true) {
             val r = try {
-                apiClient.getContacts(accountName, page, 100)
+                patience.ask { apiClient.getContacts(accountName, page, 100) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 SyncLog.w(TAG, "getContacts page $page failed: ${e.message}"); fetchFailed = true; break
             }
             if (!r.isSuccessful) {
                 SyncLog.w(TAG, "getContacts page $page: HTTP ${r.code()}${r.protonErrorSuffix()}"); fetchFailed = true; break
             }
-            val metas = r.body()?.contacts ?: emptyList()
+            val metas: List<ContactMeta>? = r.body()?.contacts
+            if (metas == null) {
+                SyncLog.w(TAG, "getContacts page $page answered without its list"); fetchFailed = true; break
+            }
             metas.forEach { ids.add(it.id) }
             if (metas.size < 100) break
             page++
@@ -60,20 +70,27 @@ class ContactsBackupBuilder(
         // 2) Bulk export → card payloads, keyed by id.
         val cardsById = HashMap<String, List<ContactCard>>()
         var exportPage = 0
+        var exportFailed = false
         while (true) {
             val r = try {
-                apiClient.exportContacts(accountName, exportPage, 50)
+                patience.ask { apiClient.exportContacts(accountName, exportPage, 50) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                SyncLog.w(TAG, "exportContacts page $exportPage failed: ${e.message}"); fetchFailed = true; break
+                SyncLog.w(TAG, "exportContacts page $exportPage failed: ${e.message}"); exportFailed = true; break
             }
             if (!r.isSuccessful) {
-                SyncLog.w(TAG, "exportContacts page $exportPage: HTTP ${r.code()}${r.protonErrorSuffix()}"); fetchFailed = true; break
+                SyncLog.w(TAG, "exportContacts page $exportPage: HTTP ${r.code()}${r.protonErrorSuffix()}"); exportFailed = true; break
             }
-            val details = r.body()?.contacts ?: emptyList()
+            val details: List<ContactDetail>? = r.body()?.contacts
+            if (details == null) {
+                SyncLog.w(TAG, "exportContacts page $exportPage answered without its list"); exportFailed = true; break
+            }
             details.forEach { cardsById[it.id] = it.cards }
             if (details.size < 50) break
             exportPage++
-            if (ids.isNotEmpty() && cardsById.keys.containsAll(ids)) break
+            // Not with a list that broke off: the export may hold the rest of it.
+            if (!fetchFailed && ids.isNotEmpty() && cardsById.keys.containsAll(ids)) break
         }
 
         // 3) Individual-fetch fallback for any IDs the export missed.
@@ -82,15 +99,22 @@ class ContactsBackupBuilder(
             SyncLog.i(TAG, "Export missed ${missed.size} contact(s); fetching individually for backup")
             for (id in missed) {
                 try {
-                    apiClient.getContact(accountName, id).body()?.contact?.let { cardsById[id] = it.cards }
+                    val answer = patience.ask { apiClient.getContact(accountName, id) }
+                    // Deleted on Proton since the list was read: nothing is missing.
+                    if (BackupPatience.isGone(answer)) ids.remove(id)
+                    answer.body()?.contact?.let { cardsById[id] = it.cards }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     SyncLog.d(TAG, "getContact $id failed: ${e.message}")
                 }
             }
         }
 
-        // If the metadata list hiccuped but export returned data, fall back to export's ids.
-        val orderedIds = if (ids.isEmpty()) cardsById.keys.toList() else ids.toList()
+        // What the export missed came one by one above, or is counted below; without the list only the export says who there is.
+        if (exportFailed && ids.isEmpty()) fetchFailed = true
+        // If the metadata list hiccuped but export returned data, the export's ids too.
+        val orderedIds = if (fetchFailed || ids.isEmpty()) (ids + cardsById.keys).toList() else ids.toList()
 
         // 4) Decrypt → parse → collect. Ids travel with the cards so a later failure can name
         // the contact without logging anybody's name.
@@ -99,7 +123,7 @@ class ContactsBackupBuilder(
             val cards = cardsById[id] ?: continue
             try {
                 val merged = contactDecryptor.decryptAndMergeCards(accountName, id, cards)
-                VCardText.read(merged)?.let { vcards.add(id to withPhotosAsImages(WebAddress.inVCardsForm(it))) }
+                VCardText.read(merged)?.let { vcards.add(id to withPhotosAsImages(WebOrganization.inVCardsForm(WebAddress.inVCardsForm(it)))) }
             } catch (e: Exception) {
                 SyncLog.d(TAG, "Skipping undecryptable contact $id in backup: ${e.javaClass.simpleName}")
             }

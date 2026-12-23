@@ -187,6 +187,10 @@ class ContactGroupWiringTest {
         assertTrue(create, create.contains("groups.labelsRefused = true"))
         val title = body("private fun resolveGroupTitle(")
         assertTrue(title, title.contains("ContactGroupRows.categoryName(provider, groupRowId)"))
+        // A name that cannot be read makes the edit wait; left out, the contact left the group on Proton (full review of 2.2.12).
+        val name = java.io.File("src/main/java/me/proton/sync/contacts/ContactGroupRows.kt").readText().substringAfter("fun categoryName(provider")
+        assertTrue(name, name.contains("throw android.os.RemoteException(") && name.contains("?: throw IllegalStateException("))
+        assertTrue(ContactUploadRefusals.isPassingThrow(android.os.RemoteException("x")))
     }
 
     @Test

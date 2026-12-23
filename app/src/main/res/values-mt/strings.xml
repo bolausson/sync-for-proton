@@ -29,6 +29,10 @@
     <string name="btn_unlock">Iżblokka</string>
     <string name="error_mailbox_password_empty">Jekk jogħġbok daħħal il-password tal-mailbox tiegħek.</string>
     <string name="error_mailbox_password_wrong">Dik il-password tal-mailbox ma żblukkatx iċ-ċwievet tiegħek. Jekk jogħġbok erġa\' pprova.</string>
+    <string name="dialog_title_store_password">Taħżen il-password tiegħek?</string>
+    <string name="dialog_message_store_password">Dan il-kont Proton huwa antik ħafna u ċ-ċavetta tiegħu m\'għandhiex \"salt\". Għalhekk Proton isakkar din iċ-ċavetta direttament bil-password li għadek kemm daħħalt. Biex tissinkronizza, l-app ikollha taħżen dik il-password fuq dan it-telefon, kriptata bl-Android Keystore. Għal kontijiet oħra qatt ma taħżen il-password.\n\nTista\' tevita dan: ibdel din il-password fis-settings tal-kont Proton tiegħek fuq il-web, imbagħad erġa\' idħol hawn. Iċ-ċavetta tiegħek imbagħad ikollha salt. Jekk tuża żewġ passwords fuq Proton, ibdel it-tieni waħda.\n\nJekk tikkanċella, ma jinħażen xejn u dan il-kont ma jiġix sinkronizzat.</string>
+    <string name="btn_store_password">Aħżen u idħol</string>
+    <string name="error_store_password_unsafe">L-app ma tistax taħżen il-password tiegħek b\'mod sigur, għax il-ħażna sigura ta\' Android mhix qed tirrispondi. Erġa\' ibda t-telefon tiegħek u erġa\' idħol, jew ibdel il-password fis-settings tal-kont Proton tiegħek fuq il-web.</string>
     <string name="error_unlock_failed">Ma setgħetx tiżblokka d-data Proton tiegħek. Jekk jogħġbok erġa\' idħol.</string>
     <string name="error_pqc_keys_unsupported">Dan il-kont għandu ċavetta tal-kriptaġġ li din l-app ma tistax taqra. Il-password tiegħek hija korretta, għalhekk li terġa\' tidħol mhux se jgħin. Iċċekkja jekk hemmx aġġornament tal-app, jew ibgħat rapport mis-settings tal-app.</string>
     <string name="error_fido2_not_supported">L-akkawnt tiegħek juża security key tal-hardware (FIDO2). Sync for Proton bħalissa jappoġġja biss kodiċijiet minn authenticator app (TOTP). Jekk jogħġbok żid kodiċi TOTP bħala backup fis-settings tal-web ta\' Proton, imbagħad idħol hawn.</string>
@@ -516,7 +520,8 @@
     <string name="backup_decrypt_failed">Ma setax jiddekripta dan il-fajl.</string>
     <string name="backup_restore_hint">Biex tirrestawra: importa .ics f\'Proton Calendar (Settings → Import) u .vcf f\'Proton Contacts. Il-backups ikkriptati jistgħu jinfetħu wkoll fuq kompjuter b\': gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Ittieħed backup ta\' %1$s, %2$s u %3$s.</string>
-    <string name="backup_result_partial">Ittieħed backup ta\' %1$s, %2$s u %3$s, iżda xi elementi ma setgħux jinqraw (ċwievet imsakkra jew żball fin-netwerk), għalhekk il-backup jista\' jkun mhux komplut. Iċċekkja l-logs tas-sinkronizzazzjoni, imbagħad erġa\' pprova.</string>
+    <string name="backup_result_partial">%1$s Dan il-backup mhuwiex komplut. Proton ma setax jintlaħaq il-ħin kollu, jew xi ħaġa ma setgħetx tinqara. L-ebda backup komplut ma tħassar minħabba f\'hekk. Erġa\' pprova.</string>
+    <string name="backup_result_partial_missing">%1$s Nieqes minn dan il-backup: %2$s. Proton ma setax jintlaħaq il-ħin kollu, jew xi ħaġa ma setgħetx tinqara. L-ebda backup komplut ma tħassar minħabba f\'hekk. Erġa\' pprova.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalendarju</item>
         <item quantity="two">%d kalendarji</item>
@@ -543,7 +548,7 @@
     <string name="backup_result_failed_because">Il-backup falla. %1$s</string>
     <string name="backup_failure_no_accounts">Mhemm l-ebda kont Proton imqabbad.</string>
     <string name="backup_failure_nothing_selected">La l-kalendarji u lanqas il-kuntatti ma huma magħżulin.</string>
-    <string name="backup_failure_nothing_read">Ma setax jinqara xejn minn Proton. Iċċekkja l-logs tas-sinkronizzazzjoni, imbagħad erġa\' pprova.</string>
+    <string name="backup_failure_nothing_read">Ma setax jinqara xejn minn Proton. Erġa\' pprova.</string>
     <string name="backup_failure_nothing_found">Ma kien hemm xejn għall-backup.</string>
     <string name="backup_failure_nothing_saved">Ma nħażen l-ebda kalendarju jew kuntatt.</string>
     <string name="backup_failure_no_passphrase">Il-kriptaġġ huwa mixgħul, iżda ma ġiet issettjata l-ebda password.</string>
@@ -569,7 +574,7 @@
     <string name="backup_reminder_optout_body">Żgur li ma tridx tistabbilixxi l-backups? Mhux se żżomm il-kopji tiegħek stess tal-kalendarji u l-kuntatti tiegħek, u aħna mhux se nfakkruk dwar dan iżjed!</string>
     <string name="backup_reminder_optout_confirm">Iva, ieqaf tfakkarni</string>
     <string name="backup_reminder_optout_cancel">Le, kompli fakkarni</string>
-    <string name="backup_notif_incomplete_title">Il-backup jista\' jkun mhux komplut</string>
+    <string name="backup_notif_incomplete_title">Il-backup mhuwiex komplut</string>
     <string name="remote_deletion_title">Oġġetti mneħħija minn Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d kuntatt m\'għadux fuq Proton (%2$s). Biex nipproteġu d-data tiegħek, GĦADU ma tħassarx minn dan it-telefon. Trid tħassru hawn ukoll, jew iżżommu fuq it-telefon?</item>
@@ -932,6 +937,12 @@
 
     <string name="sfp_hero_sync_off">Is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni mitfija</string>
     <string name="sfp_hero_subtitle_sync_off">Is-sinkronizzazzjoni tibqa\' mitfija sakemm ikun hemm abbonament attiv. Ara Abbonament hawn fuq.</string>
+    <string name="sfp_hero_no_permission">Permess nieqes</string>
+    <string name="sfp_hero_subtitle_no_permission">Mingħajr sinkronizzazzjoni: %1$s. L-app teħtieġ il-permess tiegħek.</string>
+    <string name="btn_allow_access">Ippermetti</string>
+    <string name="error_no_permission">L-app m\'għandhiex aċċess għal din id-data. Iftaħ l-app biex tippermettih.</string>
+    <string name="error_calendar_key">Kalendarju ma ġiex sinkronizzat għax ma setax jiġi kkonfermat li ċ-ċavetta tal-kriptaġġ tiegħu hija tiegħek. Iċċekkja d-data u l-ħin fuq dan it-telefon. Jekk huma tajbin, iċċekkja jekk il-kalendarju jinfetaħx fi Proton Calendar fuq il-web. Jekk jinfetaħ, ibgħat rapport lill-iżviluppatur.</string>
+    <string name="error_address_key">Il-bidliet f\'kalendarju jibqgħu fuq dan it-telefon, għax l-app ma tistax tuża ċ-ċavetta tal-kriptaġġ ta\' indirizz tal-email ta\' dan il-kont. Oħloq ċavetta ġdida għal dan l-indirizz fis-settings tal-kont Proton tiegħek fuq il-web.</string>
 
     <string name="toast_resync_skipped">Xejn xi jiġi sinkronizzat: is-sinkronizzazzjoni ta %1$s hija mitfija</string>
 

@@ -153,6 +153,10 @@ data class CalendarEventDetail(
      */
     @SerializedName("IsPersonalSingleEdit") val isPersonalSingleEdit: Any? = null
 ) {
+    /** The packet with the key the event is read with, as Proton's web takes it (deserialize.ts, readSessionKeys); an edit goes up under the same one (2.2.12). */
+    val readKeyPacket: String?
+        get() = addressKeyPacket ?: sharedKeyPacket
+
     /**
      * The cleartext attendee list, preferring the current field and falling back to the deprecated
      * one. Cleartext means it survives a failed decrypt of the AttendeesEvents part, which is what
@@ -248,6 +252,14 @@ data class CalendarKey(
     override fun toString(): String =
         "CalendarKey(id=$id, calendarId=$calendarId, privateKey=${SecretFields.shown(privateKey)}, " +
             "passphraseId=$passphraseId, flags=$flags)"
+}
+
+/** Each key as one of [calendarId], the calendar they were asked for, whatever calendar the answer names in it: its refusal counts for that one (2.2.12, B-028). */
+internal fun List<CalendarKey>.askedFor(calendarId: String): List<CalendarKey> = map { key ->
+    // One that came without a part of it (Gson leaves that null) stays as it is: nothing opens it.
+    @Suppress("SENSELESS_COMPARISON")
+    val whole = key.id != null && key.privateKey != null && key.passphraseId != null
+    if (!whole || key.calendarId == calendarId) key else key.copy(calendarId = calendarId)
 }
 
 data class CalendarPassphraseResponse(

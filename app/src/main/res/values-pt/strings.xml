@@ -24,6 +24,10 @@
     <string name="btn_unlock">Desbloquear</string>
     <string name="error_mailbox_password_empty">Por favor, introduza a sua palavra-passe da caixa de correio.</string>
     <string name="error_mailbox_password_wrong">Essa palavra-passe da caixa de correio não desbloqueou as suas chaves. Por favor, tente novamente.</string>
+    <string name="dialog_title_store_password">Guardar a sua palavra-passe?</string>
+    <string name="dialog_message_store_password">Esta conta Proton é muito antiga e a sua chave não tem \"sal\". Por isso, o Proton protege esta chave diretamente com a palavra-passe que acabou de introduzir. Para sincronizar, a aplicação teria de guardar essa palavra-passe neste telefone, encriptada com o Android Keystore. Nas outras contas nunca guarda a palavra-passe.\n\nPode evitar isto: altere esta palavra-passe nas definições da sua conta Proton na web e inicie sessão aqui novamente. A sua chave terá então um sal. Se utiliza duas palavras-passe no Proton, altere a segunda.\n\nSe cancelar, nada é guardado e esta conta não é sincronizada.</string>
+    <string name="btn_store_password">Guardar e continuar</string>
+    <string name="error_store_password_unsafe">A aplicação não pode guardar a sua palavra-passe em segurança, porque o armazenamento seguro do Android não responde. Reinicie o telefone e inicie sessão novamente, ou altere a palavra-passe nas definições da sua conta Proton na web.</string>
     <string name="error_unlock_failed">Não foi possível desbloquear os seus dados Proton. Por favor, inicie sessão novamente.</string>
     <string name="error_pqc_keys_unsupported">Esta conta tem uma chave de encriptação que esta aplicação não consegue ler. A sua palavra-passe está correta, pelo que iniciar sessão novamente não ajudará. Verifique se existe uma atualização da aplicação ou envie um relatório a partir das definições da aplicação.</string>
     <string name="error_fido2_not_supported">A sua conta utiliza uma chave de segurança de hardware (FIDO2). O Sync for Proton atualmente só suporta códigos de aplicações de autenticação (TOTP). Por favor, adicione um código TOTP nas definições web da Proton como alternativa e, em seguida, inicie sessão aqui.</string>
@@ -486,7 +490,8 @@
     <string name="backup_decrypt_failed">Não foi possível desencriptar este ficheiro.</string>
     <string name="backup_restore_hint">Para restaurar: importe um ficheiro .ics para o Proton Calendar (Definições → Importar) e um .vcf para o Proton Contacts. As cópias de segurança encriptadas também podem ser abertas num computador com: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Cópia de segurança de %1$s, %2$s e %3$s concluída.</string>
-    <string name="backup_result_partial">Cópia de segurança de %1$s, %2$s e %3$s concluída, mas alguns itens não puderam ser lidos (chaves bloqueadas ou um erro de rede), pelo que a cópia de segurança pode estar incompleta. Verifique os registos de sincronização e tente novamente.</string>
+    <string name="backup_result_partial">%1$s Esta cópia de segurança não está completa. O Proton não esteve sempre acessível, ou algo não pôde ser lido. Nenhuma cópia completa foi eliminada por causa disso. Tente novamente.</string>
+    <string name="backup_result_partial_missing">%1$s Em falta nesta cópia: %2$s. O Proton não esteve sempre acessível, ou algo não pôde ser lido. Nenhuma cópia completa foi eliminada por causa disso. Tente novamente.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d calendário</item>
         <item quantity="many">%d de calendários</item>
@@ -507,7 +512,7 @@
     <string name="backup_result_failed_because">A cópia de segurança falhou. %1$s</string>
     <string name="backup_failure_no_accounts">Não há nenhuma conta Proton ligada.</string>
     <string name="backup_failure_nothing_selected">Não estão selecionados calendários nem contactos.</string>
-    <string name="backup_failure_nothing_read">Não foi possível ler nada do Proton. Verifique os registos de sincronização e tente novamente.</string>
+    <string name="backup_failure_nothing_read">Não foi possível ler nada do Proton. Tente novamente.</string>
     <string name="backup_failure_nothing_found">Não havia nada para incluir na cópia de segurança.</string>
     <string name="backup_failure_nothing_saved">Não foi guardado nenhum calendário nem contacto.</string>
     <string name="backup_failure_no_passphrase">A encriptação está ativada, mas não está definida nenhuma palavra-passe.</string>
@@ -533,7 +538,7 @@
     <string name="backup_reminder_optout_body">Tem a certeza de que não quer configurar cópias de segurança? Não manterá as suas próprias cópias de segurança dos seus calendários e contactos, e não voltaremos a lembrá-lo disto!</string>
     <string name="backup_reminder_optout_confirm">Sim, parar de me lembrar</string>
     <string name="backup_reminder_optout_cancel">Não, continuar a lembrar-me</string>
-    <string name="backup_notif_incomplete_title">A cópia de segurança pode estar incompleta</string>
+    <string name="backup_notif_incomplete_title">Cópia de segurança incompleta</string>
     <string name="remote_deletion_title">Itens removidos do Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d contacto já não está no Proton (%2$s). Para proteger os seus dados, AINDA não foi eliminado deste telefone. Eliminá-lo também aqui ou mantê-lo no telefone?</item>
@@ -871,6 +876,12 @@ Ao escolher um campo, o Android deixa de ter algo para inventar. Só são afetad
 
     <string name="sfp_hero_sync_off">Sincronização desativada</string>
     <string name="sfp_hero_subtitle_sync_off">A sincronização permanece desativada até haver uma subscrição ativa. Consulte Subscrição acima.</string>
+    <string name="sfp_hero_no_permission">Falta a autorização</string>
+    <string name="sfp_hero_subtitle_no_permission">Não sincronizado: %1$s. A aplicação precisa da sua autorização.</string>
+    <string name="btn_allow_access">Permitir</string>
+    <string name="error_no_permission">A aplicação não tem acesso a estes dados. Abra a aplicação para o permitir.</string>
+    <string name="error_calendar_key">Um calendário não foi sincronizado porque não foi possível confirmar que a chave de encriptação é sua. Verifique a data e a hora deste telefone. Se estiverem certas, verifique se o calendário abre no Proton Calendar na web. Se abrir, envie um relatório ao programador.</string>
+    <string name="error_address_key">As alterações a um calendário ficam neste telefone, porque a aplicação não pode usar a chave de encriptação de um endereço de e-mail desta conta. Crie uma nova chave para este endereço nas definições da sua conta Proton na web.</string>
 
     <string name="toast_resync_skipped">Nada para sincronizar: a sincronização de %1$s está desativada</string>
 

@@ -25,6 +25,10 @@
     <string name="btn_unlock">Lås opp</string>
     <string name="error_mailbox_password_empty">Skriv inn postboks-passordet ditt.</string>
     <string name="error_mailbox_password_wrong">Dette postboks-passordet låste ikke opp nøklene dine. Prøv igjen.</string>
+    <string name="dialog_title_store_password">Lagre passordet ditt?</string>
+    <string name="dialog_message_store_password">Denne Proton-kontoen er veldig gammel, og nøkkelen har ikke noe \"salt\". Proton låser derfor denne nøkkelen direkte med passordet du nettopp skrev inn. For å synkronisere måtte appen lagre det passordet på denne telefonen, kryptert med Android Keystore. For andre kontoer lagrer den aldri passordet.\n\nDu kan unngå dette: Endre dette passordet i innstillingene for Proton-kontoen din på nettet, og logg deretter inn her igjen. Da har nøkkelen et salt. Hvis du bruker to passord hos Proton, endrer du postboks-passordet.\n\nHvis du avbryter, lagres ingenting, og denne kontoen synkroniseres ikke.</string>
+    <string name="btn_store_password">Lagre og logg inn</string>
+    <string name="error_store_password_unsafe">Appen kan ikke lagre passordet ditt sikkert, fordi den sikre lagringen i Android ikke svarer. Start telefonen på nytt og logg inn igjen, eller endre passordet i innstillingene for Proton-kontoen din på nettet.</string>
     <string name="error_unlock_failed">Kunne ikke låse opp Proton-dataene dine. Logg inn igjen.</string>
     <string name="error_pqc_keys_unsupported">Denne kontoen har en krypteringsnøkkel som denne appen ikke kan lese. Passordet ditt er riktig, så å logge inn på nytt hjelper ikke. Se etter en oppdatering av appen, eller send en rapport fra innstillingene i appen.</string>
     <string name="error_fido2_not_supported">Kontoen din bruker en maskinvarebasert sikkerhetsnøkkel (FIDO2). Sync for Proton støtter foreløpig bare koder fra autentiseringsapper (TOTP). Legg til en TOTP-kode som reserve i Protons nettinnstillinger, og logg deretter inn her.</string>
@@ -490,7 +494,8 @@
     <string name="backup_decrypt_failed">Kunne ikke dekryptere denne filen.</string>
     <string name="backup_restore_hint">Slik gjenoppretter du: importer en .ics i Proton Calendar (Innstillinger → Importer) og en .vcf i Proton Contacts. Krypterte sikkerhetskopier kan også åpnes på en datamaskin med: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Sikkerhetskopierte %1$s, %2$s og %3$s.</string>
-    <string name="backup_result_partial">Sikkerhetskopierte %1$s, %2$s og %3$s, men noen elementer kunne ikke leses (låste nøkler eller en nettverksfeil), så sikkerhetskopien kan være ufullstendig. Sjekk synkroniseringsloggene, og prøv deretter igjen.</string>
+    <string name="backup_result_partial">%1$s Denne sikkerhetskopien er ikke fullstendig. Proton kunne ikke nås hele tiden, eller noe kunne ikke leses. Ingen fullstendig sikkerhetskopi ble slettet på grunn av dette. Prøv igjen.</string>
+    <string name="backup_result_partial_missing">%1$s Ikke med i denne sikkerhetskopien: %2$s. Proton kunne ikke nås hele tiden, eller noe kunne ikke leses. Ingen fullstendig sikkerhetskopi ble slettet på grunn av dette. Prøv igjen.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalender</item>
         <item quantity="other">%d kalendere</item>
@@ -508,7 +513,7 @@
     <string name="backup_result_failed_because">Sikkerhetskopiering mislyktes. %1$s</string>
     <string name="backup_failure_no_accounts">Ingen Proton-konto er koblet til.</string>
     <string name="backup_failure_nothing_selected">Verken kalendere eller kontakter er valgt.</string>
-    <string name="backup_failure_nothing_read">Ingenting kunne leses fra Proton. Sjekk synkroniseringsloggene, og prøv deretter igjen.</string>
+    <string name="backup_failure_nothing_read">Ingenting kunne leses fra Proton. Prøv igjen.</string>
     <string name="backup_failure_nothing_found">Det var ingenting å sikkerhetskopiere.</string>
     <string name="backup_failure_nothing_saved">Ingen kalendere eller kontakter ble lagret.</string>
     <string name="backup_failure_no_passphrase">Kryptering er slått på, men det er ikke angitt noe passord.</string>
@@ -534,7 +539,7 @@
     <string name="backup_reminder_optout_body">Er du sikker på at du ikke vil sette opp sikkerhetskopier? Du vil ikke ha egne sikkerhetskopier av kalenderne og kontaktene dine, og vi vil ikke minne deg på dette igjen!</string>
     <string name="backup_reminder_optout_confirm">Ja, slutt å minne meg på det</string>
     <string name="backup_reminder_optout_cancel">Nei, fortsett å minne meg på det</string>
-    <string name="backup_notif_incomplete_title">Sikkerhetskopien kan være ufullstendig</string>
+    <string name="backup_notif_incomplete_title">Sikkerhetskopien er ikke fullstendig</string>
     <string name="remote_deletion_title">Elementer fjernet fra Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d kontakt finnes ikke lenger i Proton (%2$s). For å beskytte dataene dine ble den IKKE slettet fra denne telefonen ennå. Slette den her også, eller beholde den på telefonen?</item>
@@ -857,6 +862,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Ingenting er kopiert til denne telefonen ennå</string>
     <string name="sfp_hero_sync_off">Synkronisering er slått av</string>
     <string name="sfp_hero_subtitle_sync_off">Synkronisering forblir slått av til et abonnement er aktivt. Se Abonnement ovenfor.</string>
+    <string name="sfp_hero_no_permission">Tillatelse mangler</string>
+    <string name="sfp_hero_subtitle_no_permission">Synkroniseres ikke: %1$s. Appen trenger din tillatelse.</string>
+    <string name="btn_allow_access">Tillat</string>
+    <string name="error_no_permission">Appen har ikke tilgang til disse dataene. Åpne appen for å tillate det.</string>
+    <string name="error_calendar_key">En kalender ble ikke synkronisert fordi det ikke kunne bekreftes at krypteringsnøkkelen er din. Kontroller dato og klokkeslett på denne telefonen. Hvis de stemmer, kontroller om kalenderen kan åpnes i Proton Calendar på nettet. Hvis den kan det, send en rapport til utvikleren.</string>
+    <string name="error_address_key">Endringer i en kalender blir på denne telefonen fordi appen ikke kan bruke krypteringsnøkkelen til en e-postadresse på denne kontoen. Opprett en ny nøkkel for adressen i innstillingene for Proton-kontoen din på nettet.</string>
 
     <string name="toast_resync_skipped">Ingenting å synkronisere: synkronisering for %1$s er slått av</string>
 

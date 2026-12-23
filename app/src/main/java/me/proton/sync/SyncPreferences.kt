@@ -402,6 +402,13 @@ object SyncPreferences {
         "contact_edit_reasons_$accountName"
 
     /**
+     * When Proton last answered an edit's upload with a server error that counted ("time:count:rawId"), 2.2.12. See
+     * [me.proton.sync.contacts.ContactEditRefusals]. Not in the backup allowlist.
+     */
+    fun contactEditUnansweredKey(accountName: String) =
+        "contact_edit_unanswered_$accountName"
+
+    /**
      * The raw contact ids the lasting notice of those edits named when an upload last settled it ("rawId,..."), 2.2.10,
      * as [contactDeleteNoticedKey] keeps the refused deletions' ones. See [me.proton.sync.contacts.ContactEditRefusals].
      * Local raw contact ids, so not in the backup allowlist.
@@ -538,6 +545,24 @@ object SyncPreferences {
      */
     fun contactDownloadTooLargeKey(accountName: String) =
         "contact_download_too_large_$accountName"
+
+    /**
+     * Contacts Proton answered with a server error when the download asked for them ("time:count:protonId"): only the
+     * first few fail their sync (2.2.12). See [me.proton.sync.contacts.ContactReadFailures]. Not in the backup allowlist.
+     */
+    fun contactReadStrikesKey(accountName: String) =
+        "contact_read_strikes_$accountName"
+
+    /** The Proton ids of those the lasting notice named when a sync last settled it (2.2.12). Not in the backup allowlist. */
+    fun contactReadNoticedKey(accountName: String) =
+        "contact_read_noticed_$accountName"
+
+    /**
+     * When the phone's contacts storage was made (ms), as the account's last contacts sync found it: another one was cleared since
+     * (2.2.12). See [me.proton.sync.contacts.VanishedRows]. It says nothing on another phone, so not in the backup allowlist.
+     */
+    fun contactStorageCreatedKey(accountName: String) =
+        "contact_storage_created_$accountName"
 
     // ---- Sync interval and fallback settings ----
 
@@ -828,6 +853,9 @@ object SyncPreferences {
     /** Once per account: its contacts' groups were compared with the phone's (ContactsSyncAdapter.giveBackGroups, 2.2.11). */
     fun contactGroupsGivenBackKey(accountName: String) = "contact_groups_given_back_$accountName"
 
+    /** The same for the rules that read a company, since one web keeps as a list has its departments apart (2.2.12). */
+    fun filterCompanyRejudgedKey(accountName: String) = "filter_company_rejudged_$accountName"
+
     /** The same for the rules that read addresses, since those of an iCloud file have their parts (2.2.10; asked once since 2.2.11). */
     fun filterAddressRejudgedKey(accountName: String) = "filter_address_rejudged_$accountName"
 
@@ -846,7 +874,7 @@ object SyncPreferences {
      * B-100, contacts.ContactCardResignPass) has looked at every contact of the account: later syncs take only the contacts
      * it found ([contactCardResignOwedKey]). Per account (ACCOUNT_SCOPED_PREFIXES); not exported (BackupSettings): a phone
      * restored from a backup looks again, and finds every card re-signed verified. A backup restored over the account of
-     * its name drops the four keys (backup.ImportManager, review finding ACC-3): the restored account may be another Proton
+     * its name drops these keys (backup.ImportManager, review finding ACC-3): the restored account may be another Proton
      * identity, whose cards the pass never looked at.
      */
     fun contactCardResignScannedKey(accountName: String) =
@@ -872,6 +900,10 @@ object SyncPreferences {
     fun contactCardResignSeenKey(accountName: String) =
         "contact_card_resign_seen_$accountName"
 
+    /** How often a server error stopped that re-sign in a row (contacts.ContactReadFailures.resignStopFailsRun, 2.2.12). */
+    fun contactCardResignStopsKey(accountName: String) =
+        "contact_card_resign_stops_$accountName"
+
     /**
      * Set once the account's single edits of Proton's that a calendar app cancelled under 2.2.9 or earlier were looked for
      * and handed to the upload (2.2.10, calendar.CancelledEditRepair): those versions sent only the date, as an EXDATE of
@@ -882,6 +914,15 @@ object SyncPreferences {
 
     /** Set once every event of the account's own calendars was marked to be looked at again (2.2.11, CalendarSyncAdapter.lookAtEveryEventOnce). */
     fun everyEventLookedAtKey(accountName: String) = "every_event_looked_at_$accountName"
+
+    /**
+     * Whether [accountName]'s last calendar sync that could tell refused a calendar's own key (CalendarSyncAdapter.noteKeysInDoubt, 2.2.12): a Remote to Local
+     * re-sync then leaves the calendars alone. Kept across the app's end, as the user may answer the notification hours later.
+     */
+    fun calendarKeyRefusedKey(accountName: String) = "refused_calendar_key_$accountName"
+
+    /** Whether the key packets versions up to 2.2.11 kept for [accountName]'s events were dropped (CalendarSyncAdapter.forgetKeyPacketsOnce, 2.2.12). */
+    fun keyPacketsForgottenKey(accountName: String) = "event_key_packets_forgotten_$accountName"
 
     /** Set once the account's events that a version up to 2.2.9 gave up for their date were named (2.2.11, CalendarSyncAdapter.nameEventsGivenUpBefore). */
     fun datesGivenUpNamedKey(accountName: String) = "dates_given_up_named_$accountName"
@@ -998,6 +1039,12 @@ object SyncPreferences {
     /** Total item count (events + contacts) of the last successful run — feeds the emptiness guard. */
     const val KEY_BACKUP_LAST_TOTAL = "data_backup_last_total"
 
+    /** The run being written, until it is (2.2.12): one still named here was cut off by the app's end, and half of it may lie in the folder. */
+    const val KEY_BACKUP_WRITING = "data_backup_writing"
+
+    /** When the first try of the schedule's backup under way began (2.2.12), 0 once the user was told that its tries fail (BackupScheduleWorker.attemptOf). */
+    const val KEY_BACKUP_FIRST_TRY_MS = "data_backup_first_try_ms"
+
     /** Legacy one-shot flag from when the backup popup showed only once. No longer read —
      *  superseded by the weekly re-show gated on [KEY_BACKUP_REMINDER_LAST_SHOWN_MS] +
      *  [KEY_BACKUP_REMINDER_OPTED_OUT]. Kept so the old key isn't reused with new meaning. */
@@ -1044,7 +1091,7 @@ object SyncPreferences {
         KEY_BACKUP_PASSPHRASE_ENC, KEY_BACKUP_RETENTION, KEY_BACKUP_LAST_RUN_MS,
         KEY_BACKUP_LAST_RESULT, KEY_BACKUP_LAST_TOTAL, KEY_BACKUP_REMINDER_SHOWN,
         KEY_BACKUP_REMINDER_OPTED_OUT, KEY_BACKUP_REMINDER_LAST_SHOWN_MS, KEY_BACKUP_WHEN_AUTO_SYNC_OFF,
-        KEY_BACKUP_LAST_SKIP_MS, KEY_BACKUP_LAST_OUTCOME,
+        KEY_BACKUP_LAST_SKIP_MS, KEY_BACKUP_LAST_OUTCOME, KEY_BACKUP_WRITING, KEY_BACKUP_FIRST_TRY_MS,
     )
 
     /**
@@ -1124,7 +1171,7 @@ object SyncPreferences {
         "contact_filter_rules_", "contact_filter_dirty_", "contact_filter_kept_local_",
         "contact_create_strikes_", "contact_create_refused_", "contact_create_reasons_",
         "contact_delete_strikes_", "contact_delete_noticed_", "contact_remove_strikes_", "contact_remove_noticed_",
-        "contact_edit_strikes_", "contact_edit_reasons_", "contact_edit_noticed_",
+        "contact_edit_strikes_", "contact_edit_reasons_", "contact_edit_noticed_", "contact_edit_unanswered_",
         "contact_name_reapply_owed_", "contact_download_too_large_", "contact_date_rewrite_halted_",
         "contact_date_rewrite_late_", "event_delete_strikes_",
         "event_delete_noticed_", "event_delete_pass_strikes_", "event_delete_pass_rejects_", "event_download_strikes_",
@@ -1140,9 +1187,10 @@ object SyncPreferences {
         "notify_sync_in_progress_", "poll_attendee_status_",
         "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_",
         "sync_paused_until_", "verification_failed_contacts_", "verification_failed_calendar_", "relogin_reason_", "verification_posted_at_",
-        "relogin_posted_at_", "filter_tel_uri_rejudged_", "filter_address_rejudged_", "contact_local_refusals_retried_", "blank_event_repair_",
+        "relogin_posted_at_", "filter_tel_uri_rejudged_", "filter_address_rejudged_", "filter_company_rejudged_", "contact_local_refusals_retried_", "blank_event_repair_",
         "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_",
-        "cancelled_edit_repair_", "cancelled_edit_quiet_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_",
+        "contact_card_resign_stops_", "contact_read_strikes_", "contact_read_noticed_", "contact_storage_created_",
+        "cancelled_edit_repair_", "cancelled_edit_quiet_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_", "event_key_packets_forgotten_", "refused_calendar_key_",
         "start_over_events_", "start_over_contacts_", "start_over_answered_",
         "contact_name_mode_", "contact_name_mode_reapply_",
         "last_contacts_sync_", "last_contacts_sync_failed_", "last_calendar_sync_", "last_calendar_sync_failed_",

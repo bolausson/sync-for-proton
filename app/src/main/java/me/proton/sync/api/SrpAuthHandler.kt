@@ -284,8 +284,8 @@ class SrpAuthHandler @Inject constructor(
         internal var salts: SaltSelection? = null
     }
 
-    /** The key salt chosen for the primary user key, every salt read, and where the choice came from (for the log). */
-    internal class SaltSelection(val keySalt: String?, val allSalts: List<KeySaltInfo>?, val source: String)
+    /** Every key salt read, null when they could not be ([source] says why, for the log); what is tried: KeySaltChoice. */
+    internal class SaltSelection(val allSalts: List<KeySaltInfo>?, val source: String)
 
     /**
      * Fetch user keys and unlock the key ring.
@@ -356,35 +356,19 @@ class SrpAuthHandler @Inject constructor(
             )
 
             // Fetch proper key salt from /core/v4/keys/salts
-            var keySaltForKey: String? = session.keySalt
-            var saltSource = "auth-keySalt"
+            var saltSource = "not-asked"
             var allSalts: List<me.proton.sync.api.models.KeySaltInfo>? = null
             val keptSalts = progress.salts
             if (keptSalts != null) {
                 // Read before a human verification interrupted the key read further on: not asked again.
-                keySaltForKey = keptSalts.keySalt
                 allSalts = keptSalts.allSalts
                 saltSource = keptSalts.source + "-kept"
             } else if (primaryKeyId != null) {
                 try {
                     val saltsResponse = apiClient.getKeySalts(session.accountName, owner)
                     if (saltsResponse.isSuccessful) {
-                        val salts = saltsResponse.body()?.keySalts
-                        allSalts = salts
-                        val matched = salts?.firstOrNull { it.id == primaryKeyId }?.keySalt
-                        when {
-                            matched != null -> {
-                                keySaltForKey = matched
-                                saltSource = "salts-by-keyid"
-                            }
-                            salts?.firstOrNull()?.keySalt != null -> {
-                                keySaltForKey = salts.first().keySalt
-                                saltSource = "salts-firstOrNull-fallback"
-                            }
-                            else -> {
-                                saltSource = "auth-keySalt-fallback"
-                            }
-                        }
+                        allSalts = saltsResponse.body()?.keySalts
+                        saltSource = "read"
                     } else {
                         val errorBody = try { saltsResponse.errorBody()?.string() } catch (_: Exception) { null }
                         // A verification asked for here would otherwise end in a sign-in that "succeeds" without the
@@ -396,7 +380,7 @@ class SrpAuthHandler @Inject constructor(
                             throw refused("Key salts refused the verification", saltsResponse.code(), errorBody)
                         }
                         SyncLog.w(TAG, "Failed to fetch key salts: HTTP ${saltsResponse.code()}${ProtonApiError.describe(errorBody)}, using auth keySalt")
-                        saltSource = "auth-keySalt-on-http-${saltsResponse.code()}"
+                        saltSource = "http-${saltsResponse.code()}"
                     }
                 } catch (e: CaptchaRequiredException) {
                     throw e
@@ -408,34 +392,40 @@ class SrpAuthHandler @Inject constructor(
                     throw e
                 } catch (e: Exception) {
                     SyncLog.w(TAG, "Failed to fetch key salts, using auth keySalt", e)
-                    saltSource = "auth-keySalt-on-exception"
+                    saltSource = "exception"
                 }
-                progress.salts = SaltSelection(keySaltForKey, allSalts, saltSource)
+                progress.salts = SaltSelection(allSalts, saltSource)
             }
+            // What to try on the first user key: its salt, or for a key without one the typed password itself, as Proton's
+            // web does (2.2.12, B-132; KeySaltChoice).
+            val saltChoices = KeySaltChoice.choices(primaryKeyId, allSalts, session.keySalt)
             SyncLog.i(
                 TAG,
-                "Salt selection for ${session.accountName}: source=$saltSource, " +
-                    "saltLen=${keySaltForKey?.length ?: -1}"
+                "Salt selection for ${session.accountName}: salts=$saltSource (${allSalts?.size ?: 0}), " +
+                    "to try: ${saltChoices.joinToString { it.source }.ifEmpty { "nothing" }}"
             )
 
-            // Update session with the encrypted private key and proper key salt
-            var updatedSession = session.copy(encPrivateKey = encPrivateKey, keySalt = keySaltForKey)
+            var updatedSession = session.copy(encPrivateKey = encPrivateKey)
 
             // Unlock the user's key ring if we have everything needed
-            if (encPrivateKey != null && keySaltForKey != null) {
+            if (encPrivateKey != null && saltChoices.isNotEmpty()) {
+                val mbPassword: String
                 // Unlock attempt is its own try/catch — wrong-passphrase failure here is the
                 // signal that cached key material is stale (password change, two-password
                 // mode set up after onboarding, etc.). Wipe the cached mailboxPassword and
                 // surface a typed exception so the caller can show appropriate UI.
                 try {
-                    val mbPassword = keyManager.unlockUserKey(
-                        accountName = session.accountName,
-                        password = password,
-                        keySalt = keySaltForKey,
-                        armoredPrivateKey = encPrivateKey
-                    )
-                    updatedSession = updatedSession.copy(mailboxPassword = mbPassword)
-                    SyncLog.d(TAG, "User key ring unlocked for ${session.accountName}")
+                    val (opening, opened) = KeySaltChoice.firstThatOpens(saltChoices) { choice ->
+                        keyManager.unlockUserKey(
+                            accountName = session.accountName,
+                            password = password,
+                            keySalt = choice.salt,
+                            armoredPrivateKey = encPrivateKey
+                        )
+                    }
+                    mbPassword = opened
+                    updatedSession = updatedSession.copy(keySalt = opening.salt, mailboxPassword = mbPassword)
+                    SyncLog.d(TAG, "User key ring unlocked for ${session.accountName} (${opening.source})")
 
                     // Load EVERY other active user key into the same ring. A post-quantum account
                     // holds two primary user keys (a v4 and a v6), Proton encrypts to either, and
@@ -448,7 +438,7 @@ class SrpAuthHandler @Inject constructor(
                     // with the primary's mailbox password (2.2.9) instead of being left out of the ring.
                     for (extra in activeKeys) {
                         if (extra.id == primaryKeyId) continue
-                        val extraSalt = allSalts?.firstOrNull { it.id == extra.id }?.keySalt
+                        val extraSalt = allSalts?.firstOrNull { it.id == extra.id }?.keySalt?.takeIf { it.isNotBlank() }
                         val opened = extraSalt != null && keyManager.addUserKey(
                             accountName = session.accountName,
                             password = password,
@@ -483,12 +473,7 @@ class SrpAuthHandler @Inject constructor(
                             (addr.keys ?: emptyList()).onEach { it.addressEmail = addr.email }
                         }
                         if (allAddressKeys.isNotEmpty()) {
-                            keyManager.unlockAddressKeys(
-                                accountName = session.accountName,
-                                password = password,
-                                keySalt = keySaltForKey,
-                                addressKeys = allAddressKeys
-                            )
+                            keyManager.unlockAddressKeysWithMailboxPassword(session.accountName, mbPassword.toCharArray(), allAddressKeys)
                             SyncLog.d(TAG, "Address keys fetched for ${session.accountName}: ${allAddressKeys.size} address-key entries across ${addresses.size} email addresses (each entry typically expands to a primary + a subkey when KeyManager unlocks them)")
                         } else {
                             SyncLog.d(TAG, "No address keys found for ${session.accountName}")
@@ -518,7 +503,7 @@ class SrpAuthHandler @Inject constructor(
                 }
             } else {
                 SyncLog.w(TAG, "Missing key data for ${session.accountName}: " +
-                    "keySalt=${keySaltForKey != null}, encPrivateKey=${encPrivateKey != null}")
+                    "salts=$saltSource, ways to try=${saltChoices.size}, encPrivateKey=${encPrivateKey != null}")
             }
 
             updatedSession

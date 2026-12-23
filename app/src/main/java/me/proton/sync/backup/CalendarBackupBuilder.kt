@@ -15,9 +15,12 @@ import me.proton.sync.api.models.CalendarEventDetail
 import me.proton.sync.api.models.CalendarInfo
 import me.proton.sync.api.models.CalendarKey
 import me.proton.sync.api.models.CalendarPassphrase
+import me.proton.sync.api.models.askedFor
 import me.proton.sync.calendar.AddressKeysMissing
 import me.proton.sync.calendar.bootstrapNameAndColor
+import me.proton.sync.calendar.InviteePersonalPart
 import me.proton.sync.crypto.CalendarDecryptor
+import me.proton.sync.crypto.EventDecryptionIncomplete
 import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.component.VEvent
 
@@ -41,13 +44,18 @@ import net.fortuna.ical4j.model.component.VEvent
  * title, location and description, in a backup that read as complete. It counts as a skipped calendar,
  * so the run is incomplete.
  */
-class CalendarBackupBuilder(
+class CalendarBackupBuilder internal constructor(
     private val apiClient: ProtonApiClient,
     private val calendarDecryptor: CalendarDecryptor,
     /** Whether any address key of the account named is loaded (KeyManager.hasAddressKeys). */
     private val addressKeysLoaded: (String) -> Boolean,
     /** The account's own addresses, lowercase (KeyManager.getAddressEmails): whose member names the calendar. */
     private val userAddresses: (String) -> Set<String> = { emptySet() },
+    /** Whether the calendar's own key was refused when it was last opened (KeyManager.calendarKeyRefused): account, calendar. */
+    private val keyRefused: (String, String) -> Boolean = { _, _ -> false },
+    /** Whether a key of the account named is missing here (SyncUtils.keysIncomplete). */
+    private val keysIncomplete: (String) -> Boolean = { false },
+    private val patience: BackupPatience = BackupPatience(),
 ) {
     /** One serialized calendar. [eventCount] feeds the emptiness guard upstream. */
     data class CalendarIcs(val displayName: String, val fileBaseName: String, val ics: String, val eventCount: Int) {
@@ -66,8 +74,11 @@ class CalendarBackupBuilder(
     )
 
     suspend fun buildAll(accountName: String): CalendarBackupResult {
+        patience.account = accountName
         val calResp = try {
-            apiClient.getCalendars(accountName)
+            patience.ask { apiClient.getCalendars(accountName) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             SyncLog.e(TAG, "getCalendars failed for $accountName: ${e.message}")
             return CalendarBackupResult(emptyList(), 0, 0, true)
@@ -76,7 +87,10 @@ class CalendarBackupBuilder(
             SyncLog.e(TAG, "getCalendars HTTP ${calResp.code()}${calResp.protonErrorSuffix()} for $accountName")
             return CalendarBackupResult(emptyList(), 0, 0, true)
         }
-        val calendars = calResp.body()?.calendars ?: emptyList()
+        val calendars: List<CalendarInfo> = calResp.body()?.calendars ?: run {
+            SyncLog.e(TAG, "getCalendars answered without its list for $accountName")
+            return CalendarBackupResult(emptyList(), 0, 0, true)
+        }
         val out = mutableListOf<CalendarIcs>()
         var skipped = 0
         var fetchFailed = false
@@ -92,6 +106,13 @@ class CalendarBackupBuilder(
             }
             if (AddressKeysMissing.skipsCalendar(keys.isNotEmpty(), addressKeysLoaded(accountName))) {
                 SyncLog.w(TAG, "Backup INCOMPLETE: no address key is loaded for $accountName, so the keys of ${LogNames.calendarWithId(cal.id.take(8), cal.name)} cannot be unlocked; skipping")
+                skipped++
+                continue
+            }
+            // Its own key is refused (2.2.12, B-028): not one of its events would open, and the file would say that it has none.
+            calendarDecryptor.tryUnlockAllCalendarKeys(accountName, keys, passphrases)
+            if (keyRefused(accountName, cal.id)) {
+                SyncLog.w(TAG, "Backup INCOMPLETE: the key of ${LogNames.calendarWithId(cal.id.take(8), cal.name)} is not signed by this account; skipping")
                 skipped++
                 continue
             }
@@ -113,6 +134,13 @@ class CalendarBackupBuilder(
                         vevents.add(it)
                     }
                 } catch (e: Exception) {
+                    // Another member's invitation, which only they can read until they answer it (2.2.12): nothing of this account is left out, and the
+                    // notice "may be incomplete" came with every backup, with nothing the user could do. Never in a calendar of one's own: an invitation to
+                    // another address of the account lies there too. Proton web's export draws the same line (export.ts).
+                    if (e is EventDecryptionIncomplete && !keysIncomplete(accountName) && InviteePersonalPart.isAnotherMembers(ev, cal.members.orEmpty())) {
+                        SyncLog.i(TAG, "Backup: event ${ev.id} is an invitation to another member of the calendar, who alone can read it until they answer; left out")
+                        continue
+                    }
                     failedEvents++
                     SyncLog.d(TAG, "Skipping undecryptable event ${ev.id} in backup: ${e.javaClass.simpleName}")
                 }
@@ -136,21 +164,30 @@ class CalendarBackupBuilder(
         var name = cal.name ?: cal.description
         if (name.isNullOrBlank()) {
             try {
-                val resp = apiClient.getCalendarBootstrap(accountName, cal.id)
+                val resp = patience.ask { apiClient.getCalendarBootstrap(accountName, cal.id) }
                 if (resp.isSuccessful) {
                     name = bootstrapNameAndColor(resp.body(), userAddresses(accountName)).first
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 SyncLog.w(TAG, "Bootstrap name fetch failed for ${cal.id}: ${e.message}")
             }
+        }
+        if (name.isNullOrBlank()) {
+            // The list itself may carry the member's name for it, one's own first, where the bootstrap was not read (2.2.12).
+            val own = userAddresses(accountName)
+            name = cal.members.orEmpty().sortedByDescending { it.email.orEmpty().trim().lowercase() in own }.firstNotNullOfOrNull { m -> m.name?.takeIf { it.isNotBlank() } }
         }
         return name?.takeIf { it.isNotBlank() } ?: "My Calendar"
     }
 
     private suspend fun fetchKeys(account: String, calId: String): List<CalendarKey> {
         return try {
-            val r = apiClient.getCalendarKeys(account, calId)
-            if (r.isSuccessful) r.body()?.keys ?: emptyList() else emptyList()
+            val r = patience.ask { apiClient.getCalendarKeys(account, calId) }
+            if (r.isSuccessful) r.body()?.keys.orEmpty().askedFor(calId) else emptyList()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             SyncLog.w(TAG, "Calendar keys fetch failed for $calId: ${e.message}")
             emptyList()
@@ -159,8 +196,10 @@ class CalendarBackupBuilder(
 
     private suspend fun fetchPassphrases(account: String, calId: String): List<CalendarPassphrase> {
         return try {
-            val r = apiClient.getCalendarPassphrase(account, calId)
+            val r = patience.ask { apiClient.getCalendarPassphrase(account, calId) }
             if (r.isSuccessful) r.body()?.getAllPassphrases() ?: emptyList() else emptyList()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             SyncLog.w(TAG, "Calendar passphrase fetch failed for $calId: ${e.message}")
             emptyList()
@@ -180,11 +219,14 @@ class CalendarBackupBuilder(
      */
     private suspend fun fetchAllEvents(account: String, calId: String): Triple<List<CalendarEventDetail>, Int, Boolean> {
         val ids = mutableListOf<String>()
+        val known = HashSet<String>()
         var afterId: String? = null
         var pagingFailed = false
         while (true) {
             val resp = try {
-                apiClient.getCalendarEventIds(account, calId, limit = 100, afterId = afterId)
+                patience.ask { apiClient.getCalendarEventIds(account, calId, limit = 100, afterId = afterId) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 SyncLog.w(TAG, "getCalendarEventIds failed for $calId: ${e.message}")
                 pagingFailed = true
@@ -196,10 +238,16 @@ class CalendarBackupBuilder(
                 break
             }
             @Suppress("UNCHECKED_CAST")
-            val page = resp.body()?.get("IDs") as? List<String> ?: emptyList()
-            if (page.isEmpty()) break
-            ids.addAll(page)
-            if (page.size < 100) break
+            val page = resp.body()?.get("IDs") as? List<String>
+            if (page == null) {
+                SyncLog.w(TAG, "getCalendarEventIds answered without its list for $calId; id list is incomplete")
+                pagingFailed = true
+                break
+            }
+            val fresh = page.filter { known.add(it) }
+            ids.addAll(fresh)
+            // Until a page brings nothing new: a backup without some events must not pass for a whole one (as the sync's, B-136).
+            if (!me.proton.sync.calendar.EventListPaging.moreIds(pageSize = 100, received = page.size, fresh = fresh.size, soFar = known.size, total = Int.MAX_VALUE)) break
             afterId = page.last()
         }
         if (ids.isEmpty()) return Triple(emptyList(), 0, pagingFailed)
@@ -207,6 +255,7 @@ class CalendarBackupBuilder(
         val sem = Semaphore(EVENT_FETCH_CONCURRENCY)
         val out = ArrayList<CalendarEventDetail>(ids.size)
         var failed = 0
+        val gone = java.util.concurrent.atomic.AtomicInteger()
         // Chunk so we don't allocate one coroutine per event up-front on very large calendars.
         for (batch in ids.chunked(EVENT_FETCH_BATCH)) {
             val fetched = coroutineScope {
@@ -214,7 +263,12 @@ class CalendarBackupBuilder(
                     async(Dispatchers.IO) {
                         sem.withPermit {
                             try {
-                                apiClient.getCalendarEvent(account, calId, id).body()?.event
+                                val answer = patience.ask { apiClient.getCalendarEvent(account, calId, id) }
+                                // Deleted on Proton since the ids were listed: nothing is missing.
+                                if (BackupPatience.isGone(answer)) gone.incrementAndGet()
+                                answer.body()?.event
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 SyncLog.d(TAG, "getCalendarEvent $id failed: ${e.message}")
                                 null
@@ -227,7 +281,7 @@ class CalendarBackupBuilder(
             failed += (batch.size - nonNull.size)
             out.addAll(nonNull)
         }
-        return Triple(out, failed, pagingFailed)
+        return Triple(out, failed - gone.get(), pagingFailed)
     }
 
     private fun safeFileName(s: String): String =

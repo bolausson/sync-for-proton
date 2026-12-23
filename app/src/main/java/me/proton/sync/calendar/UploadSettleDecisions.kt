@@ -81,8 +81,14 @@ internal fun answerTime(serverSeconds: Long?, phoneSeconds: Long, stored: Long?)
  * LastEditTime), so the phone may still have the invitation unanswered: its "no answer yet" then took the answer back on
  * Proton. No calendar app offers that as an answer, so it is never sent; nor is the answer Proton has already, which would
  * only change its time. An answer that differs goes, as the phone cannot tell which of the two was given last.
+ *
+ * Unless it can (2.2.12): the phone's answer is the one both sides had at the last sync, and the change going up is another one
+ * ([synced], PersonalBaseline.answerIsSynced). Then Proton's was given since, in Proton web say, and a reminder changed on the
+ * phone told the organiser the older one again. Also where Proton has none any more: the organiser moved the meeting, or an answer to
+ * the whole series in Proton web took back the one to this date.
  */
-internal fun answerGoes(answer: Int, stored: Int?): Boolean = answer != PROTON_STATUS_NEEDS_ACTION && answer != stored
+internal fun answerGoes(answer: Int, stored: Int?, synced: Boolean = false): Boolean =
+    answer != PROTON_STATUS_NEEDS_ACTION && answer != stored && (!synced || stored == null)
 
 /**
  * Whether an entry of the windowed fetch's MetaDataOnly listing says the event changed since its mapping was written

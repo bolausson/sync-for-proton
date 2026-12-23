@@ -26,6 +26,10 @@
     <string name="btn_unlock">Unlock</string>
     <string name="error_mailbox_password_empty">Please enter your mailbox password.</string>
     <string name="error_mailbox_password_wrong">That mailbox password did not unlock your keys. Please try again.</string>
+    <string name="dialog_title_store_password">Store your password?</string>
+    <string name="dialog_message_store_password">This Proton account is very old, and its key has no \"salt\". Proton therefore locks this key directly with the password you just entered. To sync, the app would have to store that password on this phone, encrypted with the Android Keystore. For other accounts it never stores the password.\n\nYou can avoid this: change this password in the settings of your Proton account on the web, then sign in here again. Your key then has a salt. If you use two passwords at Proton, change the second one.\n\nIf you cancel, nothing is stored and this account does not sync.</string>
+    <string name="btn_store_password">Store and sign in</string>
+    <string name="error_store_password_unsafe">The app cannot store your password safely, because Android\'s secure storage is not responding. Restart your phone and sign in again, or change the password in the settings of your Proton account on the web.</string>
     <string name="error_unlock_failed">Could not unlock your Proton data. Please sign in again.</string>
     <string name="error_pqc_keys_unsupported">This account has an encryption key this app cannot read. Your password is correct, so signing in again will not help. Check for an app update, or send a report from the app\'s settings.</string>
     <string name="error_fido2_not_supported">Your account uses a hardware security key (FIDO2). Sync for Proton currently supports authenticator-app codes (TOTP) only. Please add a TOTP code in Proton\'s web settings as a backup, then sign in here.</string>
@@ -40,7 +44,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.11</string>
+    <string name="version_label" translatable="false">v2.2.12</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -861,7 +865,8 @@
 
     <!-- %1$s, %2$s and %3$s are backup_count_calendars, backup_count_events and backup_count_contacts. -->
     <string name="backup_result_done">Backed up %1$s, %2$s and %3$s.</string>
-    <string name="backup_result_partial">Backed up %1$s, %2$s and %3$s, but some items couldn\'t be read (locked keys or a network error), so the backup may be incomplete. Check the sync logs, then try again.</string>
+    <string name="backup_result_partial">%1$s This backup is not complete. Proton could not be reached for everything, or something could not be read. No complete backup was deleted for it. Please try again.</string>
+    <string name="backup_result_partial_missing">%1$s Not in this backup: %2$s. Proton could not be reached for everything, or something could not be read. No complete backup was deleted for it. Please try again.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d calendar</item>
         <item quantity="other">%d calendars</item>
@@ -897,7 +902,7 @@
          timeout: a scheduled backup was stopped after running too long; "it" is the backup. -->
     <string name="backup_failure_no_accounts">No Proton account is connected.</string>
     <string name="backup_failure_nothing_selected">Neither calendars nor contacts are selected.</string>
-    <string name="backup_failure_nothing_read">Nothing could be read from Proton. Check the sync logs, then try again.</string>
+    <string name="backup_failure_nothing_read">Nothing could be read from Proton. Please try again.</string>
     <string name="backup_failure_nothing_found">There was nothing to back up.</string>
     <string name="backup_failure_nothing_saved">No calendars or contacts were saved.</string>
     <string name="backup_failure_no_passphrase">Encryption is on, but no password is set.</string>
@@ -925,7 +930,7 @@
     <string name="backup_reminder_optout_confirm">Yes, stop reminding me</string>
     <string name="backup_reminder_optout_cancel">No, keep reminding me</string>
 
-    <string name="backup_notif_incomplete_title">Backup may be incomplete</string>
+    <string name="backup_notif_incomplete_title">Backup is not complete</string>
 
     <!-- Collision prompt: event changed on the phone AND in Proton since the last sync -->
     <string name="notification_conflict_title">Event changed in two places</string>
@@ -1144,6 +1149,12 @@
          "Subscription" is the title of the card above the hero (label_subscription). -->
     <string name="sfp_hero_sync_off">Sync is off</string>
     <string name="sfp_hero_subtitle_sync_off">Sync stays off until a subscription is active. See Subscription above.</string>
+    <string name="sfp_hero_no_permission">Permission missing</string>
+    <string name="sfp_hero_subtitle_no_permission">Not syncing: %1$s. The app needs your permission.</string>
+    <string name="btn_allow_access">Allow</string>
+    <string name="error_no_permission">The app has no access to this data. Open the app to allow it.</string>
+    <string name="error_calendar_key">A calendar was not synced because its encryption key could not be confirmed as yours. Check the date and time on this phone. If they are right, check whether the calendar opens in Proton Calendar on the web. If it does, send a report to the developer.</string>
+    <string name="error_address_key">Changes to a calendar stay on this phone, because the app cannot use the encryption key of an email address of this account. Create a new key for this address in the settings of your Proton account on the web.</string>
 
     <!-- A forced resync deletes before it rebuilds, so it must not touch a switched-off type.
          %1$s is the type name or names, e.g. "Calendar" or "Contacts & Calendar". -->

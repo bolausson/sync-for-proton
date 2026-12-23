@@ -25,6 +25,7 @@ import me.proton.sync.SyncLog
 import me.proton.sync.SyncPreferences
 import me.proton.sync.backup.BackupArchiveCrypto
 import me.proton.sync.backup.BackupDataExporter
+import me.proton.sync.backup.BackupFailure
 import me.proton.sync.backup.BackupResultLines
 import me.proton.sync.backup.BackupScheduleWorker
 import me.proton.sync.backup.SafBackupStorage
@@ -256,6 +257,10 @@ class BackupSettingsActivity : AppCompatActivity() {
         }
         binding.btnTestPassphrase.setOnClickListener { promptTestPassphrase() }
         binding.btnBackupNow.setOnClickListener { runManualBackup() }
+        if (me.proton.sync.BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_BACK_UP_NOW, false)) {
+            intent.removeExtra(EXTRA_DEBUG_BACK_UP_NOW)
+            binding.btnBackupNow.post { binding.btnBackupNow.performClick() }
+        }
         binding.btnDecryptBackup.setOnClickListener { FileDialogs.open(this, pickEncryptedBackupLauncher, arrayOf("*/*")) }
     }
 
@@ -447,15 +452,21 @@ class BackupSettingsActivity : AppCompatActivity() {
         return equal
     }
 
+    /** The dialog of the backup under way that this screen started; null when none is. */
+    private var backupUnderWay: AlertDialog? = null
+
     private fun runManualBackup() {
         if (!SafBackupStorage.hasValidPermission(this)) { promptChooseFolderFirst(); return }
         if (binding.switchEncrypt.isChecked && !hasPassphrase()) {
             AppDialogBuilder.showMessage(this, R.string.backup_toast_set_passphrase_first); return
         }
+        // Closed by the user while the backup goes on: the button shows it again instead of starting another one behind it.
+        backupUnderWay?.let { it.show(); return }
         saveIntervalAndRetention()
 
-        val progress = buildProgressDialog(getString(R.string.backup_running))
+        val progress = buildProgressDialog(getString(R.string.backup_running), closable = true)
         progress.show()
+        backupUnderWay = progress
         val label = SimpleDateFormat("yyyy-MM-dd'T'HHmmss", Locale.US).format(Date())
         // Logged at INFO because a manual run used to leave no trace at all: a debug report from a
         // user who had just pressed this button contained not one backup line, so there was no way
@@ -471,6 +482,7 @@ class BackupSettingsActivity : AppCompatActivity() {
         val run = BackupDataExporter.startRecorded(this, label)
         lifecycleScope.launch {
             val outcome = run.await()
+            backupUnderWay = null
             val summary = BackupDataExporter.summaryOf(this@BackupSettingsActivity, outcome)
             if (!isFinishing && !isDestroyed) {
                 progress.dismiss()
@@ -495,11 +507,15 @@ class BackupSettingsActivity : AppCompatActivity() {
             is BackupDataExporter.Result.Success, is BackupDataExporter.Result.Failure -> BackupDataExporter.summaryFor(this, result)
             BackupDataExporter.Result.SkippedEmptyGuard -> getString(R.string.backup_notif_skipped_body)
             BackupDataExporter.Result.NoFolder -> getString(R.string.backup_folder_none)
+            BackupDataExporter.Result.TryAgain -> return // the schedule's only
         }
+        val incomplete = result is BackupDataExporter.Result.Success && result.incomplete
+        val again = incomplete || result == BackupDataExporter.Result.Failure(BackupFailure.NOTHING_READ)
         AppDialogBuilder(this)
-            .setTitle(R.string.backup_data_title)
+            .setTitle(if (incomplete) R.string.backup_notif_incomplete_title else R.string.backup_data_title)
             .setMessage(msg)
             .setPositiveButton(R.string.btn_info_dismiss, null)
+            .apply { if (again) setNeutralButton(R.string.btn_retry) { _, _ -> runManualBackup() } }
             .show()
     }
 
@@ -571,7 +587,8 @@ class BackupSettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildProgressDialog(message: String): AlertDialog {
+    /** [closable]: the work goes on without the dialog, which a slow connection could otherwise hold open for minutes (2.2.12). */
+    private fun buildProgressDialog(message: String, closable: Boolean = false): AlertDialog {
         val d = resources.displayMetrics.density
         val pad = (24 * d).toInt()
         val row = LinearLayout(this).apply {
@@ -588,11 +605,15 @@ class BackupSettingsActivity : AppCompatActivity() {
                 textSize = 15f
             })
         }
-        return AppDialogBuilder(this).setView(row).setCancelable(false).create()
+        return AppDialogBuilder(this).setView(row).setCancelable(closable)
+            .apply { if (closable) setPositiveButton(R.string.btn_info_dismiss, null) }.create()
     }
 
     companion object {
         private const val TAG = "BackupSettings"
+
+        /** Debug builds only (sync-debug.sh backup-settings now): the button pressed once the screen is there. */
+        internal const val EXTRA_DEBUG_BACK_UP_NOW = "debug_back_up_now"
         private const val MIN_PASSPHRASE_LENGTH = 8
         private const val KEY_INTERVAL_TEXT = "backup_settings_interval_text"
         private const val KEY_INTERVAL_DRAWN = "backup_settings_interval_drawn"

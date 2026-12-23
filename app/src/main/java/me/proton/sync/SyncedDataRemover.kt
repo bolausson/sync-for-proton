@@ -167,7 +167,8 @@ object SyncedDataRemover {
         // promises the opposite by saying the copy in Proton is safe. A contact with no mapping
         // has no copy in Proton to be safe.
         val mappings = db.contactSyncDao().getAllByAccount(parentAccountName)
-        val fromProton = mappings.mapNotNull { it.androidRawContactId }
+        // Nor one made after the phone's contacts storage was cleared, whose row an old mapping names (2.2.12).
+        val fromProton = me.proton.sync.contacts.VanishedRows.rowsFromProton(context, addressBookAccount, parentAccountName, mappings)
         var purged = 0
         try {
             for (chunk in fromProton.chunked(400)) {

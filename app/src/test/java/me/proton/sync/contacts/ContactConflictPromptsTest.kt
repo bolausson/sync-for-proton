@@ -499,14 +499,14 @@ class ContactConflictPromptsTest {
         val remover = source("SyncedDataRemover.kt").substringAfter("suspend fun removeContacts(")
             .substringBefore("private fun countLocalOnly(")
         assertTrue(remover, remover.contains("val mappings = db.contactSyncDao().getAllByAccount(parentAccountName) " +
-            "val fromProton = mappings.mapNotNull { it.androidRawContactId }"))
+            "val fromProton = me.proton.sync.contacts.VanishedRows.rowsFromProton(context, addressBookAccount, parentAccountName, mappings)"))
         assertTrue(remover, remover.contains("$forget context, parentAccountName, mappings.map { it.protonContactId } )"))
         assertTrue(remover, remover.indexOf(forget) > remover.indexOf("db.contactSyncDao().deleteAllByAccount(parentAccountName)"))
         // A forced Remote-to-Local re-sync of the contacts: the same, before their rows are wiped.
         val resync = source("settings/SyncSettingsActivity.kt").substringAfter("private fun performFullResyncRemoteToLocal(")
             .substringBefore("if (section == \"calendar\" || section == \"all\")")
         assertTrue(resync, resync.contains("val mappings = syncDatabase.contactSyncDao().getAllByAccount(account.name) " +
-            "val fromProton = mappings.mapNotNull { it.androidRawContactId } " +
+            "val fromProton = me.proton.sync.contacts.VanishedRows.rowsFromProton(this@SyncSettingsActivity, abAccount, account.name, mappings) " +
             "syncDatabase.contactSyncDao().deleteAllByAccount(account.name) " +
             "$forget this@SyncSettingsActivity, account.name, mappings.map { it.protonContactId } )"))
         // A backup restored over the account of its name (its wipe, review finding R2-CNP-2 of the round-2 merge): the
@@ -514,7 +514,7 @@ class ContactConflictPromptsTest {
         val restore = source("backup/ImportManager.kt").substringAfter("private suspend fun wipeLocalAccountData(")
             .substringBefore("private fun writeSettings(")
         assertTrue(restore, restore.contains("val contactMappings = db.contactSyncDao().getAllByAccount(displayName) " +
-            "val rawContactIds = contactMappings.mapNotNull { it.androidRawContactId }"))
+            "val rawContactIds = me.proton.sync.contacts.VanishedRows.rowsFromProton(context, addressBookOf(context, displayName), displayName, contactMappings)"))
         assertTrue(restore, restore.contains("$forget context, displayName, contactMappings.map { it.protonContactId } )"))
         assertTrue(restore, restore.indexOf(forget) > restore.indexOf("db.contactSyncDao().deleteAllByAccount(displayName)"))
         assertTrue(restore, restore.contains("for (chunk in rawContactIds.chunked(400)) {"))

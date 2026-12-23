@@ -322,7 +322,7 @@ class BackupResultLinesTest {
         assertEquals(exporter, 1, Regex(Regex.escape("record(app, ")).findAll(exporter).count())
         // The worker: the lost folder, the timeout, the throw and every result record a run; only the skip does not.
         val worker = squash(code(source("java/me/proton/sync/backup/BackupScheduleWorker.kt")))
-        assertEquals(worker, 4, Regex("BackupDataExporter\\.record\\( ?ctx, ").findAll(worker).count())
+        assertEquals(worker, 5, Regex("BackupDataExporter\\.record\\( ?ctx, ").findAll(worker).count())
         for (recorded in listOf(
             "BackupResultLines.Recorded.FolderLost",
             "BackupResultLines.Recorded.Failed(BackupFailure.TIMEOUT)",
@@ -332,7 +332,7 @@ class BackupResultLinesTest {
             assertTrue(recorded, Regex("BackupDataExporter\\.record\\( ?ctx, " + Regex.escape("$recorded, BackupDataExporter.Trigger.SCHEDULED"))
                 .containsMatchIn(worker))
         }
-        assertEquals(worker, 4, Regex(Regex.escape("BackupDataExporter.Trigger.SCHEDULED")).findAll(worker).count())
+        assertEquals(worker, 5, Regex(Regex.escape("BackupDataExporter.Trigger.SCHEDULED")).findAll(worker).count())
         assertEquals(worker, 1, Regex(Regex.escape("BackupDataExporter.recordSkippedAutoSyncOff(ctx)")).findAll(worker).count())
     }
 

@@ -549,7 +549,7 @@ class ContactCardSignatureTest {
         ))
         val add = body("crypto/KeyManager.kt", "private fun addCardCheckKey(")
         // Public halves only; a ring opened for one is closed at once.
-        assertTrue(add, add.contains("val publicKey = opened?.armoredPublicKey() ?: bridge.Bridge.newKeyRing(armoredKey, passphrase ?: return)"))
+        assertTrue(add, add.contains("val publicKey = opened?.armoredPublicKey() ?: openedAsRead(SecretKeyLock.require(armoredKey, mayLeaveOut = false), passphrase ?: return)"))
         assertTrue(add, add.contains("try { single.armoredPublicKey() } finally { single.close() }"))
         assertTrue(add, add.contains(
             "if (ring == null) goCardCheckRings[accountName] = bridge.Bridge.newPublicKeyRing(publicKey) else ring.addPublicKey(publicKey)"

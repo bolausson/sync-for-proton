@@ -262,6 +262,9 @@ object SyncUtils {
         keysLoadedAt.remove(accountName)
     }
 
+    /** Whether [accountName]'s keys were read from Proton at [sinceMs] or later, and not found wanting since ([invalidateKeyCache]). */
+    fun keysReadSince(accountName: String, sinceMs: Long): Boolean = (keysLoadedAt[accountName] ?: -1L) >= sinceMs
+
     /**
      * Drops the unlocked keys held under [accountName] and the key cache's clock ([invalidateKeyCache]), for a name that
      * is no account's any more, or whose account now has another session (2.2.10, B-120 review): a removal, the former
@@ -269,9 +272,11 @@ object SyncUtils {
      * the keys stayed in memory, unwiped, until the app ended, and an account given that name within half an hour found
      * them "fresh" ([keyCacheIsFresh]) and worked with them: it encrypted its contact cards to the former account's user
      * key and signed them with it. Call it once the name's session is gone or replaced: a sync waiting for the keys then
-     * reads no session, or the new one, under the unlock lock, and never makes the former keys again.
+     * reads no session, or the new one, under the unlock lock, and never makes the former keys again. A sync still at work under that name has lost its
+     * keys, so what it cannot open is reported and tried again, not given up ([keysIncomplete], 2.2.12), until a load says otherwise.
      */
     fun forgetKeys(keyManager: KeyManager, accountName: String) {
+        keysIncompleteByAccount[accountName] = true
         keyManager.clearKeyRing(accountName)
         invalidateKeyCache(accountName)
     }
@@ -300,6 +305,12 @@ object SyncUtils {
     /** Why the last read of [accountName]'s addresses failed, or null when it succeeded or none failed in this process. */
     fun addressReadFailure(accountName: String): AddressReadFailure? = addressReadFailures[accountName]
 
+    /** The last failed read of each account's user keys in this process, until one succeeds; the backup waits for either read (2.2.12). */
+    private val userReadFailures = ConcurrentHashMap<String, AddressReadFailure>()
+
+    /** Why the last read of [accountName]'s addresses or of its user keys failed, or null when neither did. */
+    fun keyReadFailure(accountName: String): AddressReadFailure? = addressReadFailure(accountName) ?: userReadFailures[accountName]
+
     /** What the last SUCCESSFUL read of each account's addresses left it with, until a read fails (AddressKeysLocked). */
     private val addressKeyReads = ConcurrentHashMap<String, AddressKeysLocked.Read>()
 
@@ -316,7 +327,10 @@ object SyncUtils {
         val loaded = keyManager.hasAddressKeys(accountName)
         val active = addressKeys.filter { it.active == 1 }
         val readable = if (loaded || active.isEmpty()) active.size else active.count { keyManager.canParseKey(it.privateKey) }
-        val state = AddressKeysLocked.state(active.size, readable, loaded)
+        // Left out for their token's signature (B-131), which no sign-in changes: asked only when none loaded, as above.
+        val leftOut = if (loaded) emptySet() else keyManager.addressKeysLeftOut(accountName)
+        val notSigned = active.count { it.id in leftOut && keyManager.canParseKey(it.privateKey) }
+        val state = AddressKeysLocked.state(active.size, readable, loaded, notSigned)
         recordAddressKeysRead(accountName, AddressKeysLocked.Read(state, active.size))
         if (state != AddressKeysLocked.State.LOADED) {
             SyncLog.w(tag, "No address key of $accountName loaded although its addresses were read: $state (${active.size} active, $readable readable)")
@@ -345,15 +359,16 @@ object SyncUtils {
 
     /**
      * Per account: whether its last key load (doEnsureKeysUnlocked) left a key missing (2.2.9): a list of its user or address
-     * keys could not be read, or an active key this app can read did not open. Read through [keysIncomplete].
+     * keys could not be read, or an active key this app can read did not open, but for an address key refused for good
+     * (AddressKeysLocked.noneMissing, 2.2.12). Read through [keysIncomplete].
      */
     private val keysIncompleteByAccount = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     /**
      * Whether [accountName]'s last key load left a key missing, so that an item that did not decrypt is reported and tried
-     * again (DecryptionFailures.reported). False when every active key this app can read opened: an item that still does
-     * not decrypt is then encrypted to a key the account no longer has (an inactive one after a password reset, say), and
-     * failing every run over it would raise a notice the user cannot clear.
+     * again (DecryptionFailures.reported). False when every active key this app can read opened, or was refused for good: an
+     * item that still does not decrypt is then encrypted to a key no later sync opens (an inactive one after a password
+     * reset, say), and failing every run over it would raise a notice the user cannot clear.
      */
     fun keysIncomplete(accountName: String): Boolean = keysIncompleteByAccount[accountName] == true
 
@@ -503,7 +518,12 @@ object SyncUtils {
                             if (allAddressKeys.isNotEmpty()) {
                                 val opened = keyManager.unlockAddressKeysWithMailboxPassword(account.name, mbPassword.toCharArray(), allAddressKeys)
                                 addressKeysRefreshed = true
-                                addressKeysComplete = opened >= allAddressKeys.count { it.active == 1 && keyManager.canParseKey(it.privateKey) }
+                                // One refused for good is not missing: no later sync opens it (2.2.12, B-131).
+                                val refused = keyManager.addressKeysRefusedForGood(account.name)
+                                val readable = allAddressKeys.filter { it.active == 1 && keyManager.canParseKey(it.privateKey) }
+                                addressKeysComplete = AddressKeysLocked.noneMissing(
+                                    readable.size, opened, readable.count { it.id in refused }, userKeysAllHere = users?.readableInCardCheck == true
+                                )
                             }
                             // What the read left the account with, for the sign-in-again rule (AddressKeysLocked).
                             recordAddressKeys(account.name, allAddressKeys, keyManager, tag)
@@ -578,12 +598,15 @@ object SyncUtils {
             apiClient.getUser(account.name)
         } catch (e: Exception) {
             SyncLog.w(tag, "User keys of ${account.name} not refreshed: ${e.message}")
+            userReadFailures[account.name] = AddressReadFailure(null, e)
             return null
         }
         if (!response.isSuccessful) {
             SyncLog.w(tag, "User keys of ${account.name} not refreshed: HTTP ${response.code()}${response.protonErrorSuffix()}")
+            userReadFailures[account.name] = AddressReadFailure(response.code(), null)
             return null
         }
+        userReadFailures.remove(account.name)
         val active = response.body()?.user?.keys?.filter { it.active == 1 }.orEmpty()
         postQuantumByAccount[account.name] = active.any { keyManager.keyVersion(it.privateKey) == 6 }
         val candidates = active.map { key ->
@@ -1111,6 +1134,8 @@ object SyncUtils {
         // run would end a Local to Remote record (the calendar's: FullResyncCalendar.preparedLeft; null when unreadable): while
         // one is left, it stays.
         resyncPreparedLeft: (FullResyncRecord.Record) -> Int? = { 0 },
+        // What only the user can put right, of a run that went well otherwise (KeyAttention, 2.2.12): shown as a failure's reason is.
+        attention: String? = null,
     ) {
         // Step 1: classify err (no-op if err is null)
         // Proton asked for a human verification on this account's requests (Code 9001, marked by AuthInterceptor).
@@ -1217,8 +1242,16 @@ object SyncUtils {
             // would only repeat a failure the user cannot act on there.
             if (!verificationRequired) SyncNotificationHelper.notifyFailure(context, parentAccountName, syncType, errMsg)
         } else {
-            prefs.edit().putLong(SyncPreferences.lastSyncKey(parentAccountName, syncType), now).apply()
-            SyncNotificationHelper.clearFailure(context, parentAccountName, syncType)
+            if (attention == null) {
+                prefs.edit().putLong(SyncPreferences.lastSyncKey(parentAccountName, syncType), now).apply()
+                SyncNotificationHelper.clearFailure(context, parentAccountName, syncType)
+            } else {
+                prefs.edit()
+                    .putLong(SyncPreferences.lastSyncFailedKey(parentAccountName, syncType), now)
+                    .putString(SyncPreferences.lastSyncErrorMsgKey(syncType, parentAccountName), attention)
+                    .apply()
+                SyncNotificationHelper.notifyFailure(context, parentAccountName, syncType, attention)
+            }
             // The full re-sync this clean run finished (B-092, 2.2.10): its record ends, by id, so a run under an older
             // record never ends a newer one, and only when its preparation had finished before this run started; a Local to
             // Remote one only once none of the rows it prepared that this run's upload took still waits to go up (an upload
@@ -1259,7 +1292,7 @@ object SyncUtils {
         if (runFailed) {
             SyncLog.w(tag, "$syncTypeLabel sync FAILED for $parentAccountName: ${reason ?: "no reason recorded"}")
         } else {
-            SyncLog.i(tag, "$syncTypeLabel sync completed for $parentAccountName")
+            SyncLog.i(tag, "$syncTypeLabel sync completed for $parentAccountName" + if (attention == null) "" else ", which needs attention: $attention")
         }
     }
 

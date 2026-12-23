@@ -24,6 +24,10 @@
     <string name="btn_unlock">Отключване</string>
     <string name="error_mailbox_password_empty">Моля, въведете паролата за пощенската кутия.</string>
     <string name="error_mailbox_password_wrong">Тази парола за пощенската кутия не отключи ключовете ви. Моля, опитайте отново.</string>
+    <string name="dialog_title_store_password">Да се запази ли паролата?</string>
+    <string name="dialog_message_store_password">Този акаунт в Proton е много стар и ключът му няма „сол“. Затова Proton заключва този ключ направо с току-що въведената от вас парола. За да синхронизира, приложението трябва да запази тази парола на този телефон, шифрована с Android Keystore. При други акаунти то никога не запазва паролата.\n\nМожете да избегнете това: променете тази парола в настройките на своя акаунт в Proton в уеб и след това влезте отново тук. Тогава ключът ви ще има сол. Ако използвате две пароли в Proton, променете втората.\n\nАко откажете, нищо не се запазва и този акаунт не се синхронизира.</string>
+    <string name="btn_store_password">Запазване и вход</string>
+    <string name="error_store_password_unsafe">Приложението не може да запази паролата ви безопасно, защото защитеното хранилище на Android не отговаря. Рестартирайте телефона и влезте отново или променете паролата в настройките на своя акаунт в Proton в уеб.</string>
     <string name="error_unlock_failed">Данните на Proton не могат да бъдат отключени. Моля, влезте отново.</string>
     <string name="error_pqc_keys_unsupported">Този акаунт има ключ за шифроване, който това приложение не може да чете. Паролата ви е правилна, затова повторното влизане няма да помогне. Проверете дали има актуализация на приложението или изпратете доклад от настройките на приложението.</string>
     <string name="error_fido2_not_supported">Вашият акаунт използва хардуерен ключ за сигурност (FIDO2). Sync for Proton в момента поддържа само кодове от приложения за удостоверяване (TOTP). Моля, добавете TOTP код като резервен вариант в уеб настройките на Proton и след това влезте тук.</string>
@@ -473,7 +477,8 @@
     <string name="backup_decrypt_failed">Този файл не можа да бъде дешифрован.</string>
     <string name="backup_restore_hint">За възстановяване: импортирайте .ics в Proton Calendar (Настройки → Импортиране) и .vcf в Proton Contacts. Шифрованите резервни копия могат да се отворят и на компютър с: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Архивирани са %1$s, %2$s и %3$s.</string>
-    <string name="backup_result_partial">Архивирани са %1$s, %2$s и %3$s, но някои елементи не можаха да бъдат прочетени (заключени ключове или мрежова грешка), затова архивът може да е непълен. Проверете логовете за синхронизация и опитайте отново.</string>
+    <string name="backup_result_partial">%1$s Това резервно копие не е пълно. Proton не беше достъпен през цялото време или нещо не можа да бъде прочетено. Заради това не е изтрито нито едно пълно копие. Опитайте отново.</string>
+    <string name="backup_result_partial_missing">%1$s Липсва в това копие: %2$s. Proton не беше достъпен през цялото време или нещо не можа да бъде прочетено. Заради това не е изтрито нито едно пълно копие. Опитайте отново.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d календар</item>
         <item quantity="other">%d календара</item>
@@ -491,7 +496,7 @@
     <string name="backup_result_failed_because">Архивирането е неуспешно. %1$s</string>
     <string name="backup_failure_no_accounts">Няма свързан Proton акаунт.</string>
     <string name="backup_failure_nothing_selected">Не са избрани нито календари, нито контакти.</string>
-    <string name="backup_failure_nothing_read">Нищо не можа да бъде прочетено от Proton. Проверете логовете за синхронизация и опитайте отново.</string>
+    <string name="backup_failure_nothing_read">Нищо не можа да бъде прочетено от Proton. Опитайте отново.</string>
     <string name="backup_failure_nothing_found">Нямаше нищо за архивиране.</string>
     <string name="backup_failure_nothing_saved">Не бяха запазени нито календари, нито контакти.</string>
     <string name="backup_failure_no_passphrase">Шифроването е включено, но не е зададена парола.</string>
@@ -517,7 +522,7 @@
     <string name="backup_reminder_optout_body">Сигурни ли сте, че не искате да настроите резервни копия? Няма да пазите свои собствени резервни копия на календарите и контактите си, а ние повече няма да ви напомняме за това!</string>
     <string name="backup_reminder_optout_confirm">Да, спрете да ми напомняте</string>
     <string name="backup_reminder_optout_cancel">Не, продължавайте да ми напомняте</string>
-    <string name="backup_notif_incomplete_title">Архивът може да е непълен</string>
+    <string name="backup_notif_incomplete_title">Резервното копие не е пълно</string>
     <string name="remote_deletion_title">Елементи, премахнати от Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d контакт вече не е в Proton (%2$s). За да защитим данните ви, той все още НЕ е изтрит от този телефон. Да го изтрием ли и тук, или да остане на телефона?</item>
@@ -837,6 +842,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Все още нищо не е копирано на този телефон</string>
     <string name="sfp_hero_sync_off">Синхронизацията е изключена</string>
     <string name="sfp_hero_subtitle_sync_off">Синхронизацията остава изключена, докато няма активен абонамент. Вижте раздела Абонамент по-горе.</string>
+    <string name="sfp_hero_no_permission">Липсва разрешение</string>
+    <string name="sfp_hero_subtitle_no_permission">Без синхронизация: %1$s. Приложението се нуждае от вашето разрешение.</string>
+    <string name="btn_allow_access">Разрешаване</string>
+    <string name="error_no_permission">Приложението няма достъп до тези данни. Отворете приложението, за да го разрешите.</string>
+    <string name="error_calendar_key">Един календар не беше синхронизиран, защото не можа да се потвърди, че ключът му за шифроване е ваш. Проверете датата и часа на този телефон. Ако са верни, проверете дали календарът се отваря в Proton Calendar в уеб. Ако се отваря, изпратете доклад до разработчика.</string>
+    <string name="error_address_key">Промените в един календар остават на този телефон, защото приложението не може да използва ключа за шифроване на един имейл адрес на този акаунт. Създайте нов ключ за този адрес в настройките на своя акаунт в Proton в уеб.</string>
 
     <string name="toast_resync_skipped">Няма какво да се синхронизира: синхронизирането за %1$s е изключено</string>
 

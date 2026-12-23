@@ -51,8 +51,8 @@ internal object SignInScreenDebug {
     fun open(activity: AppCompatActivity, addAccount: View, intent: Intent) {
         val step = intent.getStringExtra("step")
         intent.removeExtra("step")
-        if (step != null && step != "keyboard" && step != "error" && step != "twofactor") {
-            SyncLog.w(TAG, "signin_screen ignored: step must be keyboard, error or twofactor, not '$step'")
+        if (step != null && step != "keyboard" && step != "error" && step != "twofactor" && step != "oldkey") {
+            SyncLog.w(TAG, "signin_screen ignored: step must be keyboard, error, twofactor or oldkey, not '$step'")
             return
         }
         if (step != null) {
@@ -130,6 +130,13 @@ internal object SignInScreenDebug {
                     "signin_screen error: Sign in pressed with the password field empty; " +
                         "message shown=${message?.visibility == View.VISIBLE}",
                 )
+            }
+            // The question of an account whose key has no salt; either button only logs and closes it.
+            "oldkey" -> {
+                me.proton.sync.account.StorePasswordDialog.show(
+                    screen, store = { SyncLog.i(TAG, "signin_screen oldkey: Store pressed") }, cancel = { SyncLog.i(TAG, "signin_screen oldkey: Cancel pressed") }
+                )
+                SyncLog.i(TAG, "signin_screen oldkey: the question is shown")
             }
             "twofactor" -> {
                 // Made up: no request was made for it, and none is sent, since Verify is never pressed.

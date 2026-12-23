@@ -16,14 +16,16 @@ import me.proton.sync.calendar.AddressKeysMissing
  * this app can read at least one of those, and none of them unlocks with the stored mailbox password, so no address key
  * is loaded at all.
  *
- * Two other states keep the calendar skip, with a reason of their own, because signing in again would read the same
- * keys and change nothing: no address key is active at all ([State.NO_ACTIVE_KEY]), or none of the active ones can be
- * read by this app ([State.UNREADABLE], KeyManager.canParseKey). An account with any address key loaded is fine
+ * Three other states keep the calendar skip, with a reason of their own, because signing in again would read the same
+ * keys and change nothing: no address key is active at all ([State.NO_ACTIVE_KEY]), none of the active ones can be
+ * read by this app ([State.UNREADABLE], KeyManager.canParseKey), or all of those it can read were left out because no
+ * user key of the account is known to have signed their tokens ([State.TOKENS_NOT_SIGNED], since 2.2.12, B-131;
+ * crypto.AddressKeyToken). An account with any address key loaded is fine
  * ([State.LOADED]), whatever happened to its other keys.
  */
 internal object AddressKeysLocked {
 
-    /** The four outcomes of a read of the addresses that succeeded. */
+    /** The five outcomes of a read of the addresses that succeeded. */
     enum class State {
         /** At least one address key is loaded: the account is fine. */
         LOADED,
@@ -34,6 +36,13 @@ internal object AddressKeysLocked {
         /** Some are active, but this app cannot read any of them: a new sign-in reads the same keys. */
         UNREADABLE,
 
+        /**
+         * This app can read some, and took none: no user key's signature is on their tokens, or they are not locked
+         * (crypto.AddressKeyToken, crypto.SecretKeyLock). A new sign-in reads the same; a signature dated
+         * after this phone's clock is checked again by the next sync.
+         */
+        TOKENS_NOT_SIGNED,
+
         /** Active keys this app can read, and the stored mailbox password opens none of them: the user signs in again. */
         SIGN_IN_AGAIN,
     }
@@ -43,12 +52,14 @@ internal object AddressKeysLocked {
 
     /**
      * The state a successful read left the account in: [activeKeys] address keys Proton marks active, [readableActiveKeys]
-     * of them this app can read, and whether any address key is loaded after the unlock ([anyAddressKeyLoaded]).
+     * of them this app can read, whether any address key is loaded after the unlock ([anyAddressKeyLoaded]), and how many of
+     * the readable ones were left out for their token's signature ([notSignedKeys], KeyManager.addressKeysLeftOut).
      */
-    fun state(activeKeys: Int, readableActiveKeys: Int, anyAddressKeyLoaded: Boolean): State = when {
+    fun state(activeKeys: Int, readableActiveKeys: Int, anyAddressKeyLoaded: Boolean, notSignedKeys: Int = 0): State = when {
         anyAddressKeyLoaded -> State.LOADED
         activeKeys <= 0 -> State.NO_ACTIVE_KEY
         readableActiveKeys <= 0 -> State.UNREADABLE
+        notSignedKeys >= readableActiveKeys -> State.TOKENS_NOT_SIGNED
         else -> State.SIGN_IN_AGAIN
     }
 
@@ -59,6 +70,17 @@ internal object AddressKeysLocked {
      */
     fun signsInAgain(read: Read?, anyAddressKeyLoaded: Boolean): Boolean =
         read?.state == State.SIGN_IN_AGAIN && !anyAddressKeyLoaded
+
+    /**
+     * Whether no address key is missing that may still open later (SyncUtils.keysIncomplete): of [readableActiveKeys] active
+     * keys this app can read, [opened] opened and [refusedForGood] were refused for what Proton sent
+     * (KeyManager.addressKeysRefusedForGood; 2.2.12, the second review of B-131). Waiting for one of those made a contact or an
+     * event that never decrypts fail every sync, and a genuine account can have one: the owner of a Proton group, whose
+     * group address's token Proton's web signs in a way its own reading of address keys refuses too. Unless
+     * [userKeysAllHere], a user key is missing that may have signed the tokens, so no refusal is for good.
+     */
+    fun noneMissing(readableActiveKeys: Int, opened: Int, refusedForGood: Int, userKeysAllHere: Boolean): Boolean =
+        opened + (if (userKeysAllHere) refusedForGood else 0) >= readableActiveKeys
 
     /** What the sign-in-again flow logs (SyncUtils.KeysNotUnlockedException): the account and the count, no key. */
     fun message(accountName: String, activeKeys: Int): String =
@@ -74,6 +96,7 @@ internal object AddressKeysLocked {
         val why = when (read?.state) {
             State.NO_ACTIVE_KEY -> "the account has no active address key"
             State.UNREADABLE -> "this app cannot read any of the account's ${read.activeKeys} active address key(s)"
+            State.TOKENS_NOT_SIGNED -> "none of the account's ${read.activeKeys} active address key(s) is known to be its own (no user key signed the tokens, or the keys are not locked)"
             State.SIGN_IN_AGAIN -> "the stored mailbox password opens none of the account's ${read.activeKeys} active address key(s)"
             State.LOADED, null -> return null
         }

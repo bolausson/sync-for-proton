@@ -144,8 +144,8 @@ internal object UnsentDetails {
     }
 
     /**
-     * Of two or more birthdays or anniversaries, Proton has the last. The copy's row gets the first, and the others go after
-     * it, the last one last: an upload sends that one still.
+     * Of two or more birthdays or anniversaries, Proton has the last, as uploads up to 2.2.11 sent it. The copy's row gets the
+     * first, and the others go after it. Not those a later upload sent, which came down as custom dates (PhoneFields.addDate).
      */
     private fun dates(old: List<DataRow>, copy: List<DataRow>, more: MutableList<DataRow>, set: (DataRow, String?) -> Unit) {
         for (type in listOf(Event.TYPE_BIRTHDAY, Event.TYPE_ANNIVERSARY)) {
@@ -154,7 +154,9 @@ internal object UnsentDetails {
             val shown = copy.ofType().singleOrNull() ?: continue
             val dates = old.ofType()
             val last = dates.lastOrNull()?.takeIf { day(it) == day(shown) } ?: continue
-            val others = dates.filter { day(it) != day(last) }.distinctBy(::day)
+            val label = if (type == Event.TYPE_BIRTHDAY) PhoneFields.BIRTHDAY_LABEL else PhoneFields.ANNIVERSARY_LABEL
+            val sent = copy.filter { it.mimeType == Event.CONTENT_ITEM_TYPE && it[Event.TYPE] == "${Event.TYPE_CUSTOM}" && it[Event.LABEL] == label }.map(::day)
+            val others = dates.filter { day(it) != day(last) && day(it) !in sent }.distinctBy(::day)
             if (others.isEmpty()) continue
             set(shown, others.first()[Event.START_DATE])
             more += others.drop(1) + last
@@ -174,7 +176,7 @@ internal object UnsentDetails {
     fun isNoAddress(row: DataRow): Boolean = row.mimeType == Email.CONTENT_ITEM_TYPE && !row[Email.ADDRESS].isNullOrBlank() && PhoneFields.email(row) == null
 
     private fun employer(job: DataRow): String = listOf(Organization.COMPANY, Organization.DEPARTMENT).map { letters(job[it]) }
-        .let { if (it.all(String::isEmpty)) "" else it.joinToString("\n") }
+        .joinToString("")
 
     /** What [row] is a number, an address or a relation of, whatever its type; null for a row of another kind. */
     private fun heldIn(row: DataRow): String? = when (row.mimeType) {

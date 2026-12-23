@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.preference.PreferenceManager
 import me.proton.sync.calendar.BulkDeletionReceiver
 import me.proton.sync.calendar.EventConflictReceiver
+import me.proton.sync.crypto.KeyAttention
 import me.proton.sync.settings.LogViewerActivity
 import me.proton.sync.settings.SoftHyphens
 import me.proton.sync.settings.SyncSettingsActivity
@@ -294,6 +295,49 @@ object SyncNotificationHelper {
             what = "contact(s) too large for this phone",
         )
 
+    /**
+     * Contacts Proton answers with a server error at every sync (2.2.12; contacts.ContactReadFailures): the phone goes on
+     * asking, but they fail no sync any more, so this notice tells of them until each comes down. Its texts are those of the
+     * refused contacts, of a server error and of the contacts too large for the phone; the account is in the line above them.
+     * There can be many: it names [UNREAD_NAMED] of them, those not on the phone first, and says how many more there are.
+     *
+     * @param contacts (display name or null, what the phone has of it) per contact.
+     */
+    internal fun notifyContactsUnread(
+        context: Context, accountName: String, contacts: List<Pair<String?, me.proton.sync.contacts.ContactReadFailures.OnPhone>>
+    ) = postContactList(
+        context, accountName,
+        contacts.take(UNREAD_NAMED).map { (name, onPhone) ->
+            name to when (onPhone) {
+                me.proton.sync.contacts.ContactReadFailures.OnPhone.MISSING -> context.getString(R.string.notification_contacts_too_large_missing)
+                me.proton.sync.contacts.ContactReadFailures.OnPhone.OLDER -> context.getString(R.string.notification_contacts_too_large_outdated)
+                me.proton.sync.contacts.ContactReadFailures.OnPhone.CURRENT -> null
+            }
+        },
+        notificationKey = "contacts_unread_$accountName",
+        title = context.getString(R.string.notification_contacts_rejected_title),
+        summary = friendlyMessage(context, "HTTP 500", SyncScheduling.userSyncRetriesFor(context, accountName)),
+        what = "contact(s) Proton cannot give",
+        subText = accountName,
+        more = (contacts.size - UNREAD_NAMED).coerceAtLeast(0),
+    )
+
+    /** How many contacts [notifyContactsUnread] names: about what an open notification shows. */
+    private const val UNREAD_NAMED = 8
+
+    /** Whether that notification is still on screen (not dismissed by the user). */
+    fun isContactsUnreadShown(context: Context, accountName: String): Boolean = try {
+        val id = ("contacts_unread_$accountName").hashCode()
+        context.getSystemService(NotificationManager::class.java)?.activeNotifications?.any { it.id == id } == true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** Withdraw it once no such contact is left. */
+    fun cancelContactsUnread(context: Context, accountName: String) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(("contacts_unread_$accountName").hashCode())
+    }
+
     /** Whether the too-large notification is still on screen (not dismissed by the user). */
     fun isContactsTooLargeShown(context: Context, accountName: String): Boolean = try {
         val id = ("contacts_too_large_$accountName").hashCode()
@@ -416,13 +460,17 @@ object SyncNotificationHelper {
         title: String,
         summary: String,
         what: String,
+        /** The account, where [summary] does not name it. */
+        subText: String? = null,
+        /** How many more there are than [contacts] lists. */
+        more: Int = 0,
     ) {
         if (contacts.isEmpty()) return
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         if (!prefs.getBoolean(SyncPreferences.notifySyncFailureKey("contacts", accountName), true)) {
             SyncLog.w(
                 TAG,
-                "Found " + contacts.size + " " + what + " for " + accountName +
+                "Found " + (contacts.size + more) + " " + what + " for " + accountName +
                     ", but failure notifications are switched off for this account, so nothing was shown."
             )
             return
@@ -435,7 +483,7 @@ object SyncNotificationHelper {
             val shownName = name?.takeIf { it.isNotBlank() } ?: unnamed
             if (reason == null) "\u2022 $shownName"
             else context.getString(R.string.notification_events_rejected_line, shownName, reason)
-        }
+        } + if (more > 0) "\n" + Plurals.text(context, R.plurals.contact_filter_preview_and_more, more, more) else ""
         val settingsIntent = Intent(context, SyncSettingsActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -455,6 +503,7 @@ object SyncNotificationHelper {
             .setContentTitle(title)
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$summary\n$lines"))
+            .setSubText(subText)
             .setAutoCancel(true)
             .setSilent(true)
             .setContentIntent(settingsPending)
@@ -466,13 +515,13 @@ object SyncNotificationHelper {
             .build()
         val nm = context.getSystemService(NotificationManager::class.java)
         if (nm == null) {
-            SyncLog.w(TAG, "Found " + contacts.size + " " + what + " for " + accountName +
+            SyncLog.w(TAG, "Found " + (contacts.size + more) + " " + what + " for " + accountName +
                 ", but this device returned no NotificationManager, so nothing was shown.")
             return
         }
         try {
             nm.notify(nId, notification)
-            SyncLog.i(TAG, "Told " + accountName + " about " + contacts.size + " " + what + ".")
+            SyncLog.i(TAG, "Told " + accountName + " about " + (contacts.size + more) + " " + what + ".")
         } catch (e: SecurityException) {
             SyncLog.w(TAG, "Could not show the notification about " + what + " for " + accountName +
                 "; notification permission is not granted, so nothing was shown.", e)
@@ -1728,6 +1777,10 @@ object SyncNotificationHelper {
         // A sync that failed because Proton asks for a human verification (SyncUtils.savePostSyncResult): only signing
         // in again answers it, which neither the retry nor a tap on Sync does.
         if (rawError.contains(me.proton.sync.api.HumanVerification.SYNC_FAILURE_REASON)) return R.string.error_verification_required
+        if (rawError.contains(SyncPermissions.REASON)) return R.string.error_no_permission
+        // A key only the user can put right (2.2.12): what to do about it.
+        if (rawError.contains(KeyAttention.CALENDAR_KEY)) return R.string.error_calendar_key
+        if (rawError.contains(KeyAttention.ADDRESS_KEY)) return R.string.error_address_key
         // Items left unchanged because they did not decrypt (2.2.9): before the keyword checks, so no word of it is read as
         // another cause.
         if (DecryptionFailures.matches(rawError)) return R.string.error_items_undecryptable

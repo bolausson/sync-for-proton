@@ -181,7 +181,9 @@ class FullResyncWiringTest {
         // Review findings R2-RECORD-END and RV-1 of the round-2 merge: the calendar's run hands the record's end its count of
         // the prepared rows its upload took that still wait, read after the run, and a failure to read them keeps the record.
         val start = body(calendar, "private fun doPerformSync(")
-        assertTrue(start, start.contains("resyncRecordId = resyncAtStart, resyncPreparedLeft = { record -> resyncPreparedLeft(account, provider, record) },"))
+        assertTrue(start, start.contains("resyncRecordId = resyncAtStart, " +
+            // Not while a calendar waits for its key, whose rows no upload took (2.2.12).
+            "resyncPreparedLeft = { record -> if (notes.attention == null) resyncPreparedLeft(account, provider, record) else null },"))
         // Every run starts with no rows taken, so one whose upload read none hands none on from an earlier run.
         val cleared = start.indexOf("uploadTookOfRun.remove(account.name)")
         assertTrue(start, cleared >= 0 && cleared < start.indexOf("performCalendarSync(account, provider, syncResult, triggerType)"))

@@ -587,7 +587,7 @@ class NewEventHoldWiringTest {
         val read = upload.indexOf("val dirtyRows = readDirtyRows(")
         // Since 2.2.10 (the review of B-119) the single edits a calendar app cancelled go first, from the same rows.
         val first = upload.indexOf("val rows = sendCancelledSingleEdits( account, provider, dirtyRows, calendarContexts, parentExdateOutcomes,")
-        val each = upload.indexOf("coroutineScope { rows.map { row ->")
+        val each = upload.indexOf("coroutineScope { batch.map { row ->")
         assertTrue(upload, read >= 0 && first > read && each > first)
         // One caller each: uploadDirtyEvents calls uploadModifiedRow, which alone calls uploadCancelledOccurrenceParent,
         // and those two alone call uploadModifiedEvent. A new caller has to keep to the plan as well. Since 2.2.10 a dirty

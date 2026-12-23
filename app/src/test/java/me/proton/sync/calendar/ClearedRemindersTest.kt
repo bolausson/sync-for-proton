@@ -131,18 +131,18 @@ class ClearedRemindersTest {
         assertTrue(update, update.indexOf("val personalSaved = pushPersonalPart(") < update.indexOf("buildUpdatedMapping("))
         // The row is settled: what Proton took, or what the phone holds when it took nothing (F3).
         assertTrue(body("private fun buildUpdatedMapping(").contains(
-            "remindersCleared = ClearedReminders.afterUpload( existingMapping.remindersCleared, parts.apiNotifications, personalSaved, settled = true ),"
+            "remindersCleared = ClearedReminders.afterUpload( existingMapping.remindersCleared, parts.remindersAfterPush(personalSaved), personalSaved, settled = true ),"
         ))
         // Recorded right after the push, whatever the update did: refused as an operation or as a request, or thrown.
-        val pushed = update.indexOf("settlePushedPersonalPart(account, existingMapping, parts, personalSaved)")
+        val pushed = update.indexOf("settlePushedPersonalPart(account, existingMapping, parts, personalSaved, acknowledged = ")
         assertTrue(update, pushed > update.indexOf("val personalSaved = pushPersonalPart("))
         assertTrue(update, pushed < update.indexOf("val updateResponse = updateResult.getOrThrow()"))
         assertTrue(body("private fun settlePushedPersonalPart(").contains(
-            "recordClearedReminders(account, mapping, parts.apiNotifications, saved, settled = false)"
+            "recordClearedReminders(account, mapping, parts.remindersAfterPush(saved), saved, settled = false)"
         ))
         // A refused operation given up: settled, so the mark follows what the phone holds.
         val settle = body("private fun settleUpdateOpResponse(")
-        assertTrue(settle, settle.contains("if (gaveUp) recordClearedReminders(account, existingMapping, apiNotifications, personalSaved, settled = true)"))
+        assertTrue(settle, settle.contains("if (gaveUp) recordClearedReminders(account, existingMapping, parts.remindersAfterPush(personalSaved), personalSaved, settled = true)"))
         assertTrue(settle, settle.indexOf("val gaveUp = handleUploadOpRejection(") < settle.indexOf("if (gaveUp) recordClearedReminders("))
         assertTrue(body("private suspend fun uploadCreateEvent(").contains("carryOver = EventCarryOver.afterCreate(parts.nowStamp, occurrenceParent.carryOver), parts = parts )"))
         assertTrue(body("private fun buildCreatedMapping(").contains(

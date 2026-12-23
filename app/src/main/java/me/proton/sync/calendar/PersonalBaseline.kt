@@ -31,6 +31,9 @@ import me.proton.sync.api.models.EventNotification
  * On an invitation synced before 2.2.10 the phone's reminders can be the user's own, which those versions never sent, or older
  * than Proton's: nothing tells which ([firstRecord]). Such a record says so ([Decoded.apart]), and neither side's go to the
  * other until one of them changes.
+ * For an invitation the record also holds this account's answer as both sides last had it ([withAnswer], 2.2.12): an answer
+ * given in Proton web moves no LastEditTime either, so the phone may show an older one, which went up with any change of the
+ * invitation made on the phone and took the newer one back ([answerIsSynced]).
  * A colour gone from the row is no change of the phone's: calendar apps drop the column on some edits, and the download never
  * clears one (CalendarMapper). Pure, so it is tested without a device.
  */
@@ -92,18 +95,47 @@ internal object PersonalBaseline {
     fun state(rows: Collection<Pair<Int, Int>>, argb: Int?): State = State(remindersText(rows), colorOf(argb))
 
     /** The record: [state], and whether Proton's reminders were the calendar's defaults ([inherits]). */
-    fun encode(state: State, inherits: Boolean): String = encode(state, inherits, apart = null)
+    fun encode(state: State, inherits: Boolean): String = encode(state, inherits, apart = null, answer = null)
 
-    private fun encode(state: State, inherits: Boolean, apart: String?): String =
-        state.reminders + SEPARATOR + (state.color ?: "") + SEPARATOR + (if (inherits) INHERITS else "") + (if (apart == null) "" else SEPARATOR + apart)
+    private fun encode(state: State, inherits: Boolean, apart: String?, answer: String?): String =
+        state.reminders + SEPARATOR + (state.color ?: "") + SEPARATOR + (if (inherits) INHERITS else "") +
+            (if (apart == null && answer == null) "" else SEPARATOR + apart.orEmpty()) + (if (answer == null) "" else SEPARATOR + answer)
 
-    /** [apart]: Proton's reminders ([protonsText]) when the phone's were found to be others ([firstRecord]); null where the two agreed. */
-    private class Decoded(val reminders: String, val color: String?, val inherits: Boolean, val apart: String?)
+    /**
+     * [apart]: Proton's reminders ([protonsText]) when the phone's were found to be others ([firstRecord]); null where the two agreed.
+     * [answer]: this account's answer to the invitation as both sides last had it ([answerText]); null where that is not known.
+     */
+    private class Decoded(val reminders: String, val color: String?, val inherits: Boolean, val apart: String?, val answer: String?)
 
     private fun decode(baseline: String): Decoded {
         val parts = baseline.split(SEPARATOR)
-        return Decoded(parts[0], parts.getOrNull(1)?.ifEmpty { null }, parts.getOrNull(2) == INHERITS, parts.getOrNull(3))
+        return Decoded(parts[0], parts.getOrNull(1)?.ifEmpty { null }, parts.getOrNull(2) == INHERITS, parts.getOrNull(3)?.ifEmpty { null }, parts.getOrNull(4)?.ifEmpty { null })
     }
+
+    /**
+     * This account's answer to an invitation as the phone's attendee rows have it, for the record: the ATTENDEE_STATUS of every
+     * row of its own addresses ([statuses]; calendar apps keep one beside the one from Proton's list), whatever their order.
+     * Null without a row.
+     */
+    fun answerText(statuses: Collection<Int>): String? = statuses.sorted().joinToString(",").ifEmpty { null }
+
+    /**
+     * The record with [answer] ([answerText]), or without one (null), which reads as "not known". Only ever the answer both sides
+     * have at that moment: what is recorded here is not sent again. No record takes none.
+     */
+    fun withAnswer(baseline: String?, answer: String?): String? =
+        if (baseline == null || baseline == UNSAVED) baseline else decode(baseline).let { encode(State(it.reminders, it.color), it.inherits, it.apart, answer) }
+
+    /** Whether the record knows this account's answer ([withAnswer]). */
+    fun hasAnswer(baseline: String?): Boolean = baseline != null && decode(baseline).answer != null
+
+    /**
+     * Whether the answer the phone has ([answer]) is the one both sides last had, so that the change going up is another one: of
+     * the reminders or colour ([phone]). Where neither explains why the invitation goes up the user may have given the same
+     * answer again, over one from Proton web, and it counts as theirs. False where the record does not know the answer.
+     */
+    fun answerIsSynced(baseline: String?, answer: String?, phone: State): Boolean =
+        hasAnswer(baseline) && decode(baseline!!).answer == answer && (remindersEdited(baseline, phone) || colorEdited(baseline, phone))
 
     /** Proton's reminders for [Decoded.apart]: the calendar's defaults, whatever those are ([inherits]), or its own list. */
     private fun protonsText(reminders: List<EventNotification>?, inherits: Boolean): String =
@@ -136,7 +168,7 @@ internal object PersonalBaseline {
 
     /** The [baseline] once the backfill wrote [written] into the row: its colour as it was, Proton's state now ([inherits]). */
     fun afterBackfill(baseline: String, written: List<EventNotification>, inherits: Boolean): String =
-        encode(State(remindersText(written), decode(baseline).color), inherits)
+        decode(baseline).let { encode(State(remindersText(written), it.color), inherits, apart = null, answer = it.answer) }
 
     /** Whether Proton's reminders for an event are the calendar's defaults: no list of its own ([protonList]) and no mark. */
     fun inheritsAfterDownload(protonList: List<EventNotification>?, cleared: Boolean): Boolean = protonList == null && !cleared
@@ -170,7 +202,7 @@ internal object PersonalBaseline {
         val same = isAsWritten(phone, protonReminders)
         val asWritten = !inherits && !protonReminders.isNullOrEmpty() && isAsWritten(phone, defaults)
         val apart = if (invitation && !same && !asWritten) protonsText(protonReminders, inherits) else null
-        return encode(phone, inherits && protonReminders != null && same, apart)
+        return encode(phone, inherits && protonReminders != null && same, apart, answer = null)
     }
 
     /** What the first look at a row without a record leaves: its [record], and what it writes into the row at once ([refresh]). */
@@ -219,11 +251,14 @@ internal object PersonalBaseline {
     ): String? =
         when {
             saved && !remindersFromPhone && before != null && before != UNSAVED ->
-                decode(before).let { encode(State(it.reminders, phone.color), it.inherits, it.apart) }
-            saved -> encode(phone, inherits = sent == null)
+                decode(before).let { encode(State(it.reminders, phone.color), it.inherits, it.apart, it.answer) }
+            saved -> encode(phone, inherits = sent == null, apart = null, answer = before?.let { decode(it).answer })
             organiser -> UNSAVED
             else -> before
         }
+
+    /** Whether [baseline] is of an event that has the calendar's default reminders. */
+    fun inherits(baseline: String): Boolean = baseline != UNSAVED && decode(baseline).inherits
 
     /**
      * Whether the calendar's defaults changed since the [baseline] for an event that inherits them ([inherits], and
@@ -340,7 +375,8 @@ internal object PersonalBaseline {
                 }
             ),
             inherits = if (remindersOwn && (apart || !missed)) before.inherits else inherits,
-            apart = if (!remindersOwn) null else if (apart) protonsText(protonReminders, inherits) else before.apart
+            apart = if (!remindersOwn) null else if (apart) protonsText(protonReminders, inherits) else before.apart,
+            answer = before.answer
         )
         return Refresh(reminders, color, record)
     }

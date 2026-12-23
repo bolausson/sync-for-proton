@@ -23,4 +23,16 @@ internal object EventListPaging {
         if (page + 1 >= MAX_PAGES) return false
         return if (more != null) more == 1 else received >= pageSize
     }
+
+    /**
+     * Whether to ask for another page of a calendar's event ids (events/ids, which has no More) after one of [received] ids, [fresh] of them
+     * new. Proton's Android export and web's search index go on until a page brings nothing new. A short page ends it here, as it
+     * always was the last, unless the calendar holds more events than the ids [soFar] ([total], Proton's own count, null or negative when not known): an
+     * id left out would take its event off the phone (2.2.12, B-136).
+     */
+    fun moreIds(pageSize: Int, received: Int, fresh: Int, soFar: Int, total: Int?): Boolean = when {
+        fresh == 0 -> false
+        received >= pageSize -> true
+        else -> total != null && soFar < total
+    }
 }

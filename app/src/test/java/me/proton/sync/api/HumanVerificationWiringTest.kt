@@ -55,7 +55,7 @@ class HumanVerificationWiringTest {
         assertTrue(keys.contains(".also { progress.user = it }"))
         assertTrue(keys.contains("val keptSalts = progress.salts"))
         // Kept only once the salts were read: after their request and its CAPTCHA step, never before.
-        val keptAt = keys.indexOf("progress.salts = SaltSelection(keySaltForKey, allSalts, saltSource)")
+        val keptAt = keys.indexOf("progress.salts = SaltSelection(allSalts, saltSource)")
         assertTrue(keptAt > keys.indexOf("apiClient.getKeySalts(session.accountName, owner)"))
         assertTrue(keptAt > keys.indexOf("catch (e: CaptchaRequiredException)"))
         // A verification Proton refuses (12087) on the retried salts or addresses ends the sign-in, not without the keys.

@@ -58,13 +58,13 @@ class KeyManager @javax.inject.Inject constructor(
      *
      * @param accountName The account name
      * @param password The user's plaintext password
-     * @param keySalt Base64-encoded key salt from auth response
+     * @param keySalt Base64-encoded key salt; null for a key without one, which the password itself opens (2.2.12, B-132)
      * @param armoredPrivateKey The user's armored PGP private key
-     * @return The derived mailbox password
+     * @return The mailbox password: what the salt makes of the password, or without a salt the password itself
      */
-    fun unlockUserKey(accountName: String, password: String, keySalt: String, armoredPrivateKey: String): String {
-        val saltBytes = Base64.decode(keySalt, Base64.DEFAULT)
-        val mailboxPassword = deriveMailboxPassword(password.toByteArray(Charsets.UTF_8), saltBytes)
+    fun unlockUserKey(accountName: String, password: String, keySalt: String?, armoredPrivateKey: String): String {
+        val mailboxPassword = if (keySalt == null) password.toCharArray()
+            else deriveMailboxPassword(password.toByteArray(Charsets.UTF_8), Base64.decode(keySalt, Base64.DEFAULT))
         unlockUserKeyWithMailboxPassword(accountName, mailboxPassword, armoredPrivateKey)
         // The sign-in chose this key on purpose (the first active primary one, as Proton's clients do): contact cards
         // are written with it from now on, also in a process whose ring was filled by an earlier session.
@@ -170,6 +170,37 @@ class KeyManager @javax.inject.Inject constructor(
         java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     )
 
+    /**
+     * Per account, the public halves of those of its user keys in [goCardCheckRings] that got a new user id (2.2.12, B-131;
+     * SignatureTimes.beforeNewUserId, OldTokenSignature): none for nearly every account.
+     */
+    private val goKeysWithNewUserId = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** The accounts with an address key that only decrypts (2.2.12, B-131; SecretKeyLock.Key.decryptsOnly). */
+    private val goDecryptOnlyAddressKeys = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /**
+     * Per account, the ids of the address keys the last unlock left out for want of a user key's signature on their token, or
+     * because they are not locked (2.2.12, B-131; [addressKeysLeftOut]), each with whether that is for good
+     * ([addressKeysRefusedForGood]).
+     */
+    private val addressKeysNotSigned = java.util.concurrent.ConcurrentHashMap<String, Map<String, Boolean>>()
+
+    /**
+     * What each opened address key holds the secrets of (SecretKeyLock.Key.ownParts), those that only decrypt included, by the same names as
+     * [goAddressSigningRingsByKey]: whose signature under a calendar's passphrase is the account's ([checkPassphraseSignature]).
+     */
+    private val goAddressKeyParts = java.util.concurrent.ConcurrentHashMap<String, List<ByteArray>>()
+
+    /** Per account, its addresses with active keys of which the app can use none to send ([addressesWithoutUsableKey]). */
+    private val goUnusableAddresses = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    /** The calendar slots whose own (primary) key was refused at its last check, and why ([calendarKeyRefused], 2.2.12, B-028). */
+    private val refusedCalendarKeys = java.util.concurrent.ConcurrentHashMap<String, CalendarPassphraseSignature.Verdict>()
+
+    /** Calendar keys that only read (CalendarPassphraseSignature.Use.READ), with how many address keys there were to check them with. */
+    private val readingCalendarKeys = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
     /** Address emails seen per account, for getAddressEmails(). */
     private val goAddressEmails = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
 
@@ -232,6 +263,8 @@ class KeyManager @javax.inject.Inject constructor(
      */
     private fun addKeyToGoRing(accountName: String, armoredKey: String, passphrase: String, kind: String, mayCreate: Boolean = false): Boolean {
         try {
+            // The bridge opens an unlocked key with any password (2.2.12, B-131)
+            val key = SecretKeyLock.require(armoredKey, mayLeaveOut = kind == "address")
             synchronized(goKeyRings) {
                 // Marked once the key is in, never before (2.2.0). A mark set first stayed when the add failed: an
                 // address key that would not open with a stale mailbox password (a password changed elsewhere) was then
@@ -248,8 +281,8 @@ class KeyManager @javax.inject.Inject constructor(
                     SyncLog.d(TAG, "GOPGP-RING $kind key already in the ring for $accountName, not re-adding")
                     return true
                 }
+                val ring = openedAsRead(key, passphrase)
                 if (existing == null) {
-                    val ring = bridge.Bridge.newKeyRing(armoredKey, passphrase)
                     goKeyRings[accountName] = ring
                     goRingKeysAdded.add(mark)
                     SyncLog.i(
@@ -258,7 +291,8 @@ class KeyManager @javax.inject.Inject constructor(
                             "(v${bridge.Bridge.keyVersion(armoredKey)}, alg ${bridge.Bridge.keyAlgorithm(armoredKey)})"
                     )
                 } else {
-                    existing.addKey(armoredKey, passphrase)
+                    ring.close() // opened only to see that it is the key read here
+                    existing.addKey(key.text, passphrase)
                     goRingKeysAdded.add(mark)
                     // Log every add. A silent success here is what let two missing key kinds
                     // (address, and calendar on a warm cache) masquerade as GopenPGP failures.
@@ -300,7 +334,8 @@ class KeyManager @javax.inject.Inject constructor(
     fun unlockUserKeyWithMailboxPassword(accountName: String, mailboxPassword: CharArray, armoredPrivateKey: String) {
         // Opening the key is the passphrase check, on every call, a warm ring or not: it is what rejects a wrong mailbox
         // password at sign-in and a stale stored one at a re-unlock. Throws on a wrong one, before anything is changed.
-        val opened = bridge.Bridge.newKeyRing(armoredPrivateKey, String(mailboxPassword))
+        // The bridge opens a key that is not locked with any password, so that is refused first (2.2.12, B-131).
+        val opened = openedAsRead(SecretKeyLock.require(armoredPrivateKey, mayLeaveOut = false), String(mailboxPassword))
 
         // Shared path, so this also covers accounts already signed in that re-unlock from stored
         // credentials on every sync. The only one that makes the account ring (2.2.10, B-120 review F6).
@@ -359,19 +394,34 @@ class KeyManager @javax.inject.Inject constructor(
         val mark = "$accountName:${armoredKey.hashCode()}"
         if (mark in goCardCheckKeysAdded) return
         try {
-            val publicKey = opened?.armoredPublicKey() ?: bridge.Bridge.newKeyRing(armoredKey, passphrase ?: return).let { single ->
-                try { single.armoredPublicKey() } finally { single.close() }
-            }
+            val publicKey = opened?.armoredPublicKey()
+                ?: openedAsRead(SecretKeyLock.require(armoredKey, mayLeaveOut = false), passphrase ?: return).let { single ->
+                    try { single.armoredPublicKey() } finally { single.close() }
+                }
             synchronized(goCardCheckRings) {
                 // Signed out meanwhile: clearKeyRing drops the account ring first, then these under this lock.
                 if (!goKeyRings.containsKey(accountName) || mark in goCardCheckKeysAdded) return
                 val ring = goCardCheckRings[accountName]
                 if (ring == null) goCardCheckRings[accountName] = bridge.Bridge.newPublicKeyRing(publicKey) else ring.addPublicKey(publicKey)
+                if (SignatureTimes.beforeNewUserId(publicKey) != null) {
+                    goKeysWithNewUserId[accountName] = goKeysWithNewUserId[accountName].orEmpty() + publicKey
+                }
                 goCardCheckKeysAdded.add(mark)
             }
         } catch (e: Throwable) {
             SyncLog.w(TAG, "A user key of $accountName did not go into the contact card check: ${e.message}")
         }
+    }
+
+    /**
+     * [key] opened with [passphrase], and seen to be the key that was read (2.2.12, B-131; SecretKeyLock.Key.isWhole). Every
+     * private key of an account is opened here or, once this has opened it, by the addKey of [addKeyToGoRing].
+     */
+    private fun openedAsRead(key: SecretKeyLock.Key, passphrase: String): bridge.KeyRing {
+        val ring = bridge.Bridge.newKeyRing(key.text, passphrase)
+        if (key.isWhole(ring.armoredPublicKey())) return ring
+        ring.close()
+        throw SecretKeyLock.NotLocked(SecretKeyLock.State.UNREADABLE)
     }
 
     /** The OpenPGP version of an armored key (4 or 6), 0 when it cannot be read. */
@@ -416,7 +466,7 @@ class KeyManager @javax.inject.Inject constructor(
         val hash = armoredPrivateKey.hashCode()
         if (goUserRingKeys[accountName] == hash && goUserRings.containsKey(accountName)) return true
         return try {
-            val ring = bridge.Bridge.newKeyRing(armoredPrivateKey, String(mailboxPassword))
+            val ring = openedAsRead(SecretKeyLock.require(armoredPrivateKey, mayLeaveOut = false), String(mailboxPassword))
             // Its public half for the contact card check, from this ring: not opened once more (2.2.10, B-120 review F8)
             addCardCheckKey(accountName, armoredPrivateKey, opened = ring)
             // Only while the account ring is there, under the lock clearKeyRing empties the slot with (B-120 review F6)
@@ -450,35 +500,13 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
-     * Unlock address keys and add them to the account's GopenPGP rings.
-     *
-     * Address keys use one of two unlocking strategies:
-     *   - If the key has a Token field: decrypt the token with the user key to obtain the
-     *     passphrase, then use that passphrase to unlock the address key.
-     *   - If there is no Token field: unlock the address key directly with the mailbox password
-     *     (same passphrase used for the user key).
+     * Unlock address keys with the mailbox password and add them to the account's GopenPGP rings, at the sign-in and at
+     * every key load of a sync. A key with a Token opens with what that holds, once a user key of the account is known to have
+     * signed it (2.2.12, B-131); one without opens with the mailbox password ([addressKeyPassphrase]). A key that does
+     * not open, or whose token is not taken, is left out alone.
      *
      * Each unlocked key goes into the account-wide ring, so decrypt() can route to it, and into a
-     * per-address ring used for signing.
-     *
-     * @param accountName The account name
-     * @param password The user's plaintext password (used to re-derive mailboxPassword)
-     * @param keySalt Base64-encoded key salt (from the session)
-     * @param addressKeys List of address UserKey objects (may include a Token field)
-     */
-    fun unlockAddressKeys(
-        accountName: String,
-        password: String,
-        keySalt: String,
-        addressKeys: List<me.proton.sync.api.models.UserKey>
-    ) {
-        val saltBytes = Base64.decode(keySalt, Base64.DEFAULT)
-        val mailboxPassword = deriveMailboxPassword(password.toByteArray(Charsets.UTF_8), saltBytes)
-        unlockAddressKeysWithMailboxPassword(accountName, mailboxPassword, addressKeys)
-    }
-
-    /**
-     * Unlock address keys with an already-derived mailbox password.
+     * per-address ring used for signing. Returns how many of [addressKeys] are open.
      */
     fun unlockAddressKeysWithMailboxPassword(
         accountName: String,
@@ -486,11 +514,14 @@ class KeyManager @javax.inject.Inject constructor(
         addressKeys: List<me.proton.sync.api.models.UserKey>
     ): Int {
         var unlocked = 0
+        val notSigned = HashMap<String, Boolean>()
+        val decryptOnly = HashSet<String>()
         val candidates = addressKeys.map { key ->
             AddressSigningKeyChoice.Candidate(
                 id = key.id,
                 email = key.addressEmail,
-                active = key.active == 1,
+                // A key that only decrypts takes the place of none that signs (2.2.12, B-131)
+                active = key.active == 1 && SecretKeyLock.state(key.privateKey) != SecretKeyLock.State.PRIMARY_LEFT_OUT,
                 primary = key.primary == 1,
                 version = try { bridge.Bridge.keyVersion(key.privateKey).toInt() } catch (_: Throwable) { 0 }
             )
@@ -504,17 +535,31 @@ class KeyManager @javax.inject.Inject constructor(
         for (addressKey in addressKeys) {
             if (addressKey.active != 1) continue
             try {
-                // Address keys are unlocked one of two ways, mirroring Proton's own clients:
-                //  - with a Token: decrypt the token with the user key to get the passphrase
-                //  - without:      the mailbox password unlocks it directly
-                val passphrase = if (addressKey.token != null) {
-                    decrypt(accountName, addressKey.token)
-                } else {
-                    String(mailboxPassword)
-                }
+                val key = SecretKeyLock.require(addressKey.privateKey, mayLeaveOut = true)
+                val passphrase = addressKeyPassphrase(accountName, mailboxPassword, addressKey)
 
                 // Into the account-wide ring, so decrypt() can route to it by PKESK.
-                addKeyToGoRing(accountName, addressKey.privateKey, passphrase, "address")
+                val inRing = addKeyToGoRing(accountName, addressKey.privateKey, passphrase, "address")
+                if (key.decryptsOnly) {
+                    // Its first part may be anybody's, with a subkey of the account's under it that the token opens (B-131):
+                    // never signed with, never encrypted to, and its address not taken for one with keys.
+                    SyncLog.w(TAG, "Address key ${addressKey.id} has no secret of its own, only a subkey's: used to decrypt only")
+                    if (inRing) {
+                        val name = "$accountName:${addressKey.addressEmail?.lowercase()}:${addressKey.privateKey.hashCode()}"
+                        val own = goAddressKeyParts[name] ?: openedAsRead(key, passphrase).let { ring ->
+                            try { key.ownParts(ring.armoredPublicKey()) } finally { ring.close() }
+                        }
+                        synchronized(goAddressRings) {
+                            if (goKeyRings.containsKey(accountName)) {
+                                goDecryptOnlyAddressKeys[accountName] = true
+                                goAddressKeyParts[name] = own
+                            }
+                        }
+                        unlocked++
+                    }
+                    decryptOnly += addressKey.id
+                    continue
+                }
 
                 // And into a per-address ring, because signing must name ONE key: Proton signs as
                 // a specific address, and signing as the wrong one produces a message the
@@ -533,7 +578,7 @@ class KeyManager @javax.inject.Inject constructor(
                 // Built outside the lock below, as an unlock takes a while; claimed first, so two passes at once build it once.
                 val built = if (goAddressSigningRingsAdded.add(ringKey)) {
                     try {
-                        bridge.Bridge.newKeyRing(addressKey.privateKey, passphrase)
+                        openedAsRead(key, passphrase)
                     } catch (e: Throwable) {
                         // Not built, so not marked (2.2.0, as in addKeyToGoRing): the next unlock builds it, after a
                         // sign-in with a new password say.
@@ -554,6 +599,7 @@ class KeyManager @javax.inject.Inject constructor(
                         // On every pass, not only when the ring is first built (2.2.9): the preferred key takes the slot from
                         // whichever key holds it. Null only while another pass is still building it, which then places it.
                         goAddressSigningRingsByKey[ringKey]?.let { signingRing ->
+                            if (!goAddressKeyParts.containsKey(ringKey)) goAddressKeyParts[ringKey] = key.ownParts(signingRing.armoredPublicKey())
                             val preferred = addressKey.id in preferredSigners
                             addressKey.addressEmail?.let { email ->
                                 // Replace, never close: the displaced ring may still be aliased by the
@@ -601,20 +647,92 @@ class KeyManager @javax.inject.Inject constructor(
                 }
                 unlocked++
             } catch (e: Throwable) {
+                leftOutForGood(accountName, addressKey, e)?.let { notSigned[addressKey.id] = it }
                 SyncLog.w(TAG, "Failed to unlock address key ${addressKey.id}: ${e.message}")
             }
         }
+        // Only while the account ring is there: a sign-out meanwhile has cleared this account's entry (clearKeyRing).
+        if (notSigned.isNotEmpty() && goKeyRings.containsKey(accountName)) addressKeysNotSigned[accountName] = notSigned
+        else addressKeysNotSigned.remove(accountName)
+        // By the keys of this read: an address that has got a new key since is no longer among them.
+        val left = addressKeys.filter { it.active == 1 && it.addressEmail != null }.groupBy { it.addressEmail!!.lowercase() }
+            .filterValues { keys -> keys.all { it.id in decryptOnly || notSigned[it.id] == true } }.keys
+        if (goKeyRings.containsKey(accountName)) goUnusableAddresses[accountName] = left
         SyncLog.d(TAG, "Address keys unlocked for $accountName: $unlocked")
         return unlocked
     }
+
+    /**
+     * What opens [addressKey] (AddressKeyToken, 2.2.12, B-131). Its token's signature is checked with the user keys that
+     * opened with the account's mailbox password, v4 and v6, the primary one or not ([goCardCheckRings]): the keys
+     * Proton's clients check it with. An address or calendar key vouches for no token. Throws when the token does not
+     * decrypt or is not taken.
+     */
+    private fun addressKeyPassphrase(
+        accountName: String,
+        mailboxPassword: CharArray,
+        addressKey: me.proton.sync.api.models.UserKey
+    ): String = AddressKeyToken.passphrase(
+        addressKey.token, addressKey.signature, String(mailboxPassword),
+        decrypt = { decrypt(accountName, it) },
+        verdict = { passphrase, signature ->
+            val now = System.currentTimeMillis() / 1000
+            val ring = goCardCheckRings[accountName]
+            // A closed ring holds no keys and verifies nothing: no check was made.
+            val verified = when {
+                ring == null -> null
+                ring.verifyDetachedArmored(passphrase, signature) -> true
+                else -> if (ring.countKeys() > 0) false else null
+            }
+            val beforeNewUserId = { goKeysWithNewUserId[accountName].orEmpty().any { OldTokenSignature.verifies(it, passphrase, signature, now) } }
+            AddressKeyToken.verdict(verified, beforeNewUserId, SignatureTimes.created(signature), now).also {
+                if (it == AddressKeyToken.Verdict.BEFORE_NEW_USER_ID) {
+                    SyncLog.i(TAG, "Address key ${addressKey.id}: a user key signed its token before it got its present user id (B-131)")
+                }
+            }
+        }
+    )
+
+    /**
+     * Null unless [addressKey] did not open for what Proton sent, not for the mailbox password (B-131): the key is not locked, its
+     * token was refused, or it has no signature although a key of the account opens it, and the mailbox password did not open the
+     * key either. Signing in again changes neither (AddressKeysLocked.State.TOKENS_NOT_SIGNED). Then whether no later sync
+     * opens it either, as long as Proton sends the same.
+     */
+    private fun leftOutForGood(accountName: String, addressKey: me.proton.sync.api.models.UserKey, failure: Throwable): Boolean? = when {
+        failure is AddressKeyToken.Refused -> failure.forGood
+        failure is SecretKeyLock.NotLocked -> true
+        !AddressKeyToken.unsigned(addressKey.token, addressKey.signature) -> null
+        else -> try { decrypt(accountName, addressKey.token.orEmpty()); true } catch (_: Exception) { null }
+    }
+
+    /** The ids of [accountName]'s address keys the last unlock left out for what Proton sent, not for the mailbox password (B-131). */
+    fun addressKeysLeftOut(accountName: String): Set<String> = addressKeysNotSigned[accountName].orEmpty().keys
+
+    /** Those of [addressKeysLeftOut] that no later sync opens either (AddressKeysLocked.noneMissing). */
+    fun addressKeysRefusedForGood(accountName: String): Set<String> = addressKeysNotSigned[accountName].orEmpty().filterValues { it }.keys
+
+    /**
+     * The addresses of [accountName], in lower case, that have an active key and none the app can send with: each only decrypts or was refused for
+     * good (2.2.12, KeyAttention.ADDRESS_KEY). Not one whose key may still open later.
+     */
+    fun addressesWithoutUsableKey(accountName: String): Set<String> = goUnusableAddresses[accountName].orEmpty() - getAddressEmails(accountName)
+
+    /** Why the key new events of calendar [calendarId] are encrypted to was refused at its last check ([unlockCalendarKey]); null when it was not. */
+    internal fun calendarKeyRefusal(accountName: String, calendarId: String): CalendarPassphraseSignature.Verdict? =
+        refusedCalendarKeys["$accountName:cal:$calendarId"]
+
+    /** Whether it was ([calendarKeyRefusal]). */
+    fun calendarKeyRefused(accountName: String, calendarId: String): Boolean = calendarKeyRefusal(accountName, calendarId) != null
 
     /**
      * Check if a user's key ring is unlocked.
      */
     fun isKeyUnlocked(accountName: String): Boolean = goKeyRings.containsKey(accountName)
 
-    /** Whether any address key has been unlocked for this account. */
-    fun hasAddressKeys(accountName: String): Boolean = goAddressRings.containsKey(accountSlot(accountName))
+    /** Whether any address key has been unlocked for this account, one that only decrypts included. */
+    fun hasAddressKeys(accountName: String): Boolean =
+        goAddressRings.containsKey(accountSlot(accountName)) || goDecryptOnlyAddressKeys.containsKey(accountName)
 
     /**
      * Every name keys are held under (2.2.10, B-120 review), for the accounts listener to drop those of a name that is no
@@ -746,9 +864,10 @@ class KeyManager @javax.inject.Inject constructor(
      *                    Primary wins over non-primary in the per-calendar encryption ring.
      * @param encryptedPassphrase Armored PGP message containing the passphrase
      * @param passphraseSignature The member passphrase's armored detached signature (MemberPassphrase.Signature), checked
-     *                    once the passphrase decrypts ([checkPassphraseSignature], 2.2.10, B-028); logged, never refused
+     *                    once the passphrase decrypts ([checkPassphraseSignature], 2.2.10, B-028)
      * @param armoredCalendarKey Armored PGP private key for the calendar
      * @throws CryptoException if the key could not be unlocked
+     * @throws CalendarPassphraseSignature.Refused for a primary key whose passphrase is not known to be the account's own (2.2.12)
      */
     fun unlockCalendarKey(
         accountName: String,
@@ -768,20 +887,42 @@ class KeyManager @javax.inject.Inject constructor(
         // The key must also still be in the account ring: sign-out clears that set, so a record
         // left behind by an unlock that raced a sign-out can never skip putting the key back.
         if (keyId in goRingKeysAdded &&
-            calendarKeySelection.isSettled(keyId, slot, isPrimary, slotHasRing = goCalendarRings.containsKey(slot))
-        ) return
+            (calendarKeySelection.isSettled(keyId, slot, isPrimary, slotHasRing = goCalendarRings.containsKey(slot)) ||
+                !isPrimary && readingCalendarKeys[keyId] == passphraseCheckers(accountName)) && KeyAttention.fixture == null
+        ) {
+            // The key verified before is back: a refusal of another one in between is over.
+            if (isPrimary) refusedCalendarKeys.remove(slot)
+            return
+        }
 
         val passphrase = try {
             decrypt(accountName, encryptedPassphrase)
         } catch (e: Exception) {
             throw CryptoException("Could not decrypt the calendar passphrase for cal=$calendarId: ${e.message}")
         }
+        // The bridge opens an unlocked key with any password, and crashes on a public subkey in it (2.2.12, B-131). Proton's
+        // clients lock every calendar key they make with this passphrase, and its web refuses one that is not locked.
+        val key = try {
+            SecretKeyLock.require(armoredCalendarKey, mayLeaveOut = false)
+        } catch (e: SecretKeyLock.NotLocked) {
+            throw CryptoException("The key of cal=$calendarId is not taken: ${e.message}")
+        }
         // Only the passphrase that decrypted is checked: the other members' ones are not this account's to check.
-        checkPassphraseSignature(accountName, calendarId, armoredCalendarKey.hashCode(), passphrase, passphraseSignature)
+        val verdict = checkPassphraseSignature(accountName, calendarId, armoredCalendarKey.hashCode(), passphrase, passphraseSignature, isPrimary)
+        val use = CalendarPassphraseSignature.use(verdict, isPrimary)
+        if (use == CalendarPassphraseSignature.Use.NONE) {
+            synchronized(goCalendarRings) { if (goKeyRings.containsKey(accountName)) refusedCalendarKeys[slot] = verdict }
+            throw CalendarPassphraseSignature.Refused(calendarId)
+        }
+        if (isPrimary) refusedCalendarKeys.remove(slot)
 
         // Into the account-wide ring, so events encrypted to ANY calendar key (including rotated
         // ones) decrypt without the caller knowing which key was used. It de-duplicates itself.
         addKeyToGoRing(accountName, armoredCalendarKey, passphrase, "calendar")
+        if (use == CalendarPassphraseSignature.Use.READ) {
+            synchronized(goCalendarRings) { if (goKeyRings.containsKey(accountName)) readingCalendarKeys[keyId] = passphraseCheckers(accountName) }
+            return
+        }
 
         // And into a single-key ring used as the encryption target for this calendar. The active
         // primary key wins: encrypting to whichever key happened to be seen first mis-routes the
@@ -798,7 +939,7 @@ class KeyManager @javax.inject.Inject constructor(
             }
             val takes = calendarKeySelection.takesRing(keyId, slot, isPrimary, slotHasRing = goCalendarRings.containsKey(slot))
             if (takes) {
-                goCalendarRings.put(slot, bridge.Bridge.newKeyRing(armoredCalendarKey, passphrase))?.close()
+                goCalendarRings.put(slot, openedAsRead(key, passphrase))?.close()
             }
             calendarKeySelection.recordUnlocked(keyId, slot, isPrimary, tookRing = takes)
             SyncLog.d(
@@ -811,29 +952,44 @@ class KeyManager @javax.inject.Inject constructor(
     /**
      * Check the signature of a calendar key passphrase that just decrypted, as Proton's web does before it unlocks a
      * calendar key (2.2.10, B-028; CalendarPassphraseSignature). Against every address key of the account that opened
-     * ([goAddressSigningRingsByKey], one ring per key, v4 and v6 alike). Logs the verdict and never throws: until the logs
-     * show the check is right on real accounts, a passphrase that fails it is used all the same. A failure of a signature
-     * dated after this phone's clock, read before the check, is no verdict (CalendarPassphraseSignature.Verdict.DATED_AHEAD:
-     * go-crypto takes such a one for expired; the contacts side's rule, ContactCardSignature.datedAheadOfClock).
+     * ([goAddressSigningRingsByKey], one ring per key, v4 and v6 alike), and with their own numbers where the bridge says no
+     * ([goAddressKeyParts], OldTokenSignature.madeByOne). Logs the verdict, with what the key is used for ([isPrimary]: it is the
+     * calendar's own; CalendarPassphraseSignature.use, 2.2.12), and returns it. Never throws. A check that breaks off verified nothing. A failure of a signature dated after this phone's clock, read before the check, is told apart
+     * (CalendarPassphraseSignature.Verdict.DATED_AHEAD: go-crypto takes such a one for expired; the contacts side's rule,
+     * ContactCardSignature.datedAheadOfClock).
      */
-    private fun checkPassphraseSignature(accountName: String, calendarId: String, keyRef: Int, passphrase: String, signature: String?) {
+    private fun checkPassphraseSignature(
+        accountName: String, calendarId: String, keyRef: Int, passphrase: String, signature: String?, isPrimary: Boolean
+    ): CalendarPassphraseSignature.Verdict {
         // The account's own address keys (AccountKeyNames): not those of an account whose name starts with this one's and a colon.
         val others = otherAccountNames(accountName)
         val addressRings = goAddressSigningRingsByKey.entries
             .filter { AccountKeyNames.owns(it.key, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }.map { it.value }
+        val parts = goAddressKeyParts.entries
+            .filter { AccountKeyNames.owns(it.key, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }.map { it.value }
         val now = System.currentTimeMillis() / 1000
         val verdict = try {
             CalendarPassphraseSignature.verdict(
-                signature, addressRings.size,
-                verifies = { armored -> addressRings.any { it.verifyDetachedArmored(passphrase, armored) } },
-                datedAhead = { ContactCardSignature.datedAheadOfClock(SignatureTimes.created(it), now) }
+                signature, parts.size,
+                verifies = { armored ->
+                    addressRings.any { it.verifyDetachedArmored(passphrase, armored) } || OldTokenSignature.madeByOne(parts.flatten(), passphrase, armored, now)
+                },
+                datedAhead = { ContactCardSignature.datedAheadOfClock(SignatureTimes.created(it), now) },
+                aPassphrase = CalendarPassphraseSignature.looksLikeAPassphrase(passphrase)
             )
         } catch (e: Throwable) {
             SyncLog.w(TAG, "Calendar key passphrase of cal=$calendarId: its signature could not be checked: ${e.message}")
-            return
-        }
-        val line = CalendarPassphraseSignature.logLine(verdict, calendarId, keyRef)
+            CalendarPassphraseSignature.Verdict.NOT_VERIFIED
+        }.let { if (KeyAttention.fixture == "calendar") CalendarPassphraseSignature.Verdict.NOT_VERIFIED else it }
+        val line = CalendarPassphraseSignature.logLine(verdict, calendarId, keyRef, CalendarPassphraseSignature.use(verdict, isPrimary))
         if (verdict == CalendarPassphraseSignature.Verdict.VERIFIED) SyncLog.d(TAG, line) else SyncLog.w(TAG, line)
+        return verdict
+    }
+
+    /** How many address keys of the account there are to check a calendar's passphrase with. */
+    private fun passphraseCheckers(accountName: String): Int {
+        val others = otherAccountNames(accountName)
+        return goAddressKeyParts.keys.count { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }
     }
 
     /**
@@ -1270,6 +1426,7 @@ class KeyManager @javax.inject.Inject constructor(
         }
         synchronized(goCardCheckRings) {
             goCardCheckRings.remove(accountName)?.close()
+            goKeysWithNewUserId.remove(accountName)
             val others = otherAccountNames(accountName)
             goCardCheckKeysAdded.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.MARK, others) }
         }
@@ -1279,10 +1436,12 @@ class KeyManager @javax.inject.Inject constructor(
         synchronized(goAddressRings) {
             val others = otherAccountNames(accountName)
             goAddressEmails.remove(accountName)
+            goDecryptOnlyAddressKeys.remove(accountName)
             goAddressRings.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ACCOUNT_OR_ADDRESS, others) }
                 .forEach { key -> goAddressRings.remove(key)?.let { addressRings.add(it) } }
             goAddressSigningRingsByKey.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }
                 .forEach { key -> goAddressSigningRingsByKey.remove(key)?.let { addressRings.add(it) } }
+            goAddressKeyParts.keys.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS_KEY, others) }
             // Aliases of the rings above (2.2.10): collected into the same identity set, so each is closed once.
             goAddressEncryptionRings.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.ADDRESS, others) }
                 .forEach { key -> goAddressEncryptionRings.remove(key)?.let { addressRings.add(it) } }
@@ -1296,8 +1455,12 @@ class KeyManager @javax.inject.Inject constructor(
             val others = otherAccountNames(accountName)
             goCalendarRings.keys.filter { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.CALENDAR, others) }
                 .forEach { goCalendarRings.remove(it)?.close() }
+            refusedCalendarKeys.keys.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.CALENDAR, others) }
+            readingCalendarKeys.keys.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.MARK, others) }
             calendarKeySelection.clearAccount(accountName, others)
         }
+        addressKeysNotSigned.remove(accountName)
+        goUnusableAddresses.remove(accountName)
         // A key added to the account ring meanwhile takes its own mark back (addKeyToGoRing).
         val others = otherAccountNames(accountName)
         goRingKeysAdded.removeAll { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.MARK, others) }
@@ -1331,6 +1494,8 @@ class KeyManager @javax.inject.Inject constructor(
         goAddressSigningRingsByKey.clear()
         goAddressEncryptionRings.clear()
         goCardCheckRings.clear(); goCardCheckKeysAdded.clear()
+        goKeysWithNewUserId.clear(); addressKeysNotSigned.clear(); goDecryptOnlyAddressKeys.clear()
+        goAddressKeyParts.clear(); goUnusableAddresses.clear(); refusedCalendarKeys.clear(); readingCalendarKeys.clear()
         SyncLog.d(TAG, "Cleared all key rings")
     }
 

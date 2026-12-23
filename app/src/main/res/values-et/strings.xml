@@ -24,6 +24,10 @@
     <string name="btn_unlock">Ava</string>
     <string name="error_mailbox_password_empty">Palun sisestage oma postkasti parool.</string>
     <string name="error_mailbox_password_wrong">See postkasti parool ei avanud teie võtmeid. Palun proovige uuesti.</string>
+    <string name="dialog_title_store_password">Kas salvestada parool?</string>
+    <string name="dialog_message_store_password">See Protoni konto on väga vana ja selle võtmel ei ole „soola“. Seetõttu lukustab Proton selle võtme otse teie äsja sisestatud parooliga. Sünkroonimiseks peaks rakendus selle parooli siia telefoni salvestama, krüptituna Android Keystore\'iga. Teiste kontode parooli ta kunagi ei salvesta.\n\nSeda saab vältida: muutke see parool oma Protoni konto seadetes veebis ja logige siis siin uuesti sisse. Teie võtmel on siis sool. Kui kasutate Protonis kaht parooli, muutke postkasti parooli.\n\nKui tühistate, ei salvestata midagi ja seda kontot ei sünkroonita.</string>
+    <string name="btn_store_password">Salvesta ja logi sisse</string>
+    <string name="error_store_password_unsafe">Rakendus ei saa teie parooli turvaliselt salvestada, sest Androidi turvaline salvestusruum ei reageeri. Taaskäivitage telefon ja logige uuesti sisse või muutke parooli oma Protoni konto seadetes veebis.</string>
     <string name="error_unlock_failed">Teie Proton andmeid ei õnnestunud avada. Palun logige uuesti sisse.</string>
     <string name="error_pqc_keys_unsupported">Sellel kontol on krüpteerimisvõti, mida see rakendus lugeda ei oska. Teie parool on õige, seega uuesti sisselogimine ei aita. Kontrollige, kas rakendusele on saadaval uuendus, või saatke rakenduse seadetest aruanne.</string>
     <string name="error_fido2_not_supported">Teie konto kasutab riistvaralist turvavõtit (FIDO2). Sync for Proton toetab praegu ainult autentimisrakenduse koode (TOTP). Palun lisage Protoni veebisätetes varuvariandina TOTP kood ja seejärel logige siin sisse.</string>
@@ -472,7 +476,8 @@
     <string name="backup_decrypt_failed">Seda faili ei õnnestunud dekrüpteerida.</string>
     <string name="backup_restore_hint">Taastamiseks: importige .ics fail Proton kalendrisse (Seaded → Import) ja .vcf fail Proton kontaktidesse. Krüpteeritud varukoopiaid saab arvutis avada ka käsuga: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Varundatud %1$s, %2$s ja %3$s.</string>
-    <string name="backup_result_partial">Varundatud %1$s, %2$s ja %3$s, kuid mõnda elementi ei õnnestunud lugeda (lukustatud võtmed või võrguviga), seega võib varukoopia olla puudulik. Kontrollige sünkroonimise logisid ja proovige seejärel uuesti.</string>
+    <string name="backup_result_partial">%1$s See varukoopia ei ole täielik. Proton ei olnud kogu aeg kättesaadav või ei õnnestunud mõnda elementi lugeda. Ühtegi täielikku varukoopiat selle tõttu ei kustutatud. Proovige uuesti.</string>
+    <string name="backup_result_partial_missing">%1$s Sellest varukoopiast puudub: %2$s. Proton ei olnud kogu aeg kättesaadav või ei õnnestunud mõnda elementi lugeda. Ühtegi täielikku varukoopiat selle tõttu ei kustutatud. Proovige uuesti.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalender</item>
         <item quantity="other">%d kalendrit</item>
@@ -490,7 +495,7 @@
     <string name="backup_result_failed_because">Varundamine ebaõnnestus. %1$s</string>
     <string name="backup_failure_no_accounts">Ühtegi Proton kontot pole ühendatud.</string>
     <string name="backup_failure_nothing_selected">Ei kalendreid ega kontakte pole valitud.</string>
-    <string name="backup_failure_nothing_read">Protonist ei õnnestunud midagi lugeda. Kontrollige sünkroonimise logisid ja proovige seejärel uuesti.</string>
+    <string name="backup_failure_nothing_read">Protonist ei õnnestunud midagi lugeda. Proovige uuesti.</string>
     <string name="backup_failure_nothing_found">Polnud midagi varundada.</string>
     <string name="backup_failure_nothing_saved">Ühtegi kalendrit ega kontakti ei salvestatud.</string>
     <string name="backup_failure_no_passphrase">Krüpteerimine on sisse lülitatud, kuid parooli pole määratud.</string>
@@ -516,7 +521,7 @@
     <string name="backup_reminder_optout_body">Kas olete kindel, et te ei soovi varukoopiaid seadistada? Te ei hoia oma kalendritest ja kontaktidest enda koopiaid ning me ei tuleta teile seda enam meelde!</string>
     <string name="backup_reminder_optout_confirm">Jah, lõpeta meeldetuletamine</string>
     <string name="backup_reminder_optout_cancel">Ei, jätka meeldetuletamist</string>
-    <string name="backup_notif_incomplete_title">Varukoopia võib olla puudulik</string>
+    <string name="backup_notif_incomplete_title">Varukoopia ei ole täielik</string>
     <string name="remote_deletion_title">Üksused eemaldatud Protonist</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d kontakt ei ole enam Protonis (%2$s). Teie andmete kaitseks EI ole seda veel sellest telefonist kustutatud. Kas kustutada see ka siit või säilitada telefonis?</item>
@@ -840,6 +845,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Sellesse telefoni pole veel midagi kopeeritud</string>
     <string name="sfp_hero_sync_off">Sünkroonimine on välja lülitatud</string>
     <string name="sfp_hero_subtitle_sync_off">Sünkroonimine jääb välja lülitatuks, kuni aktiivset tellimust pole. Vaadake ülal jaotist Tellimus.</string>
+    <string name="sfp_hero_no_permission">Luba puudub</string>
+    <string name="sfp_hero_subtitle_no_permission">Ei sünkroonita: %1$s. Rakendus vajab teie luba.</string>
+    <string name="btn_allow_access">Luba</string>
+    <string name="error_no_permission">Rakendusel pole neile andmetele juurdepääsu. Avage rakendus, et see lubada.</string>
+    <string name="error_calendar_key">Kalendrit ei sünkroonitud, sest ei õnnestunud kinnitada, et selle krüptimisvõti kuulub teile. Kontrollige selle telefoni kuupäeva ja kellaaega. Kui need on õiged, kontrollige, kas kalender avaneb veebis rakenduses Proton Calendar. Kui avaneb, saatke arendajale aruanne.</string>
+    <string name="error_address_key">Kalendri muudatused jäävad sellesse telefoni, sest rakendus ei saa kasutada selle konto ühe e-posti aadressi krüptimisvõtit. Looge sellele aadressile uus võti oma Protoni konto seadetes veebis.</string>
 
     <string name="toast_resync_skipped">Pole midagi sünkroonida: sünkroonimine on välja lülitatud (%1$s)</string>
 

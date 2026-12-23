@@ -60,7 +60,10 @@ class AccountSessionManager @Inject constructor(
                 session.keySalt?.let { accountManager.setUserData(account, KEY_SALT, SecureStorage.encrypt(it)) }
                 session.encPrivateKey?.let { accountManager.setUserData(account, KEY_ENC_PRIVATE_KEY, SecureStorage.encrypt(it)) }
                 session.mailboxPassword?.let {
-                    accountManager.setUserData(account, KEY_MAILBOX_PASSWORD, SecureStorage.encrypt(it))
+                    // The password the user typed (KeySaltChoice.storesTypedPassword, 2.2.12) never goes there merely obscured: the account asks to sign in again.
+                    accountManager.setUserData(account, KEY_MAILBOX_PASSWORD, SecureStorage.encrypt(it).takeIf { wrapped ->
+                        !me.proton.sync.api.KeySaltChoice.storesTypedPassword(session) || SecureStorage.isHardwareEncrypted(wrapped)
+                    })
                 }
             } catch (_: Exception) {
                 // The account may have been removed concurrently; nothing to persist then.

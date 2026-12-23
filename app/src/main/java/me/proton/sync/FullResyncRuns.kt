@@ -81,7 +81,7 @@ internal object FullResyncRuns {
                 tag,
                 "Full re-sync record ${r.id} ($type, ${r.directionLabel}) of $accountName stays after this clean sync: " +
                     (after.left?.let { "$it event(s) it prepared that this sync's upload could not send still wait to go up" }
-                        ?: "the events it prepared could not be read") +
+                        ?: "the events it prepared could not be read, or a calendar waits for its key") +
                     "; they go up as its own, with no emails, until a clean sync finds none left or it expires in " +
                     "${minutesAgo(now, r.expiresAt)} min"
             )

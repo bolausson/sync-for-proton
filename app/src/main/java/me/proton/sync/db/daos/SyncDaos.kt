@@ -135,6 +135,10 @@ interface CalendarEventSyncDao {
     @Query("UPDATE calendar_event_sync SET cached_modify_time = CASE WHEN cached_modify_time IS NULL THEN -1 ELSE -cached_modify_time END WHERE account_name = :accountName AND proton_calendar_id = :calendarId AND (cached_modify_time IS NULL OR cached_modify_time > 0)")
     suspend fun forgetModifyTimes(accountName: String, calendarId: String): Int
 
+    /** Drops the key packets kept for the next update of [accountName]'s events (calendar_event_sync.cached_shared_key_packet); how many there were. */
+    @Query("UPDATE calendar_event_sync SET cached_shared_key_packet = NULL WHERE account_name = :accountName AND cached_shared_key_packet IS NOT NULL")
+    suspend fun forgetKeyPackets(accountName: String): Int
+
     /** The ModifyTime a mapping last saw for its event (calendar_event_sync.cached_modify_time), in one statement. */
     @Query("UPDATE calendar_event_sync SET cached_modify_time = :modifyTime WHERE account_name = :accountName AND proton_event_id = :protonId")
     suspend fun setModifyTime(accountName: String, protonId: String, modifyTime: Long): Int

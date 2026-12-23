@@ -50,6 +50,11 @@ enum class BackupFailure(val code: String, @StringRes val text: Int) {
     }
 }
 
+/** What a backup left out (2.2.12): whole calendars, and events and contacts one by one. Only where that is all; with a list unread nobody knows (null then). */
+data class BackupMissing(val calendars: Int, val events: Int, val contacts: Int) {
+    val known: Boolean get() = calendars > 0 || events > 0 || contacts > 0
+}
+
 /**
  * The lines under "Back up now" on the Backups screen (BackupSettingsActivity.refreshUi), which the backup-scheduled
  * debug verb logs too, and the only writer of the preferences behind them.
@@ -82,8 +87,8 @@ internal object BackupResultLines {
      * line follows the app's language (B-115).
      */
     sealed class Recorded {
-        /** A backup written ("done"), or written while some items could not be read ([incomplete], "partial"). */
-        data class Backed(val calendars: Int, val events: Int, val contacts: Int, val incomplete: Boolean) : Recorded()
+        /** A backup written ("done"), or written without some items ([incomplete], "partial"): how many, where that is known ([missing], 2.2.12). */
+        data class Backed(val calendars: Int, val events: Int, val contacts: Int, val incomplete: Boolean, val missing: BackupMissing? = null) : Recorded()
 
         /** The emptiness guard's skip: the source returned no data, so the last good backup was kept. */
         data object SkippedEmpty : Recorded()
@@ -104,9 +109,10 @@ internal object BackupResultLines {
             /** What [result] records. */
             fun of(result: BackupDataExporter.Result): Recorded = when (result) {
                 is BackupDataExporter.Result.Success ->
-                    Backed(result.calendars, result.events, result.contacts, result.incomplete)
+                    Backed(result.calendars, result.events, result.contacts, result.incomplete, result.missing.takeIf { result.incomplete })
                 BackupDataExporter.Result.SkippedEmptyGuard -> SkippedEmpty
                 BackupDataExporter.Result.NoFolder -> FolderLost
+                BackupDataExporter.Result.TryAgain -> Failed(BackupFailure.NOTHING_READ) // never recorded: the schedule tries again
                 is BackupDataExporter.Result.Failure -> Failed(result.reason)
             }
 
@@ -132,6 +138,11 @@ internal object BackupResultLines {
         /** The plural [res] for [count], with the number in it, in the forms of the text's language ([Plurals]). */
         data class Count(@PluralsRes val res: Int, val count: Int) : Words() {
             override fun text(context: Context): String = Plurals.text(context, res, count, count)
+        }
+
+        /** [parts] in a row, with commas. */
+        data class Row(val parts: List<Words>) : Words() {
+            override fun text(context: Context): String = parts.joinToString(", ") { it.text(context) }
         }
 
         /** [value] as it is: a date, a failure's detail as it came, or a result 2.2.9 or older stored as a sentence. */
@@ -195,13 +206,13 @@ internal object BackupResultLines {
 
     /**
      * [recorded] as stored: its kind, then what its wording needs, separated by "|". "done|2|340|1" and "partial|2|340|1"
-     * (calendars, events, contacts), "skipped_empty", "folder_lost", "failed|<reason>|" for a reason the app knows and
+     * (calendars, events, contacts; since 2.2.12 "partial|2|340|1|0|12|0" with what is missing of each, where that is known), "skipped_empty", "folder_lost", "failed|<reason>|" for a reason the app knows and
      * "failed||<detail>" for one shown as it came; the detail comes last, so a "|" in it changes nothing.
      */
     fun encode(recorded: Recorded): String = when (recorded) {
         is Recorded.Backed -> listOf(
             if (recorded.incomplete) PARTIAL else DONE, recorded.calendars, recorded.events, recorded.contacts,
-        ).joinToString("|")
+        ).plus(recorded.missing?.takeIf { recorded.incomplete && it.known }?.let { listOf(it.calendars, it.events, it.contacts) }.orEmpty()).joinToString("|")
         Recorded.SkippedEmpty -> SKIPPED_EMPTY
         Recorded.FolderLost -> FOLDER_LOST
         is Recorded.Failed -> "$FAILED|${recorded.reason.code}|"
@@ -216,8 +227,13 @@ internal object BackupResultLines {
         DONE, PARTIAL -> {
             val parts = raw.split('|')
             val counts = parts.drop(1).mapNotNull { part -> part.toIntOrNull()?.takeIf { it >= 0 } }
-            if (parts.size != 4 || counts.size != 3) null
-            else Recorded.Backed(counts[0], counts[1], counts[2], incomplete = parts[0] == PARTIAL)
+            val partial = parts[0] == PARTIAL
+            when {
+                parts.size == 4 && counts.size == 3 -> Recorded.Backed(counts[0], counts[1], counts[2], incomplete = partial)
+                partial && parts.size == 7 && counts.size == 6 ->
+                    Recorded.Backed(counts[0], counts[1], counts[2], incomplete = true, BackupMissing(counts[3], counts[4], counts[5]))
+                else -> null
+            }
         }
         SKIPPED_EMPTY -> Recorded.SkippedEmpty.takeIf { raw == SKIPPED_EMPTY }
         FOLDER_LOST -> Recorded.FolderLost.takeIf { raw == FOLDER_LOST }
@@ -244,19 +260,29 @@ internal object BackupResultLines {
      * known failure's reason as its own sentence after "Backup failed.", and a thrown exception's detail as it came.
      */
     fun wording(recorded: Recorded): Words.Line = when (recorded) {
-        is Recorded.Backed -> Words.Line(
-            if (recorded.incomplete) R.string.backup_result_partial else R.string.backup_result_done,
-            listOf(
-                Words.Count(R.plurals.backup_count_calendars, recorded.calendars),
-                Words.Count(R.plurals.backup_count_events, recorded.events),
-                Words.Count(R.plurals.backup_count_contacts, recorded.contacts),
-            ),
-        )
+        is Recorded.Backed -> {
+            val done = Words.Line(R.string.backup_result_done, counts(recorded.calendars, recorded.events, recorded.contacts))
+            val missing = recorded.missing?.takeIf { it.known }
+            when {
+                !recorded.incomplete -> done
+                missing == null -> Words.Line(R.string.backup_result_partial, listOf(done))
+                else -> Words.Line(
+                    R.string.backup_result_partial_missing,
+                    listOf(done, Words.Row(counts(missing.calendars, missing.events, missing.contacts).filter { it.count > 0 }))
+                )
+            }
+        }
         Recorded.SkippedEmpty -> Words.Line(R.string.backup_result_skipped)
         Recorded.FolderLost -> Words.Line(R.string.backup_result_folder_lost)
         is Recorded.Failed -> Words.Line(R.string.backup_result_failed_because, listOf(Words.Line(recorded.reason.text)))
         is Recorded.FailedWith -> Words.Line(R.string.backup_result_failed, listOf(Words.Verbatim(recorded.detail)))
     }
+
+    private fun counts(calendars: Int, events: Int, contacts: Int): List<Words.Count> = listOf(
+        Words.Count(R.plurals.backup_count_calendars, calendars),
+        Words.Count(R.plurals.backup_count_events, events),
+        Words.Count(R.plurals.backup_count_contacts, contacts),
+    )
 
     /**
      * Whether a scheduled backup would be skipped now because Android's automatic sync is off, by the worker's own rule

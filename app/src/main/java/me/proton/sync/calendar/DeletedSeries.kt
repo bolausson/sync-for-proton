@@ -2,6 +2,7 @@ package me.proton.sync.calendar
 
 import android.content.ContentProviderClient
 import android.provider.CalendarContract
+import me.proton.sync.api.models.CalendarEventDetail
 
 /**
  * The edited occurrences of a series the user deletes whole on this phone (2.2.10, round 12).
@@ -29,6 +30,37 @@ import android.provider.CalendarContract
  * Pure but for [liveEdits].
  */
 internal object DeletedSeries {
+
+    /** At which failure in a row the deletion goes without the list ([waitsOnceMore]). */
+    const val LIST_TRIES = 3
+
+    /** Those failures by the series' Proton id, which follows; the event's other records take it along (forgetInviteRecords). */
+    const val LIST_FAILURES = "series_list_failures_"
+
+    /**
+     * Whether the deletion of [seriesId] waits after one more failure of its list for a passing reason. Counted across the app's restarts: a
+     * request that fails alone, whatever the answer, would hold the deletion back for good. Without a connection the deletion waits by itself.
+     */
+    fun waitsOnceMore(prefs: android.content.SharedPreferences, seriesId: String): Boolean {
+        val failures = prefs.getInt(LIST_FAILURES + seriesId, 0) + 1
+        if (failures < LIST_TRIES) prefs.edit().putInt(LIST_FAILURES + seriesId, failures).apply() else forgetFailures(prefs, seriesId)
+        return failures < LIST_TRIES
+    }
+
+    private fun forgetFailures(prefs: android.content.SharedPreferences, seriesId: String) {
+        if (prefs.contains(LIST_FAILURES + seriesId)) prefs.edit().remove(LIST_FAILURES + seriesId).apply()
+    }
+
+    /** Proton's [events] of a series' UID; null where it did not list them, with its answer. */
+    class Listed(val events: List<CalendarEventDetail>?, val httpCode: Int = 200, val protonCode: Int? = null) {
+
+        /** Whether the deletion of [seriesId] waits for the list: it failed for a reason that passes ([waitsOnceMore]). */
+        fun waits(prefs: android.content.SharedPreferences, seriesId: String): Boolean {
+            if (events == null && me.proton.sync.contacts.ContactUploadRefusals.isTransient(httpCode, protonCode)) return waitsOnceMore(prefs, seriesId)
+            forgetFailures(prefs, seriesId)
+            return false
+        }
+    }
 
     /**
      * Whether an edited occurrence goes with its series: every one of a series this account organises ([organizer], the
@@ -59,6 +91,28 @@ internal object DeletedSeries {
             if (edits.isNotEmpty()) out[series] = edits.toList()
         }
         return out
+    }
+
+    /**
+     * The edited occurrences of series [seriesId] in calendar [calendarId], about to be deleted, that the phone does not have,
+     * as with a Custom range (2.2.12): of [events], Proton's whole list of the series' UID there, null when it could not be read.
+     * They come down first, so that they go with the series as every other edit does, each with its own cancellation, its own
+     * refusal and its own next try. [known]: the phone has a record of the event.
+     *
+     * None unless the list says for certain that they are this series' own: it has the series, which this account organises, and
+     * no other event of that UID that is no single edit ([recurrenceIdOf], null for one whose text does not say so), whose
+     * occurrences they could be. Only edits this account organises as well.
+     */
+    fun missingEdits(
+        seriesId: String,
+        calendarId: String,
+        events: List<CalendarEventDetail>?,
+        recurrenceIdOf: (CalendarEventDetail) -> String?,
+        known: (CalendarEventDetail) -> Boolean
+    ): List<CalendarEventDetail> {
+        val (edits, others) = events.orEmpty().partition { !recurrenceIdOf(it).isNullOrBlank() }
+        val series = others.singleOrNull()?.takeIf { it.id == seriesId && it.isOrganizer == 1 } ?: return emptyList()
+        return edits.filter { it.calendarId == calendarId && it.uid == series.uid && it.isOrganizer == 1 && !known(it) }
     }
 
     private fun isException(row: DirtyRow): Boolean = row.originalId != null || !row.originalSyncId.isNullOrBlank()

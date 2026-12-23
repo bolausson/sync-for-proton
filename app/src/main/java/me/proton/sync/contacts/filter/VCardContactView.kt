@@ -65,7 +65,7 @@ class VCardContactView(
             RuleField.ADDRESS_COUNTRY -> cleaned(vCard.addresses.map { it.country })
             RuleField.ADDRESS_TYPE -> cleaned(vCard.addresses.flatMap { a -> a.types.map { ContactFieldTypes.labelOf(it.value) } })
 
-            RuleField.ORGANIZATION -> cleaned(vCard.organization?.values)
+            RuleField.ORGANIZATION -> cleaned(vCard.organization?.let(me.proton.sync.contacts.WebOrganization::partsOf))
             RuleField.TITLE -> cleaned(vCard.titles.map { it.value })
             RuleField.ROLE -> cleaned(vCard.roles.map { it.value })
 
@@ -90,6 +90,9 @@ class VCardContactView(
             else -> null
         }
     }
+
+    override fun alsoAs(field: RuleField): List<String> =
+        if (field == RuleField.ORGANIZATION) listOfNotNull(vCard.organization?.let { me.proton.sync.contacts.WebOrganization.asOneText(it) }) else emptyList()
 
     override fun number(field: RuleField): Long? = when (field) {
         RuleField.GROUP_COUNT -> groups.size.toLong()

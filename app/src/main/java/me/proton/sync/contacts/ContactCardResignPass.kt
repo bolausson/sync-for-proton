@@ -133,7 +133,7 @@ internal class ContactCardResignPass(
             return
         }
         val stop = try {
-            run(accountName, rowDirty, ownsSession)
+            if (run(accountName, rowDirty, ownsSession) != null) ContactReadFailures.resignWentThrough(prefs(), accountName)
             return
         } catch (e: Stop) {
             e
@@ -148,6 +148,9 @@ internal class ContactCardResignPass(
         }
         SyncLog.w(TAG, "Contact card re-sign for $accountName stopped for this run: ${stop.reason}")
         if (!stop.failsRun) return
+        // A server error for one contact, or for the export page it is on, stops the pass at every sync (2.2.12).
+        val serverError = stop.httpCode?.let(ContactReadFailures::isServerError) == true
+        if (serverError && !ContactReadFailures.resignStopFailsRun(prefs(), accountName, System.currentTimeMillis())) return
         syncResult.stats.numIoExceptions++
         if (stop.httpCode != 401) SyncUtils.recordSwallowedFailure("contacts", accountName, stop.reason, stop.cause)
     }
@@ -577,6 +580,7 @@ internal class ContactCardResignPass(
                 .remove(SyncPreferences.contactCardResignOwedKey(accountName))
                 .remove(SyncPreferences.contactCardResignPageKey(accountName))
                 .remove(SyncPreferences.contactCardResignSeenKey(accountName))
+                .remove(SyncPreferences.contactCardResignStopsKey(accountName))
                 .apply()
         }
 

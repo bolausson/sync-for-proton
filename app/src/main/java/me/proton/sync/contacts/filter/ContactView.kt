@@ -38,6 +38,9 @@ interface ContactView {
     /** Values of a text or list field, empty if knowably absent, null if not knowable here. */
     fun values(field: RuleField): List<String>?
 
+    /** What a text condition on [field] finds beside its [values]: a company and its departments as one text (WebOrganization.asOneText). */
+    fun alsoAs(field: RuleField): List<String> = emptyList()
+
     /** Numeric fields (sizes, timestamps, counts). Null if not knowable here. */
     fun number(field: RuleField): Long?
 

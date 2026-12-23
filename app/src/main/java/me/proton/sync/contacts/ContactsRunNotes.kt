@@ -31,6 +31,9 @@ internal class ContactsRunNotes(
     private val ahead: Map<String, Boolean> = emptyMap(),
 ) {
 
+    /** How many contacts Proton listed for this run. */
+    val listedCount: Int get() = listed.size
+
     /** Proton's modify time of each contact this run listed. */
     private val times: Map<String, Long> by lazy { listed.associate { it.id to it.modifyTime } }
 
@@ -198,6 +201,21 @@ internal class ContactsRunNotes(
     fun downloadFailed(reason: String?, cause: Throwable? = null) {
         if (downloadFailure == null) downloadFailure = DownloadFailure(reason, cause)
     }
+
+    private val unread: MutableMap<String, Int> = java.util.Collections.synchronizedMap(LinkedHashMap())
+
+    /** Proton answered the read of contact [protonContactId] with [httpCode], which is about the connection, the session or its server. */
+    fun notRead(protonContactId: String, httpCode: Int) {
+        unread[protonContactId] = httpCode
+    }
+
+    /** It answered a later read of contact [protonContactId] in this run. */
+    fun readAfterAll(protonContactId: String) {
+        unread.remove(protonContactId)
+    }
+
+    /** The contacts [notRead], with the answer each got. */
+    fun unread(): Map<String, Int> = LinkedHashMap(unread)
 
     /** The download is done with raw contact [rawContactId], and [left] it so (PhoneCopyStore.settleDownload). */
     fun downloaded(rawContactId: Long, left: PhoneCopyStore.Downloaded) {

@@ -71,5 +71,14 @@ class CachedExclusionTest {
         for (field in listOf(RuleField.ADDRESS_STREET, RuleField.ADDRESS_TYPE, RuleField.POPULATED_FIELDS)) assertTrue("$field", FilterTag.readsAddresses(ruleOn(field)))
         assertFalse(FilterTag.readsAddresses(ruleOn(RuleField.PHONE)))
         assertFalse(FilterTag.readsAddresses(ruleOn(RuleField.ADDRESS_STREET, enabled = false)))
+        // The same once for a company, whose departments web's list hid (2.2.12): "Acme" had left out "Acme,Sales" for good.
+        assertTrue(FilterTag.readsCompanies(ruleOn(RuleField.ORGANIZATION)))
+        assertFalse(FilterTag.readsCompanies(ruleOn(RuleField.ORGANIZATION, enabled = false)))
+        assertFalse(FilterTag.readsCompanies(ruleOn(RuleField.TITLE)))
+        val rejudge = java.io.File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+            .substringAfter("private suspend fun rejudgeExclusionsAfterAddressFix(").substringBefore("private ")
+        val asked = rejudge.indexOf("FilterTag.readsCompanies(")
+        assertTrue(rejudge, asked in 0 until rejudge.indexOf("prefs.edit().putBoolean(company, true).apply()"))
+        assertTrue("the address question's early return comes after it", asked < rejudge.indexOf("if (prefs.getBoolean(key, false)) return"))
     }
 }

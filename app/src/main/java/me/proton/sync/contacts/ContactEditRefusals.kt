@@ -28,7 +28,10 @@ import me.proton.sync.api.ProtonApiError
  * (or keys that could not sign or encrypt the card) counts only when it is the only edit of its upload that failed so, by
  * B-017's rule (ContactUploadRefusals.countsLocalFailures): one fault that breaks every edit fails each run instead. An
  * answer that the contact is not found ([isGone]) is no refusal either: Proton deleted it, and its edit is skipped with no
- * strike, as through 2.2.9, for the deletion rules to settle.
+ * strike, as through 2.2.9, for the deletion rules to settle. And a server error Proton goes on giving for the contact, to
+ * the read its update is built on or to the update, counts too, as the download's does (ContactReadFailures, 2.2.12,
+ * [settleServerErrors]): such a contact, edited on the phone or answered with "Keep mine", failed every sync, and no notice
+ * named it.
  *
  * The strikes are forgotten once the edit reaches Proton ([forget]) and pruned once the contact is no longer an edit
  * waiting to go up ([retain]: Proton's version was taken in a two-sided edit, the contact was deleted, ...). A later edit
@@ -117,7 +120,33 @@ internal object ContactEditRefusals {
         else -> UnreadableCopy.UNEXPECTED
     }
 
+    /**
+     * Proton's server error [httpCode] to an edit's upload: the [reason] its run records with its [cause], and the [line] of
+     * the notice.
+     */
+    class ServerError(val httpCode: Int, val reason: String, val line: String, val cause: Throwable? = null)
+
     // ---- Stored per parent account (the key suffix keeps account renames working) ----------------------------------
+
+    /**
+     * After an upload: counts the server errors its edits met ([errors], by raw contact id), [of] the edits sent in all, by the
+     * download's rule (ContactReadFailures.settle), so that an hour of Proton's trouble gives none up, nor many at once. Each
+     * edit stays pending. The error that fails the run, null when every edit was given up ([refusedForGood]).
+     */
+    fun settleServerErrors(
+        prefs: SharedPreferences, accountName: String, errors: Map<Long, ServerError>, of: ContactReadFailures.Asked, now: Long
+    ): ServerError? {
+        if (errors.isEmpty()) return null
+        val key = SyncPreferences.contactEditUnansweredKey(accountName)
+        val times = ContactReadFailures.parse(prefs.getStringSet(key, null))
+        val before = strikesOf(prefs, accountName).filterKeys { it in errors }
+            .map { (id, count) -> "$id" to ContactReadFailures.Strikes(count, times["$id"]?.at ?: 0L) }.toMap()
+        val after = ContactReadFailures.settle(before, errors.entries.associate { (id, error) -> "$id" to error.httpCode }, of, now).counts
+        val counted = after.filter { (id, strikes) -> strikes != before[id] }
+        counted.keys.forEach { id -> recordRefusal(prefs, accountName, id.toLong(), errors.getValue(id.toLong()).line) }
+        if (counted.isNotEmpty()) prefs.edit().putStringSet(key, ContactReadFailures.format(times + counted)).apply()
+        return errors.entries.firstOrNull { (id, _) -> after["$id"]?.givenUp != true }?.value
+    }
 
     /**
      * Count one more failure of the edit of [rawContactId] and keep [noticeReason] as the line its notice shows (the
@@ -154,6 +183,9 @@ internal object ContactEditRefusals {
         val edit = prefs.edit()
         if (keptStrikes.isEmpty()) edit.remove(strikesKey) else edit.putString(strikesKey, ContactUploadRefusals.formatStrikes(keptStrikes))
         if (keptReasons.isEmpty()) edit.remove(reasonsKey) else edit.putStringSet(reasonsKey, ContactUploadRefusals.formatReasons(keptReasons))
+        val timesKey = SyncPreferences.contactEditUnansweredKey(accountName)
+        val times = ContactReadFailures.parse(prefs.getStringSet(timesKey, null)).filterKeys { it.toLongOrNull() in keptStrikes }
+        if (times.isEmpty()) edit.remove(timesKey) else edit.putStringSet(timesKey, ContactReadFailures.format(times))
         edit.apply()
     }
 
@@ -220,6 +252,7 @@ internal object ContactEditRefusals {
             .remove(SyncPreferences.contactEditStrikesKey(accountName))
             .remove(SyncPreferences.contactEditReasonsKey(accountName))
             .remove(SyncPreferences.contactEditNoticedKey(accountName))
+            .remove(SyncPreferences.contactEditUnansweredKey(accountName))
             .apply()
     }
 }

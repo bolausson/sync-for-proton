@@ -455,6 +455,8 @@ class RemoteDeletionGuardTest {
             "SyncNotificationHelper.cancelEventDownloadsFailed(c, a)",
             "me.proton.sync.contacts.ContactDownloadHolds.clear(p, a)",
             "SyncNotificationHelper.cancelContactsTooLarge(c, a)",
+            "me.proton.sync.contacts.ContactReadFailures.forgetNoticed(p, a)",
+            "SyncNotificationHelper.cancelContactsUnread(c, a)",
         )) assertTrue(line, failures.contains(line))
         // Each type's own: the calendar's under TYPE_CALENDAR, the contacts' under TYPE_CONTACTS.
         val calendar = failures.substringAfter("TYPE_CALENDAR -> {").substringBefore("TYPE_CONTACTS -> {")

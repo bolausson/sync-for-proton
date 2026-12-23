@@ -55,6 +55,8 @@ internal object ProtonFieldForms {
     /**
      * All an edit's upload [vCard], built from the phone's rows, keeps of Proton's current copy [serverCard], each step
      * seeing the phone's fields as the one before left them:
+     *  - of several birthdays or anniversaries, Proton's as the contact's (PhoneFields.keepDatesInPlace), and a
+     *    company web keeps as a list as this version reads it ([WebOrganization.readAsNow]);
      *  - the text a download before 2.2.10 cut, from [trimmed], Proton's copy as those read it (null where that reads the
      *    same), for rows such a download may have written ([restoreTrimmed]);
      *  - Proton's other display names, and the text of the one the phone shows (ContactsSyncAdapter.applyDisplayNameOrder,
@@ -81,7 +83,10 @@ internal object ProtonFieldForms {
     ): Kept {
         phone.server = serverCard
         phone.trimmed = trimmed
+        PhoneFields.keepDatesInPlace(vCard, serverCard, phone.rows.orEmpty(), phone.current)
         val texts = if (trimmed == null || phone.current) 0 else restoreTrimmed(vCard, serverCard, trimmed)
+        // After the cut texts, which name the whole list as the phone still has it.
+        WebOrganization.readAsNow(vCard, serverCard, split = phone.record?.companySplit == true)
         restoreOlderReadings(vCard, serverCard)
         restoreShortenedName(vCard, serverCard, recordedFn)
         phone.ownFn = vCard.formattedName?.value
@@ -392,7 +397,7 @@ internal object ProtonFieldForms {
             restore(vCard.urls, serverCard.urls, trimmed.urls, ::textOf, ::putText) +
             restore(vCard.titles, serverCard.titles.take(1), trimmed.titles.take(1), ::textOf, ::putText) +
             restore(vCard.roles, serverCard.roles.take(1), trimmed.roles.take(1), ::textOf, ::putText) +
-            restore(vCard.organizations, serverCard.organizations.take(1), trimmed.organizations.take(1), ::organizationOf, ::putOrganization) +
+            restore(vCard.organizations, serverCard.organizations.take(1), trimmed.organizations.take(1), ::organizationUpTo2211, ::putOrganization) +
             restore(vCard.nicknames, serverCard.nicknames.take(1), trimmed.nicknames.take(1), ::nicknameOf, ::putNickname) +
             restore(vCard.addresses, serverCard.addresses, trimmed.addresses, { place(WebAddress.upTo229(it)) }, ::putPlace) +
             restore(vCard.relations, serverCard.relations, trimmed.relations, ::relatedOf, ::putRelated) +
@@ -689,6 +694,10 @@ internal object ProtonFieldForms {
      * (PhoneFields).
      */
     private fun organizationOf(org: Organization): List<String?> =
+        WebOrganization.partsOf(org).let { parts -> listOf(parts.firstOrNull().orEmpty(), parts.drop(1).joinToString(";")) }
+
+    /** A company as versions up to 2.2.11 showed it, a list of web's as one text ([WebOrganization]). */
+    private fun organizationUpTo2211(org: Organization): List<String?> =
         listOf(org.values.firstOrNull().orEmpty(), org.values.drop(1).joinToString(";"))
 
     private fun putOrganization(org: Organization, text: List<String?>) {

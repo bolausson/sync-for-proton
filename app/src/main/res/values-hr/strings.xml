@@ -24,6 +24,10 @@
     <string name="btn_unlock">Otključaj</string>
     <string name="error_mailbox_password_empty">Unesite lozinku poštanskog sandučića.</string>
     <string name="error_mailbox_password_wrong">Ovom lozinkom poštanskog sandučića nije moguće otključati vaše ključeve. Pokušajte ponovno.</string>
+    <string name="dialog_title_store_password">Spremiti vašu lozinku?</string>
+    <string name="dialog_message_store_password">Ovaj Proton račun vrlo je star i njegov ključ nema „sol”. Proton zato ovaj ključ zaključava izravno lozinkom koju ste upravo unijeli. Za sinkronizaciju bi aplikacija morala spremiti tu lozinku na ovaj telefon, šifriranu pomoću Android Keystorea. Za druge račune nikada ne sprema lozinku.\n\nTo možete izbjeći: promijenite ovu lozinku u postavkama svojeg Proton računa na webu, a zatim se ovdje ponovno prijavite. Vaš će ključ tada imati sol. Ako kod Protona koristite dvije lozinke, promijenite lozinku poštanskog sandučića.\n\nAko odustanete, ništa se ne sprema i ovaj se račun ne sinkronizira.</string>
+    <string name="btn_store_password">Spremi i prijavi se</string>
+    <string name="error_store_password_unsafe">Aplikacija ne može sigurno spremiti vašu lozinku jer Androidova sigurna pohrana ne reagira. Ponovno pokrenite telefon i prijavite se opet ili promijenite lozinku u postavkama svojeg Proton računa na webu.</string>
     <string name="error_unlock_failed">Nije moguće otključati vaše Proton podatke. Prijavite se ponovno.</string>
     <string name="error_pqc_keys_unsupported">Ovaj račun ima ključ za šifriranje koji ova aplikacija ne može pročitati. Vaša je lozinka ispravna pa ponovna prijava neće pomoći. Provjerite postoji li ažuriranje aplikacije ili pošaljite izvještaj iz postavki aplikacije.</string>
     <string name="error_fido2_not_supported">Vaš račun koristi hardverski sigurnosni ključ (FIDO2). Sync for Proton trenutno podržava samo kodove iz aplikacije za autentifikaciju (TOTP). Dodajte TOTP kod u web postavkama Proton kao rezervu, a zatim se prijavite ovdje.</string>
@@ -485,7 +489,8 @@
     <string name="backup_decrypt_failed">Ovu datoteku nije bilo moguće dešifrirati.</string>
     <string name="backup_restore_hint">Za vraćanje: uvezite .ics u Proton Calendar (Postavke → Uvoz) i .vcf u Proton Contacts. Šifrirane sigurnosne kopije mogu se otvoriti i na računalu s: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Sigurnosno kopirano: %1$s, %2$s i %3$s.</string>
-    <string name="backup_result_partial">Sigurnosno kopirano: %1$s, %2$s i %3$s, ali neke stavke nije bilo moguće pročitati (zaključani ključevi ili mrežna pogreška), pa sigurnosna kopija može biti nepotpuna. Provjerite zapise sinkronizacije, a zatim pokušajte ponovno.</string>
+    <string name="backup_result_partial">%1$s Ova sigurnosna kopija nije potpuna. Proton nije cijelo vrijeme bio dostupan ili nešto nije bilo moguće pročitati. Zbog toga nije izbrisana nijedna potpuna kopija. Pokušajte ponovno.</string>
+    <string name="backup_result_partial_missing">%1$s U ovoj kopiji nedostaje: %2$s. Proton nije cijelo vrijeme bio dostupan ili nešto nije bilo moguće pročitati. Zbog toga nije izbrisana nijedna potpuna kopija. Pokušajte ponovno.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalendar</item>
         <item quantity="few">%d kalendara</item>
@@ -506,7 +511,7 @@
     <string name="backup_result_failed_because">Sigurnosno kopiranje nije uspjelo. %1$s</string>
     <string name="backup_failure_no_accounts">Nijedan Proton račun nije povezan.</string>
     <string name="backup_failure_nothing_selected">Nisu odabrani ni kalendari ni kontakti.</string>
-    <string name="backup_failure_nothing_read">Iz Protona nije bilo moguće ništa pročitati. Provjerite zapise sinkronizacije, a zatim pokušajte ponovno.</string>
+    <string name="backup_failure_nothing_read">Iz Protona nije bilo moguće ništa pročitati. Pokušajte ponovno.</string>
     <string name="backup_failure_nothing_found">Nije bilo ničega za sigurnosno kopiranje.</string>
     <string name="backup_failure_nothing_saved">Nije spremljen nijedan kalendar ni kontakt.</string>
     <string name="backup_failure_no_passphrase">Šifriranje je uključeno, ali lozinka nije postavljena.</string>
@@ -532,7 +537,7 @@
     <string name="backup_reminder_optout_body">Jeste li sigurni da ne želite postaviti sigurnosne kopije? Nećete čuvati vlastite kopije svojih kalendara i kontakata, a mi vas više nećemo podsjećati na ovo!</string>
     <string name="backup_reminder_optout_confirm">Da, prestani me podsjećati</string>
     <string name="backup_reminder_optout_cancel">Ne, nastavi me podsjećati</string>
-    <string name="backup_notif_incomplete_title">Sigurnosna kopija može biti nepotpuna</string>
+    <string name="backup_notif_incomplete_title">Sigurnosna kopija nije potpuna</string>
     <string name="remote_deletion_title">Stavke uklonjene iz Protona</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d kontakt više nije u Protonu (%2$s). Radi zaštite vaših podataka NIJE još izbrisan s ovog telefona. Izbrisati ga i ovdje ili zadržati na telefonu?</item>
@@ -871,6 +876,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Ništa još nije kopirano na ovaj telefon</string>
     <string name="sfp_hero_sync_off">Sinkronizacija je isključena</string>
     <string name="sfp_hero_subtitle_sync_off">Sinkronizacija ostaje isključena dok pretplata ne bude aktivna. Pogledajte odjeljak Pretplata iznad.</string>
+    <string name="sfp_hero_no_permission">Nedostaje dopuštenje</string>
+    <string name="sfp_hero_subtitle_no_permission">Ne sinkronizira se: %1$s. Aplikacija treba vaše dopuštenje.</string>
+    <string name="btn_allow_access">Dopusti</string>
+    <string name="error_no_permission">Aplikacija nema pristup ovim podacima. Otvorite aplikaciju da biste ga dopustili.</string>
+    <string name="error_calendar_key">Kalendar nije sinkroniziran jer nije bilo moguće potvrditi da je njegov ključ za šifriranje vaš. Provjerite datum i vrijeme na ovom telefonu. Ako su točni, provjerite otvara li se kalendar u Proton Calendaru na webu. Ako se otvara, pošaljite izvještaj razvijatelju.</string>
+    <string name="error_address_key">Promjene u kalendaru ostaju na ovom telefonu jer aplikacija ne može koristiti ključ za šifriranje jedne adrese e-pošte ovog računa. Izradite novi ključ za tu adresu u postavkama svojeg Proton računa na webu.</string>
 
     <string name="toast_resync_skipped">Nema se što sinkronizirati: sinkronizacija za %1$s je isključena</string>
 

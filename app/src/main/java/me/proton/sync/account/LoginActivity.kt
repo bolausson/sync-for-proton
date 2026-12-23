@@ -19,6 +19,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import dagger.hilt.android.AndroidEntryPoint
 import me.proton.sync.ProtonSyncApp
+import me.proton.sync.crypto.SecureStorage
+import me.proton.sync.api.KeySaltChoice
 import me.proton.sync.api.SrpAuthHandler
 import me.proton.sync.backup.BackupFlowController
 import me.proton.sync.backup.ImportManager
@@ -438,11 +440,17 @@ class LoginActivity : AppCompatActivity() {
                 dropOwnPendings()
                 SyncLog.d("LoginActivity", "Login complete with keys for ${finalSession.accountName}")
                 setLoading(false)
-                val reauthAccountName = resolveExistingAccount(finalSession)
-                if (reauthAccountName != null) {
-                    onReauthComplete(finalSession, reauthAccountName)
-                } else {
-                    showAliasDialog(finalSession)
+                val existing = resolveExistingAccount(finalSession)
+                // A very old account: nothing is stored unless the user agrees (2.2.12, StorePasswordDialog), once per account on this phone.
+                when {
+                    !KeySaltChoice.storesTypedPassword(finalSession) || agreedToStore(existing) -> goOnWithKeys(finalSession, existing)
+                    // Android's secure storage does not work now: the password itself is never stored without it.
+                    !SecureStorage.works() -> declineToStore(finalSession, getString(R.string.error_store_password_unsafe))
+                    else -> {
+                        SyncLog.i("LoginActivity", "The user key of ${finalSession.accountName} has no salt; asking before the typed password is stored")
+                        // The account read again at the answer: it can be removed in Android's settings while the question is open.
+                        StorePasswordDialog.show(this@LoginActivity, store = { goOnWithKeys(finalSession, resolveExistingAccount(finalSession)) }) { declineToStore(finalSession, null) }
+                    }
                 }
             } catch (e: SrpAuthHandler.CaptchaRequiredException) {
                 // Proton asked for a verification while the keys were read (user information, key salts or addresses),
@@ -488,6 +496,27 @@ class LoginActivity : AppCompatActivity() {
                 resetToLogin(SignInErrors.message(this@LoginActivity, e))
             }
         }
+    }
+
+    /** The keys are open: signs [existing], an account of this phone, in again, or asks a new one's name. */
+    private fun goOnWithKeys(session: AccountSession, existing: String?) {
+        if (existing != null) onReauthComplete(session, existing) else showAliasDialog(session)
+    }
+
+    /** Whether [existing], an account of this phone, has its typed password stored already: its user agreed when it signed in before. */
+    private fun agreedToStore(existing: String?): Boolean =
+        existing != null && sessionManager.getPersistedSession(existing)?.let { KeySaltChoice.storesTypedPassword(it) } == true
+
+    /**
+     * The password a sign-in would have to store is not stored: back to the first step, with [message] if any, the attempt's session ended on Proton
+     * and what was typed gone. Its keys go too when an account of this phone has the typed name, which resetToLogin takes for that account's own
+     * (SignInKeyCopies): that account could not have opened them itself.
+     */
+    private fun declineToStore(session: AccountSession, message: String?) {
+        SyncLog.i("LoginActivity", "The typed password is not stored; the sign-in ends")
+        resetToLogin(message)
+        binding.inputPassword.text?.clear()
+        SyncUtils.forgetKeys(keyManager, session.accountName)
     }
 
     /**

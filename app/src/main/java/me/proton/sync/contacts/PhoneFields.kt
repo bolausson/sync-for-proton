@@ -12,6 +12,8 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.CommonDataKinds.Website
 import ezvcard.VCard
+import ezvcard.property.DateOrTimeProperty
+import ezvcard.property.RawProperty
 import me.proton.sync.contacts.ContactFieldTypes.RowType
 
 /**
@@ -41,6 +43,13 @@ internal object PhoneFields {
      */
     const val DATE_PROPERTY = "X-ABDATE"
     const val DATE_LABEL = "X-ABLABEL"
+
+    /**
+     * The labels a second birthday and a second anniversary go up under ([addDate]). In English whatever the phone's language:
+     * they are kept on Proton, and one that changed with it would be another date to every comparison.
+     */
+    const val BIRTHDAY_LABEL = "Birthday"
+    const val ANNIVERSARY_LABEL = "Anniversary"
 
     @Suppress("DEPRECATION")
     const val SIP_ROW = SipAddress.CONTENT_ITEM_TYPE
@@ -179,12 +188,14 @@ internal object PhoneFields {
 
     /**
      * An organisation's: the company, none for an ORG of units only (`ORG:;Sales`), and its units joined by ';' as the
-     * department.
+     * department ([WebOrganization] for one web keeps as a list).
      */
-    fun columnsOf(org: ezvcard.property.Organization): Map<String, Any?> = mapOf(
-        Organization.COMPANY to org.values.firstOrNull()?.takeIf { it.isNotEmpty() },
-        Organization.DEPARTMENT to org.values.drop(1).takeIf { it.isNotEmpty() }?.joinToString(";"),
-    )
+    fun columnsOf(org: ezvcard.property.Organization): Map<String, Any?> = WebOrganization.partsOf(org).let { parts ->
+        mapOf(
+            Organization.COMPANY to parts.firstOrNull()?.takeIf { it.isNotEmpty() },
+            Organization.DEPARTMENT to parts.drop(1).takeIf { it.isNotEmpty() }?.joinToString(";"),
+        )
+    }
 
     fun columnsOf(title: ezvcard.property.Title): Map<String, Any?> = mapOf(Organization.TITLE to title.value)
 
@@ -264,19 +275,82 @@ internal object PhoneFields {
      * contacts app leaves the old label in the row of a date the user made an "Other" one, which so never reached Proton
      * (R8E-DATE-LABEL-OTHER). In rows of an older version ([current] false) the label of an "Other" date counts too: a
      * download up to 2.2.9 wrote every labelled date so ([dateColumns]).
+     *
+     * A vCard has one birthday and one anniversary, so of several on the phone the first is it, and the others go up as
+     * X-ABDATE under that name (2.2.12; until then the last one only, and the others never left the phone). Which of them is
+     * Proton's stays so ([keepDatesInPlace]). They come down as custom dates of that name.
      */
     private fun addDate(card: VCard, row: Row, current: Boolean) {
         val date = row[Event.START_DATE] ?: return
-        val day = ContactDates.day(date)
-        val text = ContactDates.digits(date)
         when (row.type(Event.TYPE)) {
-            Event.TYPE_BIRTHDAY -> card.birthday = day?.let { ezvcard.property.Birthday(it) } ?: ezvcard.property.Birthday(text)
-            Event.TYPE_ANNIVERSARY -> card.anniversary = day?.let { ezvcard.property.Anniversary(it) } ?: ezvcard.property.Anniversary(text)
+            Event.TYPE_BIRTHDAY -> if (hasDate(card.birthday)) addSecond(card, card.birthday, birthday(date), BIRTHDAY_LABEL) else card.birthday = birthday(date)
+            Event.TYPE_ANNIVERSARY ->
+                if (hasDate(card.anniversary)) addSecond(card, card.anniversary, anniversary(date), ANNIVERSARY_LABEL) else card.anniversary = anniversary(date)
             else -> {
                 val label = row.text(Event.LABEL)?.takeIf { !current || row.type(Event.TYPE) == Event.TYPE_CUSTOM }
+                if ((label == BIRTHDAY_LABEL || label == ANNIVERSARY_LABEL) && hasLabelled(card, dayOf(date), label)) return
                 card.addExtendedProperty(DATE_PROPERTY, date).apply { if (label != null) setParameter(DATE_LABEL, label) }
             }
         }
+    }
+
+    private fun birthday(date: String) =
+        ContactDates.day(date)?.let { ezvcard.property.Birthday(it) } ?: ezvcard.property.Birthday(ContactDates.digits(date))
+
+    private fun anniversary(date: String) =
+        ContactDates.day(date)?.let { ezvcard.property.Anniversary(it) } ?: ezvcard.property.Anniversary(ContactDates.digits(date))
+
+    private fun hasDate(date: DateOrTimeProperty?): Boolean = !ContactsMapper.parseDateProperty(date).isNullOrBlank()
+
+    /** The day [date] names, however it is spelled, as the phone gets one ([ContactsMapper.parseDateProperty]). */
+    fun dayOf(date: String?): String = ContactsMapper.parseDateProperty(birthday(date.orEmpty())).orEmpty()
+
+    private fun labelled(card: VCard, label: String): List<RawProperty> =
+        card.getExtendedProperties(DATE_PROPERTY).filter { it.getParameter(DATE_LABEL) == label }
+
+    private fun hasLabelled(card: VCard, day: String, label: String): Boolean = labelled(card, label).any { dayOf(it.value) == day }
+
+    /** [date] on [card] as X-ABDATE named [label], unless it is the [first] once more, or there already. */
+    private fun addSecond(card: VCard, first: DateOrTimeProperty?, date: DateOrTimeProperty, label: String) {
+        val day = ContactsMapper.parseDateProperty(date).orEmpty()
+        if (day.isBlank() || day == ContactsMapper.parseDateProperty(first) || hasLabelled(card, day, label)) return
+        card.addExtendedProperty(DATE_PROPERTY, day).setParameter(DATE_LABEL, label)
+    }
+
+    /**
+     * Of several birthdays or anniversaries on [card], an upload's, the one [proton] has as such stays it, whatever their
+     * order on the phone, so that adding one there moves none in Proton web (2.2.12, [addDate]). Where Proton's was changed on
+     * the phone, it is one Proton does not have under the name of a second one. Only a date the phone has as a birthday (or as an
+     * anniversary) among its [rows] takes that place: one the user named "Birthday" is a date of its own. Where Proton's was deleted on the
+     * phone, the first of the others becomes the contact's, or Proton would have none.
+     */
+    fun keepDatesInPlace(card: VCard, proton: VCard, rows: List<DataRow>, current: Boolean) {
+        fun days(type: Int) = rows.filter { it.mimeType == Event.CONTENT_ITEM_TYPE && it.type(Event.TYPE) == type }.mapTo(HashSet()) { dayOf(it[Event.START_DATE]) }
+        keepInPlace(card, proton, card.birthday, proton.birthday, BIRTHDAY_LABEL, days(Event.TYPE_BIRTHDAY), current) { card.birthday = birthday(it) }
+        keepInPlace(card, proton, card.anniversary, proton.anniversary, ANNIVERSARY_LABEL, days(Event.TYPE_ANNIVERSARY), current) { card.anniversary = anniversary(it) }
+    }
+
+    private fun keepInPlace(
+        card: VCard, proton: VCard, mine: DateOrTimeProperty?, theirs: DateOrTimeProperty?, label: String, typed: Set<String>, current: Boolean, put: (String) -> Unit
+    ) {
+        val wanted = ContactsMapper.parseDateProperty(theirs)
+        if (mine == null && wanted != null) {
+            // Not one the phone never got (ProtonFieldForms.carryNotDownloaded), which is no deletion.
+            if (!current && ProtonFieldForms.droppedBefore221(theirs)) return
+            // Proton's was deleted on the phone, and a second one stays: one that is a day and nothing more.
+            fun plain(text: String?) = text.orEmpty().filter { it.isLetterOrDigit() }
+            val next = labelled(card, label).firstOrNull { plain(it.value).isNotEmpty() && plain(it.value) == plain(dayOf(it.value)) } ?: return
+            card.removeProperty(next)
+            return put(dayOf(next.value))
+        }
+        val first = ContactsMapper.parseDateProperty(mine)?.takeIf { it.isNotBlank() } ?: return
+        if (first == wanted) return
+        val seconds = labelled(proton, label).mapTo(HashSet()) { dayOf(it.value) }
+        val others = labelled(card, label).filter { dayOf(it.value) in typed && dayOf(it.value) !in seconds }
+        val own = others.firstOrNull { dayOf(it.value) == wanted } ?: others.firstOrNull().takeIf { first in seconds } ?: return
+        card.removeProperty(own)
+        if (!hasLabelled(card, first, label)) card.addExtendedProperty(DATE_PROPERTY, first).setParameter(DATE_LABEL, label)
+        put(dayOf(own.value))
     }
 
     /** An email row's address: null for one that is none, which Proton refuses. */

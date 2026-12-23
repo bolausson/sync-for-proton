@@ -131,14 +131,14 @@ class SecretFieldsTest {
     fun `the user, address and key models hide the keys, the salts, the name and the addresses`() {
         // The encrypted user key and its salt are what a password is guessed from offline (review finding SH-3), the very
         // pair the session hides; an address key of the older kind opens with the password too.
-        val userKey = UserKey(id = "key-1", privateKey = "armored-SECRET-11", active = 1, primary = 1, token = "token-SECRET-12")
+        val userKey = UserKey(id = "key-1", privateKey = "armored-SECRET-11", active = 1, primary = 1, token = "token-SECRET-12", signature = "signature-SECRET-13")
             .apply { addressEmail = "address-SECRET@example.test" }
         assertNoSecret(userKey.toString())
         assertEquals(
-            "UserKey(id=key-1, privateKey=<redacted>, active=1, primary=1, token=<redacted>, addressEmail=<redacted>)",
+            "UserKey(id=key-1, privateKey=<redacted>, active=1, primary=1, token=<redacted>, signature=<redacted>, addressEmail=<redacted>)",
             userKey.toString(),
         )
-        assertTrue(UserKey("key-2", "armored-SECRET-11", 1, null, null).toString().contains("token=null, addressEmail=null"))
+        assertTrue(UserKey("key-2", "armored-SECRET-11", 1, null, null).toString().contains("token=null, signature=null, addressEmail=null"))
         val user = UserInfo(
             id = "user-1", name = "Name-SECRET", email = "user-SECRET@example.test", displayName = "Display-SECRET",
             keys = listOf(userKey),

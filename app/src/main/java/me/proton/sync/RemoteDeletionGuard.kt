@@ -405,6 +405,8 @@ object RemoteDeletionGuard {
                 SyncNotificationHelper.cancelContactEditsRefused(c, a)
                 me.proton.sync.contacts.ContactDownloadHolds.clear(p, a)
                 SyncNotificationHelper.cancelContactsTooLarge(c, a)
+                me.proton.sync.contacts.ContactReadFailures.forgetNoticed(p, a)
+                SyncNotificationHelper.cancelContactsUnread(c, a)
             }
             TYPE_CONTACTS_FILTER -> me.proton.sync.contacts.filter.FilterRemovalFailures.forgetAll(p, a)
         }

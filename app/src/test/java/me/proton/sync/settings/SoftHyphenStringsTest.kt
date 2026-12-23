@@ -81,7 +81,7 @@ class SoftHyphenStringsTest {
             "name_mode_given", "name_mode_nickname", "name_mode_title", "notification_new_event_hold_title",
             "recovery_copy_title", "recovery_setup_question", "recovery_setup_title", "recovery_title",
             "setup_choose_title", "sfp_empty_private_title", "sfp_empty_title", "sfp_hero_awaiting_first_sync",
-            "sfp_hero_nothing_enabled", "sfp_hero_ok", "sfp_hero_sync_off", "sfp_hero_warn", "spp_subscribe_dialog_title",
+            "sfp_hero_no_permission", "sfp_hero_nothing_enabled", "sfp_hero_ok", "sfp_hero_sync_off", "sfp_hero_warn", "spp_subscribe_dialog_title",
             "sync_interval_entries", "sync_interval_title", "trim_dialog_title", "trim_value_on", "tz_outdated_title",
         )
 
@@ -138,7 +138,7 @@ class SoftHyphenStringsTest {
                 "contact_filters_action_exclude", "contact_filters_action_sync",
                 // The recovery screen's headline stands where the overview's title does, at its size (2.2.10).
                 "recovery_title", "sfp_hero_awaiting_first_sync",
-                "sfp_hero_nothing_enabled", "sfp_hero_ok", "sfp_hero_sync_off", "sfp_hero_warn",
+                "sfp_hero_no_permission", "sfp_hero_nothing_enabled", "sfp_hero_ok", "sfp_hero_sync_off", "sfp_hero_warn",
             ),
             13 to setOf(
                 "backup_include_calendars_label", "backup_include_contacts_label", "contact_filter_kept_row",
@@ -368,11 +368,12 @@ class SoftHyphenStringsTest {
         // The review of B-032: two of the title's five states had none (nothing switched on yet; sync off, with no
         // subscription), and the word-breaks verb laid out only the widest state.
         val source = File("src/main/java/me/proton/sync/settings/SyncSettingsActivity.kt").readText()
-        val hero = source.substringAfter("private fun updateHeroStatus(").substringBefore("\n    private fun ")
+        val hero = source.substringAfter("private fun updateHeroStatus(").substringBefore("\n    private fun ") +
+            source.substringAfter("private fun showHeroNoAccess(").substringBefore("\n    private fun ")
         val titles = (Regex("showHeroWarning\\(R\\.string\\.(\\w+),").findAll(hero) +
             Regex("binding\\.heroTitle\\.setText\\(R\\.string\\.(\\w+)\\)").findAll(hero)).map { it.groupValues[1] }.toSet()
         assertEquals(
-            setOf("sfp_hero_ok", "sfp_hero_warn", "sfp_hero_awaiting_first_sync", "sfp_hero_nothing_enabled", "sfp_hero_sync_off"),
+            setOf("sfp_hero_ok", "sfp_hero_warn", "sfp_hero_awaiting_first_sync", "sfp_hero_nothing_enabled", "sfp_hero_sync_off", "sfp_hero_no_permission"),
             titles,
         )
         val verb = File("src/main/java/me/proton/sync/settings/WordBreakDebug.kt").readText()

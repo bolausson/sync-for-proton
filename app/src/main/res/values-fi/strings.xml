@@ -30,6 +30,10 @@
     <string name="btn_unlock">Avaa</string>
     <string name="error_mailbox_password_empty">Anna postilaatikon salasanasi.</string>
     <string name="error_mailbox_password_wrong">Annettu postilaatikon salasana ei avannut avaimiasi. Yritä uudelleen.</string>
+    <string name="dialog_title_store_password">Tallennetaanko salasana?</string>
+    <string name="dialog_message_store_password">Tämä Proton-tili on hyvin vanha, eikä sen avaimella ole \"suolaa\". Siksi Proton lukitsee tämän avaimen suoraan juuri antamallasi salasanalla. Synkronointia varten sovelluksen pitäisi tallentaa tämä salasana tähän puhelimeen Android Keystorella salattuna. Muiden tilien salasanaa se ei koskaan tallenna.\n\nVoit välttää tämän: vaihda tämä salasana Proton-tilisi asetuksissa verkossa ja kirjaudu sitten tänne uudelleen. Silloin avaimellasi on suola. Jos käytät Protonissa kahta salasanaa, vaihda toinen eli postilaatikon salasana.\n\nJos peruutat, mitään ei tallenneta eikä tätä tiliä synkronoida.</string>
+    <string name="btn_store_password">Tallenna ja kirjaudu</string>
+    <string name="error_store_password_unsafe">Sovellus ei voi tallentaa salasanaasi turvallisesti, koska Androidin suojattu tallennustila ei vastaa. Käynnistä puhelin uudelleen ja kirjaudu sisään uudestaan, tai vaihda salasana Proton-tilisi asetuksissa verkossa.</string>
     <string name="error_unlock_failed">Proton-tietojasi ei voitu avata. Kirjaudu uudelleen sisään.</string>
     <string name="error_pqc_keys_unsupported">Tällä tilillä on salausavain, jota tämä sovellus ei osaa lukea. Salasanasi on oikein, joten uudelleen kirjautuminen ei auta. Tarkista, onko sovellukseen saatavilla päivitys, tai lähetä raportti sovelluksen asetuksista.</string>
     <string name="error_fido2_not_supported">Tilisi käyttää laitteistopohjaista suojausavainta (FIDO2). Sync for Proton tukee tällä hetkellä vain todennussovelluksen koodeja (TOTP). Lisää Protonin verkkoasetuksissa varakeinoksi TOTP-koodi ja kirjaudu sitten sisään täällä.</string>
@@ -493,7 +497,8 @@
     <string name="backup_decrypt_failed">Tämän tiedoston salausta ei voitu purkaa.</string>
     <string name="backup_restore_hint">Palauttaminen: tuo .ics-tiedosto Proton Calendariin (Asetukset → Tuo) ja .vcf-tiedosto Proton Contactsiin. Salatut varmuuskopiot voi myös avata tietokoneella komennolla: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Varmuuskopioitu %1$s, %2$s ja %3$s.</string>
-    <string name="backup_result_partial">Varmuuskopioitu %1$s, %2$s ja %3$s, mutta joitakin kohteita ei voitu lukea (lukitut avaimet tai verkkovirhe), joten varmuuskopio voi olla puutteellinen. Tarkista synkronointilokit ja yritä sitten uudelleen.</string>
+    <string name="backup_result_partial">%1$s Tämä varmuuskopio ei ole täydellinen. Protoniin ei saatu koko ajan yhteyttä, tai jotain ei voitu lukea. Yhtään täydellistä varmuuskopiota ei poistettu sen takia. Yritä uudelleen.</string>
+    <string name="backup_result_partial_missing">%1$s Puuttuu tästä varmuuskopiosta: %2$s. Protoniin ei saatu koko ajan yhteyttä, tai jotain ei voitu lukea. Yhtään täydellistä varmuuskopiota ei poistettu sen takia. Yritä uudelleen.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalenteri</item>
         <item quantity="other">%d kalenteria</item>
@@ -511,7 +516,7 @@
     <string name="backup_result_failed_because">Varmuuskopiointi epäonnistui. %1$s</string>
     <string name="backup_failure_no_accounts">Proton-tiliä ei ole yhdistetty.</string>
     <string name="backup_failure_nothing_selected">Kalentereita tai yhteystietoja ei ole valittu.</string>
-    <string name="backup_failure_nothing_read">Protonista ei voitu lukea mitään. Tarkista synkronointilokit ja yritä sitten uudelleen.</string>
+    <string name="backup_failure_nothing_read">Protonista ei voitu lukea mitään. Yritä uudelleen.</string>
     <string name="backup_failure_nothing_found">Varmuuskopioitavaa ei ollut.</string>
     <string name="backup_failure_nothing_saved">Kalentereita tai yhteystietoja ei tallennettu.</string>
     <string name="backup_failure_no_passphrase">Salaus on käytössä, mutta salasanaa ei ole asetettu.</string>
@@ -537,7 +542,7 @@
     <string name="backup_reminder_optout_body">Haluatko varmasti olla määrittämättä varmuuskopioita? Et säilytä omia kopioita kalentereistasi ja yhteystiedoistasi, emmekä muistuta sinua tästä enää!</string>
     <string name="backup_reminder_optout_confirm">Kyllä, lopeta muis\u00ADtut\u00ADta\u00ADmi\u00ADnen</string>
     <string name="backup_reminder_optout_cancel">Ei, muistuta minua jatkossakin</string>
-    <string name="backup_notif_incomplete_title">Varmuuskopio voi olla puutteellinen</string>
+    <string name="backup_notif_incomplete_title">Varmuuskopio ei ole täydellinen</string>
     <string name="remote_deletion_title">Kohteita poistettu Protonista</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d yhteystieto ei ole enää Protonissa (%2$s). Tietojesi suojaamiseksi sitä EI vielä poistettu tästä puhelimesta. Poistetaanko se myös täältä vai säilytetäänkö puhelimessa?</item>
@@ -862,6 +867,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Mitään ei ole vielä kopioitu tähän puhelimeen</string>
     <string name="sfp_hero_sync_off">Synk\u00ADro\u00ADnoin\u00ADti on pois päältä</string>
     <string name="sfp_hero_subtitle_sync_off">Synkronointi pysyy pois päältä, kunnes tilaus on aktiivinen. Katso yllä oleva kohta Tilaus.</string>
+    <string name="sfp_hero_no_permission">Käyt\u00ADtö\u00ADoi\u00ADkeus puuttuu</string>
+    <string name="sfp_hero_subtitle_no_permission">Ei synkronoida: %1$s. Sovellus tarvitsee luvan.</string>
+    <string name="btn_allow_access">Salli</string>
+    <string name="error_no_permission">Sovelluksella ei ole pääsyä näihin tietoihin. Avaa sovellus ja salli pääsy.</string>
+    <string name="error_calendar_key">Kalenteria ei synkronoitu, koska sen salausavainta ei voitu vahvistaa sinun avaimeksesi. Tarkista tämän puhelimen päivämäärä ja kellonaika. Jos ne ovat oikein, tarkista, avautuuko kalenteri Proton Calendarissa verkossa. Jos avautuu, lähetä raportti kehittäjälle.</string>
+    <string name="error_address_key">Kalenterin muutokset jäävät tähän puhelimeen, koska sovellus ei voi käyttää erään tämän tilin sähköpostiosoitteen salausavainta. Luo osoitteelle uusi avain Proton-tilisi asetuksissa verkossa.</string>
 
     <string name="toast_resync_skipped">Ei mitään synkronoitavaa: kohteen %1$s synkronointi on pois käytöstä</string>
 

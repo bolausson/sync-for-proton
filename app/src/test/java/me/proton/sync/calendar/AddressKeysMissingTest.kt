@@ -190,7 +190,11 @@ class AddressKeysMissingTest {
         assertTrue(squash(code(body(adapter, "private fun stampsUnchangedReset("))).contains("decryptAndParseVEvent("))
         assertEquals(2, count(text, "stampsUnchangedReset("))
         assertTrue(squash(code(body(adapter, "private suspend fun applyFetchedEvents("))).contains("stampsUnchangedReset("))
-        assertEquals(3, count(text, "applyFetchedEvents("))
+        // Since 2.2.12 also from bringMissingEdits, which uploadDeletedRow alone calls, with the calendar's upload context: there is
+        // none where no key of the calendar was unlocked (prepareCalendarUploadContext).
+        assertEquals(4, count(text, "applyFetchedEvents("))
+        assertTrue(squash(code(body(adapter, "private suspend fun bringMissingEdits("))).contains("applyFetchedEvents( account, provider, uploadContext.calInfo,"))
+        assertEquals(2, count(text, "bringMissingEdits("))
         assertTrue(squash(code(body(adapter, "private suspend fun syncCalendarEvents("))).contains("applyFetchedEvents("))
         assertTrue(squash(code(body(adapter, "private suspend fun repairPendingOnSkip("))).contains("applyFetchedEvents("))
         // The definition and the one call (applyRepairPendingOnSkip's name is not counted: a letter comes before it there).
@@ -216,7 +220,7 @@ class AddressKeysMissingTest {
         assertEquals(builder, 1, count(builder, "calendarDecryptor.decryptEvent("))
         // The exporter hands it KeyManager's answer, and a skipped calendar makes the run incomplete.
         val exporter = squash(code(source("main/java/me/proton/sync/backup/BackupDataExporter.kt")))
-        assertTrue(exporter, exporter.contains("CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails)"))
+        assertTrue(exporter, exporter.contains("CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails, keyManager::calendarKeyRefused, SyncUtils::keysIncomplete, patience)"))
         assertTrue(exporter, exporter.contains("calResult.skippedCalendars > 0"))
     }
 

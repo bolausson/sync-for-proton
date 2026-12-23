@@ -123,9 +123,9 @@ class KeyRingSignOutTest {
         val order = listOf(
             "goKeyRings.remove(accountName)?.close()",
             "synchronized(goUserRings) { goUserRings.remove(accountName)?.close() goUserRingKeys.remove(accountName) }",
-            "synchronized(goCardCheckRings) { goCardCheckRings.remove(accountName)?.close() val others = otherAccountNames(accountName) " +
+            "synchronized(goCardCheckRings) { goCardCheckRings.remove(accountName)?.close() goKeysWithNewUserId.remove(accountName) val others = otherAccountNames(accountName) " +
                 "goCardCheckKeysAdded.removeAll { $own.MARK, others) } }",
-            "synchronized(goAddressRings) { val others = otherAccountNames(accountName) goAddressEmails.remove(accountName)",
+            "synchronized(goAddressRings) { val others = otherAccountNames(accountName) goAddressEmails.remove(accountName) goDecryptOnlyAddressKeys.remove(accountName)",
             "synchronized(goCalendarRings) { val others = otherAccountNames(accountName)",
             "val others = otherAccountNames(accountName) goRingKeysAdded.removeAll { $own.MARK, others) }",
         ).map { part -> clear.indexOf(part).also { assertTrue("$part in $clear", it >= 0) } }
@@ -136,7 +136,7 @@ class KeyRingSignOutTest {
         // And clearAll drops the card check rings too.
         val all = body("fun clearAll() {")
         assertTrue(all, all.contains("goCardCheckRings.values.forEach { it.close() }"))
-        assertTrue(all, all.contains("goCardCheckRings.clear(); goCardCheckKeysAdded.clear()"))
+        assertTrue(all, all.contains("goCardCheckRings.clear(); goCardCheckKeysAdded.clear() goKeysWithNewUserId.clear(); addressKeysNotSigned.clear(); goDecryptOnlyAddressKeys.clear()"))
         assertFalse(all, all.contains("synchronized("))
     }
 
@@ -258,10 +258,15 @@ class KeyRingSignOutTest {
             "goAddressSigningRingsByKey.keys.filter" to "ADDRESS_KEY", "goAddressEncryptionRings.keys.filter" to "ADDRESS",
             "goAddressSigningRingsAdded.removeAll" to "ADDRESS_KEY", "goCalendarRings.keys.filter" to "CALENDAR",
             "goRingKeysAdded.removeAll" to "MARK",
+            // 2.2.12 (B-028)
+            "goAddressKeyParts.keys.removeAll" to "ADDRESS_KEY", "refusedCalendarKeys.keys.removeAll" to "CALENDAR", "readingCalendarKeys.keys.removeAll" to "MARK",
         )) {
             assertTrue("$map by $shape", clear.contains("$map { AccountKeyNames.owns(it, accountName, AccountKeyNames.Shape.$shape, others) }"))
         }
         assertTrue(clear, clear.contains("calendarKeySelection.clearAccount(accountName, others)"))
+        assertTrue(clear, clear.contains("goUnusableAddresses.remove(accountName)"))
+        val all = body("fun clearAll(")
+        for (map in listOf("goAddressKeyParts", "goUnusableAddresses", "refusedCalendarKeys", "readingCalendarKeys")) assertTrue(map, all.contains("$map.clear()"))
         assertEquals(clear, 4, Regex(Regex.escape("val others = otherAccountNames(accountName)")).findAll(clear).count())
         assertTrue(body("private fun otherAccountNames(").contains("Set<String> = accountNames() - accountName"))
         // The calendar passphrase check takes the account's own address keys only.

@@ -145,21 +145,43 @@ object SafBackupStorage {
         return allOk
     }
 
+    /** What the name of a run ends in that could not read everything (2.2.12), before a file's extension. */
+    const val INCOMPLETE_SUFFIX = "-incomplete"
+
     /**
-     * Delete backup runs beyond [keep], oldest first. A "run" is either a timestamped
-     * subfolder (unencrypted) or a `proton-backup-*.gpg` file (encrypted) — both carry
-     * [RUN_PREFIX] and sort chronologically by name.
+     * Which of the runs [names] go when [keep] are to stay, after a [complete] run or an incomplete one ([INCOMPLETE_SUFFIX]): the last [keep] of either
+     * kind stay, and beside them the last [keep] complete ones, after an incomplete run every complete one. So an incomplete run deletes no complete one
+     * (2.2.12): a cause that stayed, the same event that cannot be read every week, had pushed the complete ones out one by one. And whoever has only
+     * incomplete ones for weeks still has as many to go back to as they chose. Runs of 2.2.11 and older carry no mark and count as complete.
      */
-    fun pruneOldRuns(context: Context, keep: Int) {
+    internal fun toPrune(names: List<String>, keep: Int, complete: Boolean): List<String> {
+        val runs = names.filter { it.startsWith(RUN_PREFIX) }.sorted()
+        val whole = runs.filterNot { it.substringBefore('.').contains(INCOMPLETE_SUFFIX) }
+        val stay = (runs.takeLast(keep) + if (complete) whole.takeLast(keep) else whole).toSet()
+        return runs.filterNot { it in stay }
+    }
+
+    /** Delete the backup runs [toPrune] names: timestamped subfolders (unencrypted) and `proton-backup-*.gpg` files (encrypted). */
+    fun pruneOldRuns(context: Context, keep: Int, complete: Boolean) {
         val root = rootDir(context) ?: return
-        val runs = root.listFiles()
-            .filter { it.name?.startsWith(RUN_PREFIX) == true }
-            .sortedBy { it.name }
-        val excess = runs.size - keep
-        if (excess > 0) {
-            runs.take(excess).forEach { old ->
-                if (old.delete()) SyncLog.i(TAG, "Pruned old backup ${old.name}")
-            }
+        val files = root.listFiles().toList()
+        val old = toPrune(files.mapNotNull { it.name }, keep, complete).toSet()
+        for (run in files) {
+            val name = run.name // read before the deletion: a deleted one has none
+            if (name in old && run.delete()) SyncLog.i(TAG, "Pruned old backup $name")
         }
+    }
+
+    /** [name], a run's file or folder, as an incomplete one is named: the mark before a file's extension. Null when it carries the mark. */
+    internal fun incompleteName(name: String): String? =
+        if (name.substringBefore('.').contains(INCOMPLETE_SUFFIX)) null
+        else name.substringBefore('.') + INCOMPLETE_SUFFIX + name.removePrefix(name.substringBefore('.'))
+
+    /** Names the run [runName] incomplete: the app ended while it was written, so half of it may be all there is. Nothing is deleted. */
+    fun markIncomplete(context: Context, runName: String) {
+        val run = rootDir(context)?.listFiles()?.firstOrNull { it.name?.substringBefore('.') == runName } ?: return
+        val marked = incompleteName(run.name ?: return) ?: return
+        val done = try { run.renameTo(marked) } catch (e: Exception) { false }
+        SyncLog.i(TAG, "The app ended while $runName was written; ${if (done) "it is named incomplete now" else "it could not be renamed"}")
     }
 }

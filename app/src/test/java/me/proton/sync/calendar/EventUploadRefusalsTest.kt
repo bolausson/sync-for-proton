@@ -405,7 +405,7 @@ class EventUploadRefusalsTest {
     fun `the run's failures on the phone are collected while it uploads and counted before the notice is settled`() {
         val upload = squash(code(body("private suspend fun uploadDirtyRows(")))
         val armed = upload.indexOf("localUploadFailures[account.name] = EventUploadRefusals.LocalFailures()")
-        assertTrue(upload, armed > upload.indexOf("val calendarContexts = prepareUploadContexts(") && armed < upload.indexOf("coroutineScope { rows.map { row ->"))
+        assertTrue(upload, armed > upload.indexOf("val calendarContexts = prepareUploadContexts(") && armed < upload.indexOf("coroutineScope { batch.map { row ->"))
         val settled = upload.indexOf("settleLocalUploadFailures(account, syncResult)")
         assertTrue(upload, settled > upload.indexOf("}.awaitAll() }") && settled < upload.indexOf("settleEventUploadRefusals(account.name, provider, dirtyRows)"))
         val local = squash(code(body("private fun reportLocalUploadFailure(")))

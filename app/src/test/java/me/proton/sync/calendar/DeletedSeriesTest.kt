@@ -22,6 +22,8 @@ class DeletedSeriesTest {
     private companion object {
         const val ADAPTER = "src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"
         const val SERIES = "proton-series"
+        const val CALENDAR = "proton-calendar"
+        const val UID = "made-up@example.test"
     }
 
     private val adapter: String by lazy { File(ADAPTER).readText().replace("\r\n", "\n") }
@@ -66,6 +68,21 @@ class DeletedSeriesTest {
         /** The edited occurrences only the organiser has (Proton's IsPersonalSingleEdit). */
         var organizersOwn: Set<String> = emptySet()
 
+        /** Proton's list of the series' UID, null when it cannot be read ([outside] in a Custom range: not on the phone). */
+        var listed: () -> List<CalendarEventDetail>? = { emptyList() }
+
+        /** Events of Proton's that are not on the phone. */
+        fun outside(vararg ids: String) { proton += ids }
+
+        /** CalendarSyncAdapter.bringMissingEdits: what is missing comes down as clean rows of the series. */
+        private fun bringMissing(id: Long, event: String) {
+            for (edit in DeletedSeries.missingEdits(event, CALENDAR, listed(), { it.addressId }) { it.id in mapped.values }) {
+                val rowId = 100L + phone.size
+                phone[rowId] = Row(rowId, edit.id, series = id)
+                mapped[rowId] = edit.id
+            }
+        }
+
         /** AOSP's deleteEventInternal for a calendar app: a synced row marked, its never-synced exceptions dropped, the others left. */
         fun appDeletes(id: Long) {
             val row = phone.getValue(id)
@@ -98,6 +115,7 @@ class DeletedSeriesTest {
         private fun delete(id: Long) {
             val event = mapped[id] ?: run { phone.remove(id); return }
             val series = phone.getValue(id).series
+            if (series == null) bringMissing(id, event)
             // Its date is excluded in a series that lives, as where the calendar app that deletes an edit's row leaves it so.
             val occurrence = CancelledSingleEdits.occurrenceOf(seriesLive = phone[series]?.deleted == false, inColumn = true) { null }
             val quiet = series != null && DeletedSeries.tellsNobody(occurrence) { event in organizersOwn }
@@ -299,6 +317,85 @@ class DeletedSeriesTest {
         )) assertFalse(other, body(other).contains("editsGoingWith(") || body(other).contains("DeletedSeries"))
     }
 
+    // ---- Outside the phone's date range (2.2.12) ---------------------------------------------------------------------------
+
+    /** An event as Proton lists it; its RECURRENCE-ID ([occurrence]) in AddressID, which these tests read it from. */
+    private fun listed(id: String, occurrence: String? = null, uid: String = UID, organizer: Int = 1, calendar: String = CALENDAR): CalendarEventDetail =
+        Gson().let { it.fromJson(it.toJson(mapOf("ID" to id, "CalendarID" to calendar, "UID" to uid, "IsOrganizer" to organizer, "AddressID" to occurrence)), CalendarEventDetail::class.java) }
+
+    @Test
+    fun `an edited occurrence outside the phone's date range goes with its series, and its guests are told`() {
+        val world = weekly()
+        world.outside("next year")
+        world.listed = { listOf(listed(SERIES), listed("moved", "20261201"), listed("renamed", "20261208"), listed("next year", "20271207")) }
+        // The series' deletion does not get there: nothing else goes, and the next sync does it all.
+        world.unreachable = setOf(SERIES)
+        world.appDeletes(1)
+        assertEquals(emptyList<String>(), world.upload())
+        assertEquals(setOf(SERIES, "moved", "renamed", "next year", "another event"), world.proton)
+        world.unreachable = emptySet()
+        assertEquals(listOf("cancel $SERIES", "cancel moved", "cancel renamed", "cancel next year"), world.upload())
+        assertEquals(setOf("another event"), world.proton)
+        assertEquals(setOf(9L), world.phone.keys)
+        // Its own deletion fails: it is tried again.
+        val later = weekly()
+        later.outside("next year")
+        later.listed = world.listed
+        later.unreachable = setOf("next year")
+        later.appDeletes(1)
+        later.upload()
+        assertTrue("next year" in later.proton)
+        later.unreachable = emptySet()
+        assertEquals(listOf("cancel next year"), later.upload())
+        assertEquals(setOf("another event"), later.proton)
+    }
+
+    @Test
+    fun `an occurrence outside the date range stays where the list cannot be read`() {
+        val world = weekly()
+        world.outside("next year")
+        world.listed = { null }
+        world.appDeletes(1)
+        assertEquals(listOf("cancel $SERIES", "cancel moved", "cancel renamed"), world.upload())
+        assertEquals(setOf("next year", "another event"), world.proton)
+    }
+
+    @Test
+    fun `only this series' own occurrences are taken from Proton's list, and only where it is certain`() {
+        fun missing(vararg events: CalendarEventDetail, known: Set<String> = emptySet()) =
+            DeletedSeries.missingEdits(SERIES, CALENDAR, events.toList(), { it.addressId }) { it.id in known }.map { it.id }
+        val series = listed(SERIES)
+        val edit = listed("edit", "20271207")
+        assertEquals(listOf("edit"), missing(series, edit))
+        assertEquals(emptyList<String>(), missing(series, edit, known = setOf("edit")))
+        // Another event of the UID without a RECURRENCE-ID: another series', or one whose text does not say.
+        assertEquals(emptyList<String>(), missing(series, edit, listed("another series")))
+        // The series is not in the list, or somebody else organises it or the edit.
+        assertEquals(emptyList<String>(), missing(edit))
+        assertEquals(emptyList<String>(), missing(listed("another series"), edit))
+        assertEquals(emptyList<String>(), missing(listed(SERIES, organizer = 0), edit))
+        assertEquals(emptyList<String>(), missing(series, listed("edit", "20271207", organizer = 0)))
+        // Another calendar, another UID.
+        assertEquals(emptyList<String>(), missing(series, listed("edit", "20271207", calendar = "another"), listed("other", "20271207", uid = "other@example.test")))
+    }
+
+    @Test
+    fun `the missing occurrences come down before the series' deletion goes`() {
+        val send = body("private suspend fun uploadDeletedRow(")
+        val brought = send.indexOf("bringMissingEdits(account, provider, row, mapping, uploadContext, suppressAttendeeEmails, syncResult)")
+        assertTrue(send, brought in 0 until send.indexOf("apiClient.syncCalendarEvents("))
+        val bring = body("private suspend fun bringMissingEdits(")
+        assertTrue(bring, bring.contains("if (quiet || series.cachedIsOrganizer != 1 || isSingleEdit(row, series)) return"))
+        assertTrue(bring, bring.contains("SyncPreferences.DEFAULT_SYNC_MODE) != SyncPreferences.SYNC_MODE_CUSTOM) return") && bring.contains("if (uploadContext.settingsRead.known && prefs.getString("))
+        // Also where only the calendar's settings could not be read: a date with the default reminders was left behind (full review).
+        assertTrue(bring, bring.contains("settingsRead = uploadContext.settingsRead.takeIf { it.known } ?: CalendarSettingsRead(CalendarSettingsData()),"))
+        // Should it stay after all, Proton refusing the deletion, a later download gives it its default reminder.
+        assertTrue(bring, bring.contains("if (!uploadContext.settingsRead.known) for (edit in edits) calendarEventSyncDao.setModifyTime(account.name, edit.id, -maxOf(edit.modifyTime, 1L))"))
+        // Nothing of an incomplete list.
+        val list = body("private fun eventsOfSeries(")
+        assertTrue(list, list.contains("if (!response.isSuccessful || received == null) {") && list.contains("return DeletedSeries.Listed(null, response.code(),"))
+    }
+
     @Test
     fun `each edit's row is deleted as a calendar app deletes one, and sent at once`() {
         val mark = body("private fun markEditsDeleted(")
@@ -355,5 +452,51 @@ class DeletedSeriesTest {
         assertTrue(body("private fun deletedRowMapping(").contains(
             "(mapping.cachedIsOrganizer == null && editsGoingWith(account, provider, row.androidEventId, mapping, organizer = 1).isNotEmpty())"
         ))
+    }
+
+    @Test
+    fun `a changed date that is over tells nobody when its series goes`() {
+        // 51 emails for each guest of an old weekly series with 50 changed dates, 44 of them past (review of 2.2.12).
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(adapter.contains("isOrganizersOwnEdit(account, provider, row, mapping) || isPastEditOfGoneSeries(provider, row, mapping)"))
+        val rule = adapter.substringAfter("private fun isPastEditOfGoneSeries(").substringBefore("/**")
+        // Only one whose series is gone: one deleted by itself is told by its own rule.
+        assertTrue(rule, rule.contains("isSingleEdit(row, mapping) && deletedEditOccurrence(provider, row.androidEventId) == CancelledSingleEdits.Occurrence.UNKNOWN && DeletedEventTimes.over( mapping.cachedDtStartLine, mapping.cachedDtEndLine, mapping.cachedTimes,"))
+        val zone = java.time.ZoneId.of("Europe/Berlin"); val now = 1_800_000_000_000L; val hour = 3_600_000L
+        fun row(start: Long) = List<String?>(EventConflictGuard.SHARED_COLUMNS.size) { null }.toMutableList().also {
+            it[EventConflictGuard.COLUMN_DTSTART] = start.toString(); it[EventConflictGuard.COLUMN_DTEND] = (start + hour).toString()
+        }
+        fun line(start: Long) = "DTSTART;TZID=Europe/Berlin:" + java.time.Instant.ofEpochMilli(start).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+        fun lineEnd(start: Long) = line(start + hour).replace("DTSTART", "DTEND")
+        fun over(guests: Long?, phone: Long?) = DeletedEventTimes.over(guests?.let(::line), guests?.let(::lineEnd), null, phone?.let(::row), now, zone)
+        for (phone in listOf(now - 48 * hour, now + 48 * hour, null)) {
+            // By the guests' times, wherever the phone has it: moved to this morning just before, it is still to come for them.
+            assertTrue("$phone", over(now - 48 * hour, phone))
+            assertFalse("$phone", over(now + 48 * hour, phone))
+            assertFalse("still running, $phone", over(now - hour / 2, phone))
+        }
+        // Without them by the row's own, and without any it is over: no email on a guess.
+        assertTrue(over(null, now - 48 * hour)); assertFalse(over(null, now + 48 * hour)); assertTrue(over(null, null))
+        // All day: today still goes.
+        fun day(at: Long) = "DTSTART;VALUE=DATE:" + java.time.Instant.ofEpochMilli(at).atZone(zone).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE).take(8)
+        assertFalse(DeletedEventTimes.over(day(now), null, null, row(now - 48 * hour), now, zone))
+        assertTrue(DeletedEventTimes.over(day(now - 48 * hour), null, null, row(now + 48 * hour), now, zone))
+    }
+
+    @Test
+    fun `the series waits where the list of its changed dates failed for a passing reason, but not for ever`() {
+        val prefs = me.proton.sync.contacts.FakePrefs()
+        fun listed(http: Int, code: Int? = null) = DeletedSeries.Listed(null, http, code)
+        assertFalse(DeletedSeries.Listed(emptyList()).waits(prefs, "a"))
+        // Proton refuses the list: the deletion goes, as through 2.2.11.
+        assertFalse(listed(422, 2501).waits(prefs, "a"))
+        // The connection, the session or its server: twice it waits, then it goes, whichever of them it was; and the count starts again.
+        assertEquals(listOf(true, true, false, true), listOf(503, 429, 401, 503).map { listed(it).waits(prefs, "b") })
+        // One read in between starts it again too.
+        DeletedSeries.Listed(emptyList()).waits(prefs, "b")
+        assertEquals(listOf(true, true, false), List(3) { DeletedSeries.waitsOnceMore(prefs, "b") })
+        assertTrue(prefs.all.isEmpty())
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(adapter.contains("if (!bringMissingEdits(account, provider, row, mapping, uploadContext, suppressAttendeeEmails, syncResult)) return"))
     }
 }

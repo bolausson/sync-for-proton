@@ -24,6 +24,10 @@
     <string name="btn_unlock">Felold\u00e1s</string>
     <string name="error_mailbox_password_empty">Adja meg a postafi\u00f3k-jelszav\u00e1t.</string>
     <string name="error_mailbox_password_wrong">A megadott postafi\u00f3k-jelsz\u00f3 nem oldotta fel a kulcsait. Pr\u00f3b\u00e1lja \u00fajra.</string>
+    <string name="dialog_title_store_password">Elmenti a jelszavát?</string>
+    <string name="dialog_message_store_password">Ez a Proton-fiók nagyon régi, és a kulcsának nincs „sója”. Ezért a Proton ezt a kulcsot közvetlenül az imént megadott jelszóval zárja le. A szinkronizáláshoz az alkalmazásnak el kellene mentenie ezt a jelszót ezen a telefonon, az Android Keystore segítségével titkosítva. Más fiókoknál soha nem menti el a jelszót.\n\nEz elkerülhető: módosítsa ezt a jelszót a Proton-fiókja beállításaiban a weben, majd jelentkezzen be itt újra. A kulcsának akkor már lesz sója. Ha két jelszót használ a Protonnál, a másodikat módosítsa.\n\nHa megszakítja, semmi sem lesz elmentve, és ez a fiók nem szinkronizálódik.</string>
+    <string name="btn_store_password">Mentés és belépés</string>
+    <string name="error_store_password_unsafe">Az alkalmazás nem tudja biztonságosan elmenteni a jelszavát, mert az Android biztonságos tárolója nem válaszol. Indítsa újra a telefont, és jelentkezzen be újra, vagy módosítsa a jelszót a Proton-fiókja beállításaiban a weben.</string>
     <string name="error_unlock_failed">Nem siker\u00fclt feloldani a Proton adatait. K\u00e9rj\u00fck, jelentkezzen be \u00fajra.</string>
     <string name="error_pqc_keys_unsupported">Ennek a fióknak van egy titkosítási kulcsa, amelyet ez az alkalmazás nem tud olvasni. A jelszava helyes, ezért az újbóli bejelentkezés nem segít. Ellenőrizze, van-e frissítés az alkalmazáshoz, vagy küldjön jelentést az alkalmazás beállításaiból.</string>
     <string name="error_fido2_not_supported">A fi\u00f3kja hardveres biztons\u00e1gi kulcsot (FIDO2) haszn\u00e1l. A Sync for Proton jelenleg csak hiteles\u00edt\u0151 alkalmaz\u00e1s k\u00f3djait (TOTP) t\u00e1mogatja. K\u00e9rj\u00fck, adjon hozz\u00e1 egy TOTP k\u00f3dot tartal\u00e9kk\u00e9nt a Proton webes be\u00e1ll\u00edt\u00e1saiban, majd jelentkezzen be itt.</string>
@@ -472,7 +476,8 @@
     <string name="backup_decrypt_failed">Ezt a fájlt nem sikerült visszafejteni.</string>
     <string name="backup_restore_hint">A visszaállításhoz: importáljon egy .ics fájlt a Proton Naptárba (Beállítások → Importálás), egy .vcf fájlt pedig a Proton Névjegyekbe. A titkosított mentések számítógépen is megnyithatók ezzel: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">%1$s, %2$s és %3$s mentve.</string>
-    <string name="backup_result_partial">%1$s, %2$s és %3$s mentve, de néhány elemet nem sikerült beolvasni (zárolt kulcsok vagy hálózati hiba), ezért a mentés hiányos lehet. Ellenőrizze a szinkronizálási naplókat, majd próbálja újra.</string>
+    <string name="backup_result_partial">%1$s Ez a biztonsági mentés nem teljes. A Proton nem volt végig elérhető, vagy valamit nem sikerült beolvasni. Emiatt egyetlen teljes mentés sem lett törölve. Próbálja újra.</string>
+    <string name="backup_result_partial_missing">%1$s Ebből a mentésből hiányzik: %2$s. A Proton nem volt végig elérhető, vagy valamit nem sikerült beolvasni. Emiatt egyetlen teljes mentés sem lett törölve. Próbálja újra.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d naptár</item>
         <item quantity="other">%d naptár</item>
@@ -490,7 +495,7 @@
     <string name="backup_result_failed_because">A mentés sikertelen. %1$s</string>
     <string name="backup_failure_no_accounts">Nincs csatlakoztatott Proton fiók.</string>
     <string name="backup_failure_nothing_selected">Sem a naptárak, sem a névjegyek nincsenek kiválasztva.</string>
-    <string name="backup_failure_nothing_read">A Protonból semmit sem sikerült beolvasni. Ellenőrizze a szinkronizálási naplókat, majd próbálja újra.</string>
+    <string name="backup_failure_nothing_read">A Protonból semmit sem sikerült beolvasni. Próbálja újra.</string>
     <string name="backup_failure_nothing_found">Nem volt mit menteni.</string>
     <string name="backup_failure_nothing_saved">Egyetlen naptár vagy névjegy sem lett mentve.</string>
     <string name="backup_failure_no_passphrase">A titkosítás be van kapcsolva, de nincs jelszó beállítva.</string>
@@ -516,7 +521,7 @@
     <string name="backup_reminder_optout_body">Biztos benne, hogy nem szeretne mentéseket beállítani? Nem fog saját másolatokat tartani a naptárairól és névjegyeiről, és többé nem emlékeztetjük erre!</string>
     <string name="backup_reminder_optout_confirm">Igen, ne emlékeztessen többé</string>
     <string name="backup_reminder_optout_cancel">Nem, emlékeztessen továbbra is</string>
-    <string name="backup_notif_incomplete_title">A mentés hiányos lehet</string>
+    <string name="backup_notif_incomplete_title">A biztonsági mentés nem teljes</string>
     <string name="remote_deletion_title">Elemek eltávolítva a Protonból</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d névjegy már nincs a Protonban (%2$s). Adatai védelme érdekében még NEM törlődött erről a telefonról. Töröljük itt is, vagy maradjon a telefonon?</item>
@@ -841,6 +846,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Még semmi sem másolódott át erre a telefonra</string>
     <string name="sfp_hero_sync_off">A szinkronizálás ki van kapcsolva</string>
     <string name="sfp_hero_subtitle_sync_off">A szinkronizálás kikapcsolva marad, amíg nincs aktív előfizetés. Lásd fent az Előfizetés részt.</string>
+    <string name="sfp_hero_no_permission">Hiányzó engedély</string>
+    <string name="sfp_hero_subtitle_no_permission">Nem szinkronizálódik: %1$s. Az alkalmazásnak engedélyre van szüksége.</string>
+    <string name="btn_allow_access">Engedélyezés</string>
+    <string name="error_no_permission">Az alkalmazás nem fér hozzá ezekhez az adatokhoz. Az engedélyezéshez nyissa meg az alkalmazást.</string>
+    <string name="error_calendar_key">Egy naptár nem lett szinkronizálva, mert nem sikerült megerősíteni, hogy a titkosítási kulcsa az Öné. Ellenőrizze a telefon dátumát és idejét. Ha helyesek, ellenőrizze, hogy a naptár megnyílik-e a Proton Calendarban a weben. Ha igen, küldjön jelentést a fejlesztőnek.</string>
+    <string name="error_address_key">Egy naptár módosításai ezen a telefonon maradnak, mert az alkalmazás nem tudja használni a fiók egyik e-mail-címének titkosítási kulcsát. Hozzon létre új kulcsot ehhez a címhez a Proton-fiókja beállításaiban a weben.</string>
 
     <string name="toast_resync_skipped">Nincs mit szinkronizálni: a(z) %1$s szinkronizálása ki van kapcsolva</string>
 

@@ -43,6 +43,8 @@ class LocalContactView(
     private val modifyTime: Long?,
     private val groups: List<String>,
     private val fields: Map<RuleField, List<String>>,
+    /** Each company with its departments as one text ([alsoAs]). */
+    private val companies: List<String> = emptyList(),
 ) : ContactView {
 
     /** What the user sees in the removal list. Falls back through email and id, never blank. */
@@ -78,6 +80,8 @@ class LocalContactView(
         RuleField.OTHER_CONTENT -> null
         else -> fields[field].orEmpty()
     }
+
+    override fun alsoAs(field: RuleField): List<String> = if (field == RuleField.ORGANIZATION) companies else emptyList()
 
     override fun number(field: RuleField): Long? = when (field) {
         RuleField.GROUP_COUNT -> groups.size.toLong()
@@ -199,7 +203,8 @@ object ContactFilterPreview {
 
         val fields = HashMap<Long, MutableMap<RuleField, MutableList<String>>>()
         val groups = HashMap<Long, MutableList<String>>()
-        readDataRows(context, accountName, readGroupTitles(context, accountName), fields, groups)
+        val companies = HashMap<Long, MutableList<String>>()
+        readDataRows(context, accountName, readGroupTitles(context, accountName), fields, groups, companies)
 
         // Only contacts that exist on Proton. The download loop iterates Proton's list, so it can
         // never exclude or remove a row that is not on it; a contact created here and not yet
@@ -213,6 +218,7 @@ object ContactFilterPreview {
                 modifyTime = modifyByRawId[rawId],
                 groups = groups[rawId].orEmpty(),
                 fields = fields[rawId].orEmpty().mapValues { it.value.toList() },
+                companies = companies[rawId].orEmpty().toList(),
             )
         }
     }
@@ -251,6 +257,7 @@ object ContactFilterPreview {
         groupTitles: Map<Long, String>,
         into: MutableMap<Long, MutableMap<RuleField, MutableList<String>>>,
         groups: MutableMap<Long, MutableList<String>>,
+        companies: MutableMap<Long, MutableList<String>>,
     ) {
         val projection = arrayOf(
             ContactsContract.Data.RAW_CONTACT_ID,
@@ -318,8 +325,9 @@ object ContactFilterPreview {
                         // COMPANY and joins the rest into DEPARTMENT, and the upload reads both
                         // back, so reading only COMPANY here would make "organisation contains
                         // Research" report nothing and then take those contacts off the phone.
-                        put(RuleField.ORGANIZATION, c.getString(D1))
-                        put(RuleField.ORGANIZATION, c.getString(D5))
+                        // The departments as the mapper joined them; the same values as the card gives.
+                        for (value in listOf(c.getString(D1)) + c.getString(D5).orEmpty().split(';')) put(RuleField.ORGANIZATION, value)
+                        me.proton.sync.contacts.WebOrganization.asOneText(c.getString(D1), c.getString(D5))?.let { companies.getOrPut(rawId) { mutableListOf() }.add(it) }
                         put(RuleField.TITLE, c.getString(D4))
                         put(RuleField.ROLE, c.getString(D6))
                     }

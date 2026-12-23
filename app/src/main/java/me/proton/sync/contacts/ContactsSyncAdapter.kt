@@ -460,6 +460,15 @@ class ContactsSyncAdapter(
         )
     }
 
+    /** Android could not open the contacts for this sync: no permission. */
+    override fun onSecurityException(account: Account, extras: Bundle, authority: String, syncResult: SyncResult) =
+        me.proton.sync.SyncPermissions.endsRun(
+            context, account,
+            // Caught: thrown here it would end the app.
+            try { AccountManager.get(context).getUserData(account, SyncConstants.EXTRA_PARENT_ACCOUNT_NAME) } catch (e: SecurityException) { null } ?: account.name,
+            authority, me.proton.sync.SyncPermissions.CONTACTS, extras, syncResult, TAG
+        )
+
     override fun onPerformSync(
         account: Account,
         extras: Bundle,
@@ -816,6 +825,7 @@ class ContactsSyncAdapter(
         SyncLog.i(TAG, "Contacts to fetch: ${toFetch.size}, unchanged: $skipped, conflicts: $conflicts")
 
         val fetched = fetchContactDetails(parentAccountName, toFetch)
+        settleUnreadContacts(parentAccountName, toFetch, existingMappings)
 
         // The contacts the name mode has reached in this pass, or never will (B-113), and those this pass wrote (B-092).
         val nameLayoutSettled = HashSet<String>()
@@ -1226,11 +1236,13 @@ class ContactsSyncAdapter(
         val gType = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS
         val toDelete = contactsToRemove(parentAccountName, serverContactIds, existingMappings)
         val confirmed = me.proton.sync.RemoteDeletionGuard.confirmedIds(context, gType, parentAccountName)
+        // Of the contacts on the phone: one that is not on it (a rule keeps it off, or its row vanished) made a large deletion look small.
+        val onPhone = existingMappings.values.count { it.androidRawContactId != null }
         val plan = me.proton.sync.RemoteDeletionGuard.planRemovals(
             toDelete.keys, confirmed, me.proton.sync.RemoteDeletionGuard.pendingIds(context, gType, parentAccountName),
-            serverContactIds.size, existingMappings.size
+            serverContactIds.size, onPhone
         )
-        settleServerDeletionQuestion(parentAccountName, plan.hold, existingMappings.size, serverContactIds, confirmed, toDelete.size)
+        settleServerDeletionQuestion(parentAccountName, plan.hold, onPhone, serverContactIds, confirmed, toDelete.size)
         val failed = HashSet<String>()
         for ((protonId, mapping) in toDelete) {
             if (protonId !in plan.remove) continue
@@ -1250,6 +1262,10 @@ class ContactsSyncAdapter(
                 removalFailures += rawId
                 failed += protonId
             }
+        }
+        // Records of contacts neither here nor on Proton: nothing else ends them. Not by an empty list, which may be a glitch.
+        if (serverContactIds.isNotEmpty()) for ((protonId, mapping) in existingMappings) {
+            if (mapping.androidRawContactId == null && protonId !in serverContactIds) contactSyncDao.deleteByProtonId(parentAccountName, protonId)
         }
         // The confirmed ones not removed stay confirmed; the others were removed or no longer need removing.
         me.proton.sync.RemoteDeletionGuard.settleConfirmed(context, gType, parentAccountName, confirmed, failed)
@@ -2214,6 +2230,9 @@ class ContactsSyncAdapter(
          * whose suspend function would save it at each of its suspension points (the ART limits).
          */
         val unexpectedEdits = ArrayList<Pair<Long, Exception>>()
+
+        /** The edits Proton answered with a server error (raw contact id), counted then too ([settleServerErrors], 2.2.12). */
+        val serverErrors = LinkedHashMap<Long, ContactEditRefusals.ServerError>()
     }
 
     /**
@@ -2573,7 +2592,7 @@ class ContactsSyncAdapter(
                     syncResult.stats.numUpdates++
                     countUpdate(parentAccountName, tally, totalDirty)
                 } else {
-                    settleUpdateFailure(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response)
+                    settleUpdateFailure(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response, tally)
                 }
             } else {
                 // Queue for batch create (max 10 per API call, as Proton's web client batches them)
@@ -2753,7 +2772,8 @@ class ContactsSyncAdapter(
      * 2.2.9 it was logged and counted as skipped, and sent again at every sync for ever while every sync looked healthy.
      * Since 2.2.10 a refusal of the edit itself (ContactEditRefusals.isRefusal) goes to [reportEditNotSent]: the edit stays
      * pending, its first three refusals fail their run, and then the lasting notice names the contact. An answer about the
-     * connection or the session fails every run it comes in, with its HTTP status as the reason (B-019), as before; a
+     * connection or the session fails every run it comes in, with its HTTP status as the reason (B-019), as before, but for a
+     * server error Proton goes on giving ([settleServerErrors], 2.2.12); a
      * human verification is one of those now, where it counted as a refusal. A contact Proton no longer has (not found) is
      * no refusal at all ([skipEditOfDeletedContact]). The edit stays on the phone either way: the
      * dirty flag goes only once Proton takes it. The log gets the Code only, never Proton's Error: a refused card write can
@@ -2765,7 +2785,8 @@ class ContactsSyncAdapter(
         syncResult: SyncResult,
         rawContactId: Long,
         protonContactId: String,
-        response: retrofit2.Response<*>
+        response: retrofit2.Response<*>,
+        tally: UploadTally
     ) {
         val code = response.code()
         val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
@@ -2774,6 +2795,13 @@ class ContactsSyncAdapter(
         val detail = "HTTP $code" + (protonCode?.let { ", Proton code $it" } ?: "")
         if (ContactEditRefusals.isGone(code, protonCode)) {
             skipEditOfDeletedContact(parentAccountName, syncResult, rawContactId, "Proton no longer has contact $protonContactId ($detail)")
+            return
+        }
+        if (ContactReadFailures.isServerError(code)) {
+            SyncLog.w(TAG, "Could not update contact $protonContactId on Proton ($detail); it stays pending for the next sync")
+            tally.serverErrors[rawContactId] = ContactEditRefusals.ServerError(
+                code, "Could not send an edited contact to Proton: HTTP $code", ContactEditRefusals.noticeReason(code, protonCode, error?.second)
+            )
             return
         }
         if (!ContactEditRefusals.isRefusal(code, protonCode)) {
@@ -2846,6 +2874,22 @@ class ContactsSyncAdapter(
         )
         syncResult.stats.numIoExceptions += byContact.size
         SyncUtils.recordSwallowedFailure("contacts", parentAccountName, ContactEditRefusals.reason(null), byContact.first().second)
+    }
+
+    /**
+     * After the upload's loop: the edits Proton answered with a server error, to the read of its copy or to the update, fail
+     * the run with that answer, as before, but for those it goes on giving one for (ContactEditRefusals.settleServerErrors,
+     * 2.2.12), which the lasting notice names. Each stays pending and goes again at every sync. Non-suspend, off the upload loop.
+     */
+    private fun settleServerErrors(parentAccountName: String, syncResult: SyncResult, tally: UploadTally) {
+        val failing = ContactEditRefusals.settleServerErrors(
+            androidx.preference.PreferenceManager.getDefaultSharedPreferences(context), parentAccountName, tally.serverErrors,
+            ContactReadFailures.Asked(tally.serverErrors.size + tally.processedUpdates, runNotes?.listedCount ?: 0), System.currentTimeMillis()
+        )
+        syncResult.stats.numSkippedEntries += tally.serverErrors.size
+        if (failing == null) return
+        syncResult.stats.numIoExceptions++
+        SyncUtils.recordSwallowedFailure("contacts", parentAccountName, failing.reason, failing.cause)
     }
 
     /**
@@ -2944,14 +2988,15 @@ class ContactsSyncAdapter(
     /**
      * An edit held because Proton's copy of the contact could not be read ([e]): the upload needs it for the KEY, X-PM-*
      * and UID only that copy has, so the edit waits rather than going up without them. A failure about the connection or
-     * the session is an I/O error, which the sync reports, with its HTTP status as the reason (B-019), and retries.
+     * the session is an I/O error, which the sync reports, with its HTTP status as the reason (B-019), and retries, but for a
+     * server error Proton goes on giving for the contact ([settleServerErrors], 2.2.12).
      * Anything else (Proton refused the read, or its copy holds no readable card) was counted as skipped through 2.2.9,
      * and the edit waited at every sync for ever with nothing said; since 2.2.10 it counts like a refused update
      * ([reportEditNotSent]), with Proton's own error as the notice's line where it gave one. A read answered not found is
      * a contact Proton no longer has, no refusal ([skipEditOfDeletedContact]), and a copy changed on Proton while this run
      * worked is a collision the next sync asks about ([listedCopy]): no failure and no strike. Non-suspend, off the upload loop.
      */
-    private fun holdEditOfUnreadableCopy(e: ServerCardUnavailable, parentAccountName: String, syncResult: SyncResult, rawContactId: Long) {
+    private fun holdEditOfUnreadableCopy(e: ServerCardUnavailable, parentAccountName: String, syncResult: SyncResult, rawContactId: Long, tally: UploadTally) {
         if (e.gone) {
             skipEditOfDeletedContact(parentAccountName, syncResult, rawContactId, e.message)
             return
@@ -2963,6 +3008,12 @@ class ContactsSyncAdapter(
             return
         }
         SyncLog.w(TAG, "Holding contact $rawContactId for a later sync: ${e.message}")
+        if (e.httpCode != null && ContactReadFailures.isServerError(e.httpCode)) {
+            tally.serverErrors[rawContactId] = ContactEditRefusals.ServerError(
+                e.httpCode, e.message.orEmpty(), ContactEditRefusals.noticeReason(e.httpCode, e.protonCode, e.protonError), e
+            )
+            return
+        }
         if (e.transient) {
             syncResult.stats.numIoExceptions++
             if (e.httpCode != 401) {
@@ -3808,9 +3859,12 @@ class ContactsSyncAdapter(
         return waiting
     }
 
-    /** Why a contact in a group Proton could not be asked to make waits ([createMissingLabels]); [httpCode]: its answer, null for none. */
+    /**
+     * Why a contact in a group Proton could not be asked to make waits ([createMissingLabels]); [httpCode]: its answer, passed on for a 401 alone,
+     * whose text is the session's own. A server error passed on would count as one about the contact itself (holdEditOfUnreadableCopy).
+     */
     private fun groupNotMade(httpCode: Int) = ServerCardUnavailable(
-        "Could not create a contact group on Proton: HTTP $httpCode", transient = true, httpCode = httpCode
+        "Could not create a contact group on Proton: HTTP $httpCode", transient = true, httpCode = httpCode.takeIf { it == 401 }
     )
 
     /**
@@ -4032,7 +4086,7 @@ class ContactsSyncAdapter(
                 } catch (e: ServerCardUnavailable) {
                     // Proton's copy could not be read, so the edit waits rather than going up without the
                     // KEY, X-PM-* and UID only that copy has. Counted like a refused update (2.2.10).
-                    holdEditOfUnreadableCopy(e, parentAccountName, syncResult, rawContactId)
+                    holdEditOfUnreadableCopy(e, parentAccountName, syncResult, rawContactId, tally)
                 } catch (e: ContactDecryptor.EncryptionUnavailable) {
                     // Never cleared: the keys were unusable this run; the edit is still good and belongs on
                     // Proton, so it waits for a sync that can encrypt it rather than being dropped. Since
@@ -4077,6 +4131,7 @@ class ContactsSyncAdapter(
         }
         notifyRefusedCreates(parentAccountName, provider, refusedCreates)
         settleUnexpectedEdits(parentAccountName, syncResult, tally.unexpectedEdits)
+        settleServerErrors(parentAccountName, syncResult, tally)
         settleEditRefusals(parentAccountName, provider, dirtyContacts)
         if (tally.processedUpdates > 0 && tally.processedUpdates % 50 != 0) {
             SyncLog.i(TAG, "Uploaded ${tally.processedUpdates} contact updates total")
@@ -4455,12 +4510,52 @@ class ContactsSyncAdapter(
     }
 
     /**
+     * The records of contacts that are no longer in the phone's contacts storage lose their raw contact id (VanishedRows, 2.2.12),
+     * before this sync reads them: the header pass then finds each missing on the phone, and brings it back. With it goes the note
+     * of an update without an answer, which was about that row. What the app keeps by raw contact id of rows that are gone goes too,
+     * as Android can give those ids to other contacts: the new contacts Proton refused, those a rule holds back, the edits and the
+     * deletions it refused. Only after a look the storage answered; never a word to Proton.
+     */
+    private suspend fun unlinkVanishedRows(account: Account, parentAccountName: String, provider: ContentProviderClient) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val keptLocal = me.proton.sync.contacts.filter.ContactFilterStore.keptLocalIds(context, parentAccountName)
+        val others = keptLocal + ContactUploadRefusals.tracked(prefs, parentAccountName).map { it.first } + ContactEditRefusals.strikesOf(prefs, parentAccountName).keys
+        val storage = VanishedRows.PhoneStorage(context, account, parentAccountName) { uri, columns, where, args -> provider.query(uri, columns, where, args, null) }
+        val known = VanishedRows.Known.of(context, prefs, parentAccountName)
+        suspend fun look() = VanishedRows.find(storage, contactSyncDao.getAllByAccount(parentAccountName), others, known)
+        // Asked once more where the storage was only busy: this sync goes on by its records.
+        val found = look() ?: run { kotlinx.coroutines.delay(500); look() }
+        if (found == null) {
+            SyncLog.w(TAG, "The phone's contacts storage gave no sure answer whether every contact is still there; the next sync looks again")
+            return
+        }
+        // A row left without a record stays until its contact came down again, which gets what only the phone has of it.
+        if (found.left.isNotEmpty()) prefs.edit().putBoolean(SyncPreferences.startOverContactsKey(parentAccountName), true).commit()
+        // All in one step: with one of two records of a row gone, the other would pass for its own.
+        if (found.records.isNotEmpty()) {
+            contactSyncDao.upsertAll(found.records.map { it.copy(androidRawContactId = null, sentCards = null) })
+            SyncLog.w(TAG, "${found.records.size} contact(s) of $parentAccountName are no longer in this phone's contacts storage, though not deleted there; they come down again")
+        }
+        val there = { rawContactId: Long -> rawContactId !in found.gone }
+        ContactUploadRefusals.retain(prefs, parentAccountName, there)
+        ContactEditRefusals.retain(prefs, parentAccountName, there)
+        ContactDeletionFailures.retain(prefs, parentAccountName, there)
+        me.proton.sync.contacts.filter.ContactFilterStore.retainKeptLocal(context, parentAccountName, keptLocal - found.gone)
+        // Last: a look that ended early is made again.
+        if (found.state.created != null && found.state.created != known.createdBefore) {
+            prefs.edit().putLong(SyncPreferences.contactStorageCreatedKey(parentAccountName), found.state.created).apply()
+        }
+    }
+
+    /**
      * What an earlier sync sent and never heard back about, settled before this one reads its records: new contacts Proton
-     * created ([adoptPendingCreates]), and updates it took ([takeLostAnswers], 2.2.10).
+     * created ([adoptPendingCreates]), and updates it took ([takeLostAnswers], 2.2.10). First the records of contacts gone from
+     * the phone ([unlinkVanishedRows]; here, so that performContactsSync does not grow: the ART limits).
      */
     private suspend fun settleLostAnswers(
         account: Account, parentAccountName: String, provider: ContentProviderClient, headers: List<ContactMeta>
     ) {
+        unlinkVanishedRows(account, parentAccountName, provider)
         adoptPendingCreates(account, parentAccountName, provider, headers)
         takeLostAnswers(PhoneCopyStore(provider, account), parentAccountName, headers)
     }
@@ -5012,6 +5107,12 @@ class ContactsSyncAdapter(
      */
     private suspend fun rejudgeExclusionsAfterAddressFix(parentAccountName: String) {
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        // 2.2.12: a company web keeps as one list has its parts (WebOrganization), so "Acme" can have left out "Acme,Sales".
+        val company = SyncPreferences.filterCompanyRejudgedKey(parentAccountName)
+        if (!prefs.getBoolean(company, false)) {
+            if (me.proton.sync.contacts.filter.FilterTag.readsCompanies(me.proton.sync.contacts.filter.ContactFilterStore.load(context, parentAccountName))) contactSyncDao.clearExcludeTags(parentAccountName)
+            prefs.edit().putBoolean(company, true).apply()
+        }
         val key = SyncPreferences.filterAddressRejudgedKey(parentAccountName)
         if (prefs.getBoolean(key, false)) return
         if (me.proton.sync.contacts.filter.FilterTag.readsAddresses(me.proton.sync.contacts.filter.ContactFilterStore.load(context, parentAccountName))) {
@@ -6237,15 +6338,14 @@ class ContactsSyncAdapter(
 
     private suspend fun fetchContactDetail(accountName: String, contactId: String): me.proton.sync.api.models.ContactDetail? {
         val response = apiClient.getContact(accountName, contactId)
-        if (!response.isSuccessful) noteNotFetched(contactId, response)
+        if (!response.isSuccessful) noteNotFetched(contactId, response) else runNotes?.readAfterAll(contactId)
         return response.body()?.contact
     }
 
     /**
      * Proton's failed answer [response] to the download's read of contact [contactId]. One about the connection or the session
-     * (ContactUploadRefusals.isTransient) says nothing about the contact, and fails the run with the wording of the contact
-     * list's own read ([reportDownloadFailure]; no text for a 401, which the session's own handling answers). Any other is
-     * only logged: a contact not found was deleted on Proton since the list was read, and one Proton refuses to give would
+     * (ContactUploadRefusals.isTransient) says nothing about the contact, and fails the run, but for a server error the
+     * contact goes on getting ([settleUnreadContacts]). Any other is only logged: a contact not found was deleted on Proton since the list was read, and one Proton refuses to give would
      * fail every sync for good. Non-suspend.
      */
     private fun noteNotFetched(contactId: String, response: retrofit2.Response<*>) {
@@ -6253,8 +6353,38 @@ class ContactsSyncAdapter(
         val error = ProtonApiError.parse(try { response.errorBody()?.string() } catch (_: Exception) { null })
         SyncLog.e(TAG, "Failed to fetch contact detail $contactId: HTTP $code${ProtonApiError.format(error?.first, error?.second)}")
         if (ContactUploadRefusals.isTransient(code, error?.first)) {
-            runNotes?.downloadFailed(if (code == 401) null else "Failed to fetch contacts from server: HTTP $code")
+            runNotes?.notRead(contactId, code)
         }
+    }
+
+    /**
+     * Once the contacts [toFetch] are read: those Proton gave no answer about (ContactsRunNotes.notRead) fail the run with the
+     * wording of the contact list's own read ([reportDownloadFailure]; no text for a 401, which the session's own handling
+     * answers), except those given up on (ContactReadFailures, 2.2.12), which the lasting notice names. That is posted, brought
+     * up to date and withdrawn as the refused deletions' one. Names appear in the notification only. Non-suspend.
+     */
+    private fun settleUnreadContacts(parentAccountName: String, toFetch: List<ContactMeta>, existingMappings: Map<String, ContactSyncEntity>) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+        val outcome = ContactReadFailures.settle(
+            ContactReadFailures.counts(prefs, parentAccountName), runNotes?.unread().orEmpty(),
+            ContactReadFailures.Asked(toFetch.size, runNotes?.listedCount ?: 0), System.currentTimeMillis()
+        )
+        ContactReadFailures.store(prefs, parentAccountName, outcome.counts)
+        outcome.failsWith?.let { code -> runNotes?.downloadFailed(if (code == 401) null else "Failed to fetch contacts from server: HTTP $code") }
+        val now = ContactReadFailures.givenUp(outcome.counts)
+        if (now.isNotEmpty()) SyncLog.w(TAG, "Proton cannot give ${now.size} contact(s) of $parentAccountName, asked for again at every sync; they fail none any more")
+        val notice = ContactDeletionFailures.noticeOf(ContactReadFailures.noticedIds(prefs, parentAccountName), now) {
+            SyncNotificationHelper.isContactsUnreadShown(context, parentAccountName)
+        }
+        if (notice == ContactDeletionFailures.Notice.CANCEL) {
+            SyncNotificationHelper.cancelContactsUnread(context, parentAccountName)
+        } else if (notice == ContactDeletionFailures.Notice.POST) {
+            SyncNotificationHelper.notifyContactsUnread(
+                context, parentAccountName,
+                toFetch.filter { it.id in now }.map { it.name to ContactReadFailures.OnPhone.of(existingMappings[it.id], it.modifyTime) }.sortedBy { it.second }
+            )
+        }
+        ContactReadFailures.rememberNoticed(prefs, parentAccountName, now)
     }
 
     private fun showConflictNotification(

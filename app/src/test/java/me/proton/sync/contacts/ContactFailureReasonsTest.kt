@@ -53,8 +53,7 @@ class ContactFailureReasonsTest {
         val note = body("private fun noteNotFetched(")
         // Not found (deleted on Proton since the list was read) and a refusal of the contact itself are neither: isTransient.
         assertTrue(note, note.contains(
-            "if (ContactUploadRefusals.isTransient(code, error?.first)) { " +
-                "runNotes?.downloadFailed(if (code == 401) null else \"Failed to fetch contacts from server: HTTP \$code\") }"
+            "if (ContactUploadRefusals.isTransient(code, error?.first)) { runNotes?.notRead(contactId, code) }"
         ))
         for (code in listOf(404, 400, 422)) assertFalse("$code", ContactUploadRefusals.isTransient(code, 2501))
         for (code in listOf(401, 408, 429, 500, 503)) assertTrue("$code", ContactUploadRefusals.isTransient(code, null))

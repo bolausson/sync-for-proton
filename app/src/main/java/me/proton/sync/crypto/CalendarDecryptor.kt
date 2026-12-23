@@ -65,9 +65,9 @@ class CalendarDecryptor @Inject constructor(
             readout?.add(list, part.type, data)
         }
 
-        // SharedEvents use AddressKeyPacket (if present) or SharedKeyPacket for the session key.
+        // SharedEvents use AddressKeyPacket (if present) or SharedKeyPacket for the session key ([CalendarEventDetail.readKeyPacket]).
         // Proton source: readSessionKey(calendarEvent.AddressKeyPacket || calendarEvent.SharedKeyPacket, privateKeys)
-        val sharedKeyPacket = event.addressKeyPacket ?: event.sharedKeyPacket
+        val sharedKeyPacket = event.readKeyPacket
         for (part in event.sharedEvents) {
             val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, allCalendarKeys, origin)
             take(ClearedFields.PartList.SHARED, part, data)
@@ -117,7 +117,7 @@ class CalendarDecryptor @Inject constructor(
      * its cache (calendar.EventCarryOver, B-011, 2.2.10): the upload context has unlocked the calendar's keys by then.
      */
     fun decryptSharedParts(accountName: String, event: CalendarEventDetail): List<Pair<Int, String>>? {
-        val sharedKeyPacket = event.addressKeyPacket ?: event.sharedKeyPacket
+        val sharedKeyPacket = event.readKeyPacket
         val origin = partOrigin(accountName, event)
         return event.sharedEvents.map { part ->
             val data = decryptEventPartWithMultipleKeys(accountName, part, sharedKeyPacket, 0, origin) ?: return null
@@ -137,7 +137,7 @@ class CalendarDecryptor @Inject constructor(
      * The official Proton code loads all keys into one key ring so that
      * events encrypted with any rotated key can be decrypted.
      */
-    private fun tryUnlockAllCalendarKeys(
+    internal fun tryUnlockAllCalendarKeys(
         accountName: String,
         calendarKeys: List<CalendarKey>,
         calendarPassphrases: List<CalendarPassphrase>

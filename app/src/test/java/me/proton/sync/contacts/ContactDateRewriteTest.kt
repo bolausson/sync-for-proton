@@ -579,9 +579,8 @@ class ContactDateRewriteTest {
     @Test
     fun `the upload reads a birthday and an anniversary through ContactDates, whichever way the phone spells it`() {
         val flat = code(lines("contacts/PhoneFields.kt"))
-        assertEquals(1, count(flat, "val day = ContactDates.day(date) val text = ContactDates.digits(date)"))
-        assertEquals(1, count(flat, "Event.TYPE_BIRTHDAY -> card.birthday = day?.let { ezvcard.property.Birthday(it) } ?: ezvcard.property.Birthday(text)"))
-        assertEquals(1, count(flat, "Event.TYPE_ANNIVERSARY -> card.anniversary = day?.let { ezvcard.property.Anniversary(it) } ?: ezvcard.property.Anniversary(text)"))
+        assertEquals(1, count(flat, "ContactDates.day(date)?.let { ezvcard.property.Birthday(it) } ?: ezvcard.property.Birthday(ContactDates.digits(date))"))
+        assertEquals(1, count(flat, "ContactDates.day(date)?.let { ezvcard.property.Anniversary(it) } ?: ezvcard.property.Anniversary(ContactDates.digits(date))"))
         assertEquals(0, count(code(lines("contacts/ContactsSyncAdapter.kt")), "vCard.birthday ="))
     }
 

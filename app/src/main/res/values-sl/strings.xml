@@ -24,6 +24,10 @@
     <string name="btn_unlock">Odkleni</string>
     <string name="error_mailbox_password_empty">Vnesite geslo nabiralnika.</string>
     <string name="error_mailbox_password_wrong">S tem geslom nabiralnika ni bilo mogoče odkleniti vaših ključev. Poskusite znova.</string>
+    <string name="dialog_title_store_password">Shraniti vaše geslo?</string>
+    <string name="dialog_message_store_password">Ta račun Proton je zelo star in njegov ključ nima »soli«. Proton zato ta ključ zaklene neposredno z geslom, ki ste ga pravkar vnesli. Za sinhronizacijo bi morala aplikacija to geslo shraniti v tem telefonu, šifrirano z Android Keystore. Pri drugih računih gesla nikoli ne shrani.\n\nTemu se lahko izognete: spremenite to geslo v nastavitvah svojega računa Proton v spletu in se nato tukaj znova prijavite. Vaš ključ bo potem imel sol. Če pri Protonu uporabljate dve gesli, spremenite geslo nabiralnika.\n\nČe prekličete, se nič ne shrani in ta račun se ne sinhronizira.</string>
+    <string name="btn_store_password">Shrani in se prijavi</string>
+    <string name="error_store_password_unsafe">Aplikacija ne more varno shraniti vašega gesla, ker se varna shramba v Androidu ne odziva. Ponovno zaženite telefon in se znova prijavite ali pa spremenite geslo v nastavitvah svojega računa Proton v spletu.</string>
     <string name="error_unlock_failed">Vaših Proton podatkov ni bilo mogoče odkleniti. Prijavite se znova.</string>
     <string name="error_pqc_keys_unsupported">Ta račun ima šifrirni ključ, ki ga ta aplikacija ne zna prebrati. Vaše geslo je pravilno, zato ponovna prijava ne bo pomagala. Preverite, ali je na voljo posodobitev aplikacije, ali pa pošljite poročilo v nastavitvah aplikacije.</string>
     <string name="error_fido2_not_supported">Vaš račun uporablja strojni varnostni ključ (FIDO2). Sync for Proton trenutno podpira samo kode iz aplikacije za preverjanje pristnosti (TOTP). Dodajte kodo TOTP v spletnih nastavitvah Proton kot rezervo in se nato prijavite tukaj.</string>
@@ -499,7 +503,8 @@
     <string name="backup_decrypt_failed">Te datoteke ni bilo mogoče dešifrirati.</string>
     <string name="backup_restore_hint">Za obnovitev: uvozite .ics v Proton Koledar (Nastavitve → Uvoz) in .vcf v Proton Stike. Šifrirane varnostne kopije lahko odprete tudi na računalniku z: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Varnostno kopirano: %1$s, %2$s in %3$s.</string>
-    <string name="backup_result_partial">Varnostno kopirano: %1$s, %2$s in %3$s, vendar nekaterih elementov ni bilo mogoče prebrati (zaklenjeni ključi ali napaka omrežja), zato je varnostna kopija morda nepopolna. Preverite dnevnike sinhronizacije in poskusite znova.</string>
+    <string name="backup_result_partial">%1$s Ta varnostna kopija ni popolna. Proton ni bil ves čas dosegljiv ali pa nečesa ni bilo mogoče prebrati. Zaradi tega ni bila izbrisana nobena popolna kopija. Poskusite znova.</string>
+    <string name="backup_result_partial_missing">%1$s V tej kopiji manjka: %2$s. Proton ni bil ves čas dosegljiv ali pa nečesa ni bilo mogoče prebrati. Zaradi tega ni bila izbrisana nobena popolna kopija. Poskusite znova.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d koledar</item>
         <item quantity="two">%d koledarja</item>
@@ -523,7 +528,7 @@
     <string name="backup_result_failed_because">Varnostno kopiranje ni uspelo. %1$s</string>
     <string name="backup_failure_no_accounts">Noben račun Proton ni povezan.</string>
     <string name="backup_failure_nothing_selected">Niso izbrani ne koledarji ne stiki.</string>
-    <string name="backup_failure_nothing_read">Iz Protona ni bilo mogoče prebrati ničesar. Preverite dnevnike sinhronizacije in poskusite znova.</string>
+    <string name="backup_failure_nothing_read">Iz Protona ni bilo mogoče prebrati ničesar. Poskusite znova.</string>
     <string name="backup_failure_nothing_found">Ni bilo ničesar za varnostno kopiranje.</string>
     <string name="backup_failure_nothing_saved">Noben koledar ali stik ni bil shranjen.</string>
     <string name="backup_failure_no_passphrase">Šifriranje je vklopljeno, vendar geslo ni nastavljeno.</string>
@@ -549,7 +554,7 @@
     <string name="backup_reminder_optout_body">Ali ste prepričani, da ne želite nastaviti varnostnih kopij? Ne boste hranili lastnih varnostnih kopij svojih koledarjev in stikov, mi pa vas na to ne bomo več opominjali!</string>
     <string name="backup_reminder_optout_confirm">Da, prenehaj me opominjati</string>
     <string name="backup_reminder_optout_cancel">Ne, še naprej me opominjaj</string>
-    <string name="backup_notif_incomplete_title">Varnostna kopija je morda nepopolna</string>
+    <string name="backup_notif_incomplete_title">Varnostna kopija ni popolna</string>
     <string name="remote_deletion_title">Elementi odstranjeni iz Protona</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d stik ni več v Protonu (%2$s). Za zaščito vaših podatkov NI še bil izbrisan iz tega telefona. Ga izbrišem tudi tukaj ali obdržim v telefonu?</item>
@@ -902,6 +907,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Nič še ni bilo kopirano v ta telefon</string>
     <string name="sfp_hero_sync_off">Sinhronizacija je izklopljena</string>
     <string name="sfp_hero_subtitle_sync_off">Sinhronizacija ostane izklopljena, dokler naročnina ni aktivna. Podrobnosti so v razdelku Naročnina zgoraj.</string>
+    <string name="sfp_hero_no_permission">Manjka dovoljenje</string>
+    <string name="sfp_hero_subtitle_no_permission">Ni sinhronizirano: %1$s. Aplikacija potrebuje vaše dovoljenje.</string>
+    <string name="btn_allow_access">Dovoli</string>
+    <string name="error_no_permission">Aplikacija nima dostopa do teh podatkov. Odprite aplikacijo, da ga dovolite.</string>
+    <string name="error_calendar_key">Koledar ni bil sinhroniziran, ker ni bilo mogoče potrditi, da je njegov šifrirni ključ vaš. Preverite datum in uro v tem telefonu. Če sta pravilna, preverite, ali se koledar odpre v Proton Calendar v spletu. Če se, pošljite poročilo razvijalcu.</string>
+    <string name="error_address_key">Spremembe koledarja ostanejo v tem telefonu, ker aplikacija ne more uporabiti šifrirnega ključa enega od e-poštnih naslovov tega računa. V nastavitvah svojega računa Proton v spletu ustvarite nov ključ za ta naslov.</string>
 
     <string name="toast_resync_skipped">Ni ničesar za sinhronizacijo: sinhronizacija za %1$s je izklopljena</string>
 

@@ -167,7 +167,10 @@ class CalendarWriteFailuresTest {
         assertTrue(noKey, noKey.contains("SyncUtils.invalidateKeyCache(account.name)"))
         assertTrue(noKey, noKey.contains("could be unlocked, so nothing was uploaded to it."))
         assertTrue(noKey, noKey.trimEnd().endsWith("uploadContextFailed(account, syncResult, null) return null }"))
-        assertEquals(context, 3, count(context, "uploadContextFailed("))
+        // And its own key refused, before the keys are read again for nothing (2.2.12, B-028): with its reason.
+        val refused = context.indexOf("if (keyManager.calendarKeyRefused(account.name, protonCalendarId)) { if (refusalMayPass(account, protonCalendarId)) uploadContextFailed(")
+        assertTrue(context, refused in 0 until context.indexOf("if (calKeys.isNotEmpty() && !anyCalendarKeyUnlocked) {"))
+        assertEquals(context, 4, count(context, "uploadContextFailed("))
         // The no-member reason is still recorded where the member is looked for.
         val reload = squash(code(body("private fun reloadKeysForUnknownMembership(")))
         assertTrue(reload, reload.contains("if (calInfo.members.isNullOrEmpty()) return SyncUtils.invalidateKeyCache(account.name)"))
@@ -204,6 +207,8 @@ class CalendarWriteFailuresTest {
         val without = squash(code(body("private fun deletionsWithoutMember(")))
         assertTrue(without, without.contains(
             "if (!CalendarWriteFailures.missingMemberFails(calResponse.isSuccessful, calInfo)) return " +
+                // The account says itself that it waits for a key of its address (2.2.12, KeyAttention).
+                "if (calInfo != null && waitsForAddressKey(account, calInfo)) return " +
                 "synchronized(syncResult.stats) { syncResult.stats.numIoExceptions++ } if (!calResponse.isSuccessful) { " +
                 "SyncUtils.recordSwallowedFailure(\"calendar\", account.name, CalendarWriteFailures.calendarsNotReadForDeletions(calResponse.code())) }"
         ))

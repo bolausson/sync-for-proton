@@ -48,7 +48,7 @@ class AddressKeysLockedTest {
 
     @Test
     fun `only active keys this app can read, none of them unlocked, ask for a new sign-in`() {
-        val state = AddressKeysLocked::state
+        val state = { active: Int, readable: Int, loaded: Boolean -> AddressKeysLocked.state(active, readable, loaded) }
         // Any address key loaded: the account is fine, whatever became of its other keys.
         assertEquals(AddressKeysLocked.State.LOADED, state(3, 3, true))
         assertEquals(AddressKeysLocked.State.LOADED, state(3, 0, true))
@@ -148,7 +148,7 @@ class AddressKeysLockedTest {
         assertNull(AddressKeysLocked.reason(CALENDAR, null))
         assertNull(AddressKeysLocked.reason(CALENDAR, AddressKeysLocked.Read(AddressKeysLocked.State.LOADED, 2)))
         // No status and no network cause in them: the text shown stays the plain failure, never a session or a network text.
-        for (s in listOf(AddressKeysLocked.State.NO_ACTIVE_KEY, AddressKeysLocked.State.UNREADABLE, AddressKeysLocked.State.SIGN_IN_AGAIN)) {
+        for (s in AddressKeysLocked.State.values().toList() - AddressKeysLocked.State.LOADED) {
             val reason = AddressKeysLocked.reason(CALENDAR, AddressKeysLocked.Read(s, 2))!!
             for (retries in listOf(true, false)) {
                 assertEquals("$s", R.string.error_unexpected, SyncNotificationHelper.friendlyMessageRes(reason, retries))
@@ -158,16 +158,41 @@ class AddressKeysLockedTest {
 
     // ---- Where it is wired ------------------------------------------------------------------------------------------
 
+    /**
+     * The second review of B-131 (2.2.12): a key refused for good counted as one still missing, at every key load, so a contact
+     * or an event that never decrypts failed every sync and was downloaded each time, where 2.2.11 passed over it.
+     */
+    @Test
+    fun `an address key refused for good is not missing, one that may open later is`() {
+        fun noneMissing(readable: Int, opened: Int, refused: Int, userKeysAllHere: Boolean = true) =
+            AddressKeysLocked.noneMissing(readable, opened, refused, userKeysAllHere)
+        assertTrue(noneMissing(2, 2, 0))
+        // The owner of a Proton group: their own address's key opens, the group address's never will.
+        assertTrue(noneMissing(2, 1, 1))
+        // The account's only address keys refused: nothing to wait for either. The calendars say why themselves (reason).
+        assertTrue(noneMissing(2, 0, 2))
+        assertEquals(AddressKeysLocked.State.TOKENS_NOT_SIGNED, AddressKeysLocked.state(2, 2, false, 2))
+        // A real missing key beside a refused one, or a key only refused for now
+        assertFalse(noneMissing(3, 1, 1))
+        assertFalse(noneMissing(2, 1, 0))
+        // Without every user key here the one that signed may be the one missing: no refusal is for good.
+        assertFalse(noneMissing(2, 1, 1, userKeysAllHere = false))
+        assertTrue(noneMissing(2, 2, 0, userKeysAllHere = false))
+    }
+
     @Test
     fun `a read that succeeded records what it left the account with, after the unlock, and a failed one forgets it`() {
         val utils = source("main/java/me/proton/sync/SyncUtils.kt")
         val unlock = squash(code(body(utils, "private fun doEnsureKeysUnlocked(")))
         val success = unlock.substringAfter("if (addressesResponse.isSuccessful) {").substringBefore("} else {")
-        // Since 2.2.9 it also notes whether every active key this app can read opened (SyncUtils.keysIncomplete).
+        // Since 2.2.9 it also notes whether every active key this app can read opened (SyncUtils.keysIncomplete), since 2.2.12
+        // but for those refused for good (B-131).
         assertTrue(success, success.contains(
             "val opened = keyManager.unlockAddressKeysWithMailboxPassword(account.name, mbPassword.toCharArray(), allAddressKeys) " +
                 "addressKeysRefreshed = true " +
-                "addressKeysComplete = opened >= allAddressKeys.count { it.active == 1 && keyManager.canParseKey(it.privateKey) } } " +
+                "val refused = keyManager.addressKeysRefusedForGood(account.name) " +
+                "val readable = allAddressKeys.filter { it.active == 1 && keyManager.canParseKey(it.privateKey) } " +
+                "addressKeysComplete = AddressKeysLocked.noneMissing( readable.size, opened, readable.count { it.id in refused }, userKeysAllHere = users?.readableInCardCheck == true ) } " +
                 "recordAddressKeys(account.name, allAddressKeys, keyManager, tag)"
         ))
         // Only the successful branch records it.
@@ -178,7 +203,10 @@ class AddressKeysLockedTest {
         assertTrue(record, record.contains(
             "val readable = if (loaded || active.isEmpty()) active.size else active.count { keyManager.canParseKey(it.privateKey) }"
         ))
-        assertTrue(record, record.contains("val state = AddressKeysLocked.state(active.size, readable, loaded)"))
+        // Since 2.2.12 (B-131) also the keys left out for their token's signature, which no sign-in changes.
+        assertTrue(record, record.contains("val leftOut = if (loaded) emptySet() else keyManager.addressKeysLeftOut(accountName)"))
+        assertTrue(record, record.contains("val notSigned = active.count { it.id in leftOut && keyManager.canParseKey(it.privateKey) }"))
+        assertTrue(record, record.contains("val state = AddressKeysLocked.state(active.size, readable, loaded, notSigned)"))
         assertTrue(record, record.contains("recordAddressKeysRead(accountName, AddressKeysLocked.Read(state, active.size))"))
         // A failed read forgets what an earlier one found.
         val read = squash(code(body(utils, "internal fun recordAddressRead(")))
@@ -232,9 +260,9 @@ class AddressKeysLockedTest {
         assertTrue(add, add.contains("val mark = \"\$accountName:\${armoredKey.hashCode()}\" val existing = goKeyRings[accountName]"))
         assertTrue(add, add.contains("if (existing != null && mark in goRingKeysAdded) {"))
         assertTrue(add, add.contains(
-            "val ring = bridge.Bridge.newKeyRing(armoredKey, passphrase) goKeyRings[accountName] = ring goRingKeysAdded.add(mark)"
+            "val ring = openedAsRead(key, passphrase) if (existing == null) { goKeyRings[accountName] = ring goRingKeysAdded.add(mark)"
         ))
-        assertTrue(add, add.contains("existing.addKey(armoredKey, passphrase) goRingKeysAdded.add(mark)"))
+        assertTrue(add, add.contains("existing.addKey(key.text, passphrase) goRingKeysAdded.add(mark)"))
         // The per-address signing ring: claimed first, so two passes at once build it once, and dropped when not built.
         // Since 2.2.9 each built ring is kept by key, so the preferred key can take its address's slot on a later pass.
         // Since the B-120 review (F6) it is built outside the lock and placed under it, and only while the account ring
@@ -242,12 +270,14 @@ class AddressKeysLockedTest {
         val unlock = squash(code(body(keys, "fun unlockAddressKeysWithMailboxPassword(")))
         assertTrue(unlock, unlock.contains(
             "val built = if (goAddressSigningRingsAdded.add(ringKey)) { try { " +
-                "bridge.Bridge.newKeyRing(addressKey.privateKey, passphrase) } catch (e: Throwable) { " +
+                "openedAsRead(key, passphrase) } catch (e: Throwable) { " +
                 "goAddressSigningRingsAdded.remove(ringKey) throw e } } else { null }"
         ))
         assertTrue(unlock, unlock.contains("if (built != null) goAddressSigningRingsByKey[ringKey] = built"))
         assertTrue(unlock, unlock.contains("if (!placed) { built?.close() if (built != null) goAddressSigningRingsAdded.remove(ringKey)"))
-        assertEquals(unlock, 1, count(unlock, "bridge.Bridge.newKeyRing("))
+        // And once for a key that only decrypts, to see which of its parts opened (2.2.12, B-028).
+        assertTrue(unlock, unlock.contains("val own = goAddressKeyParts[name] ?: openedAsRead(key, passphrase).let { ring ->"))
+        assertEquals(unlock, 2, count(unlock, "openedAsRead("))
         // Nothing else marks a key in either set.
         val all = squash(code(keys))
         assertEquals(2, count(all, "goRingKeysAdded.add("))

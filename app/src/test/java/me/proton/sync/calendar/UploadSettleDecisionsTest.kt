@@ -180,7 +180,38 @@ class UploadSettleDecisionsTest {
         assertTrue(answerGoes(PROTON_STATUS_DECLINED, PROTON_STATUS_ACCEPTED))
         // Asked before the request, and settled without one: the row's other changes go their own way (the personal part).
         val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
-        val asked = adapter.indexOf("} else if (!answerGoes(protonStatus, stored?.status)) {")
+        val asked = adapter.indexOf("} else if (!answerGoes(protonStatus, stored?.status, answerIsSynced(mapping, parts, row, allMyEmails))) {")
         assertTrue(asked in 0 until adapter.indexOf("val statusResp = apiClient.updateAttendeeStatus("))
+    }
+
+    @Test
+    fun `an answer given in Proton web stays when only a reminder was changed on the phone`() {
+        val accepted = android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED
+        val declined = android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
+        val invited = android.provider.CalendarContract.Attendees.ATTENDEE_STATUS_INVITED
+        val synced = PersonalBaseline.State("1:15", null)
+        val reminder = PersonalBaseline.State("1:30", null)
+        // "Yes" on the phone, taken by Proton; the row beside it is the one the calendar provider makes.
+        val record = PersonalBaseline.withAnswer(PersonalBaseline.encode(synced, inherits = false), PersonalBaseline.answerText(listOf(accepted, invited)))
+        fun goes(baseline: String?, statuses: List<Int>, phone: PersonalBaseline.State, answer: Int, stored: Int?) =
+            answerGoes(answer, stored, PersonalBaseline.answerIsSynced(baseline, PersonalBaseline.answerText(statuses), phone))
+        // Then "No" in Proton web, and a reminder changed on the phone.
+        assertFalse(goes(record, listOf(invited, accepted), reminder, PROTON_STATUS_ACCEPTED, PROTON_STATUS_DECLINED))
+        // An answer changed on the phone goes, with a reminder and without.
+        assertTrue(goes(record, listOf(declined, invited), reminder, PROTON_STATUS_DECLINED, PROTON_STATUS_TENTATIVE))
+        assertTrue(goes(record, listOf(declined, invited), synced, PROTON_STATUS_DECLINED, PROTON_STATUS_ACCEPTED))
+        // "Yes" given again on the phone: nothing else explains why the invitation goes up.
+        assertTrue(goes(record, listOf(accepted, invited), synced, PROTON_STATUS_ACCEPTED, PROTON_STATUS_DECLINED))
+        // No record of the answer (given before 2.2.12, or never taken by Proton): as before.
+        assertTrue(goes(PersonalBaseline.encode(synced, inherits = false), listOf(accepted), reminder, PROTON_STATUS_ACCEPTED, PROTON_STATUS_DECLINED))
+        assertTrue(goes(null, listOf(accepted), reminder, PROTON_STATUS_ACCEPTED, PROTON_STATUS_DECLINED))
+        // Nobody answered on Proton (or the answer is not known there): the phone's goes.
+        // Proton has none any more: the organiser moved the meeting, or an answer to the whole series took it back (review).
+        assertFalse(goes(record, listOf(accepted, invited), reminder, PROTON_STATUS_ACCEPTED, PROTON_STATUS_NEEDS_ACTION))
+        // The recorded answer goes before a new one does: "No", its answer lost, and back to "Yes" is no old answer.
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(adapter.contains("record = withoutAnswer(account, mapping) val statusResp = apiClient.updateAttendeeStatus("))
+        assertTrue(adapter.contains("settleInviteePersonalPart(account, record, parts,"))
+        assertTrue(goes(record, listOf(accepted, invited), reminder, PROTON_STATUS_ACCEPTED, null))
     }
 }

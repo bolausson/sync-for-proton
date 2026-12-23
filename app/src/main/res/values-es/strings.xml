@@ -24,6 +24,10 @@
     <string name="btn_unlock">Desbloquear</string>
     <string name="error_mailbox_password_empty">Introduzca su contraseña del buzón.</string>
     <string name="error_mailbox_password_wrong">Esa contraseña del buzón no desbloqueó sus claves. Inténtelo de nuevo.</string>
+    <string name="dialog_title_store_password">¿Guardar su contraseña?</string>
+    <string name="dialog_message_store_password">Esta cuenta de Proton es muy antigua y su clave no tiene «sal». Por eso Proton protege esta clave directamente con la contraseña que acaba de introducir. Para sincronizar, la aplicación tendría que guardar esa contraseña en este teléfono, cifrada con Android Keystore. En las demás cuentas nunca guarda la contraseña.\n\nPuede evitarlo: cambie esta contraseña en los ajustes de su cuenta de Proton en la web y vuelva a iniciar sesión aquí. Su clave tendrá entonces una sal. Si usa dos contraseñas en Proton, cambie la segunda.\n\nSi cancela, no se guarda nada y esta cuenta no se sincroniza.</string>
+    <string name="btn_store_password">Guardar y continuar</string>
+    <string name="error_store_password_unsafe">La aplicación no puede guardar su contraseña de forma segura, porque el almacenamiento seguro de Android no responde. Reinicie el teléfono y vuelva a iniciar sesión, o cambie la contraseña en los ajustes de su cuenta de Proton en la web.</string>
     <string name="error_unlock_failed">No se pudieron desbloquear sus datos de Proton. Inicie sesión de nuevo.</string>
     <string name="error_pqc_keys_unsupported">Esta cuenta tiene una clave de cifrado que esta aplicación no puede leer. Su contraseña es correcta, por lo que volver a iniciar sesión no servirá. Compruebe si hay una actualización de la aplicación o envíe un informe desde la configuración de la aplicación.</string>
     <string name="error_fido2_not_supported">Su cuenta utiliza una llave de seguridad física (FIDO2). Sync for Proton actualmente solo admite códigos de aplicaciones de autenticación (TOTP). Por favor, añada un código TOTP en la configuración web de Proton como respaldo y luego inicie sesión aquí.</string>
@@ -485,7 +489,8 @@
     <string name="backup_decrypt_failed">No se pudo descifrar este archivo.</string>
     <string name="backup_restore_hint">Para restaurar: importe un .ics en Proton Calendar (Ajustes → Importar) y un .vcf en Proton Contacts. Las copias cifradas también se pueden abrir en un ordenador con: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Se hizo una copia de seguridad de %1$s, %2$s y %3$s.</string>
-    <string name="backup_result_partial">Se hizo una copia de seguridad de %1$s, %2$s y %3$s, pero algunos elementos no se pudieron leer (claves bloqueadas o un error de red), por lo que la copia de seguridad puede estar incompleta. Revise los registros de sincronización y vuelva a intentarlo.</string>
+    <string name="backup_result_partial">%1$s Esta copia de seguridad no está completa. No se pudo contactar con Proton en todo momento, o algo no se pudo leer. No se ha eliminado ninguna copia completa por ello. Inténtelo de nuevo.</string>
+    <string name="backup_result_partial_missing">%1$s En esta copia falta lo siguiente: %2$s. No se pudo contactar con Proton en todo momento, o algo no se pudo leer. No se ha eliminado ninguna copia completa por ello. Inténtelo de nuevo.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d calendario</item>
         <item quantity="many">%d de calendarios</item>
@@ -506,7 +511,7 @@
     <string name="backup_result_failed_because">Error en la copia de seguridad. %1$s</string>
     <string name="backup_failure_no_accounts">No hay ninguna cuenta de Proton conectada.</string>
     <string name="backup_failure_nothing_selected">No hay calendarios ni contactos seleccionados.</string>
-    <string name="backup_failure_nothing_read">No se pudo leer nada de Proton. Revise los registros de sincronización y vuelva a intentarlo.</string>
+    <string name="backup_failure_nothing_read">No se pudo leer nada de Proton. Inténtelo de nuevo.</string>
     <string name="backup_failure_nothing_found">No había nada que copiar.</string>
     <string name="backup_failure_nothing_saved">No se guardó ningún calendario ni contacto.</string>
     <string name="backup_failure_no_passphrase">El cifrado está activado, pero no se ha establecido ninguna contraseña.</string>
@@ -532,7 +537,7 @@
     <string name="backup_reminder_optout_body">¿Seguro que no desea configurar copias de seguridad? No conservará sus propias copias de seguridad de sus calendarios y contactos, ¡y no volveremos a recordárselo!</string>
     <string name="backup_reminder_optout_confirm">Sí, dejar de recordármelo</string>
     <string name="backup_reminder_optout_cancel">No, seguir recordándomelo</string>
-    <string name="backup_notif_incomplete_title">La copia de seguridad puede estar incompleta</string>
+    <string name="backup_notif_incomplete_title">Copia de seguridad incompleta</string>
     <string name="remote_deletion_title">Elementos eliminados de Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d contacto ya no está en Proton (%2$s). Para proteger sus datos, AÚN no se eliminó de este teléfono. ¿Eliminarlo también aquí o conservarlo en el teléfono?</item>
@@ -871,6 +876,12 @@
 
     <string name="sfp_hero_sync_off">Sincronización desactivada</string>
     <string name="sfp_hero_subtitle_sync_off">La sincronización permanece desactivada hasta que haya una suscripción activa. Consulte Suscripción más arriba.</string>
+    <string name="sfp_hero_no_permission">Falta el permiso</string>
+    <string name="sfp_hero_subtitle_no_permission">No se sincroniza: %1$s. La aplicación necesita su permiso.</string>
+    <string name="btn_allow_access">Permitir</string>
+    <string name="error_no_permission">La aplicación no tiene acceso a estos datos. Abra la aplicación para permitirlo.</string>
+    <string name="error_calendar_key">No se ha sincronizado un calendario porque no se ha podido confirmar que su clave de cifrado es suya. Compruebe la fecha y la hora de este teléfono. Si son correctas, compruebe si el calendario se abre en Proton Calendar en la web. Si se abre, envíe un informe al desarrollador.</string>
+    <string name="error_address_key">Los cambios de un calendario se quedan en este teléfono porque la aplicación no puede usar la clave de cifrado de una dirección de correo electrónico de esta cuenta. Cree una clave nueva para esa dirección en los ajustes de su cuenta de Proton en la web.</string>
 
     <string name="toast_resync_skipped">Nada que sincronizar: la sincronización de %1$s está desactivada</string>
 

@@ -27,6 +27,8 @@ import java.security.MessageDigest
  * the phone left goes up as Proton has it ([unchangedPhoto]). [borrowed]: the digest of the display name the nickname row
  * holds, where the Nickname name mode puts it ([ContactNameMode]), "" for none, null when not known. [sentRows]: of a new
  * contact, the digest of the rows it was sent with (PhoneCopy.digestOf), which tells an edit made while Proton created it.
+ * [companySplit]: the download made a company and its department of a company web keeps as one list (WebOrganization, 2.2.12),
+ * which no version before did, so all of that list in the company field is the user's own text.
  * Digests only, never a value. Pure.
  */
 internal class ShownFields private constructor(
@@ -34,6 +36,7 @@ internal class ShownFields private constructor(
     private val photoRows: Map<Kind, PhotoRow>,
     private val borrowed: String?,
     val sentRows: String? = null,
+    val companySplit: Boolean = false,
 ) {
 
     /** The kinds of field, with the letter each has in the record. */
@@ -59,7 +62,7 @@ internal class ShownFields private constructor(
         listOf(VERSION) +
             kinds.entries.sortedBy { it.key }.map { (kind, shown) -> (listOf("${kind.letter}${shown.count}") + shown.hidden).joinToString(",") } +
             photoRows.entries.sortedBy { it.key }.map { (kind, row) -> "${kind.letter.uppercaseChar()}${row.id},${row.version},${row.digest}" } +
-            listOfNotNull(borrowed?.let { "$BORROWED$it" }, sentRows?.let { "$SENT$it" })
+            listOfNotNull(borrowed?.let { "$BORROWED$it" }, sentRows?.let { "$SENT$it" }, "$COMPANY_SPLIT".takeIf { companySplit })
         ).joinToString(" ")
 
     override fun toString(): String = "ShownFields(${text()})"
@@ -86,7 +89,7 @@ internal class ShownFields private constructor(
     fun withStoredPhoto(row: DataRow?): ShownFields? {
         val shown = photoRows[Kind.AVATAR] ?: return null
         if (row == null || row.id != shown.id || row.version != shown.version + 1) return null
-        return ShownFields(kinds, photoRows + (Kind.AVATAR to PhotoRow(row.id, row.version, shown.digest)), borrowed, sentRows)
+        return ShownFields(kinds, photoRows + (Kind.AVATAR to PhotoRow(row.id, row.version, shown.digest)), borrowed, sentRows, companySplit)
     }
 
     /**
@@ -99,7 +102,7 @@ internal class ShownFields private constructor(
         val portrait = ContactsMapper.portraitPhoto(card).takeIf { kinds[Kind.PORTRAIT]?.count != 0 }
         val hidden = card.photos.filter { it !== photo && it !== portrait }.map { digestOf(it) }
         val shownIn = PhotoRow(row.id, row.version, digestOf(photo))
-        return ShownFields(kinds + (Kind.AVATAR to Shown(1, hidden)), photoRows + (Kind.AVATAR to shownIn), borrowed, sentRows)
+        return ShownFields(kinds + (Kind.AVATAR to Shown(1, hidden)), photoRows + (Kind.AVATAR to shownIn), borrowed, sentRows, companySplit)
     }
 
     /** Whether the phone never showed [photo] as its contact photo: true too when the record says nothing of photos. */
@@ -107,7 +110,9 @@ internal class ShownFields private constructor(
 
     /** This record, with what [other] says of a kind it says nothing of itself. */
     fun orElse(other: ShownFields): ShownFields =
-        ShownFields(other.kinds + kinds, other.photoRows + photoRows, borrowed ?: other.borrowed, sentRows ?: other.sentRows)
+        ShownFields(
+            other.kinds + kinds, other.photoRows + photoRows, borrowed ?: other.borrowed, sentRows ?: other.sentRows, companySplit || other.companySplit
+        )
 
     /** Whether [nickname] is the display name the nickname row held then; null when the record does not say. */
     fun isBorrowed(nickname: String): Boolean? = borrowed?.let { it == digestOf(listOf(nickname)) }
@@ -125,6 +130,7 @@ internal class ShownFields private constructor(
         private const val VERSION = "1"
         private const val BORROWED = 'b'
         private const val SENT = 's'
+        private const val COMPANY_SPLIT = 'c'
 
         /** The record [text] keeps, or null when there is none, or none this version can read. */
         fun read(text: String?): ShownFields? {
@@ -134,12 +140,14 @@ internal class ShownFields private constructor(
             val photoRows = HashMap<Kind, PhotoRow>()
             var borrowed: String? = null
             var sentRows: String? = null
+            var companySplit = false
             for (part in parts.drop(1)) {
                 val rest = part.drop(1)
                 val values = rest.split(',')
                 when (val letter = part.firstOrNull() ?: return null) {
                     BORROWED -> borrowed = rest
                     SENT -> sentRows = rest
+                    COMPANY_SPLIT -> companySplit = true
                     else -> {
                         val kind = Kind.entries.firstOrNull { it.letter == letter.lowercaseChar() } ?: return null
                         if (letter == kind.letter) {
@@ -151,7 +159,7 @@ internal class ShownFields private constructor(
                     }
                 }
             }
-            return ShownFields(kinds, photoRows, borrowed, sentRows)
+            return ShownFields(kinds, photoRows, borrowed, sentRows, companySplit)
         }
 
         /**
@@ -175,7 +183,10 @@ internal class ShownFields private constructor(
                 ContactsMapper.portraitPhoto(card).takeIf { portrait },
             )
             photos(kinds, avatar, portrait, card.photos.filter { photo -> shown.none { it === photo } })
-            return ShownFields(kinds, rowsOf(card, photoRows, avatar, portrait), borrowedNickname?.let { digestOf(listOf(it)) }.orEmpty())
+            return ShownFields(
+                kinds, rowsOf(card, photoRows, avatar, portrait), borrowedNickname?.let { digestOf(listOf(it)) }.orEmpty(),
+                companySplit = card.organization?.let(WebOrganization::isSplit) == true
+            )
         }
 
         /**
@@ -190,7 +201,9 @@ internal class ShownFields private constructor(
         ): ShownFields =
             ShownFields(
                 shownOf(card, own), rowsOf(card, photoRows, own.avatar, own.portrait),
-                borrowedNickname?.let { digestOf(listOf(it)) } ?: before?.borrowed
+                borrowedNickname?.let { digestOf(listOf(it)) } ?: before?.borrowed,
+                // An upload leaves the rows as they are.
+                companySplit = before?.companySplit == true
             )
 
         /**

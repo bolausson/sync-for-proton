@@ -98,13 +98,18 @@ class AccountRemovalWiringTest {
         // anything goes, and only an empty list asks for it.
         val app = source("ProtonSyncApp.kt")
         val listener = app.substringAfter("accountManager.addOnAccountsUpdatedListener({ accounts ->").substringBefore("}, null, true)")
-        val guard = listener.indexOf("if (activeNames.isEmpty() && !knowsAccountTypes(accountManager)) {")
+        val guard = listener.indexOf("if (activeNames.isEmpty() && !hasNoAccounts(accountManager)) {")
         assertTrue(listener, guard >= 0)
         val left = listener.indexOf("return@addOnAccountsUpdatedListener", guard)
         assertTrue(listener, left > guard)
         for (step in listOf("removeStaleAccounts(", "forgetKeys(", "removeAccountExplicitly(", "forgetRemovedAccounts(", "deleteByAccountNotIn(")) {
             assertTrue(step, listener.indexOf(step) > left)
         }
+        // The list is handed over a moment after Android gave it, so Android is asked once more, first whether it knows the
+        // types: an empty list it gives after that is no account (2.2.12). Asked the other way round, types it got to know in
+        // between would vouch for a list from before.
+        val none = app.substringAfter("private fun hasNoAccounts(").substringBefore("\n    }\n").substringBefore("\n\n")
+        assertTrue(none, none.contains("knowsAccountTypes(accountManager) && accountManager.getAccountsByType(ACCOUNT_TYPE).isEmpty()"))
         val knows = app.substringAfter("private fun knowsAccountTypes(").substringBefore("\n    }\n")
         assertTrue(knows, knows.contains("accountManager.authenticatorTypes.map { it.type }.containsAll(listOf(ACCOUNT_TYPE, ACCOUNT_TYPE_ADDRESS_BOOK))"))
         assertTrue(knows, knows.substringAfter("catch (e: Exception) {").trim() == "false")

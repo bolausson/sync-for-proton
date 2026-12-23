@@ -182,7 +182,7 @@ class PendingPersonalPartTest {
         // known is not moved), and whether the pending edit is that answer alone, by the record of reminders and colour.
         assertTrue(write, write.contains(
             "keepsAnswer = if (preserveLocalDirty && existing != null && effectiveExistingId != null) { " +
-                "answerKept(provider, effectiveExistingId, existing, event) } else { _ -> true },"
+                "val kept = answerKept(provider, effectiveExistingId, existing, event); { protonsAnswer -> kept(protonsAnswer).also { answerReplaced = !it } } } else { _ -> true },"
         ))
         val since = squash(code(body(adapter, "private fun changeSince(")))
         assertTrue(since, since.contains(

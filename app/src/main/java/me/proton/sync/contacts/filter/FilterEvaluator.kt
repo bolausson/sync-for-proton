@@ -153,10 +153,10 @@ class FilterEvaluator(private val ruleSet: FilterRuleSet) {
         // A birthday or anniversary is compared in both spellings. Since 2.2.1 the readers give the extended one
         // ("1990-02-15", ContactDates), while before that every full date this app had uploaded read "19900215", so a
         // rule written against either spelling keeps its meaning. Presence and counts stay one entry per date.
-        val spelled = if (field == RuleField.BIRTHDAY || field == RuleField.ANNIVERSARY) {
-            values.flatMap { v -> listOfNotNull(v, ContactDates.toBasic(v.trim())) }.distinct()
-        } else {
-            values
+        // A company of several parts also as one text, which is what the phone showed of web's list (ContactView.alsoAs).
+        val spelled = when (field) {
+            RuleField.BIRTHDAY, RuleField.ANNIVERSARY -> values.flatMap { v -> listOfNotNull(v, ContactDates.toBasic(v.trim())) }.distinct()
+            else -> values + view.alsoAs(field)
         }
         return when (condition.op) {
             RuleOp.EXISTS -> Tri.of(values.isNotEmpty())

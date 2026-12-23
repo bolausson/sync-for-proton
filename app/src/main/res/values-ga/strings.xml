@@ -29,6 +29,10 @@
     <string name="btn_unlock">Díghlasáil</string>
     <string name="error_mailbox_password_empty">Cuir isteach pasfhocal do bhosca poist le do thoil.</string>
     <string name="error_mailbox_password_wrong">Níor dhíghlasáil an pasfhocal sin do chuid eochracha. Bain triail eile as.</string>
+    <string name="dialog_title_store_password">Do phasfhocal a stóráil?</string>
+    <string name="dialog_message_store_password">Tá an cuntas Proton seo an-sean agus níl aon \"salann\" ag a eochair. Mar sin cuireann Proton glas ar an eochair seo go díreach leis an bpasfhocal a d\'iontráil tú anois beag. Chun sioncronú, bheadh ar an aip an pasfhocal sin a stóráil ar an bhfón seo, criptithe le Android Keystore. I gcás cuntas eile ní stórálann sí an pasfhocal riamh.\n\nIs féidir é seo a sheachaint: athraigh an pasfhocal seo i socruithe do chuntais Proton ar an ngréasán, agus ansin sínigh isteach anseo arís. Beidh salann ag d\'eochair ansin. Má úsáideann tú dhá phasfhocal ag Proton, athraigh an dara ceann.\n\nMá chuireann tú ar ceal, ní stóráiltear aon rud agus ní shioncronaítear an cuntas seo.</string>
+    <string name="btn_store_password">Stóráil agus sínigh isteach</string>
+    <string name="error_store_password_unsafe">Ní féidir leis an aip do phasfhocal a stóráil go slán, mar níl stóráil shlán Android ag freagairt. Atosaigh an fón agus sínigh isteach arís, nó athraigh an pasfhocal i socruithe do chuntais Proton ar an ngréasán.</string>
     <string name="error_unlock_failed">Níorbh fhéidir do shonraí Proton a dhíghlasáil. Sínigh isteach arís le do thoil.</string>
     <string name="error_pqc_keys_unsupported">Tá eochair chriptithe ag an gcuntas seo nach féidir leis an aip seo a léamh. Tá do phasfhocal ceart, mar sin ní chabhróidh síniú isteach arís. Seiceáil an bhfuil nuashonrú ar fáil don aip, nó seol tuairisc ó shocruithe na haipe.</string>
     <string name="error_fido2_not_supported">Úsáideann do chuntas eochair shlándála crua-earraí (FIDO2). Ní thacaíonn Sync for Proton faoi láthair ach le cóid ó aip fhíordheimhnithe (TOTP). Cuir cód TOTP leis mar chúltaca i socruithe gréasáin Proton, agus ansin sínigh isteach anseo.</string>
@@ -516,7 +520,8 @@
     <string name="backup_decrypt_failed">Níorbh fhéidir an comhad seo a dhíchriptiú.</string>
     <string name="backup_restore_hint">Chun athchóiriú: iompórtáil .ics isteach i bhFéilire Proton (Socruithe → Iompórtáil) agus .vcf isteach i dTeagmhálaithe Proton. Is féidir cúltacaí criptithe a oscailt ar ríomhaire freisin le: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Rinneadh cúltaca de %1$s, %2$s agus %3$s.</string>
-    <string name="backup_result_partial">Rinneadh cúltaca de %1$s, %2$s agus %3$s, ach níorbh fhéidir roinnt míreanna a léamh (eochracha glasáilte nó earráid líonra), mar sin d\'fhéadfadh an cúltaca a bheith neamhiomlán. Seiceáil na logaí sioncronaithe, ansin bain triail eile as.</string>
+    <string name="backup_result_partial">%1$s Níl an cúltaca seo iomlán. Níorbh fhéidir teacht ar Proton an t-am ar fad, nó níorbh fhéidir rud éigin a léamh. Níor scriosadh aon chúltaca iomlán dá bharr. Bain triail eile as.</string>
+    <string name="backup_result_partial_missing">%1$s Ar iarraidh ón gcúltaca seo: %2$s. Níorbh fhéidir teacht ar Proton an t-am ar fad, nó níorbh fhéidir rud éigin a léamh. Níor scriosadh aon chúltaca iomlán dá bharr. Bain triail eile as.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d fhéilire</item>
         <item quantity="two">%d fhéilire</item>
@@ -543,7 +548,7 @@
     <string name="backup_result_failed_because">Theip ar an gcúltaca. %1$s</string>
     <string name="backup_failure_no_accounts">Níl aon chuntas Proton nasctha.</string>
     <string name="backup_failure_nothing_selected">Níl féilirí ná teagmhálaithe roghnaithe.</string>
-    <string name="backup_failure_nothing_read">Níorbh fhéidir aon rud a léamh ó Proton. Seiceáil na logaí sioncronaithe, ansin bain triail eile as.</string>
+    <string name="backup_failure_nothing_read">Níorbh fhéidir aon rud a léamh ó Proton. Bain triail eile as.</string>
     <string name="backup_failure_nothing_found">Ní raibh aon rud ann le cúltaca a dhéanamh de.</string>
     <string name="backup_failure_nothing_saved">Níor sábháladh aon fhéilire ná teagmhálaí.</string>
     <string name="backup_failure_no_passphrase">Tá criptiú ar siúl, ach níl pasfhocal socraithe.</string>
@@ -569,7 +574,7 @@
     <string name="backup_reminder_optout_body">An bhfuil tú cinnte nach bhfuil fonn ort cúltacaí a shocrú? Ní choinneoidh tú do chúltacaí féin de do fhéilirí agus de do theagmhálaithe, agus ní chuirfimid i gcuimhne duit arís é!</string>
     <string name="backup_reminder_optout_confirm">Tá, stop á chur i gcuimhne dom</string>
     <string name="backup_reminder_optout_cancel">Níl, lean á chur i gcuimhne dom</string>
-    <string name="backup_notif_incomplete_title">D\'fhéadfadh an cúltaca a bheith neamhiomlán</string>
+    <string name="backup_notif_incomplete_title">Níl an cúltaca iomlán</string>
     <string name="remote_deletion_title">Míreanna bainte de Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">Níl %1$d teagmháil ar Proton a thuilleadh (%2$s). Chun do shonraí a chosaint, NÍOR scriosadh den fhón seo í fós. Í a scriosadh anseo freisin, nó í a choinneáil ar an bhfón?</item>
@@ -938,6 +943,12 @@ Má roghnaíonn tú féin réimse, ní bhíonn aon rud fágtha ag Android le cum
     <string name="sfp_hero_subtitle_awaiting_first_sync">Níl aon rud cóipéailte chuig an bhfón seo fós</string>
     <string name="sfp_hero_sync_off">Tá sioncronú múchta</string>
     <string name="sfp_hero_subtitle_sync_off">Fanann sioncronú múchta go dtí go mbeidh síntiús gníomhach. Féach Síntiús thuas.</string>
+    <string name="sfp_hero_no_permission">Cead in easnamh</string>
+    <string name="sfp_hero_subtitle_no_permission">Gan sioncronú: %1$s. Tá do chead ag teastáil ón aip.</string>
+    <string name="btn_allow_access">Ceadaigh</string>
+    <string name="error_no_permission">Níl rochtain ag an aip ar na sonraí seo. Oscail an aip chun í a cheadú.</string>
+    <string name="error_calendar_key">Níor sioncronaíodh féilire mar nárbh fhéidir a dhearbhú gur leatsa a eochair chriptiúcháin. Seiceáil an dáta agus an t-am ar an bhfón seo. Má tá siad ceart, seiceáil an osclaíonn an féilire in Proton Calendar ar an ngréasán. Má osclaíonn, seol tuairisc chuig an bhforbróir.</string>
+    <string name="error_address_key">Fanann athruithe ar fhéilire ar an bhfón seo, mar ní féidir leis an aip eochair chriptiúcháin seolta ríomhphoist de chuid an chuntais seo a úsáid. Cruthaigh eochair nua don seoladh seo i socruithe do chuntais Proton ar an ngréasán.</string>
 
     <string name="toast_resync_skipped">Níl aon rud le sioncronú: tá sioncronú do %1$s múchta</string>
 

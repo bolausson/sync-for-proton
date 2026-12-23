@@ -411,10 +411,10 @@ class NetworkCauseTest {
         // deleted occurrence, an invitation's answer, the read of an event's copy for what its mapping lacks
         // (readProtonCopy) and the question whether Proton has a new event whose create had no answer (eventsOfUid, round 12)
         // with what is made of its answer (linkSentCreates; uploadThrew, the exception last), and the two deletions
-        // (deletionThrew); the contacts' upload loop
+        // with the list of a deleted series' changed dates before its own (deletionThrew; 2.2.12, bringMissingEdits); the contacts' upload loop
         // (contactUploadThrew, the exception first). Each helper counts it and records it with the exception (below).
         val handed = mapOf(
-            "main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt" to 8,
+            "main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt" to 9,
             "main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt" to 1,
         )
         val general = Regex("catch \\(e: (Exception|java\\.io\\.IOException|IOException|Throwable)\\) \\{")

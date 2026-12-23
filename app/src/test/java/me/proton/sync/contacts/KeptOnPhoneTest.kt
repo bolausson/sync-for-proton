@@ -65,6 +65,8 @@ class KeptOnPhoneTest {
         assertTrue(create, create.contains("} catch (e: ServerCardUnavailable) { throw e } catch (e: java.io.IOException) {"))
         assertTrue(create, create.contains("SyncLog.w(TAG, \"Error creating a contact group: \${e.javaClass.simpleName}\") throw e } catch (e: Exception) {"))
         assertTrue(adapter.contains("private fun groupNotMade(httpCode: Int) = ServerCardUnavailable("))
+        // Never as a server error about the contact: a new one was named as an edit Proton has an earlier version of (full review of 2.2.12).
+        assertTrue(adapter.contains("httpCode = httpCode.takeIf { it == 401 }"))
         assertFalse(adapter.contains("contactGroupsUnmadeKey"))
     }
 

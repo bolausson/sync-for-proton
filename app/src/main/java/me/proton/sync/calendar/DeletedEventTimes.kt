@@ -78,6 +78,26 @@ internal data class DeletedEventTimes(
             )
         }
 
+        /**
+         * Whether a single edit is over at [nowMillis] by the times its guests have ([of]; [shared]: its row's own values,
+         * EventConflictGuard.SHARED_COLUMNS, null where the row could not be read). One without any time counts as over: no email
+         * goes on a guess (CancelledEditRepair.quiet).
+         */
+        fun over(dtStartLine: String?, dtEndLine: String?, record: String?, shared: List<String?>?, nowMillis: Long, zone: ZoneId): Boolean {
+            fun number(column: Int) = shared?.getOrNull(column)?.trim()?.toLongOrNull()
+            val start = number(EventConflictGuard.COLUMN_DTSTART)
+            val length = shared?.getOrNull(EventConflictGuard.COLUMN_DURATION)?.takeIf { it.isNotBlank() }?.let { RangeTrimPlanner.durationMillis(it) }
+            val row = DeletedEventTimes(
+                start ?: NO_TIME, number(EventConflictGuard.COLUMN_DTEND) ?: ((start ?: NO_TIME) + (length ?: 0L)),
+                (number(EventConflictGuard.COLUMN_ALL_DAY) ?: 0L) != 0L, "UTC", ""
+            )
+            val times = of(dtStartLine, dtEndLine, rrule = null, row = row, record = record)
+            if (times.startMillis == NO_TIME) return true
+            return CancelledEditRepair.occurrencePassed(times.startMillis, times.endMillis, null, times.allDay, nowMillis, zone) ?: true
+        }
+
+        private const val NO_TIME = Long.MIN_VALUE
+
         private fun rruleLineOf(rrule: String?, startMillis: Long): String =
             rrule?.trim()?.takeIf { it.isNotEmpty() }?.let { "RRULE:${ICalUtils.clampRrule(it, startMillis)}\r\n" }.orEmpty()
     }

@@ -767,7 +767,7 @@ class CalendarRunNotesTest {
     @Test
     fun `the notes live for one run, whose end asks for the sync Android dropped`() {
         val run = body("private fun doPerformSync(")
-        val made = run.indexOf("val notes = CalendarRunNotes() runNotes = notes")
+        val made = run.indexOf("val notes = CalendarRunNotes(syncStartedMs) runNotes = notes")
         val ran = run.indexOf("SyncUtils.runUninterruptible {")
         val gone = run.indexOf("runNotes = null")
         val saved = run.indexOf("SyncUtils.savePostSyncResult(")

@@ -60,12 +60,12 @@ class BackupScheduleRuleTest {
     @Test
     fun `a skipped run records its line only, before the folder check and the backup, and keeps the schedule`() {
         val worker = code(source("java/me/proton/sync/backup/BackupScheduleWorker.kt"))
-        val run = squash(body(worker, "internal fun runScheduled(ctx: Context): Run {", indent = "        "))
+        val run = squash(body(worker, "internal fun runScheduled(ctx: Context, attempt: Int = BackupDataExporter.QUIET_TRIES, stopped: () -> Boolean = { false }): Run {", indent = "        "))
         val off = run.indexOf("if (!prefs.getBoolean(SyncPreferences.KEY_BACKUP_ENABLED, false)) {")
         val read = run.indexOf("SyncPreferences.KEY_BACKUP_WHEN_AUTO_SYNC_OFF, SyncPreferences.DEFAULT_BACKUP_WHEN_AUTO_SYNC_OFF")
         val rule = run.indexOf("if (!runsScheduled(ContentResolver.getMasterSyncAutomatically(), whenAutoSyncOff)) {")
         val folder = run.indexOf("if (!SafBackupStorage.hasValidPermission(ctx)) {")
-        val backup = run.indexOf("BackupDataExporter.from(ctx).runBackup(label)")
+        val backup = run.indexOf("BackupDataExporter.from(ctx).runBackup(label, attempt, PATIENT_FOR_MS, stopped)")
         assertTrue(run, off >= 0 && read > off && rule > read && folder > rule && backup > folder)
         val skip = run.substring(rule, folder)
         assertTrue(skip, skip.contains("BackupDataExporter.recordSkippedAutoSyncOff(ctx)"))
@@ -77,9 +77,9 @@ class BackupScheduleRuleTest {
         val doWork = squash(worker.substringAfter("override fun doWork(): Result").substringBefore("\n\n"))
         // Nothing at all while the app's data does not open (2.2.10), a success to WorkManager too.
         assertTrue(doWork, doWork.contains("{ if (DataRecovery.stops(applicationContext, \"A scheduled backup\")) return Result.success() "))
-        assertTrue(doWork, doWork.contains("return if (runScheduled(applicationContext) == Run.RETRY) Result.retry() else Result.success()"))
-        // Only a timeout and a network failure try again, on WorkManager's backoff.
-        assertEquals(run, 2, Regex(Regex.escape("Run.RETRY")).findAll(run).count())
+        assertTrue(doWork, doWork.contains("return if (runScheduled(applicationContext, attempt, stopped = { isStopped }) == Run.RETRY) Result.retry() else Result.success()"))
+        // Only a timeout and a backup the network left incomplete (a few times, 2.2.12), a run Android stopped and a network failure try again, on WorkManager's backoff.
+        assertEquals(run, 4, Regex(Regex.escape("Run.RETRY")).findAll(run).count())
         assertTrue(run, run.contains("if (e is java.io.IOException) Run.RETRY else Run.DONE"))
     }
 

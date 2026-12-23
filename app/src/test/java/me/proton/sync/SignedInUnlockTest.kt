@@ -289,8 +289,10 @@ class SignedInUnlockTest {
                 .filterNot { it.groupValues[1].trim() == "account: Account" }
                 .map { file.name to it.groupValues[2].trim() }
         }.toList()
-        // The eight of the sign-out fix, the B-100 re-sign pass's debug verb (ContactCardResignPass) and the start-over fixture.
-        assertEquals(calls.toString(), 10, calls.size)
+        // The eight of the sign-out fix, the B-100 re-sign pass's debug verb (ContactCardResignPass), the start-over fixture and the
+        // calendar-keys verb (CalendarKeyDebug, 2.2.12), and a sync that reads the keys again for a refused calendar key (2.2.12), and
+        // the backup-check verb (BackupCheckDebug, 2.2.12).
+        assertEquals(calls.toString(), 13, calls.size)
         for ((file, lookup) in calls) assertTrue("$file: $lookup", lookup.endsWith("::signedInSession"))
     }
 

@@ -111,7 +111,7 @@ internal fun bootstrapNameAndColor(body: Map<String, Any>?, userAddresses: Set<S
 }
 
 /** Proton's SUPER_OWNER (1) and OWNER (2) calendar permission bits (WebClients calendar/constants.ts). */
-private const val OWNER_PERMISSION_BITS = 1 or 2
+internal const val OWNER_PERMISSION_BITS = 1 or 2
 
 /**
  * Whether this account owns the calendar rather than holding a share of it: [ownMember] carries

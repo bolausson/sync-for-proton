@@ -44,6 +44,7 @@ import me.proton.sync.LogRedaction
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncLog
 import me.proton.sync.SyncNotificationHelper
+import me.proton.sync.SyncPermissions
 import me.proton.sync.SyncPreferences
 import me.proton.sync.SyncScheduling
 import me.proton.sync.SyncUtils
@@ -211,6 +212,9 @@ class SyncSettingsActivity : AppCompatActivity() {
     private companion object {
         /** Debug builds only: the adb command extra, see [handleDebugCommand]. */
         const val DEBUG_COMMAND_EXTRA = "debug_command"
+
+        /** Android's question for the contacts and calendar permissions ([askForAccess]). */
+        const val REQUEST_ACCESS = 71
 
         /** How long after returning to this screen a paused, unpaid or suspended subscription is checked again. */
         const val LICENCE_RECHECK_DELAY_MS = 20_000L
@@ -813,6 +817,8 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from Android's settings with the access given there.
+        syncWhatIsAllowedNow()
         // One check of the subscription per opening (2.2.10, B-010): the direct version asked its licence proxy twice
         // here (connect() and refreshState() both did), and its connect() is the background check, at most one an hour,
         // since. The play version connects Billing and reads the purchases, as before.
@@ -1367,6 +1373,12 @@ class SyncSettingsActivity : AppCompatActivity() {
                 binding.btnDataBackups.performClick()
                 return
             }
+            // "Back up now" pressed on that screen, through its own listener: its waiting dialog and its result (2.2.12).
+            "backup_now" -> {
+                SyncLog.i(tag, "backup_now: opening the data backup settings, Back up now pressed")
+                startActivity(Intent(this, BackupSettingsActivity::class.java).putExtra(BackupSettingsActivity.EXTRA_DEBUG_BACK_UP_NOW, true))
+                return
+            }
             // The rule editor's seven choices in every language of the app, laid out off screen at this phone's width,
             // font size and theme through the screen's own code (RuleEditorDebug.measure). Opens nothing.
             "rule_editor_measure" -> {
@@ -1543,6 +1555,16 @@ class SyncSettingsActivity : AppCompatActivity() {
             // and posts its notification. A skip records its own line only, under the last backup's. Logs both lines as
             // the Backups screen shows them, the skip line only while a scheduled backup would still be skipped (the
             // screen's rule, BackupResultLines.skipsNow). Reads Android's switch, never changes it.
+            // The same through Android's scheduler (2.2.12): the worker itself once, now, with its network constraint, its quiet tries and WorkManager's backoff.
+            "backup_worker" -> {
+                androidx.work.WorkManager.getInstance(applicationContext).enqueue(
+                    androidx.work.OneTimeWorkRequestBuilder<me.proton.sync.backup.BackupScheduleWorker>()
+                        .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                        .build()
+                )
+                SyncLog.i(tag, "backup_worker: handed to WorkManager")
+                return
+            }
             "backup_scheduled" -> {
                 val app = applicationContext
                 lifecycleScope.launch(Dispatchers.IO) {
@@ -1649,6 +1671,15 @@ class SyncSettingsActivity : AppCompatActivity() {
                         SyncLog.w(tag, "schedule_info failed: ${e.message}")
                     }
                 }
+                return
+            }
+            // Fixture: the next calendar syncs find a calendar's own key refused, or an address without a usable key; off, or the app's end, ends it.
+            "key_fixture" -> {
+                val what = intent.getStringExtra("state").orEmpty()
+                intent.removeExtra("state")
+                if (what != "calendar" && what != "address" && what != "off") return SyncLog.w(tag, "key_fixture ignored: calendar, address or off, not '$what'").let { }
+                me.proton.sync.crypto.KeyAttention.fixture = what.takeIf { it != "off" }
+                SyncLog.i(tag, "key_fixture: $what")
                 return
             }
             // Android's own automatic sync switch, device-wide (debugAutoSync); show is read-only.
@@ -2018,6 +2049,10 @@ class SyncSettingsActivity : AppCompatActivity() {
             // Read-only, GETs only (2.2.10, INV-6): the keys Proton lists for one guest address and the key an invitation
             // and a shared event of this account would be encrypted to (GuestKeyDebug). Test addresses only: adbd logs it.
             "guest_keys" -> me.proton.sync.calendar.GuestKeyDebug.start(this, lifecycleScope, account, intent)
+            // Read-only, GETs only (2.2.12, B-028): every calendar key of the account, unlocked as a sync does it, and what it is used for.
+            "calendar_keys" -> me.proton.sync.calendar.CalendarKeyDebug.start(this, lifecycleScope, account)
+            // Read-only (2.2.12): the account's calendars built as a backup does, and what would make it incomplete; no file is written.
+            "backup_check" -> me.proton.sync.backup.BackupCheckDebug.start(this, lifecycleScope, account)
             // The prompt's buttons, through the same handler (NewEventHoldActions.answer, origin debug): move and publish
             // on a waiting or kept event, keep on a waiting one. Move and publish then ask for the calendar sync as the
             // user's own, as the buttons do; nosync skips only that request, and while Android's automatic sync is on
@@ -2571,7 +2606,11 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     /** What a manual sync request actually started. requestSync ignores setSyncAutomatically. */
-    private data class ManualSyncResult(val contacts: Boolean, val calendar: Boolean)
+    private data class ManualSyncResult(
+        val contacts: Boolean, val calendar: Boolean,
+        /** The types switched on that did not start for want of permission (SyncPermissions). */
+        val notAllowed: List<String> = emptyList()
+    )
 
     /**
      * Ask Android for a manual sync of [section] ("contacts", "calendar" or "all").
@@ -2602,8 +2641,79 @@ class SyncSettingsActivity : AppCompatActivity() {
             requestSyncIfEnabled(abAccount, SyncConstants.AUTHORITY_CONTACTS, bundle)
         val calendar = section != "contacts" &&
             requestSyncIfEnabled(account, SyncConstants.AUTHORITY_CALENDAR, bundle)
-        if (section == "all") markUserRequestedSync(account.name)
-        return ManualSyncResult(contacts = contacts, calendar = calendar)
+        val notAllowed = missingAccess(listOf(account)).filter { section == "all" || it == section }
+        if (section == "all" && (contacts || calendar)) markUserRequestedSync(account.name)
+        return ManualSyncResult(contacts = contacts, calendar = calendar, notAllowed = notAllowed)
+    }
+
+    /** The types one of [accounts] has switched on and the app has no access to on this phone (SyncPermissions.missing). */
+    private fun missingAccess(accounts: List<Account>): List<String> {
+        val on = HashSet<String>()
+        for (account in accounts) {
+            val book = Account(SyncUtils.addressBookAccountName(accountManager, account), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            if (ContentResolver.getSyncAutomatically(book, SyncConstants.AUTHORITY_CONTACTS)) on += SyncPermissions.CONTACTS
+            if (ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR)) on += SyncPermissions.CALENDAR
+        }
+        return SyncPermissions.missing(on) { SyncPermissions.allowed(this, it) }
+    }
+
+    private fun typeNames(types: List<String>): String =
+        types.joinToString(getString(R.string.label_joiner)) { getString(if (it == SyncPermissions.CONTACTS) R.string.sync_contacts else R.string.sync_calendar) }
+
+    /** Says which of [types] did not sync for want of permission, with the way to give it (2.2.12, B-130); false where none did. */
+    private fun saysNotAllowed(types: List<String>): Boolean {
+        if (types.isEmpty()) return false
+        AppDialogBuilder(this)
+            .setTitle(R.string.sfp_hero_no_permission)
+            .setMessage(getString(R.string.sfp_hero_subtitle_no_permission, typeNames(types)))
+            .setPositiveButton(R.string.btn_allow_access) { _, _ -> askForAccess() }
+            .setNegativeButton(R.string.btn_cancel, null)
+            .show()
+        return true
+    }
+
+    /** When Android was asked for access last ([askForAccess]), on the clock that runs on in sleep; 0 for never on this screen. */
+    private var accessAskedAt = 0L
+
+    /** Whether Android would have explained the question asked last (SyncPermissions.onlyInSettings). */
+    private var accessExplained = false
+
+    /** Android's question for what is missing. Where Android asks no more its answer opens the app's page in Android's settings. */
+    private fun askForAccess() {
+        val missing = missingAccess(accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).toList())
+        if (missing.isEmpty()) return syncWhatIsAllowedNow()
+        val permissions = missing.flatMap { SyncPermissions.of(it) }
+        accessExplained = permissions.any { shouldShowRequestPermissionRationale(it) }
+        accessAskedAt = android.os.SystemClock.elapsedRealtime()
+        requestPermissions(permissions.toTypedArray(), REQUEST_ACCESS)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Empty: the question was broken off, unanswered.
+        if (requestCode != REQUEST_ACCESS || permissions.isEmpty()) return
+        val elapsed = android.os.SystemClock.elapsedRealtime() - accessAskedAt
+        if (grantResults.none { it == android.content.pm.PackageManager.PERMISSION_GRANTED } &&
+            SyncPermissions.onlyInSettings(elapsed, accessExplained, explains = permissions.any { shouldShowRequestPermissionRationale(it) })
+        ) try {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", packageName, null)))
+        } catch (e: android.content.ActivityNotFoundException) {
+            SyncLog.w("SyncSettings", "Android's settings for this app do not open")
+        }
+        syncWhatIsAllowedNow()
+    }
+
+    /** The sync of each type the app has got access to since the hero named it, for the accounts that have it switched on. */
+    private fun syncWhatIsAllowedNow() {
+        val accounts = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).toList()
+        val now = SyncPermissions.waiting.takeAllowed(missingAccess(accounts))
+        if (now.isEmpty()) return
+        if (subscriptionManager.isSyncAllowed()) for (account in accounts) if (account.name !in fullResyncInFlightAccounts) {
+            val book = Account(SyncUtils.addressBookAccountName(accountManager, account), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            for (type in now) requestManualSync(account, book, type)
+        }
+        updateHeroStatus(accounts)
+        updateHeroStats()
     }
 
     /** Mark account as awaiting sync after a manual user request. Triggers a refresh. */
@@ -2952,6 +3062,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             cardBinding.switchContacts.setOnCheckedChangeListener { _, checked ->
                 setSyncEnabled(abAccount, SyncConstants.AUTHORITY_CONTACTS, checked, account.name)
                 if (!checked) offerToRemoveSyncedData(account, abAccount, calendar = false)
+                updateHeroStatus(accountCardHandles.map { it.parentAccount })
             }
 
             cardBinding.switchCalendar.isChecked =
@@ -2959,6 +3070,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             cardBinding.switchCalendar.setOnCheckedChangeListener { _, checked ->
                 setSyncEnabled(account, SyncConstants.AUTHORITY_CALENDAR, checked, account.name)
                 if (!checked) offerToRemoveSyncedData(account, abAccount, calendar = true)
+                updateHeroStatus(accountCardHandles.map { it.parentAccount })
             }
 
             // --- Default calendar: Proton's default for this account, shown from the stored decision, changed on Proton
@@ -3356,8 +3468,9 @@ class SyncSettingsActivity : AppCompatActivity() {
                 // Announcing a sync that was declined is worse than saying nothing: the user
                 // switched the type off, tapped a button, and was told it had started.
                 // Started: a toast. Declined: the reason, as a message a toast no longer cuts.
-                val started = requestManualSync(account, abAccount, "contacts").contacts
-                if (started) {
+                val result = requestManualSync(account, abAccount, "contacts")
+                if (saysNotAllowed(result.notAllowed)) return@setOnClickListener
+                if (result.contacts) {
                     Toast.makeText(this, getString(R.string.toast_contacts_sync_started), Toast.LENGTH_SHORT).show()
                 } else {
                     AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, getString(R.string.sync_contacts)))
@@ -3378,8 +3491,9 @@ class SyncSettingsActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 SyncLog.i("UserAction", "Manual calendar sync requested for '${account.name}'")
-                val started = requestManualSync(account, abAccount, "calendar").calendar
-                if (started) {
+                val result = requestManualSync(account, abAccount, "calendar")
+                if (saysNotAllowed(result.notAllowed)) return@setOnClickListener
+                if (result.calendar) {
                     Toast.makeText(this, getString(R.string.toast_calendar_sync_started), Toast.LENGTH_SHORT).show()
                 } else {
                     AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, getString(R.string.sync_calendar)))
@@ -3407,7 +3521,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 val started = requestManualSync(account, abAccount, "all")
                 if (started.contacts || started.calendar) {
                     Toast.makeText(this, getString(R.string.toast_sync_started), Toast.LENGTH_SHORT).show()
-                } else {
+                }
+                if (!saysNotAllowed(started.notAllowed) && !started.contacts && !started.calendar) {
                     AppDialogBuilder.showMessage(this, R.string.toast_sync_nothing_enabled)
                 }
             }
@@ -3439,15 +3554,16 @@ class SyncSettingsActivity : AppCompatActivity() {
         abAccount: Account,
         account: Account
     ) {
-        val items = mutableListOf<String>()
-        if (ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS)) {
-            items.add(getString(R.string.sync_contacts))
+        val on = buildList {
+            if (ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS)) add(SyncPermissions.CONTACTS)
+            if (ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR)) add(SyncPermissions.CALENDAR)
         }
-        if (ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR)) {
-            items.add(getString(R.string.sync_calendar))
-        }
-        cardBinding.accountStatus.text = if (items.isNotEmpty()) {
-            getString(R.string.label_syncing_status, items.joinToString(getString(R.string.label_joiner)))
+        // What syncs, so nothing the app has no access to, which the status card names (B-130).
+        val syncing = on.filter { SyncPermissions.allowed(this, it) }
+        cardBinding.accountStatus.text = if (syncing.isNotEmpty()) {
+            getString(R.string.label_syncing_status, typeNames(syncing))
+        } else if (on.isNotEmpty()) {
+            getString(R.string.sfp_hero_no_permission)
         } else {
             getString(R.string.label_sync_disabled)
         }
@@ -3554,6 +3670,13 @@ class SyncSettingsActivity : AppCompatActivity() {
             showHeroWarning(R.string.sfp_hero_sync_off, R.string.sfp_hero_subtitle_sync_off)
             return
         }
+        // Android lets the app at none of it: no sync of that type starts, whatever the lines below would say (2.2.12, B-130).
+        val missing = missingAccess(accounts)
+        SyncPermissions.waiting.saw(missing)
+        if (missing.isNotEmpty()) {
+            showHeroNoAccess(missing)
+            return
+        }
         // Enabled, but nothing has ever completed. "Everything's synced" is wrong here in the way
         // that matters most: it is the first thing a new user sees after choosing what to sync, it
         // shows a green tick above two zero counts, and it claims a result before any sync has run.
@@ -3575,7 +3698,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                     }
                 }
             }
-            lastSuccesses.isNotEmpty() && lastSuccesses.all { it == 0L }
+            // One that failed, or needs the user, says so (2.2.12), but for the first sync after a start-over, whose card explains itself.
+            lastSuccesses.isNotEmpty() && lastSuccesses.all { it == 0L } && (!needsAttention || accounts.any { StartOver.isFresh(prefs, it.name) })
         }
         if (awaitingFirstSync) {
             when {
@@ -3594,13 +3718,23 @@ class SyncSettingsActivity : AppCompatActivity() {
             binding.heroStatusIcon.setImageResource(R.drawable.ic_status_check)
             binding.heroStatusIcon.clearColorFilter()
             binding.heroTitle.setText(R.string.sfp_hero_ok)
+            binding.heroAllow.visibility = View.GONE
             binding.heroSubtitle.visibility = View.VISIBLE
             binding.heroSubtitle.setText(R.string.sfp_hero_subtitle_ok)
         }
     }
 
+    /** The hero for [types] the app has no access to, with the button that asks for it. */
+    private fun showHeroNoAccess(types: List<String>) {
+        showHeroWarning(R.string.sfp_hero_no_permission, R.string.sfp_hero_subtitle_no_permission)
+        binding.heroSubtitle.text = getString(R.string.sfp_hero_subtitle_no_permission, typeNames(types))
+        binding.heroAllow.visibility = View.VISIBLE
+        binding.heroAllow.setOnClickListener { askForAccess() }
+    }
+
     /** The hero in its amber warning style, with [title] and [subtitle], null for none. */
     private fun showHeroWarning(@StringRes title: Int, @StringRes subtitle: Int?) {
+        binding.heroAllow.visibility = View.GONE
         binding.heroStatusBox.setCardBackgroundColor(
             androidx.core.content.ContextCompat.getColor(this, R.color.sfp_warn_container))
         binding.heroStatusIcon.setImageResource(R.drawable.ic_sfp_warn)
@@ -4266,6 +4400,10 @@ class SyncSettingsActivity : AppCompatActivity() {
             SyncLog.d("UserAction", "Not syncing $authority for '${account.name}': it is switched off")
             return false
         }
+        if (!SyncPermissions.allowed(this, if (authority == SyncConstants.AUTHORITY_CONTACTS) SyncPermissions.CONTACTS else SyncPermissions.CALENDAR)) {
+            SyncLog.w("UserAction", "Not syncing $authority for '${account.name}': the app has no permission for it on this phone")
+            return false
+        }
         ContentResolver.requestSync(account, authority, bundle)
         return true
     }
@@ -4314,6 +4452,8 @@ class SyncSettingsActivity : AppCompatActivity() {
      * exactly the sentence a user would fear means the opposite.
      */
     private fun offerToRemoveSyncedData(account: Account, abAccount: Account, calendar: Boolean) {
+        // Without the permission the app can take nothing off the phone, only its records of it (2.2.12, B-130).
+        if (!SyncPermissions.allowed(this, if (calendar) SyncPermissions.CALENDAR else SyncPermissions.CONTACTS)) return
         AppDialogBuilder(this)
             .setTitle(if (calendar) R.string.remove_synced_calendar_title else R.string.remove_synced_contacts_title)
             .setMessage(if (calendar) R.string.remove_synced_calendar_body else R.string.remove_synced_contacts_body)
@@ -4401,10 +4541,17 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     private fun performFullResyncRemoteToLocal(account: Account, abAccount: Account, requested: String = "all") {
-        val section = sectionsStillEnabled(account, abAccount, requested) ?: run {
+        var section = sectionsStillEnabled(account, abAccount, requested) ?: run {
             if (unpermittedSyncTypes.isNotEmpty()) showUnpermitted()
             else AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_skipped, skippedSyncTypes))
             return
+        }
+        // It would empty a calendar the app does not download (2.2.12, B-028): the calendars stay as they are, and the message says why.
+        if (section != "contacts" && androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean(SyncPreferences.calendarKeyRefusedKey(account.name), false)) {
+            SyncLog.w("UserAction", "Remote to Local re-sync of '${account.name}' leaves the calendars alone: the key of one is refused")
+            AppDialogBuilder.showMessage(this, getString(R.string.error_calendar_key))
+            if (section == "calendar") return
+            section = "contacts"
         }
         showUnpermitted()
         SyncLog.i("UserAction", "Force Remote→Local resync requested for '${account.name}' (section=$section)")
@@ -4420,7 +4567,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                     // Read the mappings BEFORE clearing them: they are the only record of which
                     // rows came from Proton, and everything below depends on knowing that.
                     val mappings = syncDatabase.contactSyncDao().getAllByAccount(account.name)
-                    val fromProton = mappings.mapNotNull { it.androidRawContactId }
+                    // Without the contacts made since the phone's contacts storage was cleared, whose rows old mappings name (2.2.12).
+                    val fromProton = me.proton.sync.contacts.VanishedRows.rowsFromProton(this@SyncSettingsActivity, abAccount, account.name, mappings)
                     syncDatabase.contactSyncDao().deleteAllByAccount(account.name)
                     // The collision answers and prompts about the rows wiped below go too (2.2.10, with review finding
                     // SH-1): kept, an answer applied to the copy downloaded again, and "Use Proton's" dropped its next edit.
@@ -5068,13 +5216,15 @@ class SyncSettingsActivity : AppCompatActivity() {
                 val started = requestManualSync(account, abAccount, "all")
                 if (started.contacts || started.calendar) syncing++
             }
+            val notAllowed = missingAccess(accounts.toList())
             // The count of accounts that actually started one, not of accounts that exist. With every
             // type switched off everywhere this used to report syncing three accounts and sync none.
             // None started: the reason, as a message, as the card's own Sync now button gives it.
-            if (syncing == 0) {
-                AppDialogBuilder.showMessage(this, R.string.toast_sync_nothing_enabled)
-            } else {
+            if (syncing > 0) {
                 Toast.makeText(this, Plurals.text(this@SyncSettingsActivity, R.plurals.toast_sync_all_started, syncing, syncing), Toast.LENGTH_SHORT).show()
+            }
+            if (!saysNotAllowed(notAllowed) && syncing == 0) {
+                AppDialogBuilder.showMessage(this, R.string.toast_sync_nothing_enabled)
             }
         }
         binding.btnSyncAllAccounts.setOnLongClickListener {

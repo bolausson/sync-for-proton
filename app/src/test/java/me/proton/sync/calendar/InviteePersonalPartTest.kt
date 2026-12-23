@@ -1,5 +1,6 @@
 package me.proton.sync.calendar
 
+import me.proton.sync.api.models.CalendarEventDetail
 import me.proton.sync.api.models.EventNotification
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -124,6 +125,118 @@ class InviteePersonalPartTest {
         assertEquals(FERN, InviteePersonalPart.plan(record, PersonalBaseline.State("1:30", PURPLE), thirty, PURPLE, true, null, "#3cbb3a")!!.color)
     }
 
+    // ---- An organiser's update (2.2.12) --------------------------------------------------------------------------------
+
+    private val fortyFive = listOf(EventNotification(type = 1, trigger = "-PT45M"))
+
+    private fun protons(notifications: List<EventNotification>?, color: String? = null): CalendarEventDetail =
+        com.google.gson.Gson().let { it.fromJson(it.toJson(mapOf("ID" to "made-up", "Notifications" to notifications, "Color" to color)), CalendarEventDetail::class.java) }
+
+    private fun ofUpdate(
+        baseline: String?, phone: PersonalBaseline.State, phoneNotifications: List<EventNotification>?, event: CalendarEventDetail?,
+        phoneColor: String? = phone.color, cleared: Boolean = false, unanswered: Boolean = false, phoneWins: Boolean = false
+    ) = InviteePersonalPart.ofUpdate(baseline, phone, phoneNotifications, phoneColor, event, cleared, unanswered, phoneWins)
+
+    @Test
+    fun `an update keeps the reminders and colour set in Proton web that the phone did not change`() {
+        // Outside a Custom range: 45 minutes and a colour set in Proton web, the title changed on the phone, whose row still has
+        // the 15 minutes of the last sync.
+        val record = PersonalBaseline.encode(PersonalBaseline.State("1:15", PURPLE), inherits = false)
+        val phone = PersonalBaseline.State("1:15", PURPLE)
+        val title = ofUpdate(record, phone, fifteen, protons(fortyFive, FERN))
+        assertEquals(fortyFive, title.notifications)
+        assertEquals(FERN, title.color)
+        // What the phone changed is the phone's, each part by itself.
+        val reminder = ofUpdate(record, PersonalBaseline.State("", PURPLE), emptyList(), protons(fortyFive, FERN))
+        assertEquals(emptyList<EventNotification>(), reminder.notifications)
+        assertEquals(FERN, reminder.color)
+        val colour = ofUpdate(record, PersonalBaseline.State("1:15", FERN), fifteen, protons(fortyFive, PURPLE))
+        assertEquals(fortyFive, colour.notifications)
+        assertEquals(FERN, colour.color)
+        // An event with the calendar's defaults stays one. Where the phone has a list of its own and Proton none, versions up to 1.10.57
+        // lost it there: only the phone still has it (review). One set back to the defaults in Proton web looks the same, as through 2.2.11.
+        val defaults = PersonalBaseline.encode(PersonalBaseline.State("1:15", PURPLE), inherits = true)
+        assertNull(ofUpdate(defaults, phone, fifteen, protons(null)).notifications)
+        assertEquals(fifteen, ofUpdate(record, phone, fifteen, protons(null)).notifications)
+        // Without one on the phone there is nothing to save: looked at first while the calendar had no defaults, it gets those it has now.
+        val empty = PersonalBaseline.encode(PersonalBaseline.State("", null), inherits = false)
+        assertNull(ofUpdate(empty, PersonalBaseline.State("", null), emptyList(), protons(null)).notifications)
+        assertEquals(emptyList<EventNotification>(), ofUpdate(record, phone, fifteen, protons(emptyList())).notifications)
+        // Reminders removed on the phone, for which Proton answers null, stay removed.
+        val none = PersonalBaseline.encode(PersonalBaseline.State("", null), inherits = false)
+        assertEquals(emptyList<EventNotification>(), ofUpdate(none, PersonalBaseline.State("", null), emptyList(), protons(null), cleared = true).notifications)
+    }
+
+    @Test
+    fun `an upload that broke off leaves the record, so the next one keeps what was set in Proton web`() {
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        val settle = adapter.substringAfter("private fun settlePushedPersonalPart(").substringBefore("private fun ")
+        val leaves = settle.indexOf("if (!saved && !acknowledged) return")
+        assertTrue(settle, leaves in 0 until settle.indexOf("recordPersonalBaseline("))
+        assertTrue(adapter.contains("personalSaved, acknowledged = updateResult.getOrNull()?.isSuccessful == true)"))
+        // The next try, with the record as it was: web's 45 minutes stay; after an update that did reset them the phone's go.
+        val record = PersonalBaseline.encode(phone15, inherits = false)
+        assertEquals(fortyFive, ofUpdate(record, phone15, fifteen, protons(fortyFive), unanswered = true).notifications)
+        assertEquals(fifteen, ofUpdate(record, phone15, fifteen, protons(null), unanswered = true).notifications)
+        // One changed on the phone is still told from the record.
+        assertEquals(emptyList<EventNotification>(), ofUpdate(record, PersonalBaseline.State("", null), emptyList(), protons(fortyFive), unanswered = true).notifications)
+    }
+
+    @Test
+    fun `an update sends the phone's own part where nothing tells what it changed, or the user chose the phone's version`() {
+        val record = PersonalBaseline.encode(phone15, inherits = false)
+        for (push in listOf(
+            ofUpdate(record, phone15, fifteen, event = null),
+            ofUpdate(null, phone15, fifteen, protons(fortyFive, FERN)),
+            ofUpdate(PersonalBaseline.UNSAVED, phone15, fifteen, protons(fortyFive, FERN)),
+            ofUpdate(record, phone15, fifteen, protons(fortyFive, FERN), phoneWins = true)
+        )) {
+            assertEquals(fifteen, push.notifications)
+            assertNull(push.color)
+            assertTrue(push.remindersFromPhone && push.colorFromPhone)
+        }
+    }
+
+    @Test
+    fun `what an unanswered update of this phone's may have reset goes up from the phone again`() {
+        val record = PersonalBaseline.encode(PersonalBaseline.State("1:15", PURPLE), inherits = false)
+        val phone = PersonalBaseline.State("1:15", PURPLE)
+        // The app ended after the update and before this member's part: Proton has neither now.
+        val reset = ofUpdate(record, phone, fifteen, protons(null), unanswered = true)
+        assertEquals(fifteen, reset.notifications)
+        assertEquals(PURPLE, reset.color)
+        // Set in Proton web since: that stays.
+        val since = ofUpdate(record, phone, fifteen, protons(fortyFive, FERN), unanswered = true)
+        assertEquals(fortyFive, since.notifications)
+        assertEquals(FERN, since.color)
+    }
+
+    @Test
+    fun `Proton's part an update sent back still comes down to the phone`() {
+        val record = PersonalBaseline.encode(phone15, inherits = false)
+        val push = ofUpdate(record, phone15, fifteen, protons(fortyFive))
+        // The record stays the phone's, so the next download sees Proton's as a change and writes it.
+        val after = PersonalBaseline.afterPush(record, phone15, push.notifications, saved = true, organiser = true, remindersFromPhone = push.remindersFromPhone)
+        assertEquals(fortyFive, PersonalBaseline.refresh(after, phone15, fortyFive, null, inherits = false)!!.reminders)
+        // And it looks: the event's ModifyTime counts as moved.
+        assertEquals(100L, InviteePersonalPart.modifyTimeAfter(push, answered = 200, recorded = 100))
+        assertEquals(1L, InviteePersonalPart.modifyTimeAfter(push, answered = 200, recorded = null))
+        val phones = ofUpdate(record, phone15, fifteen, event = null)
+        assertEquals(200L, InviteePersonalPart.modifyTimeAfter(phones, answered = 200, recorded = 100))
+        assertEquals(100L, InviteePersonalPart.modifyTimeAfter(phones, answered = null, recorded = 100))
+    }
+
+    @Test
+    fun `the update plans this member's part from the copy it read, before it pushes it`() {
+        val update = body("private suspend fun uploadUpdateEvent(")
+        val planned = update.indexOf("settleOwnPart(parts, existingMapping, existingEvent)")
+        val pushed = update.indexOf("pushPersonalPart(account, protonCalendarId, protonEventId, parts.ownPart.notifications, parts.ownPart.color)")
+        assertTrue(update, planned in 0 until pushed)
+        val plan = body("private fun settleOwnPart(")
+        assertTrue(plan, plan.contains("cleared = mapping.remindersCleared, unanswered = mapping.updateSent != null, phoneWins = parts.phoneWins"))
+        assertTrue(update, update.indexOf("parts.phoneWins = phoneWins(account, existingMapping, suppressAttendeeEmails)") in 0 until update.indexOf("return uploadAttendeeRsvp("))
+    }
+
     @Test
     fun `a personal part Proton did not take is reported once the row is settled, and only a change of the phone's goes`() {
         assertTrue(InviteePersonalPart.reportsUnsaved(saved = false, settled = true))
@@ -136,7 +249,7 @@ class InviteePersonalPartTest {
         assertTrue(settle, settle.contains("if (InviteePersonalPart.reportsUnsaved(saved, settled)) reportUnsavedPersonalPart(account, title)"))
         // The organiser's update reports it as before.
         assertTrue(body("private fun settleUpdateOpResponse(").contains(
-            "if (!personalSaved && (apiNotifications != null || apiColor != null)) reportUnsavedPersonalPart(account, row.title)"
+            "if (!personalSaved && (parts.ownPart.notifications != null || parts.ownPart.color != null)) reportUnsavedPersonalPart(account, row.title)"
         ))
     }
 
@@ -159,8 +272,8 @@ class InviteePersonalPartTest {
         val answer = rsvp.indexOf("val statusResp = apiClient.updateAttendeeStatus(")
         val plan = rsvp.indexOf("val push = inviteePersonalPush(mapping, parts, existingEvent, protonEventId)")
         val personal = rsvp.indexOf(
-            "if (push != null) { val personalSaved = sendInviteePersonalPart(account, protonCalendarId, protonEventId, existingEvent, push) " +
-                "settleInviteePersonalPart(account, mapping, parts, push, personalSaved, row.title, settled = !rsvpRetryable) }"
+            "if (push != null) { val personalSaved = sendInviteePersonalPart(account, protonCalendarId, protonEventId, existingEvent, push, takenOver) " +
+                "settleInviteePersonalPart(account, record, parts, push, personalSaved, row.title, settled = !rsvpRetryable) personalTaken = personalSaved "
         )
         val clear = rsvp.indexOf("clearSentEdit(provider, account, androidEventId, row.asRead, EventAsRead.Sends.ANSWER)")
         assertTrue(rsvp, answer in 0 until plan)
@@ -209,5 +322,68 @@ class InviteePersonalPartTest {
         // Not taken: the answer is not sent a second time for it, and the user is told now.
         assertTrue(rsvp, rsvp.contains("if (!rsvpRetryable) { clearSentEdit(") && !rsvp.contains("ownPartGivenUp("))
         assertTrue(InviteePersonalPart.reportsUnsaved(saved = false, settled = true))
+    }
+
+    @Test
+    fun `an answer opens the invitation to the calendar's other members first, as Proton's clients do`() {
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        val answer = adapter.substringAfter("private suspend fun uploadAttendeeRsvp(").substringBefore("private fun inviteePersonalPush(")
+        val over = answer.indexOf("takenOver = takeOverForAnswer(account, protonCalendarId, protonEventId, existingEvent)")
+        assertTrue(over in 0 until answer.indexOf("apiClient.updateAttendeeStatus("))
+        // Only where an answer goes, only one encrypted to the address alone, and not a second time for the reminders.
+        assertTrue(over > answer.indexOf("else if (!answerGoes("))
+        // Nothing hangs on it: the answer follows whatever it gave, and it never throws.
+        assertTrue(answer.substring(over), Regex("^takenOver = takeOverForAnswer\\([^)]*\\) (//[^/]*?)*record = withoutAnswer\\(account, mapping\\) val statusResp = apiClient\\.updateAttendeeStatus\\(").containsMatchIn(answer.substring(over)))
+        val takeOver = adapter.substringAfter("private suspend fun takeOver(").substringBefore("/**")
+        assertTrue(takeOver, takeOver.contains("} catch (e: Exception) { SyncLog.w(TAG, \"Invitation \$protonEventId could not be taken over into its calendar: \${e.message}\") false }"))
+        val before = adapter.substringAfter("private fun takeOverForAnswer(").substringBefore("/**")
+        assertTrue(before, before.contains("== InviteePersonalPart.KeyPacket.ADDRESS && runBlocking { takeOver(account, protonCalendarId, protonEventId, event?.addressKeyPacket) }"))
+        assertTrue(adapter.contains("if (takenOver) InviteePersonalPart.KeyPacket.CALENDAR else"))
+    }
+
+    @Test
+    fun `with a series go the dates its organiser changed`() {
+        fun event(json: String) = com.google.gson.Gson().fromJson(json, me.proton.sync.api.models.CalendarEventDetail::class.java)
+        val listed = listOf(
+            event("""{"ID":"series","UID":"u","IsOrganizer":0,"AddressKeyPacket":"p"}"""), event("""{"ID":"closed","UID":"u","IsOrganizer":0,"AddressKeyPacket":"p"}"""),
+            event("""{"ID":"open","UID":"u","IsOrganizer":0,"AddressKeyPacket":"p","SharedKeyPacket":"s"}"""), event("""{"ID":"own","UID":"u","IsOrganizer":1,"AddressKeyPacket":"p"}"""),
+            event("""{"ID":"another","UID":"v","IsOrganizer":0,"AddressKeyPacket":"p"}"""),
+        )
+        assertEquals(listOf("closed"), InviteePersonalPart.closedDates(listed[0], listed).map { it.id })
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        val upload = adapter.substringAfter("private suspend fun uploadAttendeeRsvp(").substringBefore("private fun ownAnswerText(")
+        // After the answer and the reminders, for either of them.
+        val dates = upload.indexOf("takeOverChangedDates(account, protonCalendarId, existingEvent)")
+        assertTrue(dates > upload.indexOf("apiClient.updateAttendeeStatus(") && dates > upload.indexOf("= sendInviteePersonalPart("))
+        assertTrue(upload.contains("if ((takenOver || personalTaken) && existingEvent != null && InviteePersonalPart.keyPacketOf("))
+        val all = adapter.substringAfter("private fun takeOverChangedDates(").substringBefore("/**")
+        assertTrue(all, all.contains("if (fields.rrule == null || fields.recurrenceId != null) return"))
+        assertTrue(all, all.contains("&& ++failed == 2) return") && all.contains("} catch (e: Exception) { SyncLog.w("))
+    }
+
+    @Test
+    fun `another member's unanswered invitation is told from an event of one's own that does not open`() {
+        fun event(json: String) = com.google.gson.Gson().fromJson(json, me.proton.sync.api.models.CalendarEventDetail::class.java)
+        fun members(vararg json: String) = json.map { com.google.gson.Gson().fromJson(it, me.proton.sync.api.models.CalendarMember::class.java) }
+        val shared = members("""{"AddressID":"mine","Permissions":96}""")
+        val theirs = """{"IsOrganizer":0,"AddressKeyPacket":"p","AddressID":"theirs"}"""
+        assertTrue(InviteePersonalPart.isAnotherMembers(event(theirs), shared))
+        assertTrue(InviteePersonalPart.isAnotherMembers(event(theirs), members("""{"AddressID":"mine","Permissions":112}""")))
+        for (kept in listOf(
+            """{"IsOrganizer":0,"AddressKeyPacket":"p","AddressID":"mine"}""", // one's own, whose key is lost
+            """{"IsOrganizer":0,"AddressKeyPacket":"p","SharedKeyPacket":"s","AddressID":"theirs"}""", // answered: every member can read it
+            """{"IsOrganizer":0,"SharedKeyPacket":"s","AddressID":"theirs"}""",
+            """{"IsOrganizer":1,"AddressKeyPacket":"p","AddressID":"theirs"}""",
+            """{"IsOrganizer":0,"AddressKeyPacket":"p"}""", "{}",
+        )) org.junit.Assert.assertFalse(kept, InviteePersonalPart.isAnotherMembers(event(kept), shared))
+        // A calendar of one's own holds the invitations to every address of the account; and without a member, or its address, nothing is known.
+        for (own in listOf(members("""{"AddressID":"mine","Permissions":127}"""), members("""{"AddressID":"mine","Permissions":2}"""), emptyList(), members("""{"Permissions":96}"""))) {
+            org.junit.Assert.assertFalse("$own", InviteePersonalPart.isAnotherMembers(event(theirs), own))
+        }
+        // The backup leaves it out without calling itself incomplete, but only while every key of the account is here.
+        val backup = java.io.File("src/main/java/me/proton/sync/backup/CalendarBackupBuilder.kt").readText().replace(Regex("\\s+"), " ")
+        val told = backup.indexOf("if (e is EventDecryptionIncomplete && !keysIncomplete(accountName) && InviteePersonalPart.isAnotherMembers(ev, cal.members.orEmpty())) {")
+        assertTrue(told in 0 until backup.indexOf("failedEvents++ SyncLog.d("))
+        assertTrue(java.io.File("src/main/java/me/proton/sync/backup/BackupDataExporter.kt").readText().contains("keyManager::calendarKeyRefused, SyncUtils::keysIncomplete, patience)"))
     }
 }

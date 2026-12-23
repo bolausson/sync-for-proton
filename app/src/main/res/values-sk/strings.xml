@@ -29,6 +29,10 @@
     <string name="btn_unlock">Odomknúť</string>
     <string name="error_mailbox_password_empty">Zadajte heslo poštovej schránky.</string>
     <string name="error_mailbox_password_wrong">Týmto heslom poštovej schránky sa nepodarilo odomknúť vaše kľúče. Skúste to znova.</string>
+    <string name="dialog_title_store_password">Uložiť vaše heslo?</string>
+    <string name="dialog_message_store_password">Tento účet Proton je veľmi starý a jeho kľúč nemá „soľ“. Proton preto tento kľúč zamyká priamo heslom, ktoré ste práve zadali. Aby mohla aplikácia synchronizovať, musela by toto heslo uložiť v tomto telefóne, zašifrované pomocou Android Keystore. Pri ostatných účtoch heslo nikdy neukladá.\n\nMôžete sa tomu vyhnúť: zmeňte toto heslo v nastaveniach svojho účtu Proton na webe a potom sa tu znova prihláste. Váš kľúč potom bude mať soľ. Ak v Protone používate dve heslá, zmeňte heslo poštovej schránky.\n\nAk akciu zrušíte, nič sa neuloží a tento účet sa nesynchronizuje.</string>
+    <string name="btn_store_password">Uložiť a prihlásiť sa</string>
+    <string name="error_store_password_unsafe">Aplikácia nemôže vaše heslo bezpečne uložiť, pretože zabezpečené úložisko Androidu neodpovedá. Reštartujte telefón a znova sa prihláste, alebo zmeňte heslo v nastaveniach svojho účtu Proton na webe.</string>
     <string name="error_unlock_failed">Nepodarilo sa odomknúť vaše Proton údaje. Prihláste sa znova.</string>
     <string name="error_pqc_keys_unsupported">Tento účet má šifrovací kľúč, ktorý táto aplikácia nedokáže prečítať. Vaše heslo je správne, takže opätovné prihlásenie nepomôže. Skontrolujte, či je k dispozícii aktualizácia aplikácie, alebo odošlite hlásenie z nastavení aplikácie.</string>
     <string name="error_fido2_not_supported">Váš účet používa hardvérový bezpečnostný kľúč (FIDO2). Sync for Proton momentálne podporuje len kódy z autentifikačnej aplikácie (TOTP). Pridajte si prosím kód TOTP vo webových nastaveniach Proton ako zálohu a potom sa tu prihláste.</string>
@@ -504,7 +508,8 @@
     <string name="backup_decrypt_failed">Tento súbor sa nepodarilo dešifrovať.</string>
     <string name="backup_restore_hint">Obnovenie: importujte .ics do Proton Calendar (Nastavenia → Import) a .vcf do Proton Contacts. Šifrované zálohy možno otvoriť aj v počítači pomocou: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Zálohované: %1$s, %2$s a %3$s.</string>
-    <string name="backup_result_partial">Zálohované: %1$s, %2$s a %3$s, ale niektoré položky sa nepodarilo načítať (uzamknuté kľúče alebo chyba siete), takže záloha môže byť neúplná. Skontrolujte záznamy synchronizácie a skúste to znova.</string>
+    <string name="backup_result_partial">%1$s Táto záloha nie je úplná. Proton nebol po celý čas dostupný, alebo sa niečo nepodarilo prečítať. Žiadna úplná záloha kvôli tomu nebola odstránená. Skúste to znova.</string>
+    <string name="backup_result_partial_missing">%1$s V tejto zálohe chýba: %2$s. Proton nebol po celý čas dostupný, alebo sa niečo nepodarilo prečítať. Žiadna úplná záloha kvôli tomu nebola odstránená. Skúste to znova.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalendár</item>
         <item quantity="few">%d kalendáre</item>
@@ -528,7 +533,7 @@
     <string name="backup_result_failed_because">Zálohovanie zlyhalo. %1$s</string>
     <string name="backup_failure_no_accounts">Nie je pripojený žiadny účet Proton.</string>
     <string name="backup_failure_nothing_selected">Nie sú vybraté kalendáre ani kontakty.</string>
-    <string name="backup_failure_nothing_read">Z Protonu sa nepodarilo nič načítať. Skontrolujte záznamy synchronizácie a skúste to znova.</string>
+    <string name="backup_failure_nothing_read">Z Protonu sa nepodarilo nič načítať. Skúste to znova.</string>
     <string name="backup_failure_nothing_found">Nebolo čo zálohovať.</string>
     <string name="backup_failure_nothing_saved">Neuložili sa žiadne kalendáre ani kontakty.</string>
     <string name="backup_failure_no_passphrase">Šifrovanie je zapnuté, ale nie je nastavené žiadne heslo.</string>
@@ -554,7 +559,7 @@
     <string name="backup_reminder_optout_body">Ste si istí, že si nechcete nastaviť zálohy? Nebudete mať vlastné zálohy svojich kalendárov a kontaktov a my vám to už nepripomenieme!</string>
     <string name="backup_reminder_optout_confirm">Áno, prestaňte ma upozorňovať</string>
     <string name="backup_reminder_optout_cancel">Nie, pripomínajte mi to ďalej</string>
-    <string name="backup_notif_incomplete_title">Záloha môže byť neúplná</string>
+    <string name="backup_notif_incomplete_title">Záloha nie je úplná</string>
     <string name="remote_deletion_title">Položky odstránené z Protonu</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d kontakt už nie je v Protone (%2$s). Na ochranu vašich údajov zatiaľ NEBOL z tohto telefónu odstránený. Odstrániť ho aj tu, alebo ponechať v telefóne?</item>
@@ -905,6 +910,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Zatiaľ sa nič neskopírovalo do tohto telefónu</string>
     <string name="sfp_hero_sync_off">Syn\u00ADchro\u00ADni\u00ADzá\u00ADcia je vypnutá</string>
     <string name="sfp_hero_subtitle_sync_off">Synchronizácia zostane vypnutá, kým nebude aktívne predplatné. Podrobnosti nájdete v časti Predplatné vyššie.</string>
+    <string name="sfp_hero_no_permission">Chýba povolenie</string>
+    <string name="sfp_hero_subtitle_no_permission">Nesynchronizuje sa: %1$s. Aplikácia potrebuje vaše povolenie.</string>
+    <string name="btn_allow_access">Povoliť</string>
+    <string name="error_no_permission">Aplikácia nemá k týmto údajom prístup. Otvorte aplikáciu a povoľte ho.</string>
+    <string name="error_calendar_key">Kalendár nebol synchronizovaný, pretože sa nepodarilo potvrdiť, že jeho šifrovací kľúč patrí vám. Skontrolujte dátum a čas v tomto telefóne. Ak sú správne, skontrolujte, či sa kalendár otvorí v Proton Calendar na webe. Ak áno, odošlite hlásenie vývojárovi.</string>
+    <string name="error_address_key">Zmeny v kalendári zostávajú v tomto telefóne, pretože aplikácia nemôže použiť šifrovací kľúč jednej e-mailovej adresy tohto účtu. Vytvorte pre túto adresu nový kľúč v nastaveniach svojho účtu Proton na webe.</string>
 
     <string name="toast_resync_skipped">Niet čo synchronizovať: synchronizácia pre %1$s je vypnutá</string>
 

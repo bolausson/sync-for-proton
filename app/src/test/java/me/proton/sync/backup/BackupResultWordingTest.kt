@@ -34,6 +34,7 @@ class BackupResultWordingTest {
     private val stored = linkedMapOf(
         done to "done|2|340|1",
         done.copy(incomplete = true) to "partial|2|340|1",
+        done.copy(incomplete = true, missing = BackupMissing(0, 335, 2)) to "partial|2|340|1|0|335|2",
         Recorded.Backed(0, 0, 0, incomplete = false) to "done|0|0|0",
         Recorded.SkippedEmpty to "skipped_empty",
         Recorded.FolderLost to "folder_lost",
@@ -85,7 +86,14 @@ class BackupResultWordingTest {
             Words.Count(R.plurals.backup_count_contacts, 1),
         )
         assertEquals(Words.Line(R.string.backup_result_done, counts), BackupResultLines.wording(done))
-        assertEquals(Words.Line(R.string.backup_result_partial, counts), BackupResultLines.wording(done.copy(incomplete = true)))
+        val doneLine = Words.Line(R.string.backup_result_done, counts)
+        assertEquals(Words.Line(R.string.backup_result_partial, listOf(doneLine)), BackupResultLines.wording(done.copy(incomplete = true)))
+        // How much is missing, where that is known (2.2.12), and only what is.
+        assertEquals(
+            Words.Line(R.string.backup_result_partial_missing, listOf(doneLine, Words.Row(listOf(Words.Count(R.plurals.backup_count_events, 335))))),
+            BackupResultLines.wording(done.copy(incomplete = true, missing = BackupMissing(0, 335, 0))),
+        )
+        assertEquals(BackupResultLines.wording(done.copy(incomplete = true)), BackupResultLines.wording(done.copy(incomplete = true, missing = BackupMissing(0, 0, 0))))
         assertEquals(Words.Line(R.string.backup_result_skipped), BackupResultLines.wording(Recorded.SkippedEmpty))
         assertEquals(Words.Line(R.string.backup_result_folder_lost), BackupResultLines.wording(Recorded.FolderLost))
         for (reason in BackupFailure.entries) {
@@ -286,6 +294,7 @@ class BackupResultWordingTest {
         is Words.Count ->
             String.format(Locale.ROOT, strings.plural(nameOf(R.plurals::class.java, words.res), if (words.count == 1) "one" else "other"), words.count)
         is Words.Verbatim -> words.value
+        is Words.Row -> words.parts.joinToString(", ") { render(it, strings) }
     }
 
     private fun renderLine(lang: String, recorded: Recorded?): String {
@@ -300,6 +309,10 @@ class BackupResultWordingTest {
         val cases = mapOf(
             done to "Last backup: 2026-11-22 03:00. Backed up 2 calendars, 340 events and 1 contact.",
             Recorded.Backed(1, 1, 0, incomplete = false) to "Last backup: 2026-11-22 03:00. Backed up 1 calendar, 1 event and 0 contacts.",
+            done.copy(incomplete = true) to "Last backup: 2026-11-22 03:00. Backed up 2 calendars, 340 events and 1 contact. This backup is not complete. Proton could not be reached for " +
+                "everything, or something could not be read. No complete backup was deleted for it. Please try again.",
+            done.copy(incomplete = true, missing = BackupMissing(1, 335, 1)) to "Last backup: 2026-11-22 03:00. Backed up 2 calendars, 340 events and 1 contact. Not in this backup: 1 calendar, " +
+                "335 events, 1 contact. Proton could not be reached for everything, or something could not be read. No complete backup was deleted for it. Please try again.",
             Recorded.FolderLost to "Last backup: 2026-11-22 03:00. Backup folder is no longer accessible.",
             Recorded.Failed(BackupFailure.NO_PASSPHRASE) to
                 "Last backup: 2026-11-22 03:00. Backup failed. Encryption is on, but no password is set.",
@@ -310,7 +323,7 @@ class BackupResultWordingTest {
             Recorded.Failed(BackupFailure.NOTHING_SELECTED) to
                 "Last backup: 2026-11-22 03:00. Backup failed. Neither calendars nor contacts are selected.",
             Recorded.Failed(BackupFailure.NOTHING_READ) to
-                "Last backup: 2026-11-22 03:00. Backup failed. Nothing could be read from Proton. Check the sync logs, then try again.",
+                "Last backup: 2026-11-22 03:00. Backup failed. Nothing could be read from Proton. Please try again.",
             Recorded.Failed(BackupFailure.NOTHING_FOUND) to "Last backup: 2026-11-22 03:00. Backup failed. There was nothing to back up.",
             Recorded.Failed(BackupFailure.NOTHING_SAVED) to "Last backup: 2026-11-22 03:00. Backup failed. No calendars or contacts were saved.",
             Recorded.FailedWith("IOException: Connection reset") to
@@ -481,7 +494,7 @@ class BackupResultWordingTest {
         val exporter = squash(code(source("java/me/proton/sync/backup/BackupDataExporter.kt")))
         assertTrue(exporter, exporter.contains("data class Failure(val reason: BackupFailure) : Result()"))
         assertFalse(exporter, Regex("Result\\.Failure\\(\\s*\"").containsMatchIn(exporter))
-        assertEquals(exporter, 5, Regex("Result\\.Failure\\(").findAll(exporter).count())
+        assertEquals(exporter, 7, Regex("Result\\.Failure\\(").findAll(exporter).count())
         for (reason in listOf("NO_ACCOUNTS", "NOTHING_SELECTED", "WRITE_FAILED")) {
             assertTrue(reason, exporter.contains("return Result.Failure(BackupFailure.$reason)"))
         }
@@ -495,23 +508,24 @@ class BackupResultWordingTest {
         // Review of B-115: a first backup whose reads all failed (the account had to sign in again, Proton was out of
         // reach) said "There was nothing to back up.", and one with both boxes unticked said the source returned no data.
         val exporter = squash(code(source("java/me/proton/sync/backup/BackupDataExporter.kt")))
-        val run = exporter.substringAfter("private suspend fun runBackupLocked(runTimestampLabel: String): Result {")
+        val run = exporter.substringAfter("private suspend fun runBackupLocked(runTimestampLabel: String, attempt: Int, patience: BackupPatience): Result {")
             .substringBefore("private fun loadPassphrase(")
         // Nothing selected: the run stops before it unlocks a key or downloads anything.
         val noAccounts = run.indexOf("if (accounts.isEmpty()) return Result.Failure(BackupFailure.NO_ACCOUNTS)")
         val selected = run.indexOf("if (!includeCalendars && !includeContacts) return Result.Failure(BackupFailure.NOTHING_SELECTED)")
         val loop = run.indexOf("for (account in accounts) {")
-        val unlock = run.indexOf("SyncUtils.ensureKeysUnlocked(")
+        val unlock = run.indexOf("unlockPatiently(account, patience)")
         assertTrue(run, noAccounts >= 0 && selected > noAccounts && loop > selected && unlock > loop)
         assertTrue(run, run.indexOf("calBuilder.buildAll(") > loop && run.indexOf("conBuilder.buildVcf(") > loop)
-        // The emptiness guard first, which keeps the last good backup whatever the cause; then, with no file to write, a
-        // run that could not read everything says so.
+        // A run that read nothing because it could not says so, before the emptiness guard, whose "came back empty" said nothing of
+        // the connection (2.2.12); either way the last good backup stays.
+        val unread = run.indexOf("if (totalEvents + totalContacts == 0 && incomplete) return Result.Failure(BackupFailure.NOTHING_READ)")
         val guard = run.indexOf("if (totalItems == 0 && lastTotal > 0) {")
         val empty = run.indexOf(
-            "if (files.isEmpty()) return Result.Failure(if (incomplete) BackupFailure.NOTHING_READ else BackupFailure.NOTHING_FOUND)"
+            "if (files.isEmpty()) return Result.Failure(BackupFailure.NOTHING_FOUND)"
         )
         val write = run.indexOf("val runName = ")
-        assertTrue(run, unlock < guard && guard < empty && empty < write)
+        assertTrue(run, unlock < unread && unread < guard && guard < empty && empty < write)
         // Every read that fails makes the run incomplete: keys that did not unlock, a builder that threw (calendars or
         // contacts), a calendar fetch or a contact fetch that failed.
         assertEquals(run, 5, Regex(Regex.escape("incomplete = true")).findAll(run).count())

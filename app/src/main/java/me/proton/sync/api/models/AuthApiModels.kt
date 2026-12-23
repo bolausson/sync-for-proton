@@ -220,8 +220,10 @@ data class UserKey(
     @SerializedName("Active") val active: Int,
     /** 1 = primary key for this user/address; null or 0 = secondary. */
     @SerializedName("Primary") val primary: Int?,
-    /** Encrypted key token for organization keys; null for personal keys. */
+    /** An address key's passphrase, encrypted to a user key of the account; null for a key the mailbox password opens. */
     @SerializedName("Token") val token: String?,
+    /** The user key's armored detached signature over [token]'s passphrase (2.2.12, B-131; crypto.AddressKeyToken). */
+    @SerializedName("Signature") val signature: String? = null,
     /** Transient: set programmatically to associate this key with an address email. */
     @Transient var addressEmail: String? = null
 ) {
@@ -232,7 +234,7 @@ data class UserKey(
      */
     override fun toString(): String =
         "UserKey(id=$id, privateKey=${SecretFields.shown(privateKey)}, active=$active, primary=$primary, " +
-            "token=${SecretFields.shown(token)}, addressEmail=${SecretFields.shown(addressEmail)})"
+            "token=${SecretFields.shown(token)}, signature=${SecretFields.shown(signature)}, addressEmail=${SecretFields.shown(addressEmail)})"
 }
 
 /** Response from `GET addresses`. */
@@ -261,7 +263,7 @@ data class KeySaltsResponse(
 /** Maps a key ID to its bcrypt salt, used for deriving the key passphrase. */
 data class KeySaltInfo(
     @SerializedName("ID") val id: String,
-    /** Base-64 bcrypt salt; null if the key uses the legacy flat passphrase. */
+    /** Base-64 bcrypt salt; null or empty when the typed password itself opens the key (2.2.12, B-132; KeySaltChoice). */
     @SerializedName("KeySalt") val keySalt: String?
 ) {
     /** Never the salt, only whether there is one (2.2.10, review finding SH-3; see [UserKey]). */

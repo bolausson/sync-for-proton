@@ -220,7 +220,8 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             // Through 2.2.9 everything kept of them went at such a start: their settings, filter rules and held questions,
             // and the rows without which the next sync deletes the address book and makes it again. No account can be added
             // meanwhile either, so none takes over what a removed one left; the next start with the types known clears it.
-            if (activeNames.isEmpty() && !knowsAccountTypes(accountManager)) {
+            // Nor does an empty list Android has corrected since it gave it ([hasNoAccounts], 2.2.12).
+            if (activeNames.isEmpty() && !hasNoAccounts(accountManager)) {
                 SyncLog.w(TAG, "Android does not know the app's accounts at this start; what is kept of them stays")
                 return@addOnAccountsUpdatedListener
             }
@@ -305,6 +306,17 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
     private fun logStart(settingsRepair: String?) {
         SyncLog.i(TAG, "${getString(R.string.app_name)} ${getString(R.string.version_label)} starting (verbose=${SyncLog.isVerboseEnabled()})")
         settingsRepair?.let { SyncLog.w(TAG, it) }
+    }
+
+    /**
+     * Whether Android, asked now, has no account of the app (2.2.12). The accounts listener is told a moment after its list was
+     * read, and Android gives an empty one, with no error, while it does not know the app's account types and when it could not
+     * open its account database. The types first: a list read after they are known lacks no account for want of them.
+     */
+    private fun hasNoAccounts(accountManager: AccountManager): Boolean = try {
+        knowsAccountTypes(accountManager) && accountManager.getAccountsByType(ACCOUNT_TYPE).isEmpty()
+    } catch (e: Exception) {
+        false
     }
 
     /** Whether Android knows both account types of the app; false when it cannot be asked. */
@@ -508,6 +520,11 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         if (SyncNotificationHelper.isContactRemovalsFailedShown(this, oldParent.name)) {
             SyncNotificationHelper.cancelContactRemovalsFailed(this, oldParent.name)
             me.proton.sync.contacts.ContactRemovalFailures.forgetNoticed(prefsForHolds, oldParent.name)
+        }
+        // And for that of contacts Proton cannot give (contacts.ContactReadFailures, 2.2.12).
+        if (SyncNotificationHelper.isContactsUnreadShown(this, oldParent.name)) {
+            SyncNotificationHelper.cancelContactsUnread(this, oldParent.name)
+            me.proton.sync.contacts.ContactReadFailures.forgetNoticed(prefsForHolds, oldParent.name)
         }
         // The same for the lasting notice of event deletions Proton refused (calendar.EventDeletionFailures).
         if (SyncNotificationHelper.isEventDeletionsRefusedShown(this, oldParent.name)) {
@@ -745,6 +762,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
                 SyncNotificationHelper.cancelEventUploadsRefused(this, name)
                 SyncNotificationHelper.cancelContactsRejected(this, name)
                 SyncNotificationHelper.cancelContactsTooLarge(this, name)
+                SyncNotificationHelper.cancelContactsUnread(this, name)
                 // And its "sign in again" notification, which names an account that no longer exists.
                 cancelReLoginNotification(this, name)
             }

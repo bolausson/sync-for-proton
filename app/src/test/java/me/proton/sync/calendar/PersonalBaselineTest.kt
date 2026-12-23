@@ -314,7 +314,12 @@ class PersonalBaselineTest {
         val settle = body("private fun settleUnchangedPersonalPart(")
         assertTrue(settle, settle.contains("} else if (event.isOrganizer != 0) { bringMissedWeeks(provider, account, localId, event.id, null, protonReminders, inherits) }"))
         val pending = body("private fun refreshPendingPersonalPart(")
-        assertTrue(pending, pending.contains("if (existing.personalBaseline == null && event.isOrganizer != 0) bringMissedWeeks(provider, account, androidEventId, event.id, null, protonReminders, inherits)"))
+        // A reset by an update without an answer is not taken for the user's choice (review of 2.2.12).
+        assertTrue(pending, pending.indexOf("val reset = existing.updateSent != null && event.notifications == null") in 0 until pending.indexOf("PersonalBaseline.refresh("))
+        // The reminders alone: with the colour left out too, web's gave way to the phone's older one (full review of 2.2.12).
+        assertTrue(pending, pending.contains("protonReminders.takeUnless { reset }, event.color, inherits, moved = false)"))
+        assertTrue(pending, pending.contains("if (reset) existing.personalBaseline?.let { PersonalBaseline.inherits(it) } == true"))
+        assertTrue(pending, pending.contains("if (!reset && existing.personalBaseline == null && event.isOrganizer != 0) bringMissedWeeks(provider, account, androidEventId, event.id, null, protonReminders, inherits)"))
         assertTrue(pending, pending.contains("event.color, inherits, moved = false)"))
         assertTrue(pending, pending.contains("calendarEventSyncDao.setPersonalBaseline(account.name, event.id, it.baseline)"))
         val apply = body("private suspend fun applyFetchedEvents(")
@@ -456,26 +461,67 @@ class PersonalBaselineTest {
         assertNotEquals(PersonalBaseline.describe(record, phone15), PersonalBaseline.describe(record, PersonalBaseline.State("0:60,1:15", PURPLE)))
     }
 
+    @Test
+    fun `an invitation's answer stays in the record whatever becomes of its reminders and colour`() {
+        val record = PersonalBaseline.withAnswer(PersonalBaseline.encode(phone15, inherits = true), "1,3")
+        assertTrue(PersonalBaseline.hasAnswer(record))
+        val changed = PersonalBaseline.State("1:30", null)
+        fun kept(baseline: String?) = PersonalBaseline.answerIsSynced(baseline, "1,3", PersonalBaseline.State("0:7", null))
+        assertTrue(kept(record))
+        val thirty = listOf(EventNotification(1, "-PT30M"))
+        assertTrue(kept(PersonalBaseline.afterPush(record, changed, thirty, saved = true, organiser = false)))
+        assertTrue(kept(PersonalBaseline.afterPush(record, changed, null, saved = true, organiser = false, remindersFromPhone = false)))
+        assertTrue(kept(PersonalBaseline.afterPush(record, changed, thirty, saved = false, organiser = false)))
+        assertTrue(kept(PersonalBaseline.refresh(record, phone15, thirty, PURPLE, inherits = false)!!.baseline))
+        assertTrue(kept(PersonalBaseline.afterBackfill(record!!, thirty, inherits = false)))
+        // And the rest of the record reads as before beside it, the reminders apart included.
+        assertFalse(PersonalBaseline.remindersEdited(record, phone15))
+        assertTrue(PersonalBaseline.keepsInheriting(record, phone15))
+        val apart = PersonalBaseline.firstRecord(phone15, thirty, inherits = false, invitation = true, defaults = null, defaultsKnown = true)
+        assertNull(PersonalBaseline.refresh(PersonalBaseline.withAnswer(apart, "1"), phone15, thirty, null, inherits = false)!!.reminders)
+        assertEquals(apart, PersonalBaseline.withAnswer(PersonalBaseline.withAnswer(apart, "1"), null))
+        // Nothing to add it to, and no answer without a row of the account's own.
+        assertNull(PersonalBaseline.withAnswer(null, "1"))
+        assertEquals(PersonalBaseline.UNSAVED, PersonalBaseline.withAnswer(PersonalBaseline.UNSAVED, "1"))
+        assertNull(PersonalBaseline.answerText(emptyList()))
+    }
+
+    @Test
+    fun `an answer is recorded only where both sides have it, and taken out before the sync writes the guests`() {
+        val agreed = body("private fun agreedAnswer(")
+        assertTrue(agreed, agreed.contains(".takeIf { stored.status == androidToProtonStatus(answer.second) && CalendarRunNotes.holdsEdit(provider, rowId) == false }"))
+        val write = body("private fun writeFetchedEventRows(")
+        assertTrue(write, write.indexOf("val recorded = if (existing != null && (!preserveLocalDirty || answerReplaced)) withoutAnswer(account, existing) else existing") in 0 until write.indexOf("applyToRow("))
+        val poll = body("private fun pollGuestStatuses(")
+        assertTrue(poll, poll.indexOf("val before = withoutAnswer(account, mapping)") in 0 until poll.indexOf("provider.applyBatch(ops)"))
+        val answer = squash(code(adapter.substringAfter("private suspend fun uploadAttendeeRsvp(").substringBefore("private fun inviteePersonalPush(")))
+        assertTrue(answer, answer.contains("if (statusResp.isSuccessful) { parts.agreedAnswer = ownAnswerText(row.asRead.guests, allMyEmails)"))
+        assertTrue(answer, answer.contains("if (protonStatus == stored?.status) parts.agreedAnswer = "))
+        assertTrue(answer, answer.indexOf("settleInviteePersonalPart(") < answer.indexOf("recordAnswer(account, protonEventId, parts.agreedAnswer)"))
+    }
+
     // ---- Where it is wired ---------------------------------------------------------------------------------------------
 
     @Test
     fun `every download write, update, create and invitation records it, and a reset row keeps the one before`() {
         val fetched = body("private fun buildFetchedMapping(")
-        assertTrue(fetched, fetched.contains("personalBaseline = personalBaselineAfterWrite(provider, calInfo, event, androidEventId, existing)"))
+        assertTrue(fetched, fetched.contains("personalBaseline = personalBaselineAfterWrite(provider, account, calInfo, event, androidEventId, existing)"))
         val after = body("private fun personalBaselineAfterWrite(")
         assertTrue(after, after.contains("if (!PersonalBaseline.recorded(calInfo.type)) return null"))
         // A row left dirty kept the phone's pending part: its record stays until the upload.
         // As the pending part's refresh left it, right before.
         assertTrue(after, after.contains("if (read.dirty) return existing?.let { runBlocking { calendarEventSyncDao.getByProtonId(it.accountName, event.id) }?.personalBaseline ?: it.personalBaseline }"))
         assertTrue(body("private fun buildUpdatedMapping(").contains(
-            "personalBaseline = PersonalBaseline.afterPush( existingMapping.personalBaseline, parts.personalState, parts.apiNotifications, personalSaved, organiser = true )"
+            "personalBaseline = PersonalBaseline.afterPush( existingMapping.personalBaseline, parts.personalState, parts.ownPart.notifications, personalSaved, organiser = true, " +
+                "remindersFromPhone = parts.ownPart.remindersFromPhone )"
         ))
         assertTrue(body("private fun buildCreatedMapping(").contains(
             "personalBaseline = PersonalBaseline.afterPush(null, parts.personalState, parts.apiNotifications, saved = true, organiser = true)"
         ))
         // An organiser's personal part, recorded right after it went, whatever the update then did.
         assertTrue(body("private fun settlePushedPersonalPart(").contains(
-            "PersonalBaseline.afterPush(mapping.personalBaseline, parts.personalState, parts.apiNotifications, saved, organiser = true)"
+            "PersonalBaseline.afterPush( mapping.personalBaseline, parts.personalState, parts.ownPart.notifications, saved, organiser = true, " +
+                "remindersFromPhone = parts.ownPart.remindersFromPhone )"
         ))
         assertTrue(body("private fun settleInviteePersonalPart(").contains(
             "PersonalBaseline.afterPush( mapping.personalBaseline, parts.personalState, push.notifications, saved, organiser = false, " +
@@ -523,8 +569,8 @@ class PersonalBaselineTest {
         // A changed event's download over a pending personal edit takes Proton's part the phone did not change.
         val write = body("private fun writeFetchedEventRows(")
         assertTrue(write, write.contains(
-            "if (preserveLocalDirty && effectiveExistingId != null && existing != null) { " +
-                "refreshPendingPersonalPart(provider, account, calInfo, effectiveExistingId, existing, event, protonReminders) }"
+            "if (preserveLocalDirty && effectiveExistingId != null && recorded != null) { " +
+                "refreshPendingPersonalPart(provider, account, calInfo, effectiveExistingId, recorded, event, protonReminders) }"
         ))
         assertTrue(write, write.indexOf("val results = applyToRow(provider, ops, effectiveExistingId)") in 0 until write.indexOf("refreshPendingPersonalPart("))
         // Written as a sync adapter, so a pending edit keeps its dirty flag.

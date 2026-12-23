@@ -29,6 +29,10 @@
     <string name="btn_unlock">Atbloķēt</string>
     <string name="error_mailbox_password_empty">Lūdzu, ievadiet savu pastkastes paroli.</string>
     <string name="error_mailbox_password_wrong">Šī pastkastes parole neatbloķēja jūsu atslēgas. Lūdzu, mēģiniet vēlreiz.</string>
+    <string name="dialog_title_store_password">Vai saglabāt paroli?</string>
+    <string name="dialog_message_store_password">Šis Proton konts ir ļoti vecs, un tā atslēgai nav „sāls”. Tāpēc Proton šo atslēgu aizslēdz tieši ar tikko ievadīto paroli. Lai sinhronizētu, lietotnei šī parole būtu jāsaglabā šajā tālrunī, šifrēta ar Android Keystore. Citiem kontiem tā paroli nekad nesaglabā.\n\nNo tā var izvairīties: nomainiet šo paroli sava Proton konta iestatījumos tīmeklī un pēc tam piesakieties šeit vēlreiz. Tad jūsu atslēgai būs sāls. Ja Proton izmantojat divas paroles, nomainiet pastkastes paroli.\n\nJa atcelsiet, nekas netiks saglabāts un šis konts netiks sinhronizēts.</string>
+    <string name="btn_store_password">Saglabāt un pieteikties</string>
+    <string name="error_store_password_unsafe">Lietotne nevar droši saglabāt jūsu paroli, jo Android drošā krātuve nereaģē. Restartējiet tālruni un piesakieties vēlreiz vai nomainiet paroli sava Proton konta iestatījumos tīmeklī.</string>
     <string name="error_unlock_failed">Neizdevās atbloķēt jūsu Proton datus. Lūdzu, pierakstieties vēlreiz.</string>
     <string name="error_pqc_keys_unsupported">Šim kontam ir šifrēšanas atslēga, kuru šī lietotne nevar nolasīt. Jūsu parole ir pareiza, tāpēc atkārtota pieteikšanās nepalīdzēs. Pārbaudiet, vai ir pieejams lietotnes atjauninājums, vai arī nosūtiet ziņojumu no lietotnes iestatījumiem.</string>
     <string name="error_fido2_not_supported">Jūsu kontā tiek izmantota aparatūras drošības atslēga (FIDO2). Sync for Proton pašlaik atbalsta tikai autentifikācijas lietotnes kodus (TOTP). Lūdzu, pievienojiet TOTP kodu kā rezerves variantu Proton tīmekļa iestatījumos un pēc tam pierakstieties šeit.</string>
@@ -490,7 +494,8 @@
     <string name="backup_decrypt_failed">Šo failu nevarēja atšifrēt.</string>
     <string name="backup_restore_hint">Lai atjaunotu: importējiet .ics failu Proton kalendārā (Iestatījumi → Importēt) un .vcf failu Proton kontaktos. Šifrētus dublējumus var atvērt arī datorā ar: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Dublējums izveidots: %1$s, %2$s un %3$s.</string>
-    <string name="backup_result_partial">Dublējums izveidots: %1$s, %2$s un %3$s, taču dažus vienumus nevarēja nolasīt (bloķētas atslēgas vai tīkla kļūda), tāpēc dublējums var būt nepilnīgs. Pārbaudiet sinhronizācijas žurnālus un pēc tam mēģiniet vēlreiz.</string>
+    <string name="backup_result_partial">%1$s Šis dublējums nav pilnīgs. Proton nebija visu laiku sasniedzams, vai arī kaut ko neizdevās nolasīt. Tā dēļ nav izdzēsts neviens pilnīgs dublējums. Mēģiniet vēlreiz.</string>
+    <string name="backup_result_partial_missing">%1$s Šajā dublējumā trūkst: %2$s. Proton nebija visu laiku sasniedzams, vai arī kaut ko neizdevās nolasīt. Tā dēļ nav izdzēsts neviens pilnīgs dublējums. Mēģiniet vēlreiz.</string>
     <plurals name="backup_count_calendars">
         <item quantity="zero">%d kalendāri</item>
         <item quantity="one">%d kalendārs</item>
@@ -511,7 +516,7 @@
     <string name="backup_result_failed_because">Dublēšana neizdevās. %1$s</string>
     <string name="backup_failure_no_accounts">Nav pievienots neviens Proton konts.</string>
     <string name="backup_failure_nothing_selected">Nav izvēlēti ne kalendāri, ne kontakti.</string>
-    <string name="backup_failure_nothing_read">No Proton neizdevās neko nolasīt. Pārbaudiet sinhronizācijas žurnālus un pēc tam mēģiniet vēlreiz.</string>
+    <string name="backup_failure_nothing_read">No Proton neizdevās neko nolasīt. Mēģiniet vēlreiz.</string>
     <string name="backup_failure_nothing_found">Nebija nekā, ko dublēt.</string>
     <string name="backup_failure_nothing_saved">Netika saglabāts neviens kalendārs vai kontakts.</string>
     <string name="backup_failure_no_passphrase">Šifrēšana ir ieslēgta, bet parole nav iestatīta.</string>
@@ -537,7 +542,7 @@
     <string name="backup_reminder_optout_body">Vai tiešām nevēlaties iestatīt dublējumus? Jūs neglabāsiet savas kalendāru un kontaktu kopijas, un mēs jums par to vairs neatgādināsim!</string>
     <string name="backup_reminder_optout_confirm">Jā, pārtraukt atgādināt</string>
     <string name="backup_reminder_optout_cancel">Nē, turpināt atgādināt</string>
-    <string name="backup_notif_incomplete_title">Dublējums var būt nepilnīgs</string>
+    <string name="backup_notif_incomplete_title">Dublējums nav pilnīgs</string>
     <string name="remote_deletion_title">Vienumi noņemti no Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="zero">%1$d kontaktu vairs nav pakalpojumā Proton (%2$s). Lai aizsargātu jūsu datus, tie VĒL nav izdzēsti no šī tālruņa. Vai dzēst tos arī šeit vai paturēt tālrunī?</item>
@@ -872,6 +877,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Šajā tālrunī vēl nekas nav kopēts</string>
     <string name="sfp_hero_sync_off">Sin\u00ADhro\u00ADni\u00ADzā\u00ADci\u00ADja ir izslēgta</string>
     <string name="sfp_hero_subtitle_sync_off">Sinhronizācija paliek izslēgta, līdz abonements būs aktīvs. Skatiet sadaļu Abonements augstāk.</string>
+    <string name="sfp_hero_no_permission">Trūkst atļaujas</string>
+    <string name="sfp_hero_subtitle_no_permission">Netiek sinhronizēts: %1$s. Lietotnei nepieciešama jūsu atļauja.</string>
+    <string name="btn_allow_access">Atļaut</string>
+    <string name="error_no_permission">Lietotnei nav piekļuves šiem datiem. Atveriet lietotni, lai to atļautu.</string>
+    <string name="error_calendar_key">Kalendārs netika sinhronizēts, jo neizdevās apstiprināt, ka tā šifrēšanas atslēga ir jūsu. Pārbaudiet datumu un laiku šajā tālrunī. Ja tie ir pareizi, pārbaudiet, vai kalendārs atveras pakalpojumā Proton Calendar tīmeklī. Ja atveras, nosūtiet ziņojumu izstrādātājam.</string>
+    <string name="error_address_key">Kalendāra izmaiņas paliek šajā tālrunī, jo lietotne nevar izmantot vienas šī konta e-pasta adreses šifrēšanas atslēgu. Izveidojiet šai adresei jaunu atslēgu sava Proton konta iestatījumos tīmeklī.</string>
 
     <string name="toast_resync_skipped">Nav ko sinhronizēt: sinhronizācija ir izslēgta (%1$s)</string>
 

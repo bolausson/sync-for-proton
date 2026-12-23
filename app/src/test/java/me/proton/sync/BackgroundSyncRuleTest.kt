@@ -854,7 +854,7 @@ class BackgroundSyncRuleTest {
         assertTrue(squash(code(body(activity, "private fun markResyncStart("))).contains("FullResyncHold.start(accountName, section)"))
         for (resync in listOf("private fun performFullResyncRemoteToLocal(", "private fun performFullResyncLocalToRemote(")) {
             val prep = squash(code(body(activity, resync)))
-            val narrowed = prep.indexOf("val section = sectionsStillEnabled(account, abAccount, requested)")
+            val narrowed = prep.indexOf("section = sectionsStillEnabled(account, abAccount, requested)")
             assertTrue(prep, narrowed >= 0 && prep.indexOf("markResyncStart(account.name, section)") > narrowed)
         }
         val end = squash(code(body(activity, "private fun markResyncEnd(")))

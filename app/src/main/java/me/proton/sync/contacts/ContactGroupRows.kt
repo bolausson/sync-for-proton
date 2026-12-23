@@ -233,15 +233,17 @@ internal object ContactGroupRows {
 
     /**
      * What an upload puts into CATEGORIES for the live group [rowId] (ContactGroupLinks.categoryName); null for a group
-     * deleted on the phone, which uploads none: a membership left in it must not bring the group back to Proton (B-110).
+     * deleted on the phone, which uploads none: a membership left in it must not bring the group back to Proton (B-110). One that cannot be read throws, so that
+     * the edit waits: sent without the group, the contact left it on Proton for good.
      */
     fun categoryName(provider: ContentProviderClient, rowId: Long): String? = try {
         provider.query(
             Groups.CONTENT_URI, arrayOf(Groups.TITLE, Groups.SOURCE_ID, Groups.SYNC1),
             "${Groups._ID} = ? AND ${Groups.DELETED} = 0",
             arrayOf(rowId.toString()), null
-        )?.use { c -> if (c.moveToFirst()) ContactGroupLinks.categoryName(c.getString(0), c.getString(1), c.getString(2)) else null }
+        ).let { it ?: throw IllegalStateException("no cursor") }
+            .use { c -> if (c.moveToFirst()) ContactGroupLinks.categoryName(c.getString(0), c.getString(1), c.getString(2)) else null }
     } catch (e: Exception) {
-        null
+        throw android.os.RemoteException("The name of contact group $rowId could not be read (${e.javaClass.simpleName})")
     }
 }

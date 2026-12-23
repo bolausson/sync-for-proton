@@ -35,6 +35,9 @@ object SecureStorage {
     // distinguishable (the old fallback reused KS:, making the prefix meaningless).
     private const val OBFUSCATED_PREFIX = "B64:"
 
+    /** Whether [encrypt] encrypts at this moment, where it would else only obscure (2.2.12: asked before the typed password itself is stored). */
+    fun works(): Boolean = isHardwareEncrypted(encrypt("probe"))
+
     /**
      * Encrypt a plaintext string. Returns a storable string (KS: prefix + Base64).
      */

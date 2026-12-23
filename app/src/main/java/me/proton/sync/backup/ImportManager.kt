@@ -503,7 +503,8 @@ object ImportManager {
         // and both forced resyncs do: a row with no mapping was created on this phone and exists
         // nowhere else, so wiping it is final.
         val contactMappings = db.contactSyncDao().getAllByAccount(displayName)
-        val rawContactIds = contactMappings.mapNotNull { it.androidRawContactId }
+        // Not the contacts made since the phone's contacts storage was cleared, whose rows old mappings name (2.2.12).
+        val rawContactIds = me.proton.sync.contacts.VanishedRows.rowsFromProton(context, addressBookOf(context, displayName), displayName, contactMappings)
         val protonEventIds = db.calendarEventSyncDao().androidEventIdsByAccount(displayName).toSet()
 
         db.contactSyncDao().deleteAllByAccount(displayName)

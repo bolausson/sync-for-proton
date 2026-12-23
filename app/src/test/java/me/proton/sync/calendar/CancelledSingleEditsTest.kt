@@ -276,7 +276,7 @@ class CancelledSingleEditsTest {
             "val rows = sendCancelledSingleEdits( account, provider, dirtyRows, calendarContexts, parentExdateOutcomes, " +
                 "{ r -> resyncNoEmails(account, provider, resync, resyncRows, r, syncResult) }, syncResult )"
         )
-        val each = upload.indexOf("coroutineScope { rows.map { row ->")
+        val each = upload.indexOf("coroutineScope { batch.map { row ->")
         assertTrue(upload, read >= 0 && contexts > read && first > contexts && each > first)
         assertTrue(upload, upload.contains("val totalRows = rows.size"))
         // The deletion counts are kept from the rows the run read, the single edits left pending among them.

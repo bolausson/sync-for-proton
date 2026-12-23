@@ -118,6 +118,16 @@
                         </LinearLayout>
                     </LinearLayout>
 
+                    <!-- Asks for the missing permission (SyncSettingsActivity.showHeroNoAccess, B-130). -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/hero_allow"
+                        style="@style/Widget.SyncForProton.Button.Soft"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="@string/btn_allow_access"
+                        android:visibility="gone" />
+
                     <!-- Stat tiles -->
                     <LinearLayout
                         android:id="@+id/hero_stats_row"

@@ -29,6 +29,10 @@
     <string name="btn_unlock">Deblocare</string>
     <string name="error_mailbox_password_empty">Introduceți parola căsuței poștale.</string>
     <string name="error_mailbox_password_wrong">Acea parolă a căsuței poștale nu a deblocat cheile. Mai încercați o dată.</string>
+    <string name="dialog_title_store_password">Salvați parola?</string>
+    <string name="dialog_message_store_password">Acest cont Proton este foarte vechi, iar cheia lui nu are „sare”. De aceea, Proton blochează această cheie direct cu parola pe care tocmai ați introdus-o. Pentru sincronizare, aplicația ar trebui să salveze această parolă pe acest telefon, criptată cu Android Keystore. Pentru alte conturi nu salvează niciodată parola.\n\nPuteți evita acest lucru: schimbați această parolă în setările contului dvs. Proton pe web, apoi conectați-vă din nou aici. Cheia dvs. va avea atunci o sare. Dacă folosiți două parole la Proton, schimbați-o pe a doua.\n\nDacă anulați, nu se salvează nimic și acest cont nu se sincronizează.</string>
+    <string name="btn_store_password">Salvare și conectare</string>
+    <string name="error_store_password_unsafe">Aplicația nu poate salva parola în siguranță, deoarece stocarea securizată din Android nu răspunde. Reporniți telefonul și conectați-vă din nou sau schimbați parola în setările contului dvs. Proton pe web.</string>
     <string name="error_unlock_failed">Nu s-au putut debloca datele Proton. Conectați-vă din nou.</string>
     <string name="error_pqc_keys_unsupported">Acest cont are o cheie de criptare pe care această aplicație nu o poate citi. Parola este corectă, deci reconectarea nu va ajuta. Verificați dacă există o actualizare a aplicației sau trimiteți un raport din setările aplicației.</string>
     <string name="error_fido2_not_supported">Contul dumneavoastră folosește o cheie de securitate hardware (FIDO2). Sync for Proton acceptă în prezent doar coduri din aplicații de autentificare (TOTP). Vă rugăm să adăugați un cod TOTP ca rezervă în setările web Proton, apoi conectați-vă aici.</string>
@@ -491,7 +495,8 @@
     <string name="backup_decrypt_failed">Acest fișier nu a putut fi decriptat.</string>
     <string name="backup_restore_hint">Pentru a restaura: importați un .ics în Proton Calendar (Setări → Import) și un .vcf în Proton Contacts. Copiile de rezervă criptate pot fi deschise și pe un calculator cu: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">S-au salvat %1$s, %2$s și %3$s.</string>
-    <string name="backup_result_partial">S-au salvat %1$s, %2$s și %3$s, însă unele elemente nu au putut fi citite (chei blocate sau o eroare de rețea), așa că este posibil ca copia de rezervă să fie incompletă. Verificați jurnalele de sincronizare, apoi încercați din nou.</string>
+    <string name="backup_result_partial">%1$s Această copie de rezervă nu este completă. Proton nu a fost accesibil tot timpul sau ceva nu a putut fi citit. Nicio copie completă nu a fost ștearsă din acest motiv. Încercați din nou.</string>
+    <string name="backup_result_partial_missing">%1$s Lipsă din această copie: %2$s. Proton nu a fost accesibil tot timpul sau ceva nu a putut fi citit. Nicio copie completă nu a fost ștearsă din acest motiv. Încercați din nou.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d calendar</item>
         <item quantity="few">%d calendare</item>
@@ -512,7 +517,7 @@
     <string name="backup_result_failed_because">Copia de rezervă a eșuat. %1$s</string>
     <string name="backup_failure_no_accounts">Niciun cont Proton nu este conectat.</string>
     <string name="backup_failure_nothing_selected">Nu sunt selectate nici calendarele, nici contactele.</string>
-    <string name="backup_failure_nothing_read">Nu s-a putut citi nimic din Proton. Verificați jurnalele de sincronizare, apoi încercați din nou.</string>
+    <string name="backup_failure_nothing_read">Nu s-a putut citi nimic din Proton. Încercați din nou.</string>
     <string name="backup_failure_nothing_found">Nu a existat nimic de salvat.</string>
     <string name="backup_failure_nothing_saved">Nu s-a salvat niciun calendar sau contact.</string>
     <string name="backup_failure_no_passphrase">Criptarea este activată, dar nu este setată nicio parolă.</string>
@@ -538,7 +543,7 @@
     <string name="backup_reminder_optout_body">Sigur nu doriți să configurați copii de rezervă? Nu veți păstra propriile copii de rezervă ale calendarelor și contactelor dumneavoastră, iar noi nu vă vom mai aminti despre acest lucru!</string>
     <string name="backup_reminder_optout_confirm">Da, nu îmi mai aminti</string>
     <string name="backup_reminder_optout_cancel">Nu, amintește-mi în continuare</string>
-    <string name="backup_notif_incomplete_title">Este posibil ca copia de rezervă să fie incompletă</string>
+    <string name="backup_notif_incomplete_title">Copia de rezervă nu este completă</string>
     <string name="remote_deletion_title">Elemente eliminate din Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d contact nu mai este în Proton (%2$s). Pentru a vă proteja datele, ÎNCĂ nu a fost șters de pe acest telefon. Îl ștergeți și aici sau îl păstrați pe telefon?</item>
@@ -875,6 +880,12 @@
 
     <string name="sfp_hero_sync_off">Sin\u00ADcro\u00ADni\u00ADza\u00ADrea este oprită</string>
     <string name="sfp_hero_subtitle_sync_off">Sincronizarea rămâne oprită până când există un abonament activ. Consultați secțiunea Abonament de mai sus.</string>
+    <string name="sfp_hero_no_permission">Lipsește permisiunea</string>
+    <string name="sfp_hero_subtitle_no_permission">Nu se sincronizează: %1$s. Aplicația are nevoie de permisiunea dvs.</string>
+    <string name="btn_allow_access">Permiteți</string>
+    <string name="error_no_permission">Aplicația nu are acces la aceste date. Deschideți aplicația pentru a-l permite.</string>
+    <string name="error_calendar_key">Un calendar nu a fost sincronizat, deoarece nu s-a putut confirma că cheia lui de criptare vă aparține. Verificați data și ora de pe acest telefon. Dacă sunt corecte, verificați dacă acest calendar se deschide în Proton Calendar pe web. Dacă da, trimiteți un raport dezvoltatorului.</string>
+    <string name="error_address_key">Modificările unui calendar rămân pe acest telefon, deoarece aplicația nu poate folosi cheia de criptare a unei adrese de e-mail a acestui cont. Creați o cheie nouă pentru această adresă în setările contului dvs. Proton pe web.</string>
 
     <string name="toast_resync_skipped">Nimic de sincronizat: sincronizarea pentru %1$s este dezactivată</string>
 

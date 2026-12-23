@@ -29,6 +29,10 @@
     <string name="btn_unlock">Entsperren</string>
     <string name="error_mailbox_password_empty">Bitte geben Sie Ihr Mailbox-Passwort ein.</string>
     <string name="error_mailbox_password_wrong">Mit diesem Mailbox-Passwort konnten Ihre Schlüssel nicht entsperrt werden. Bitte versuchen Sie es erneut.</string>
+    <string name="dialog_title_store_password">Passwort speichern?</string>
+    <string name="dialog_message_store_password">Dieses Proton-Konto ist sehr alt und sein Schlüssel hat kein „Salt“. Proton sperrt diesen Schlüssel deshalb direkt mit dem gerade eingegebenen Passwort. Zum Synchronisieren müsste die App dieses Passwort auf diesem Telefon speichern, verschlüsselt mit dem Android Keystore. Bei anderen Konten speichert sie das Passwort nie.\n\nSie können das vermeiden: Ändern Sie dieses Passwort im Web in den Einstellungen Ihres Proton-Kontos und melden Sie sich dann hier erneut an. Ihr Schlüssel hat dann ein Salt. Wenn Sie bei Proton zwei Passwörter verwenden, ändern Sie das zweite.\n\nWenn Sie abbrechen, wird nichts gespeichert und dieses Konto wird nicht synchronisiert.</string>
+    <string name="btn_store_password">Speichern und anmelden</string>
+    <string name="error_store_password_unsafe">Die App kann Ihr Passwort nicht sicher speichern, weil der sichere Speicher von Android nicht reagiert. Starten Sie das Telefon neu und melden Sie sich erneut an, oder ändern Sie das Passwort im Web in den Einstellungen Ihres Proton-Kontos.</string>
     <string name="error_unlock_failed">Ihre Proton-Daten konnten nicht entsperrt werden. Bitte melden Sie sich erneut an.</string>
     <string name="error_pqc_keys_unsupported">Dieses Konto hat einen Verschlüsselungsschlüssel, den diese App nicht lesen kann. Ihr Passwort ist korrekt, eine erneute Anmeldung hilft daher nicht. Prüfen Sie, ob ein App-Update verfügbar ist, oder senden Sie über die Einstellungen der App einen Bericht.</string>
     <string name="error_fido2_not_supported">Ihr Konto verwendet einen Hardware-Sicherheitsschlüssel (FIDO2). Sync for Proton unterstützt derzeit nur Codes aus Authenticator-Apps (TOTP). Bitte fügen Sie in den Web-Einstellungen von Proton einen TOTP-Code als Backup hinzu und melden Sie sich anschließend hier an.</string>
@@ -477,7 +481,8 @@
     <string name="backup_decrypt_failed">Diese Datei konnte nicht entschlüsselt werden.</string>
     <string name="backup_restore_hint">Zum Wiederherstellen: Importieren Sie eine .ics in Proton Kalender (Einstellungen → Importieren) und eine .vcf in Proton Kontakte. Verschlüsselte Sicherungen lassen sich auch auf einem Computer öffnen mit: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">%1$s, %2$s und %3$s gesichert.</string>
-    <string name="backup_result_partial">%1$s, %2$s und %3$s gesichert, aber einige Elemente konnten nicht gelesen werden (gesperrte Schlüssel oder ein Netzwerkfehler), daher ist die Sicherung möglicherweise unvollständig. Prüfen Sie die Sync-Protokolle und versuchen Sie es erneut.</string>
+    <string name="backup_result_partial">%1$s Diese Sicherung ist nicht vollständig. Proton war nicht durchgehend erreichbar, oder etwas konnte nicht gelesen werden. Dafür wurde keine vollständige Sicherung gelöscht. Bitte versuchen Sie es erneut.</string>
+    <string name="backup_result_partial_missing">%1$s Nicht in dieser Sicherung: %2$s. Proton war nicht durchgehend erreichbar, oder etwas konnte nicht gelesen werden. Dafür wurde keine vollständige Sicherung gelöscht. Bitte versuchen Sie es erneut.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d Kalender</item>
         <item quantity="other">%d Kalender</item>
@@ -495,7 +500,7 @@
     <string name="backup_result_failed_because">Sicherung fehlgeschlagen. %1$s</string>
     <string name="backup_failure_no_accounts">Es ist kein Proton-Konto verbunden.</string>
     <string name="backup_failure_nothing_selected">Weder Kalender noch Kontakte sind ausgewählt.</string>
-    <string name="backup_failure_nothing_read">Von Proton konnte nichts gelesen werden. Prüfen Sie die Sync-Protokolle und versuchen Sie es erneut.</string>
+    <string name="backup_failure_nothing_read">Von Proton konnte nichts gelesen werden. Bitte versuchen Sie es erneut.</string>
     <string name="backup_failure_nothing_found">Es gab nichts zu sichern.</string>
     <string name="backup_failure_nothing_saved">Es wurden keine Kalender oder Kontakte gespeichert.</string>
     <string name="backup_failure_no_passphrase">Die Verschlüsselung ist aktiviert, aber es ist kein Passwort festgelegt.</string>
@@ -521,7 +526,7 @@
     <string name="backup_reminder_optout_body">Möchten Sie wirklich keine Sicherungen einrichten? Sie bewahren dann keine eigenen Kopien Ihrer Kalender und Kontakte auf, und wir erinnern Sie nicht erneut daran!</string>
     <string name="backup_reminder_optout_confirm">Ja, nicht mehr erinnern</string>
     <string name="backup_reminder_optout_cancel">Nein, weiter erinnern</string>
-    <string name="backup_notif_incomplete_title">Sicherung möglicherweise unvollständig</string>
+    <string name="backup_notif_incomplete_title">Sicherung nicht vollständig</string>
     <string name="remote_deletion_title">Einträge aus Proton entfernt</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d Kontakt ist nicht mehr in Proton vorhanden (%2$s). Zum Schutz Ihrer Daten wurde er noch NICHT von diesem Telefon gelöscht. Auch hier löschen oder auf dem Telefon behalten?</item>
@@ -842,6 +847,12 @@
     <string name="sfp_hero_subtitle_awaiting_first_sync">Es wurde noch nichts auf dieses Telefon kopiert</string>
     <string name="sfp_hero_sync_off">Synchronisierung ist aus</string>
     <string name="sfp_hero_subtitle_sync_off">Die Synchronisierung bleibt aus, bis ein Abonnement aktiv ist. Siehe oben unter Abonnement.</string>
+    <string name="sfp_hero_no_permission">Berechtigung fehlt</string>
+    <string name="sfp_hero_subtitle_no_permission">Wird nicht synchronisiert: %1$s. Die App braucht Ihre Erlaubnis.</string>
+    <string name="btn_allow_access">Erlauben</string>
+    <string name="error_no_permission">Die App hat keinen Zugriff auf diese Daten. Öffnen Sie die App, um ihn zu erlauben.</string>
+    <string name="error_calendar_key">Ein Kalender wurde nicht synchronisiert, weil nicht bestätigt werden konnte, dass sein Schlüssel Ihnen gehört. Prüfen Sie Datum und Uhrzeit auf diesem Telefon. Wenn sie stimmen, prüfen Sie, ob sich der Kalender in Proton Calendar im Web öffnen lässt. Wenn ja, senden Sie einen Bericht an den Entwickler.</string>
+    <string name="error_address_key">Änderungen an einem Kalender bleiben auf diesem Telefon, weil die App den Schlüssel einer E-Mail-Adresse dieses Kontos nicht verwenden kann. Erstellen Sie im Web in den Einstellungen Ihres Proton-Kontos einen neuen Schlüssel für diese Adresse.</string>
 
     <string name="toast_resync_skipped">Nichts zu synchronisieren: Synchronisierung für %1$s ist aus</string>
 

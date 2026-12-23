@@ -353,7 +353,7 @@ internal object WordBreakDebug {
         // The overview's title in each of its states (SyncSettingsActivity.updateHeroStatus), the layout's own first.
         others += settings.heroTitle to strings(
             R.string.sfp_hero_ok, R.string.sfp_hero_warn, R.string.sfp_hero_awaiting_first_sync,
-            R.string.sfp_hero_nothing_enabled, R.string.sfp_hero_sync_off,
+            R.string.sfp_hero_nothing_enabled, R.string.sfp_hero_sync_off, R.string.sfp_hero_no_permission,
         )
         // The Language row: "Auto", and the language chosen in the app, named in itself (the screen is in that language).
         settings.valueLanguage.text = context.getString(R.string.label_language_auto)

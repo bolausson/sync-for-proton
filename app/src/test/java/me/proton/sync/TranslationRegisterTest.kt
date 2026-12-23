@@ -192,4 +192,16 @@ class TranslationRegisterTest {
             assertEquals("$set/values-ro", emptyList<String>(), bad)
         }
     }
+
+    /** Italian is the other way round: it says tu on every screen, and the formal Suo, Sua had come in with three messages of 2.2.12. */
+    @Test
+    fun `Italian never turns formal`() {
+        val formal = Regex("(?<=[\\p{L},;] )(?:Lei|Suo|Sua|Suoi|Sue|Può)" + AFTER)
+        for (set in listOf("main", "direct")) {
+            val file = File("src/$set/res/values-it/strings.xml").takeIf { it.exists() } ?: continue
+            val found = ENTRY.findAll(COMMENT.replace(file.readText(), "")).filter { formal.containsMatchIn(it.groupValues[4]) }.map { it.groupValues[2] }.toList()
+            assertEquals(set, emptyList<String>(), found)
+        }
+        assertTrue(formal.containsMatchIn("nelle impostazioni del Suo account"))
+    }
 }

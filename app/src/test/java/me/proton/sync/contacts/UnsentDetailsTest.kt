@@ -114,12 +114,12 @@ class UnsentDetailsTest {
             // Once: the next sync, should the old copy have stayed, finds nothing more to take.
             assertTrue(what, details(old, copy).isEmpty())
             // The contact's next edit sends it, as it would have from the old rows, and nothing twice.
-            assertEquals(what, typed(more).create().fields(), copy.apply { addNote() }.upload(proton).fields())
+            assertEquals(what, typed(more).apply { addNote() }.upload(proton).fields(), copy.apply { addNote() }.upload(proton).fields())
         }
     }
 
-    /** The lines of a contact but its note, the last anniversary's among them, in one order. */
-    private fun ProtonCopy.fields() = lines("TEL", "EMAIL", "ADR", "ORG", "TITLE", "ROLE", "NICKNAME", "RELATED", "ANNIVERSARY").sorted()
+    /** The lines of a contact but its note, each anniversary's among them, in one order. */
+    private fun ProtonCopy.fields() = lines("TEL", "EMAIL", "ADR", "ORG", "TITLE", "ROLE", "NICKNAME", "RELATED", "ANNIVERSARY", "X-ABDATE").sorted()
 
     @Test
     fun `what 2-2-9 sent as a download reads it back needs nothing`() {

@@ -208,6 +208,7 @@ class ContactEditRefusalsTest {
             SyncPreferences.contactEditStrikesKey(account) to "contact_edit_strikes_",
             SyncPreferences.contactEditReasonsKey(account) to "contact_edit_reasons_",
             SyncPreferences.contactEditNoticedKey(account) to "contact_edit_noticed_",
+            SyncPreferences.contactEditUnansweredKey(account) to "contact_edit_unanswered_",
         )
         for ((key, prefix) in keys) {
             assertEquals(prefix + account, key)
@@ -220,13 +221,71 @@ class ContactEditRefusalsTest {
         }
     }
 
+    // ---- A server error Proton goes on giving (2.2.12) ----------------------------------------------------------------
+
+    private val hour = ContactReadFailures.SPACING_MS
+
+    /** One upload at [now] whose edits [codes] met these server errors, of [sent] in all: whether it fails, and the notice. */
+    private fun upload(prefs: FakePrefs, codes: Map<Long, Int>, now: Long, sent: Int = codes.size): Pair<Int?, Pair<ContactDeletionFailures.Notice, Set<Long>>> {
+        val errors = codes.mapValues { (_, code) -> ContactEditRefusals.ServerError(code, "Proton's copy could not be read (HTTP $code)", "HTTP $code") }
+        val failing = ContactEditRefusals.settleServerErrors(prefs, account, errors, ContactReadFailures.Asked(sent, 100), now)
+        return failing?.httpCode to settle(prefs, codes.keys, shown = true)
+    }
+
+    @Test
+    fun `an edit of a contact Proton cannot give fails the first syncs only, then the notice names it until it goes up`() {
+        val prefs = FakePrefs()
+        val one = mapOf(12L to 500)
+        val none = ContactDeletionFailures.Notice.CANCEL to emptySet<Long>()
+        assertEquals(500 to none, upload(prefs, one, hour * 10))
+        // Android's own retry, minutes later.
+        assertEquals(500 to none, upload(prefs, one, hour * 10 + 60_000))
+        assertEquals(1, ContactEditRefusals.strikesOf(prefs, account)[12L])
+        assertEquals(500 to none, upload(prefs, one, hour * 11))
+        assertEquals(null to (ContactDeletionFailures.Notice.POST to setOf(12L)), upload(prefs, one, hour * 12))
+        assertEquals(mapOf(12L to "HTTP 500"), ContactEditRefusals.reasonsOf(prefs, account))
+        assertEquals(null to (ContactDeletionFailures.Notice.KEEP to setOf(12L)), upload(prefs, one, hour * 13))
+        // Proton answers again, and the edit goes up: every trace goes (editReachedProton).
+        ContactEditRefusals.forget(prefs, account, 12L)
+        assertEquals(none, settle(prefs, emptySet(), shown = true))
+        assertTrue("${prefs.values}", prefs.values.isEmpty())
+    }
+
+    @Test
+    fun `several edits at once count as several contacts of a download do`() {
+        val prefs = FakePrefs()
+        val two = mapOf(12L to 500, 13L to 503)
+        repeat(24) { assertEquals(500, upload(prefs, two, hour * (10 + it)).first) }
+        assertNull(upload(prefs, two, hour * 34).first)
+        val many = (1L..30L).associateWith { 503 }
+        val other = FakePrefs()
+        repeat(100) { assertEquals(503, upload(other, many, hour * (10 + it)).first) }
+        assertEquals(emptyMap<Long, Int>(), ContactEditRefusals.strikesOf(other, account))
+    }
+
+    @Test
+    fun `a server error to the read of Proton's copy or to the update is settled once the loop is done, and the edit stays`() {
+        val hold = squash(code(body("private fun holdEditOfUnreadableCopy(")))
+        val read = hold.indexOf("if (e.httpCode != null && ContactReadFailures.isServerError(e.httpCode)) { tally.serverErrors[rawContactId] = ")
+        assertTrue(hold, read >= 0 && read < hold.indexOf("if (e.transient) {"))
+        val update = squash(code(body("private fun settleUpdateFailure(")))
+        val sent = update.indexOf("if (ContactReadFailures.isServerError(code)) {")
+        assertTrue(update, sent >= 0 && sent < update.indexOf("if (!ContactEditRefusals.isRefusal(code, protonCode)) {"))
+        assertTrue(update, update.contains("tally.serverErrors[rawContactId] = ContactEditRefusals.ServerError("))
+        val settle = squash(code(body("private fun settleServerErrors(")))
+        assertTrue(settle, settle.trimEnd().endsWith(
+            "if (failing == null) return syncResult.stats.numIoExceptions++ SyncUtils.recordSwallowedFailure(\"contacts\", parentAccountName, failing.reason, failing.cause)"
+        ))
+        assertFalse(settle, settle.contains("clearContactDirtyFlag"))
+    }
+
     // ---- Where it is wired ------------------------------------------------------------------------------------------
 
     @Test
     fun `a refused update counts a strike, an answer about the session fails the run as before, and a sent one forgets`() {
         val modified = squash(code(body("private suspend fun uploadModifiedContact(")))
         assertTrue(modified, modified.contains(
-            "} else { settleUpdateFailure(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response) }"
+            "} else { settleUpdateFailure(parentAccountName, syncResult, rawContactId, mapping.protonContactId, response, tally) }"
         ))
         // The success path: the flag goes (unless the contact was edited meanwhile, LegacyPhoneCopiesTest), then the failures.
         val cleared = modified.indexOf("settleUpload(provider, account, rawContactId, tally.phone) editReachedProton(parentAccountName, rawContactId, mapping.protonContactId)")
@@ -275,7 +334,7 @@ class ContactEditRefusalsTest {
     fun `a refused read of Proton's copy, an unwritable card and an error the phone did not expect count the same`() {
         val loop = squash(code(body("private suspend fun uploadDirtyContacts(")))
         assertTrue(loop, loop.contains(
-            "} catch (e: ServerCardUnavailable) { holdEditOfUnreadableCopy(e, parentAccountName, syncResult, rawContactId) }"
+            "} catch (e: ServerCardUnavailable) { holdEditOfUnreadableCopy(e, parentAccountName, syncResult, rawContactId, tally) }"
         ))
         val hold = squash(code(body("private fun holdEditOfUnreadableCopy(")))
         assertTrue(hold, hold.contains(
@@ -313,6 +372,7 @@ class ContactEditRefusalsTest {
         val settled = loop.indexOf(
             "notifyRefusedCreates(parentAccountName, provider, refusedCreates) " +
                 "settleUnexpectedEdits(parentAccountName, syncResult, tally.unexpectedEdits) " +
+                "settleServerErrors(parentAccountName, syncResult, tally) " +
                 "settleEditRefusals(parentAccountName, provider, dirtyContacts)"
         )
         assertTrue(loop, settled > 0 && settled < loop.indexOf("deleteUnmappedTombstones(account, provider, orphanedDeletedIds)"))

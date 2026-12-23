@@ -132,7 +132,7 @@ class PostQuantumKeysTest {
     fun `every unlock still opens the stored key itself, so a wrong mailbox password is refused with a warm ring too`() {
         val keys = source("main/java/me/proton/sync/crypto/KeyManager.kt")
         val unlock = keys.substringAfter("fun unlockUserKeyWithMailboxPassword(").substringBefore("\n    }\n")
-        val check = unlock.indexOf("val opened = bridge.Bridge.newKeyRing(armoredPrivateKey, String(mailboxPassword))")
+        val check = unlock.indexOf("val opened = openedAsRead(SecretKeyLock.require(armoredPrivateKey, mayLeaveOut = false), String(mailboxPassword))")
         assertTrue("the passphrase check is gone", check >= 0)
         assertTrue("the check must come before anything is added", check < unlock.indexOf("addKeyToGoRing("))
         // The ring opened for the check is never closed while it serves as the write ring.

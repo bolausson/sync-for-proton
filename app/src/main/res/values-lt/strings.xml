@@ -29,6 +29,10 @@
     <string name="btn_unlock">Atrakinti</string>
     <string name="error_mailbox_password_empty">Įveskite pašto dėžutės slaptažodį.</string>
     <string name="error_mailbox_password_wrong">Šis pašto dėžutės slaptažodis neatrakino jūsų raktų. Bandykite dar kartą.</string>
+    <string name="dialog_title_store_password">Išsaugoti jūsų slaptažodį?</string>
+    <string name="dialog_message_store_password">Ši „Proton“ paskyra yra labai sena, o jos raktas neturi „druskos“. Todėl „Proton“ šį raktą užrakina tiesiogiai ką tik įvestu slaptažodžiu. Kad galėtų sinchronizuoti, programėlė turėtų išsaugoti šį slaptažodį šiame telefone, užšifruotą naudojant „Android Keystore“. Kitų paskyrų slaptažodžio ji niekada neišsaugo.\n\nTo galite išvengti: pakeiskite šį slaptažodį savo „Proton“ paskyros nustatymuose žiniatinklyje, tada čia vėl prisijunkite. Tuomet jūsų raktas turės druską. Jei „Proton“ naudojate du slaptažodžius, pakeiskite antrąjį.\n\nJei atšauksite, niekas nebus išsaugota ir ši paskyra nebus sinchronizuojama.</string>
+    <string name="btn_store_password">Išsaugoti ir prisijungti</string>
+    <string name="error_store_password_unsafe">Programėlė negali saugiai išsaugoti jūsų slaptažodžio, nes neatsako saugioji Android saugykla. Paleiskite telefoną iš naujo ir vėl prisijunkite arba pakeiskite slaptažodį savo „Proton“ paskyros nustatymuose žiniatinklyje.</string>
     <string name="error_unlock_failed">Nepavyko atrakinti jūsų Proton duomenų. Prisijunkite iš naujo.</string>
     <string name="error_pqc_keys_unsupported">Ši paskyra turi šifravimo raktą, kurio ši programa negali perskaityti. Jūsų slaptažodis teisingas, todėl prisijungti iš naujo nepadės. Patikrinkite, ar yra programos atnaujinimas, arba išsiųskite ataskaitą iš programos nustatymų.</string>
     <string name="error_fido2_not_supported">Jūsų paskyroje naudojamas aparatinis saugos raktas (FIDO2). Šiuo metu „Sync for Proton“ palaiko tik autentifikavimo programėlės kodus (TOTP). Kaip atsarginį būdą Proton žiniatinklio nustatymuose pridėkite TOTP kodą, tada prisijunkite čia.</string>
@@ -503,7 +507,8 @@
     <string name="backup_decrypt_failed">Nepavyko iššifruoti šio failo.</string>
     <string name="backup_restore_hint">Norėdami atkurti: importuokite .ics į Proton Calendar (Nustatymai → Importuoti), o .vcf, į Proton Contacts. Šifruotas atsargines kopijas taip pat galima atidaryti kompiuteryje komanda: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">Atsarginė kopija sukurta: %1$s, %2$s ir %3$s.</string>
-    <string name="backup_result_partial">Atsarginė kopija sukurta: %1$s, %2$s ir %3$s, tačiau kai kurių elementų nepavyko nuskaityti (užrakinti raktai arba tinklo klaida), todėl atsarginė kopija gali būti nepilna. Patikrinkite sinchronizavimo žurnalus ir bandykite dar kartą.</string>
+    <string name="backup_result_partial">%1$s Ši atsarginė kopija neišsami. „Proton“ ne visą laiką buvo pasiekiamas arba kažko nepavyko nuskaityti. Dėl to nebuvo ištrinta jokia išsami kopija. Bandykite dar kartą.</string>
+    <string name="backup_result_partial_missing">%1$s Šioje kopijoje trūksta: %2$s. „Proton“ ne visą laiką buvo pasiekiamas arba kažko nepavyko nuskaityti. Dėl to nebuvo ištrinta jokia išsami kopija. Bandykite dar kartą.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d kalendorius</item>
         <item quantity="few">%d kalendoriai</item>
@@ -527,7 +532,7 @@
     <string name="backup_result_failed_because">Atsarginės kopijos kūrimas nepavyko. %1$s</string>
     <string name="backup_failure_no_accounts">Neprijungta jokia Proton paskyra.</string>
     <string name="backup_failure_nothing_selected">Nepasirinkti nei kalendoriai, nei kontaktai.</string>
-    <string name="backup_failure_nothing_read">Iš Proton nepavyko nieko nuskaityti. Patikrinkite sinchronizavimo žurnalus ir bandykite dar kartą.</string>
+    <string name="backup_failure_nothing_read">Iš Proton nepavyko nieko nuskaityti. Bandykite dar kartą.</string>
     <string name="backup_failure_nothing_found">Nebuvo ką įtraukti į atsarginę kopiją.</string>
     <string name="backup_failure_nothing_saved">Neišsaugotas nė vienas kalendorius ar kontaktas.</string>
     <string name="backup_failure_no_passphrase">Šifravimas įjungtas, bet slaptažodis nenustatytas.</string>
@@ -553,7 +558,7 @@
     <string name="backup_reminder_optout_body">Ar tikrai nenorite nustatyti atsarginių kopijų? Neturėsite savo kalendorių ir kontaktų atsarginių kopijų, o mes daugiau apie tai nepriminsime!</string>
     <string name="backup_reminder_optout_confirm">Taip, nustokite priminti</string>
     <string name="backup_reminder_optout_cancel">Ne, priminkite toliau</string>
-    <string name="backup_notif_incomplete_title">Atsarginė kopija gali būti nepilna</string>
+    <string name="backup_notif_incomplete_title">Atsarginė kopija neišsami</string>
     <string name="remote_deletion_title">Elementai pašalinti iš Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d kontakto nebėra Proton (%2$s). Siekiant apsaugoti jūsų duomenis, jis DAR nebuvo ištrintas iš šio telefono. Ištrinti jį ir čia ar palikti telefone?</item>
@@ -904,6 +909,12 @@ Jei lauką pasirenkate patys, Android nebeturi ko sugalvoti. Tai liečia tik tuo
     <string name="sfp_hero_subtitle_awaiting_first_sync">Į šį telefoną dar nieko nenukopijuota</string>
     <string name="sfp_hero_sync_off">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmas išjungtas</string>
     <string name="sfp_hero_subtitle_sync_off">Sinchronizavimas lieka išjungtas, kol nebus aktyvios prenumeratos. Žr. skiltį „Prenumerata“ aukščiau.</string>
+    <string name="sfp_hero_no_permission">Trūksta leidimo</string>
+    <string name="sfp_hero_subtitle_no_permission">Nesinchronizuojama: %1$s. Programėlei reikia jūsų leidimo.</string>
+    <string name="btn_allow_access">Leisti</string>
+    <string name="error_no_permission">Programėlė neturi prieigos prie šių duomenų. Atidarykite programėlę, kad ją leistumėte.</string>
+    <string name="error_calendar_key">Kalendorius nebuvo sinchronizuotas, nes nepavyko patvirtinti, kad jo šifravimo raktas yra jūsų. Patikrinkite datą ir laiką šiame telefone. Jei jie teisingi, patikrinkite, ar kalendorius atsidaro „Proton Calendar“ žiniatinklyje. Jei atsidaro, siųskite ataskaitą kūrėjui.</string>
+    <string name="error_address_key">Kalendoriaus pakeitimai lieka šiame telefone, nes programėlė negali naudoti vieno šios paskyros el. pašto adreso šifravimo rakto. Sukurkite naują raktą šiam adresui savo „Proton“ paskyros nustatymuose žiniatinklyje.</string>
 
     <string name="toast_resync_skipped">Nėra ko sinchronizuoti: sinchronizavimas išjungtas (%1$s)</string>
 

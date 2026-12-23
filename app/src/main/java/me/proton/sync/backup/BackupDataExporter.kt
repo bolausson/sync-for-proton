@@ -12,6 +12,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import me.proton.sync.ProtonSyncApp
@@ -49,8 +50,10 @@ class BackupDataExporter(
     sealed class Result {
         data class Success(
             val accounts: Int, val calendars: Int, val events: Int, val contacts: Int,
-            val encrypted: Boolean, val incomplete: Boolean
+            val encrypted: Boolean, val incomplete: Boolean, val missing: BackupMissing? = null
         ) : Result()
+        /** Not whole for a reason that passes ([BackupPatience.leftSomething]) while another try follows ([runBackup]): nothing was written. */
+        object TryAgain : Result()
         /** Source came back empty while a prior run had data — kept the good backup, wrote nothing. */
         object SkippedEmptyGuard : Result()
         object NoFolder : Result()
@@ -80,20 +83,31 @@ class BackupDataExporter(
             "$label backup finished: ${BackupResultLines.encode(recorded)}"
     }
 
-    /** @param runTimestampLabel sortable label like `2026-06-03T031205` (caller supplies the clock). */
-    suspend fun runBackup(runTimestampLabel: String): Result =
+    /**
+     * @param runTimestampLabel sortable label like `2026-06-03T031205` (caller supplies the clock).
+     * @param attempt how many tries came before this one, where the caller tries again on its own (the schedule, 2.2.12): one that lost something to the
+     * network writes nothing before [QUIET_TRIES], one that only lacks items Proton's servers never deliver is tried once more.
+     * @param patientForMs how long failed requests are asked again ([BackupPatience]); @param stopped whether WorkManager stopped the run, which then ends with
+     * a CancellationException before its next request, or before it writes.
+     */
+    suspend fun runBackup(
+        runTimestampLabel: String,
+        attempt: Int = QUIET_TRIES,
+        patientForMs: Long = Long.MAX_VALUE,
+        stopped: () -> Boolean = { false },
+    ): Result =
         // Serialize the whole run so a manual "Back up now" and a scheduled run can't race on
         // the same folder / prefs. The Mutex is a companion-object singleton, shared across the
         // per-call instances that BackupDataExporter.from() creates.
-        runMutex.withLock { runBackupLocked(runTimestampLabel) }
+        runMutex.withLock { runBackupLocked(runTimestampLabel, attempt, BackupPatience(endsAfterMs = patientForMs, stopped = stopped, lastTry = attempt >= QUIET_TRIES)) }
 
-    private suspend fun runBackupLocked(runTimestampLabel: String): Result {
+    private suspend fun runBackupLocked(runTimestampLabel: String, attempt: Int, patience: BackupPatience): Result {
+        patience.goOn() // stopped while it waited for another run
         if (!SafBackupStorage.hasValidPermission(context)) return Result.NoFolder
 
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val includeCalendars = prefs.getBoolean(SyncPreferences.KEY_BACKUP_INCLUDE_CALENDARS, true)
         val includeContacts = prefs.getBoolean(SyncPreferences.KEY_BACKUP_INCLUDE_CONTACTS, true)
-        val encrypt = prefs.getBoolean(SyncPreferences.KEY_BACKUP_ENCRYPTION_ENABLED, false)
 
         val accounts = AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
         if (accounts.isEmpty()) return Result.Failure(BackupFailure.NO_ACCOUNTS)
@@ -102,8 +116,14 @@ class BackupDataExporter(
         // there was nothing to back up: it says what happened instead, before anything is asked of Proton.
         if (!includeCalendars && !includeContacts) return Result.Failure(BackupFailure.NOTHING_SELECTED)
 
-        val calBuilder = CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails)
-        val conBuilder = ContactsBackupBuilder(apiClient, contactDecryptor)
+        // No network at all (flight mode): said at once, rather than after two minutes of trying (2.2.12).
+        if (!hasNetwork()) {
+            SyncLog.w(TAG, "The phone has no network; nothing backed up")
+            return if (attempt >= QUIET_TRIES) Result.Failure(BackupFailure.NOTHING_READ) else Result.TryAgain
+        }
+
+        val calBuilder = CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails, keyManager::calendarKeyRefused, SyncUtils::keysIncomplete, patience)
+        val conBuilder = ContactsBackupBuilder(apiClient, contactDecryptor, patience)
 
         // Relative path within the run ("<account>/<file>") → bytes.
         val files = LinkedHashMap<String, ByteArray>()
@@ -112,20 +132,33 @@ class BackupDataExporter(
         var totalCalendars = 0
 
         var incomplete = false
+        var missingCalendars = 0
+        var missingEvents = 0
+        var missingContacts = 0
+        // Something whose size nobody knows is missing too, a list or a whole account: the counts alone would make little of it.
+        var unknownMissing = false
+        val usedFolders = HashSet<String>()
         for (account in accounts) {
+            // Two names that differ only in what a file name cannot hold get a folder each: one's contacts replaced the other's (2.2.12).
+            var acctDir = safeFileName(account.name)
+            var n = 2
+            while (!usedFolders.add(acctDir.lowercase())) acctDir = "${safeFileName(account.name)}-${n++}"
+
             // Unlock this account's keys exactly like the sync preflight does: both kinds. Proton encrypts and signs
             // contact cards with the primary user key (WebClients useSaveVCardContact.tsx), and wraps the calendar
             // passphrases to the address keys (corrected in 2.2.10, review finding ACC-6: this said contact cards were
             // address-key data, as SrpAuthHandler did until B-120). Without the unlock either kind fails to decrypt.
             try {
-                SyncUtils.ensureKeysUnlocked(account, sessionManager::signedInSession, keyManager, apiClient, TAG)
+                unlockPatiently(account, patience)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 SyncLog.w(TAG, "Backup INCOMPLETE: keys not unlocked for ${account.name} (${e.javaClass.simpleName}); skipping account")
                 incomplete = true
+                unknownMissing = true
                 continue
             }
 
-            val acctDir = safeFileName(account.name)
             // Each builder is wrapped on its own. A builder that throws used to abort the entire
             // run before a single byte reached disk, so a contact the vCard writer rejected cost
             // the user their CALENDARS as well, and every other account with them. A backup is the
@@ -134,15 +167,21 @@ class BackupDataExporter(
             if (includeCalendars) {
                 val calResult = try {
                     calBuilder.buildAll(account.name)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Backup INCOMPLETE: calendars failed for ${account.name}", e)
                     incomplete = true
+                    unknownMissing = true
                     null
                 }
                 if (calResult != null) {
                     if (calResult.fetchFailed || calResult.skippedCalendars > 0 || calResult.failedEvents > 0) {
                         incomplete = true
                     }
+                    if (calResult.fetchFailed) unknownMissing = true
+                    missingCalendars += calResult.skippedCalendars
+                    missingEvents += calResult.failedEvents
                     val usedNames = HashSet<String>()
                     for (c in calResult.calendars) {
                         var fn = c.fileBaseName
@@ -157,13 +196,18 @@ class BackupDataExporter(
             if (includeContacts) {
                 val vcf = try {
                     conBuilder.buildVcf(account.name)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Backup INCOMPLETE: contacts failed for ${account.name}", e)
                     incomplete = true
+                    unknownMissing = true
                     null
                 }
                 if (vcf != null) {
                     if (vcf.fetchFailed || vcf.count < vcf.attempted) incomplete = true
+                    if (vcf.fetchFailed) unknownMissing = true
+                    missingContacts += (vcf.attempted - vcf.count).coerceAtLeast(0)
                     if (vcf.count > 0) {
                         files["$acctDir/contacts.vcf"] = vcf.vcf.toByteArray(Charsets.UTF_8)
                         totalContacts += vcf.count
@@ -172,6 +216,16 @@ class BackupDataExporter(
             }
         }
 
+        // A list or a whole calendar that Proton does not deliver is an outage of its servers, not one item it never delivers.
+        // The schedule tries again by itself, and only its last try leaves an incomplete backup, and the user a notice (2.2.12).
+        if (incomplete && patience.leftSomething && attempt < (if (patience.leftToNetwork || unknownMissing || missingCalendars > 0) QUIET_TRIES else 1)) {
+            SyncLog.w(TAG, "Backup not whole for now ($missingCalendars calendar(s), $missingEvents event(s), $missingContacts contact(s) missing or a list unread); nothing written, it is tried again")
+            return Result.TryAgain
+        }
+
+        // Nothing at all, and not because there is nothing: said as that, not as an empty answer (2.2.12), and no file. The last good backup stays.
+        if (totalEvents + totalContacts == 0 && incomplete) return Result.Failure(BackupFailure.NOTHING_READ)
+
         // Emptiness guard: never let a transient all-empty fetch stand in for a real backup.
         val totalItems = totalEvents + totalContacts
         val lastTotal = prefs.getInt(SyncPreferences.KEY_BACKUP_LAST_TOTAL, 0)
@@ -179,12 +233,16 @@ class BackupDataExporter(
             SyncLog.w(TAG, "Emptiness guard: fetched 0 items but a prior run had $lastTotal - keeping last good backup")
             return Result.SkippedEmptyGuard
         }
-        // No file to write, and no good backup the guard would keep: a run that could not read everything says so, since
-        // its "nothing" may be the account it could not read (one that has to sign in again, Proton out of reach). Up to
-        // 2.2.9 both were "nothing_to_back_up", which told such a user their account was empty.
-        if (files.isEmpty()) return Result.Failure(if (incomplete) BackupFailure.NOTHING_READ else BackupFailure.NOTHING_FOUND)
+        if (files.isEmpty()) return Result.Failure(BackupFailure.NOTHING_FOUND)
 
-        val runName = "${SafBackupStorage.RUN_PREFIX}$runTimestampLabel"
+        // The last look before writing: a run cut off or stopped by now is followed by another one.
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        patience.goOn()
+        val runName = "${SafBackupStorage.RUN_PREFIX}$runTimestampLabel" + if (incomplete) SafBackupStorage.INCOMPLETE_SUFFIX else ""
+        // A run whose app ended while it wrote left half a backup under a complete one's name.
+        prefs.getString(SyncPreferences.KEY_BACKUP_WRITING, null)?.let { SafBackupStorage.markIncomplete(context, it) }
+        // As the switch stands now: the screen can be used while the backup is read.
+        val encrypt = prefs.getBoolean(SyncPreferences.KEY_BACKUP_ENCRYPTION_ENABLED, false)
         val written = if (encrypt) {
             val hasStoredPassphrase = prefs.getString(SyncPreferences.KEY_BACKUP_PASSPHRASE_ENC, null) != null
             val passphrase = loadPassphrase(prefs) ?: return Result.Failure(
@@ -197,12 +255,15 @@ class BackupDataExporter(
             } finally {
                 passphrase.fill('\u0000')
             }
+            prefs.edit().putString(SyncPreferences.KEY_BACKUP_WRITING, runName).commit()
             SafBackupStorage.writeRootFile(
                 context, "$runName.${BackupArchiveCrypto.EXTENSION}", SafBackupStorage.GPG_MIME, archive
             )
         } else {
+            prefs.edit().putString(SyncPreferences.KEY_BACKUP_WRITING, runName).commit()
             SafBackupStorage.writeRun(context, runName, files)
         }
+        prefs.edit().remove(SyncPreferences.KEY_BACKUP_WRITING).commit()
         if (!written) return Result.Failure(BackupFailure.WRITE_FAILED)
 
         // Only advance the emptiness-guard baseline on a COMPLETE run, so a transient partial
@@ -210,22 +271,38 @@ class BackupDataExporter(
         if (!incomplete) prefs.edit().putInt(SyncPreferences.KEY_BACKUP_LAST_TOTAL, totalItems).apply()
         val keep = (prefs.getString(SyncPreferences.KEY_BACKUP_RETENTION, SyncPreferences.DEFAULT_BACKUP_RETENTION)
             ?.toIntOrNull() ?: 14).coerceAtLeast(1)
-        if (incomplete) {
-            // Retention counts runs, not good runs, so a partial run prunes with one extra slot
-            // (keep + 1) and deletes one run fewer than a complete run would. Refusing to prune AT
-            // ALL was an over-correction: one permanently undecryptable event would then stop
-            // retention for ever and the folder would grow without bound. The slack is one run
-            // only. When a partial cause persists (a calendar whose keys will not fetch, one account
-            // of two that cannot unlock), each partial run from the second on still evicts the
-            // oldest run, complete or not, so the complete backups do rotate out in the end. The
-            // user is told each run was incomplete.
-            SafBackupStorage.pruneOldRuns(context, keep + 1)
-            SyncLog.w(TAG, "Run is incomplete - pruned with one extra slot (keeping $keep + 1); repeated partial runs still evict the oldest run, complete or not")
-        } else {
-            SafBackupStorage.pruneOldRuns(context, keep)
-        }
+        // An incomplete run deletes no complete one, whatever the number (SafBackupStorage.toPrune).
+        SafBackupStorage.pruneOldRuns(context, keep, complete = !incomplete)
 
-        return Result.Success(accounts.size, totalCalendars, totalEvents, totalContacts, encrypt, incomplete)
+        return Result.Success(accounts.size, totalCalendars, totalEvents, totalContacts, encrypt, incomplete, BackupMissing(missingCalendars, missingEvents, missingContacts).takeUnless { unknownMissing })
+    }
+
+    /**
+     * The account's keys, unlocked as the sync's preflight does it, with a few tries while the reason is the network ([BackupPatience]): without them every
+     * calendar of the account is left out, and the read of its addresses is a single request that fails quietly (SyncUtils.addressReadFailure).
+     */
+    private suspend fun unlockPatiently(account: android.accounts.Account, patience: BackupPatience) {
+        // An answer that stays (a session that has ended, say) is none to wait for: the other accounts were downloaded again and again for it.
+        var since = System.currentTimeMillis()
+        val mayPass = {
+            SyncUtils.keyReadFailure(account.name)?.let {
+                it.cause is java.io.IOException || BackupPatience.passes(it.httpCode ?: 0) ||
+                    // The 401 a refresh of the session leaves that got no answer, as BackupPatience.ask takes it.
+                    (it.httpCode == 401 && me.proton.sync.api.SessionRefusals.unansweredSince(account.name, since) != null)
+            } == true
+        }
+        patience.untilItWorks(passing = { it is java.io.IOException || it?.cause is java.io.IOException || mayPass() }) {
+            if (mayPass()) SyncUtils.invalidateKeyCache(account.name)
+            since = System.currentTimeMillis()
+            SyncUtils.ensureKeysUnlocked(account, sessionManager::signedInSession, keyManager, apiClient, TAG)
+        }
+    }
+
+    /** Whether the phone has a network at all; true where Android does not say. */
+    private fun hasNetwork(): Boolean = try {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).activeNetwork != null
+    } catch (e: Exception) {
+        true
     }
 
     /**
@@ -255,6 +332,9 @@ class BackupDataExporter(
 
     companion object {
         private const val TAG = "BackupExporter"
+
+        /** Tries of the schedule that end without a word when the network left the backup incomplete (2.2.12), on WorkManager's backoff; the one after them writes what it has, and says so. */
+        internal const val QUIET_TRIES = 4
 
         /**
          * The result's sentence in the app's language now: the scheduled run's notification and the dialog after "Back up
@@ -330,6 +410,8 @@ class BackupDataExporter(
          */
         fun startRecorded(context: Context, label: String): Deferred<Outcome> {
             val app = context.applicationContext
+            // One at a time: a screen closed and opened again, or turned, waits for the run under way instead of starting another behind it.
+            underWay?.takeIf { it.isActive }?.let { return it }
             return runScope.async {
                 val outcome = try {
                     Outcome.Ran(from(app).runBackup(label))
@@ -344,8 +426,11 @@ class BackupDataExporter(
                 }
                 record(app, BackupResultLines.Recorded.of(outcome), Trigger.MANUAL)
                 outcome
-            }
+            }.also { underWay = it }
         }
+
+        /** The run a screen started last ([startRecorded]). */
+        @Volatile private var underWay: Deferred<Outcome>? = null
 
         /** An outcome's sentence in the app's language now, thrown or not, as [summaryFor] words a result. */
         fun summaryOf(context: Context, outcome: Outcome): String =

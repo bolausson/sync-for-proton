@@ -30,6 +30,10 @@
     <string name="btn_unlock">Ontgrendelen</string>
     <string name="error_mailbox_password_empty">Voer uw mailbox-wachtwoord in.</string>
     <string name="error_mailbox_password_wrong">Met dat mailbox-wachtwoord konden uw sleutels niet worden ontgrendeld. Probeer het opnieuw.</string>
+    <string name="dialog_title_store_password">Wachtwoord opslaan?</string>
+    <string name="dialog_message_store_password">Dit Proton-account is erg oud en de sleutel heeft geen \"salt\". Proton vergrendelt deze sleutel daarom rechtstreeks met het wachtwoord dat u net hebt ingevoerd. Om te synchroniseren zou de app dat wachtwoord op deze telefoon moeten opslaan, versleuteld met de Android Keystore. Bij andere accounts slaat de app het wachtwoord nooit op.\n\nU kunt dit voorkomen: wijzig dit wachtwoord op het web in de instellingen van uw Proton-account en meld u hier daarna opnieuw aan. Uw sleutel heeft dan een salt. Als u bij Proton twee wachtwoorden gebruikt, wijzig dan het tweede.\n\nAls u annuleert, wordt er niets opgeslagen en synchroniseert dit account niet.</string>
+    <string name="btn_store_password">Opslaan en aanmelden</string>
+    <string name="error_store_password_unsafe">De app kan uw wachtwoord niet veilig opslaan, omdat de beveiligde opslag van Android niet reageert. Start de telefoon opnieuw op en meld u opnieuw aan, of wijzig het wachtwoord op het web in de instellingen van uw Proton-account.</string>
     <string name="error_unlock_failed">Kan uw Proton-gegevens niet ontgrendelen. Meld u opnieuw aan.</string>
     <string name="error_pqc_keys_unsupported">Dit account heeft een versleutelingssleutel die deze app niet kan lezen. Uw wachtwoord is juist, opnieuw aanmelden helpt dus niet. Controleer of er een update van de app is, of stuur een rapport via de instellingen van de app.</string>
     <string name="error_fido2_not_supported">Uw account gebruikt een hardware-beveiligingssleutel (FIDO2). Sync for Proton ondersteunt momenteel alleen codes uit authenticatie-apps (TOTP). Voeg als reserve een TOTP-code toe in de web-instellingen van Proton en meld u daarna hier aan.</string>
@@ -492,7 +496,8 @@
     <string name="backup_decrypt_failed">Kan dit bestand niet ontsleutelen.</string>
     <string name="backup_restore_hint">Om te herstellen: importeer een .ics in Proton Calendar (Instellingen → Importeren) en een .vcf in Proton Contacts. Versleutelde back-ups kunnen ook op een computer worden geopend met: gpg --decrypt file.gpg</string>
     <string name="backup_result_done">%1$s, %2$s en %3$s geback-upt.</string>
-    <string name="backup_result_partial">%1$s, %2$s en %3$s geback-upt, maar sommige items konden niet worden gelezen (vergrendelde sleutels of een netwerkfout), dus de back-up is mogelijk onvolledig. Controleer het synchronisatielogboek en probeer het opnieuw.</string>
+    <string name="backup_result_partial">%1$s Deze back-up is niet volledig. Proton was niet voortdurend bereikbaar, of iets kon niet worden gelezen. Er is daarvoor geen volledige back-up verwijderd. Probeer het opnieuw.</string>
+    <string name="backup_result_partial_missing">%1$s Niet in deze back-up: %2$s. Proton was niet voortdurend bereikbaar, of iets kon niet worden gelezen. Er is daarvoor geen volledige back-up verwijderd. Probeer het opnieuw.</string>
     <plurals name="backup_count_calendars">
         <item quantity="one">%d agenda</item>
         <item quantity="other">%d agenda\'s</item>
@@ -510,7 +515,7 @@
     <string name="backup_result_failed_because">Back-up mislukt. %1$s</string>
     <string name="backup_failure_no_accounts">Er is geen Proton-account verbonden.</string>
     <string name="backup_failure_nothing_selected">Er zijn geen agenda\'s of contacten geselecteerd.</string>
-    <string name="backup_failure_nothing_read">Er kon niets van Proton worden gelezen. Controleer het synchronisatielogboek en probeer het opnieuw.</string>
+    <string name="backup_failure_nothing_read">Er kon niets van Proton worden gelezen. Probeer het opnieuw.</string>
     <string name="backup_failure_nothing_found">Er was niets om een back-up van te maken.</string>
     <string name="backup_failure_nothing_saved">Er zijn geen agenda\'s of contacten opgeslagen.</string>
     <string name="backup_failure_no_passphrase">Versleuteling is ingeschakeld, maar er is geen wachtwoord ingesteld.</string>
@@ -536,7 +541,7 @@
     <string name="backup_reminder_optout_body">Weet u zeker dat u geen back-ups wilt instellen? U bewaart dan geen eigen back-ups van uw agenda\'s en contacten, en wij herinneren u hier niet meer aan!</string>
     <string name="backup_reminder_optout_confirm">Ja, stop met herinneren</string>
     <string name="backup_reminder_optout_cancel">Nee, blijf mij herinneren</string>
-    <string name="backup_notif_incomplete_title">Back-up is mogelijk onvolledig</string>
+    <string name="backup_notif_incomplete_title">Back-up niet volledig</string>
     <string name="remote_deletion_title">Items verwijderd uit Proton</string>
     <plurals name="remote_deletion_body_contacts">
         <item quantity="one">%1$d contact staat niet meer in Proton (%2$s). Om uw gegevens te beschermen is het nog NIET van deze telefoon verwijderd. Ook hier verwijderen of op de telefoon houden?</item>
@@ -860,6 +865,12 @@ Als u zelf een veld kiest, valt er voor Android niets meer te verzinnen. Alleen 
     <string name="sfp_hero_subtitle_awaiting_first_sync">Er is nog niets naar deze telefoon gekopieerd</string>
     <string name="sfp_hero_sync_off">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie staat uit</string>
     <string name="sfp_hero_subtitle_sync_off">Synchronisatie blijft uit totdat er een abonnement actief is. Zie Abonnement hierboven.</string>
+    <string name="sfp_hero_no_permission">Toestemming ontbreekt</string>
+    <string name="sfp_hero_subtitle_no_permission">Wordt niet gesynchroniseerd: %1$s. De app heeft uw toestemming nodig.</string>
+    <string name="btn_allow_access">Toestaan</string>
+    <string name="error_no_permission">De app heeft geen toegang tot deze gegevens. Open de app om dit toe te staan.</string>
+    <string name="error_calendar_key">Een agenda is niet gesynchroniseerd, omdat niet kon worden bevestigd dat de versleutelingssleutel van u is. Controleer de datum en tijd op deze telefoon. Als die kloppen, controleer dan of de agenda opent in Proton Calendar op het web. Zo ja, stuur dan een rapport naar de ontwikkelaar.</string>
+    <string name="error_address_key">Wijzigingen in een agenda blijven op deze telefoon, omdat de app de versleutelingssleutel van een e-mailadres van dit account niet kan gebruiken. Maak op het web in de instellingen van uw Proton-account een nieuwe sleutel voor dit adres.</string>
 
     <string name="toast_resync_skipped">Niets te synchroniseren: synchronisatie voor %1$s staat uit</string>
 
