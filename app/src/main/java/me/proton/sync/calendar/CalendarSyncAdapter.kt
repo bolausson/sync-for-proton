@@ -66,9 +66,7 @@ import me.proton.sync.db.daos.CalendarSyncDao
 import me.proton.sync.db.daos.MappedRow
 import me.proton.sync.db.entities.CalendarEventSyncEntity
 import me.proton.sync.db.entities.CalendarSyncEntity
-import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.model.component.VEvent
-import java.io.StringReader
 
 /**
  * Two-way calendar sync adapter for Proton Calendar.
@@ -17673,7 +17671,7 @@ class CalendarSyncAdapter(
         isExternalCalendar: Boolean
     ): ParsedICal {
         try {
-            return ParsedICal(CalendarBuilder().build(StringReader(iCalString)), iCalString)
+            return ParsedICal(ICalGuard.parse(iCalString), iCalString)
         } catch (e: net.fortuna.ical4j.data.ParserException) {
             val failure = iCalParseFailure(iCalString, e)
             SyncLog.d(TAG, "Parse failed for event ${event.id}: $failure")
@@ -17681,7 +17679,7 @@ class CalendarSyncAdapter(
         }
         val fallback = buildExternalEventICal(event)
         try {
-            return ParsedICal(CalendarBuilder().build(StringReader(fallback)), fallback, rebuilt = true)
+            return ParsedICal(ICalGuard.parse(fallback), fallback, rebuilt = true)
         } catch (e: net.fortuna.ical4j.data.ParserException) {
             throw UnparseableEventException("API metadata fallback: ${iCalParseFailure(fallback, e)}")
         }

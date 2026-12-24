@@ -107,7 +107,7 @@ class PhoneCopyWiringTest {
         ))
         assertTrue(writer.contains("leaving = accounts.flatMapTo(HashSet()) { RemoteDeletionGuard.confirmedIds(prefs, RemoteDeletionGuard.TYPE_CALENDAR, it) },"))
         // And the contacts with a messenger entry, or in a group Proton does not have.
-        assertTrue(writer.contains("own = contactsWithMore(),"))
+        assertTrue(writer.contains("own = contactsWithMore(contacts.mapTo(HashSet()) { it.id }),"))
         assertTrue(writer.contains("if (CalendarRowClaims.keptFor(it[Calendars.CAL_SYNC1]) != null) removed += id"))
         // What is switched off sends nothing, asked of Android as the syncs ask it: for contacts, the address book's account.
         assertTrue(writer.contains("off = books.filter { !ContentResolver.getSyncAutomatically(it, SyncConstants.AUTHORITY_CONTACTS) }.mapTo(HashSet()) { it.name },"))

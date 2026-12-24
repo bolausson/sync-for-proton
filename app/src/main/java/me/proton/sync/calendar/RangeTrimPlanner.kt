@@ -1,7 +1,6 @@
 package me.proton.sync.calendar
 
 import net.fortuna.ical4j.model.DateTime
-import net.fortuna.ical4j.model.Recur
 import net.fortuna.ical4j.model.parameter.Value
 import java.time.Instant
 import java.time.LocalDate
@@ -279,7 +278,7 @@ internal object RangeTrimPlanner {
         val lines = r.rrule.orEmpty().split('\n').map { it.trim().removePrefix("RRULE:") }.filter { it.isNotEmpty() }
         for (line in lines) {
             val recur = try {
-                Recur(line)
+                ICalGuard.recur(line)
             } catch (e: Exception) {
                 return SeriesEnd.Unknown
             }
@@ -314,7 +313,7 @@ internal object RangeTrimPlanner {
             null
         } else {
             val offset = zone.rules.getOffset(Instant.ofEpochMilli(start)).totalSeconds * 1000L
-            val endless = Recur(rule.split(';').filterNot { it.trim().uppercase().startsWith("COUNT=") }.joinToString(";"))
+            val endless = ICalGuard.recur(rule.split(';').filterNot { it.trim().uppercase().startsWith("COUNT=") }.joinToString(";"))
             val seed = DateTime(start + offset).apply { isUtc = true }
             // Proton caps COUNT at 499; a yearly rule that rarely matches needs centuries.
             val until = DateTime(start + offset + 1000L * 366 * DAY_MILLIS).apply { isUtc = true }

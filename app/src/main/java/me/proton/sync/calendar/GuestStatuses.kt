@@ -11,7 +11,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import net.fortuna.ical4j.model.DateTime
-import net.fortuna.ical4j.model.Recur
 import net.fortuna.ical4j.model.parameter.Value
 
 /*
@@ -953,7 +952,7 @@ private fun expandWallClock(rule: String, start: WallClockStart): List<Long>? {
     val text = rule.trim().removePrefix("RRULE:")
     val untilMatch = Regex("UNTIL=([0-9]{8})(T[0-9]{6}Z?)?", RegexOption.IGNORE_CASE).find(text)
     val wallRule = if (untilMatch == null) text else text.replace(untilMatch.value, "UNTIL=" + wallClockUntil(untilMatch, start))
-    val recur = Recur(wallRule)
+    val recur = ICalGuard.recur(wallRule)
     val seed = DateTime(start.millis).apply { isUtc = true }
     val end = DateTime(RECUR_HORIZON_MILLIS + 86_400_000L).apply { isUtc = true }
     return recur.getDates(seed, seed, end, Value.DATE_TIME, RECUR_MAX_OCCURRENCES)

@@ -187,16 +187,15 @@ internal object ContactDateRewrite {
     fun candidates(provider: ContentProviderClient, account: Account): List<EventRow> {
         val out = ArrayList<EventRow>()
         val cursor = provider.query(
-            ContactsContract.Data.CONTENT_URI,
+            SyncUtils.dataOf(account),
             arrayOf(
                 ContactsContract.Data._ID,
                 ContactsContract.Data.RAW_CONTACT_ID,
                 ContactsContract.CommonDataKinds.Event.TYPE,
                 ContactsContract.CommonDataKinds.Event.START_DATE,
             ),
-            "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND ${ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
-                "${ContactsContract.Data.MIMETYPE} = ?",
-            arrayOf(account.name, account.type, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE),
+            "${ContactsContract.Data.MIMETYPE} = ?",
+            arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE),
             null,
         ) ?: throw IllegalStateException("contacts provider returned no cursor")
         cursor.use { c ->

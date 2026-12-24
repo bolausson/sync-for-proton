@@ -222,10 +222,8 @@ internal class PhoneCopyStore(private val provider: ContentProviderClient, priva
      */
     fun withEmptyNumbers(): Set<Long> = try {
         provider.query(
-            Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID),
-            "${Data.MIMETYPE} = ? AND ${Phone.NUMBER} IS NULL AND ${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ? AND " +
-                "${RawContacts.DIRTY} = 0",
-            arrayOf(Phone.CONTENT_ITEM_TYPE, account.name, account.type), null
+            SyncUtils.dataOf(account), arrayOf(Data.RAW_CONTACT_ID),
+            "${Data.MIMETYPE} = ? AND ${Phone.NUMBER} IS NULL AND ${RawContacts.DIRTY} = 0", arrayOf(Phone.CONTENT_ITEM_TYPE), null
         )?.use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
     } catch (e: Exception) {
         SyncLog.w(TAG, "Could not look for phone rows without a number (${e.javaClass.simpleName})")

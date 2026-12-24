@@ -64,33 +64,34 @@ its licenses.
 
 | Library | Version | License | Build |
 |---|---|---|---|
-| androidx.activity:activity | 1.13.0 | Apache-2.0 | both |
-| androidx.activity:activity-ktx | 1.13.0 | Apache-2.0 | both |
-| androidx.annotation:annotation | 1.9.1 | Apache-2.0 | both |
-| androidx.annotation:annotation-experimental | 1.4.1 | Apache-2.0 | both |
-| androidx.annotation:annotation-jvm | 1.9.1 | Apache-2.0 | both |
-| androidx.appcompat:appcompat | 1.7.0 | Apache-2.0 | both |
-| androidx.appcompat:appcompat-resources | 1.7.0 | Apache-2.0 | both |
+| androidx.activity:activity | 1.13.1 | Apache-2.0 | both |
+| androidx.activity:activity-ktx | 1.13.1 | Apache-2.0 | both |
+| androidx.annotation:annotation | 1.10.0 | Apache-2.0 | both |
+| androidx.annotation:annotation-experimental | 1.5.0 | Apache-2.0 | both |
+| androidx.annotation:annotation-jvm | 1.10.0 | Apache-2.0 | both |
+| androidx.appcompat:appcompat | 1.8.0 | Apache-2.0 | both |
+| androidx.appcompat:appcompat-resources | 1.8.0 | Apache-2.0 | both |
 | androidx.arch.core:core-common | 2.2.0 | Apache-2.0 | both |
 | androidx.arch.core:core-runtime | 2.2.0 | Apache-2.0 | both |
 | androidx.cardview:cardview | 1.0.0 | Apache-2.0 | both |
-| androidx.collection:collection | 1.4.2 | Apache-2.0 | both |
-| androidx.collection:collection-jvm | 1.4.2 | Apache-2.0 | both |
-| androidx.collection:collection-ktx | 1.4.2 | Apache-2.0 | both |
+| androidx.collection:collection | 1.5.0 | Apache-2.0 | both |
+| androidx.collection:collection-jvm | 1.5.0 | Apache-2.0 | both |
+| androidx.collection:collection-ktx | 1.5.0 | Apache-2.0 | both |
 | androidx.compose.runtime:runtime-annotation | 1.9.0 | Apache-2.0 | both |
 | androidx.compose.runtime:runtime-annotation-android | 1.9.0 | Apache-2.0 | both |
 | androidx.concurrent:concurrent-futures | 1.1.0 | Apache-2.0 | both |
+| androidx.concurrent:concurrent-futures-ktx | 1.1.0 | Apache-2.0 | both |
 | androidx.constraintlayout:constraintlayout | 2.2.1 | Apache-2.0 | both |
 | androidx.constraintlayout:constraintlayout-core | 1.1.1 | Apache-2.0 | both |
 | androidx.coordinatorlayout:coordinatorlayout | 1.1.0 | Apache-2.0 | both |
-| androidx.core:core | 1.18.0 | Apache-2.0 | both |
-| androidx.core:core-ktx | 1.18.0 | Apache-2.0 | both |
+| androidx.core:core | 1.20.0 | Apache-2.0 | both |
+| androidx.core:core-ktx | 1.20.0 | Apache-2.0 | both |
 | androidx.core:core-viewtree | 1.0.0 | Apache-2.0 | both |
 | androidx.cursoradapter:cursoradapter | 1.0.0 | Apache-2.0 | both |
 | androidx.customview:customview | 1.2.0 | Apache-2.0 | both |
 | androidx.customview:customview-poolingcontainer | 1.0.0 | Apache-2.0 | both |
-| androidx.databinding:viewbinding | 8.13.2 | Apache-2.0 | both |
-| androidx.documentfile:documentfile | 1.0.1 | Apache-2.0 | both |
+| androidx.databinding:viewbinding | 9.5.3 | Apache-2.0 | both |
+| androidx.documentfile:documentfile | 1.1.0 | Apache-2.0 | both |
 | androidx.drawerlayout:drawerlayout | 1.1.1 | Apache-2.0 | both |
 | androidx.dynamicanimation:dynamicanimation | 1.1.0 | Apache-2.0 | both |
 | androidx.emoji2:emoji2 | 1.3.0 | Apache-2.0 | both |
@@ -100,49 +101,59 @@ its licenses.
 | androidx.graphics:graphics-shapes | 1.0.1 | Apache-2.0 | both |
 | androidx.graphics:graphics-shapes-android | 1.0.1 | Apache-2.0 | both |
 | androidx.interpolator:interpolator | 1.0.0 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-common | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-livedata | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-livedata-core | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-livedata-core-ktx | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-process | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-runtime | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-runtime-ktx | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-service | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-viewmodel | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-viewmodel-ktx | 2.6.2 | Apache-2.0 | both |
-| androidx.lifecycle:lifecycle-viewmodel-savedstate | 2.6.2 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-common | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-common-jvm | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-livedata | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-livedata-core | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-livedata-core-ktx | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-process | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-runtime | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-runtime-android | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-runtime-ktx | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-runtime-ktx-android | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-service | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-viewmodel | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-viewmodel-android | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-viewmodel-ktx | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-viewmodel-savedstate | 2.10.0 | Apache-2.0 | both |
+| androidx.lifecycle:lifecycle-viewmodel-savedstate-android | 2.10.0 | Apache-2.0 | both |
 | androidx.loader:loader | 1.0.0 | Apache-2.0 | both |
 | androidx.navigationevent:navigationevent | 1.0.0 | Apache-2.0 | both |
 | androidx.navigationevent:navigationevent-android | 1.0.0 | Apache-2.0 | both |
 | androidx.preference:preference | 1.2.1 | Apache-2.0 | both |
 | androidx.preference:preference-ktx | 1.2.1 | Apache-2.0 | both |
 | androidx.profileinstaller:profileinstaller | 1.4.0 | Apache-2.0 | both |
-| androidx.recyclerview:recyclerview | 1.3.2 | Apache-2.0 | both |
+| androidx.recyclerview:recyclerview | 1.4.0 | Apache-2.0 | both |
 | androidx.resourceinspection:resourceinspection-annotation | 1.0.1 | Apache-2.0 | both |
-| androidx.room:room-common | 2.6.1 | Apache-2.0 | both |
-| androidx.room:room-ktx | 2.6.1 | Apache-2.0 | both |
-| androidx.room:room-runtime | 2.6.1 | Apache-2.0 | both |
-| androidx.savedstate:savedstate | 1.2.1 | Apache-2.0 | both |
-| androidx.savedstate:savedstate-ktx | 1.2.1 | Apache-2.0 | both |
+| androidx.room:room-common | 2.8.5 | Apache-2.0 | both |
+| androidx.room:room-common-jvm | 2.8.5 | Apache-2.0 | both |
+| androidx.room:room-ktx | 2.8.5 | Apache-2.0 | both |
+| androidx.room:room-runtime | 2.8.5 | Apache-2.0 | both |
+| androidx.room:room-runtime-android | 2.8.5 | Apache-2.0 | both |
+| androidx.savedstate:savedstate | 1.4.0 | Apache-2.0 | both |
+| androidx.savedstate:savedstate-android | 1.4.0 | Apache-2.0 | both |
+| androidx.savedstate:savedstate-ktx | 1.4.0 | Apache-2.0 | both |
 | androidx.slidingpanelayout:slidingpanelayout | 1.2.0 | Apache-2.0 | both |
-| androidx.sqlite:sqlite | 2.4.0 | Apache-2.0 | both |
-| androidx.sqlite:sqlite-framework | 2.4.0 | Apache-2.0 | both |
-| androidx.sqlite:sqlite-ktx | 2.4.0 | Apache-2.0 | both |
+| androidx.sqlite:sqlite | 2.7.1 | Apache-2.0 | both |
+| androidx.sqlite:sqlite-android | 2.7.1 | Apache-2.0 | both |
+| androidx.sqlite:sqlite-framework | 2.7.1 | Apache-2.0 | both |
+| androidx.sqlite:sqlite-framework-android | 2.7.1 | Apache-2.0 | both |
 | androidx.startup:startup-runtime | 1.1.1 | Apache-2.0 | both |
 | androidx.tracing:tracing | 1.2.0 | Apache-2.0 | both |
+| androidx.tracing:tracing-ktx | 1.2.0 | Apache-2.0 | both |
 | androidx.transition:transition | 1.5.0 | Apache-2.0 | both |
 | androidx.vectordrawable:vectordrawable | 1.1.0 | Apache-2.0 | both |
 | androidx.vectordrawable:vectordrawable-animated | 1.1.0 | Apache-2.0 | both |
 | androidx.versionedparcelable:versionedparcelable | 1.1.1 | Apache-2.0 | both |
-| androidx.viewpager:viewpager | 1.0.0 | Apache-2.0 | both |
 | androidx.viewpager2:viewpager2 | 1.1.0-beta02 | Apache-2.0 | both |
+| androidx.viewpager:viewpager | 1.0.0 | Apache-2.0 | both |
 | androidx.window:window | 1.0.0 | Apache-2.0 | both |
-| androidx.work:work-runtime | 2.9.1 | Apache-2.0 | both |
-| androidx.work:work-runtime-ktx | 2.9.1 | Apache-2.0 | both |
+| androidx.work:work-runtime | 2.12.0 | Apache-2.0 | both |
+| androidx.work:work-runtime-ktx | 2.12.0 | Apache-2.0 | both |
 | at.favre.lib:bcrypt | 0.10.2 | Apache-2.0 | both |
 | at.favre.lib:bytes | 1.5.0 | Apache-2.0 | both |
-| com.android.billingclient:billing | 8.3.0 | Android SDK License (proprietary) | play only |
-| com.android.billingclient:billing-ktx | 8.3.0 | Android SDK License (proprietary) | play only |
+| com.android.billingclient:billing | 9.2.1 | Android SDK License (proprietary) | play only |
+| com.android.billingclient:billing-ktx | 9.2.1 | Android SDK License (proprietary) | play only |
 | com.fasterxml.jackson.core:jackson-core | 2.15.2 | Apache-2.0 | both |
 | com.github.erosb:json-sKema | 0.6.0 | MIT | both |
 | com.github.mangstadt:vinnie | 2.0.2 | MIT | both |
@@ -159,22 +170,22 @@ its licenses.
 | com.google.android.play:core-common | 2.0.4 | Play Core SDK Terms of Service (proprietary) | play only |
 | com.google.android.play:review | 2.0.2 | Play Core SDK Terms of Service (proprietary) | play only |
 | com.google.code.findbugs:jsr305 | 3.0.2 | Apache-2.0 | both |
-| com.google.code.gson:gson | 2.10.1 | Apache-2.0 | both |
-| com.google.dagger:dagger | 2.55 | Apache-2.0 | both |
-| com.google.dagger:dagger-lint-aar | 2.55 | Apache-2.0 | both |
-| com.google.dagger:hilt-android | 2.55 | Apache-2.0 | both |
-| com.google.dagger:hilt-core | 2.55 | Apache-2.0 | both |
-| com.google.errorprone:error_prone_annotations | 2.15.0 | Apache-2.0 | both |
+| com.google.code.gson:gson | 2.15.0 | Apache-2.0 | both |
+| com.google.dagger:dagger | 2.61 | Apache-2.0 | both |
+| com.google.dagger:dagger-lint-aar | 2.61 | Apache-2.0 | both |
+| com.google.dagger:hilt-android | 2.61 | Apache-2.0 | both |
+| com.google.dagger:hilt-core | 2.61 | Apache-2.0 | both |
+| com.google.errorprone:error_prone_annotations | 2.50.0 | Apache-2.0 | both |
 | com.google.firebase:firebase-encoders | 17.0.0 | Apache-2.0 | play only |
 | com.google.firebase:firebase-encoders-json | 18.0.0 | Apache-2.0 | play only |
 | com.google.firebase:firebase-encoders-proto | 16.0.0 | Apache-2.0 | play only |
 | com.google.guava:listenablefuture | 1.0 | Apache-2.0 | both |
 | com.googlecode.ez-vcard:ez-vcard | 0.12.1 | BSD-2-Clause | both |
-| com.squareup.okhttp3:okhttp | 4.12.0 | Apache-2.0 | both |
+| com.squareup.okhttp3:okhttp | 4.12.1 | Apache-2.0 | both |
 | com.squareup.okio:okio | 3.6.0 | Apache-2.0 | both |
 | com.squareup.okio:okio-jvm | 3.6.0 | Apache-2.0 | both |
-| com.squareup.retrofit2:converter-gson | 2.9.0 | Apache-2.0 | both |
-| com.squareup.retrofit2:retrofit | 2.9.0 | Apache-2.0 | both |
+| com.squareup.retrofit2:converter-gson | 3.0.0 | Apache-2.0 | both |
+| com.squareup.retrofit2:retrofit | 3.0.0 | Apache-2.0 | both |
 | commons-beanutils:commons-beanutils | 1.9.4 | Apache-2.0 | both |
 | commons-codec:commons-codec | 1.15 | Apache-2.0 | both |
 | commons-collections:commons-collections | 3.2.2 | Apache-2.0 | both |
@@ -184,27 +195,29 @@ its licenses.
 | jakarta.inject:jakarta.inject-api | 2.0.1 | Apache-2.0 | both |
 | javax.cache:cache-api | 1.1.1 | Apache-2.0 | both |
 | javax.inject:javax.inject | 1 | Apache-2.0 | both |
-| net.zetetic:sqlcipher-android | 4.6.1 | SQLCipher license (BSD-style) | both |
+| net.zetetic:sqlcipher-android | 4.22.0 | SQLCipher license (BSD-style) | both |
 | org.apache.commons:commons-collections4 | 4.4 | Apache-2.0 | both |
 | org.apache.commons:commons-lang3 | 3.12.0 | Apache-2.0 | both |
-| org.bouncycastle:bcprov-jdk18on | 1.80 | Bouncy Castle Licence (MIT-style) | both |
+| org.bouncycastle:bcprov-jdk18on | 1.87 | Bouncy Castle Licence (MIT-style) | both |
 | org.codehaus.groovy:groovy | 3.0.17 | Apache-2.0 | both |
 | org.codehaus.groovy:groovy-dateutil | 3.0.17 | Apache-2.0 | both |
 | org.freemarker:freemarker | 2.3.32 | Apache-2.0 | both |
-| org.jetbrains:annotations | 23.0.0 | Apache-2.0 | both |
-| org.jetbrains.kotlin:kotlin-stdlib | 2.1.20 (direct), 2.2.10 (Google Play) | Apache-2.0 | both |
-| org.jetbrains.kotlin:kotlin-stdlib-common | 2.1.20 (direct), 2.2.10 (Google Play) | Apache-2.0 | both |
+| org.jetbrains.kotlin:kotlin-stdlib | 2.4.21 | Apache-2.0 | both |
+| org.jetbrains.kotlin:kotlin-stdlib-common | 2.4.21 | Apache-2.0 | both |
 | org.jetbrains.kotlin:kotlin-stdlib-jdk7 | 1.9.10 | Apache-2.0 | both |
 | org.jetbrains.kotlin:kotlin-stdlib-jdk8 | 1.9.10 | Apache-2.0 | both |
-| org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.9.0 | Apache-2.0 | both |
-| org.jetbrains.kotlinx:kotlinx-coroutines-core | 1.9.0 | Apache-2.0 | both |
-| org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm | 1.9.0 | Apache-2.0 | both |
+| org.jetbrains.kotlinx:kotlinx-coroutines-android | 1.11.0 | Apache-2.0 | both |
+| org.jetbrains.kotlinx:kotlinx-coroutines-core | 1.11.0 | Apache-2.0 | both |
+| org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm | 1.11.0 | Apache-2.0 | both |
+| org.jetbrains.kotlinx:kotlinx-serialization-core | 1.7.3 | Apache-2.0 | both |
+| org.jetbrains.kotlinx:kotlinx-serialization-core-jvm | 1.7.3 | Apache-2.0 | both |
+| org.jetbrains:annotations | 23.0.0 | Apache-2.0 | both |
 | org.jparsec:jparsec | 3.1 | Apache-2.0 | both |
 | org.jsoup:jsoup | 1.16.1 | MIT | both |
 | org.jspecify:jspecify | 1.0.0 | Apache-2.0 | both |
 | org.mnode.ical4j:ical4j | 3.2.14 | BSD-3-Clause | both |
-| org.slf4j:slf4j-api | 2.0.9 | MIT | both |
-| org.slf4j:slf4j-nop | 2.0.9 | MIT | both |
+| org.slf4j:slf4j-api | 2.0.20 | MIT | both |
+| org.slf4j:slf4j-nop | 2.0.20 | MIT | both |
 | org.threeten:threeten-extra | 1.7.0 | BSD-3-Clause | both |
 
 ### NOTICE files
@@ -983,7 +996,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### MIT, for SLF4J 2.0.9 (slf4j-api, slf4j-nop)
+### MIT, for SLF4J 2.0.20 (slf4j-api, slf4j-nop)
 
 ```
 Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)
@@ -1178,10 +1191,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Bouncy Castle Licence, for bcprov-jdk18on 1.80
+### Bouncy Castle Licence, for bcprov-jdk18on 1.87
 
 ```
-Copyright (c) 2000-2024 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org).
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org).
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,
 including without limitation the rights to use, copy, modify, merge, publish, distribute,
@@ -1196,7 +1209,11 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### SQLCipher for Android 4.6.1
+### SQLCipher for Android 4.22.0
+
+The Android library is Copyright (c) 2008-2023, ZETETIC LLC, the SQLCipher inside it Copyright (c) 2025, ZETETIC LLC, both under the
+text below. SQLCipher contains SQLite (https://sqlite.org/) and LibTomCrypt (https://github.com/libtom/libtomcrypt), whose authors
+dedicated them to the public domain.
 
 ```
 Copyright (c) 2008-2023, ZETETIC LLC

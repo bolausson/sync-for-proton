@@ -11,7 +11,7 @@ import com.android.billingclient.api.Purchase
  * called them expired, offered Renew (a new purchase) and hid Manage subscription, the way to Google's page
  * where the payment is fixed or the pause ended.
  *
- * A suspended purchase still reads PURCHASED: Billing 8.3.0's getPurchaseState returns PENDING for a pending
+ * A suspended purchase still reads PURCHASED: Billing 9.2.1's getPurchaseState returns PENDING for a pending
  * purchase and PURCHASED for every other. So only isSuspended keeps sync from running on it. Hold and pause look
  * the same on the phone, and both become [SubscriptionState.Expired] with [SubscriptionState.Expired.suspended].
  *

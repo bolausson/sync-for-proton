@@ -334,9 +334,8 @@ internal object StartOverContacts {
     /** The data rows of [account]'s contacts whose kind is [among] ("IN" or "NOT IN") [kinds], by raw contact, with [columns]. */
     private fun rows(provider: ContentProviderClient, account: Account, among: String, kinds: List<String>, columns: Array<String>): Map<Long, List<DataRow>> {
         val cursor = provider.query(
-            Data.CONTENT_URI, arrayOf(Data._ID, Data.RAW_CONTACT_ID, Data.MIMETYPE) + columns,
-            "${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ? AND ${Data.MIMETYPE} $among (${kinds.joinToString(",") { "?" }})",
-            arrayOf(account.name, account.type) + kinds, Data._ID
+            SyncUtils.dataOf(account), arrayOf(Data._ID, Data.RAW_CONTACT_ID, Data.MIMETYPE) + columns,
+            "${Data.MIMETYPE} $among (${kinds.joinToString(",") { "?" }})", kinds.toTypedArray(), Data._ID
         ) ?: throw IOException("no answer")
         return cursor.use { c ->
             val found = HashMap<Long, MutableList<DataRow>>()

@@ -2,6 +2,7 @@ package me.proton.sync.backup
 
 import me.proton.sync.SyncLog
 import me.proton.sync.calendar.ICalUtils
+import me.proton.sync.calendar.ICalGuard
 import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.Calendar
@@ -69,7 +70,7 @@ object IcsSerializer {
      */
     fun parseFaithfully(ical: String): Calendar {
         val ids = TZID_IN_TEXT.findAll(ical).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toSet()
-        if (ids.isEmpty()) return CalendarBuilder().build(StringReader(ical))
+        if (ids.isEmpty()) return ICalGuard.parse(ical)
         val faithful = TimeZoneRegistryFactory.getInstance().createRegistry()
         for (id in ids) {
             val definition = definitionNamed(id) ?: continue
@@ -79,7 +80,7 @@ object IcsSerializer {
                 // Leave this id to the default resolution rather than failing the whole parse.
             }
         }
-        return CalendarBuilder(faithful).build(StringReader(ical))
+        return ICalGuard.parse(ical, faithful)
     }
 
     /**

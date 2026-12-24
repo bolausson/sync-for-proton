@@ -1,8 +1,10 @@
 package me.proton.sync.contacts.filter
 
+import android.accounts.Account
 import android.content.Context
 import android.provider.ContactsContract
 import me.proton.sync.ProtonSyncApp
+import me.proton.sync.SyncUtils
 import me.proton.sync.contacts.ContactDates
 import me.proton.sync.contacts.ContactsSyncAdapter
 import me.proton.sync.db.daos.ContactSyncDao
@@ -274,11 +276,10 @@ object ContactFilterPreview {
             ContactsContract.Data.DATA10,
         )
         context.contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
+            SyncUtils.dataOf(Account(bookName(context, accountName), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)),
             projection,
-            "${ContactsContract.RawContacts.ACCOUNT_NAME} = ? AND " +
-                "${ContactsContract.RawContacts.ACCOUNT_TYPE} = ?",
-            arrayOf(bookName(context, accountName), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
+            null,
+            null,
             null,
         )?.use { c ->
             while (c.moveToNext()) {

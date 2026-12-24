@@ -148,7 +148,7 @@ internal object InviteReply {
     private fun lastOccurrenceMillis(rrule: String, startMillis: Long, count: Int): Long? = try {
         val seed = net.fortuna.ical4j.model.DateTime(startMillis).apply { isUtc = true }
         val end = net.fortuna.ical4j.model.DateTime(startMillis + 40L * 366 * me.proton.sync.SyncConstants.ONE_DAY_MS).apply { isUtc = true }
-        net.fortuna.ical4j.model.Recur(rrule.trim().removePrefix("RRULE:")).getDates(seed, seed, end, net.fortuna.ical4j.model.parameter.Value.DATE_TIME, count.coerceAtMost(5000)).maxOfOrNull { it.time }
+        ICalGuard.recur(rrule.trim().removePrefix("RRULE:")).getDates(seed, seed, end, net.fortuna.ical4j.model.parameter.Value.DATE_TIME, count.coerceAtMost(5000)).maxOfOrNull { it.time }
     } catch (_: Exception) {
         null
     }

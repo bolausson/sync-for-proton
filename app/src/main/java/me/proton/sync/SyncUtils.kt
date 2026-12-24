@@ -69,6 +69,13 @@ object SyncUtils {
     }
 
     /**
+     * The contacts' data rows of [account] alone, for a query. The account goes into the address, by which every contacts provider narrows the
+     * rows itself (an account it does not know has none), and never into the selection: for an app that targets Android 17, Google takes the
+     * account columns out of the data table (2.3.0).
+     */
+    fun dataOf(account: Account): Uri = asCallerSyncAdapter(android.provider.ContactsContract.Data.CONTENT_URI, account)
+
+    /**
      * Clear the DIRTY=1 flag on a contacts RawContacts row after a successful upload.
      *
      * Best-effort: any provider exception is logged and swallowed. Failure here is rare

@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
  * Its OWN OkHttpClient, never the app's Hilt one: that one's AuthInterceptor adds the Proton session
  * (Authorization, x-pm-uid) and the TokenRefreshAuthenticator, none of which may leave for a third party.
  * What tzurl.org (and the CDN in front of it) receives: the phone's IP address, the zone name in the URL,
- * OkHttp's generic User-Agent ("okhttp/4.12.0": no phone model, no Android version, no app name) and an
+ * OkHttp's generic User-Agent ("okhttp/4.12.1": no phone model, no Android version, no app name) and an
  * Accept header. No cookies, no cache, no redirects (a redirect could send the request elsewhere), short
  * timeouts. The URL is fixed; OnlineTimeZoneRules only passes zone names from Proton's own list.
  *

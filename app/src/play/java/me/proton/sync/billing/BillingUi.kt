@@ -68,7 +68,7 @@ object BillingUi {
     fun manageNote(context: Context): String? = null
 
     /**
-     * The status line of an active subscription's card. A Billing 8.3.0 `Purchase` carries no renewal date,
+     * The status line of an active subscription's card. A Billing 9.2.1 `Purchase` carries no renewal date,
      * so the line names who manages the subscription instead of the direct version's "renews <date>": the
      * card's Manage subscription opens Google Play's page, which shows the real date.
      */

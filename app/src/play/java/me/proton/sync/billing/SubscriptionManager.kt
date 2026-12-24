@@ -54,7 +54,7 @@ import javax.inject.Singleton
  *                                                    card sends the user to Google's page ([PlayPurchaseResolution])
  *  - a PURCHASED purchase, not suspended            → [SubscriptionState.Active], a grace period included
  *
- * The Play build never emits [SubscriptionState.Trial]: a Billing 8.3.0 `Purchase` carries no
+ * The Play build never emits [SubscriptionState.Trial]: a Billing 9.2.1 `Purchase` carries no
  * offer id, pricing phase or expiry, so a trial purchase cannot be told apart from a paid one on
  * the device (that needs the server-side subscriptionsv2 API). Nor does it carry a renewal date, so
  * [SubscriptionState.Active] holds 0 for one and the settings card shows none
@@ -239,7 +239,7 @@ class SubscriptionManager @Inject constructor(
      * Google Play's own message about a declined subscription payment, in the grace period or in account hold: a
      * snackbar in Google's words and the user's language, with the button that fixes the payment. Google decides
      * whether one is due and how often it shows. The app has no other way to see a grace period. Call it on the main
-     * thread with Billing connected: otherwise the 8.3.0 library first waits up to 3 s for a reconnection on the
+     * thread with Billing connected: otherwise the library (seen in 8.3.0) first waits up to 3 s for a reconnection on the
      * calling thread. A Play Store too old for it answers FEATURE_NOT_SUPPORTED, which is logged and ignored. Google
      * answers SUBSCRIPTION_STATUS_UPDATED when the status changed (a payment fixed from the message), and the
      * purchases are read again, so a recovered subscription turns sync back on without leaving the screen.

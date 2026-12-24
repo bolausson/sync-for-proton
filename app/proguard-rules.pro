@@ -1,4 +1,4 @@
-# Retrofit — official keep rules (Retrofit 2.x with R8 full mode)
+# Retrofit — official keep rules (Retrofit 2.x and 3.x with R8 full mode)
 # https://github.com/square/retrofit/blob/master/retrofit/src/main/resources/META-INF/proguard/retrofit2.pro
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
@@ -127,7 +127,8 @@
 # library, its caller and the rules above. A blanket keep would only bring the library's own test fake into the release.
 
 # Room
--keep class * extends androidx.room.RoomDatabase
+# Room makes the database by its generated class's default constructor, which R8 in AGP 9 keeps only where a rule names it.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep @androidx.room.Entity class *
 
 # GopenPGP gomobile bridge (native/gopenpgp-bridge). gomobile generates JNI stubs in the `bridge`

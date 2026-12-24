@@ -15,7 +15,7 @@ import androidx.appcompat.widget.LinearLayoutCompat
  * The builder of every dialog of this app ([DialogBuilderSourceTest] keeps it so): AppCompat's own, except that neither
  * the title nor a button label is ever cut off.
  *
- * AppCompat's title view (DialogTitle, appcompat 1.7.0) shows one line. When that line is cut, it switches to a smaller
+ * AppCompat's title view (DialogTitle, appcompat 1.7.0 and 1.8.0) shows one line. When that line is cut, it switches to a smaller
  * size and allows a second line, and cuts that one with "...". A title here is mostly the label of the row its (i) sits
  * next to, and in some languages that takes more than two lines: German showed "Auch sichern, wenn die automatische
  * Synchronisierung au..." (2026-11-23). So a title DialogTitle would cut keeps that smaller size and wraps onto as many

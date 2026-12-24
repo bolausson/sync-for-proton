@@ -1,7 +1,6 @@
 package me.proton.sync.calendar
 
 import net.fortuna.ical4j.model.DateTime
-import net.fortuna.ical4j.model.Recur
 import net.fortuna.ical4j.model.parameter.Value
 import java.time.Instant
 import java.time.LocalDateTime
@@ -68,7 +67,7 @@ internal object SeriesInstants {
             if (instant > last) return false
         }
         return try {
-            val stepped = Recur(rule.split(';').filterNot { it.trim().uppercase().startsWith("UNTIL=") }.joinToString(";"))
+            val stepped = ICalGuard.recur(rule.split(';').filterNot { it.trim().uppercase().startsWith("UNTIL=") }.joinToString(";"))
             fun wallAsUtc(millis: Long): DateTime =
                 DateTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zoneId).toInstant(ZoneOffset.UTC).toEpochMilli()).apply { isUtc = true }
             val seed = wallAsUtc(dtStart)

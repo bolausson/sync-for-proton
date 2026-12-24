@@ -22,7 +22,7 @@ import androidx.preference.PreferenceManager
  * only, and only where it differs from AppCompat's record ([keepEarlierPick]); on Android 13 and later never, since
  * Android holds the language there and can change it in its own settings.
  *
- * The opt-in does one more thing, on Android 13 and later (AppCompat 1.7.0, AppCompatDelegate.syncLocalesToFramework):
+ * The opt-in does one more thing, on Android 13 and later (AppCompat 1.7.0 and 1.8.0, AppCompatDelegate.syncLocalesToFramework):
  * the first time an activity starts with it, AppCompat hands its own record to Android, on a thread of its own, unless
  * Android already holds a language for the app. It asks Android through an activity it has registered, and the first
  * activity registers only in its onCreate, after that thread has started. When the thread is quicker it finds none,

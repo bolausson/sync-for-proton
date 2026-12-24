@@ -12,7 +12,7 @@ import me.proton.sync.SyncLog
 /**
  * A screen title in the toolbar that takes a second line rather than end in "..." (2.2.3).
  *
- * Toolbar (appcompat 1.7.0) shows its title on one line and cuts it with "..." (Toolbar.setTitle: setSingleLine,
+ * Toolbar (appcompat 1.7.0 and 1.8.0) shows its title on one line and cuts it with "..." (Toolbar.setTitle: setSingleLine,
  * ellipsize END), and no attribute of Toolbar or of MaterialToolbar 1.14 changes that. Beside the back arrow a 360dp-wide
  * phone leaves a title 280dp. Hungarian "Third-party licences" is wider than that at the default font size, and Finnish
  * about as wide; at 1.3 so are the Estonian and Romanian ones and Bulgarian "Edit rule", and on Android 10 to 13, which
@@ -37,9 +37,9 @@ internal object ToolbarTitle {
      *
      * The bar grows with the title: the layout gives the toolbar wrap_content, and the style Widget.SyncForProton.Toolbar
      * keeps the usual height as its minimum and centres the back arrow on a taller title, so a title on one line looks
-     * exactly as before. Toolbar counts the title's height in its own, but not the title's top and bottom margins (4dp),
+     * exactly as before. Up to appcompat 1.7 Toolbar counted the title's height in its own, but not the title's top and bottom margins (4dp),
      * while it still lays the title out at least that far from the top: a second line would hang below the bar by the
-     * bottom margin, its descenders cut. So the margins become the title's padding, which counts; a one-line title,
+     * bottom margin, its descenders cut. So the margins become the title's padding, which counts in every version; a one-line title,
      * centred, stays where it was.
      */
     fun letWrap(toolbar: Toolbar) {

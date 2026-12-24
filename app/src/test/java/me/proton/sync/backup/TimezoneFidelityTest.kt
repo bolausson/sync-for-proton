@@ -39,16 +39,16 @@ class TimezoneFidelityTest {
     }
 
     private fun roundTrip(tzid: String, withSourceZone: String? = null): String {
-        val src = buildString {
+        fun source(zone: String?) = buildString {
             append("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\n")
-            if (withSourceZone != null) append(withSourceZone)
+            if (zone != null) append(zone)
             append("BEGIN:VEVENT\r\nUID:e1\r\nDTSTAMP:20260101T000000Z\r\n")
             append("DTSTART;TZID=$tzid:20260615T120000\r\nSUMMARY:Borrel\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
         }
-        val parsed = IcsSerializer.parseFaithfully(src)
-        return IcsSerializer.serialize(
-            "-//t//t//EN", "cal", parsed.getComponents<VEvent>("VEVENT").toList(), IcsSerializer.zonesOf(parsed)
-        )
+        val parsed = IcsSerializer.parseFaithfully(source(null))
+        // Proton sends no definition, and ICalGuard refuses text with one (2.3.0): it is read by ical4j itself here.
+        val zones = withSourceZone?.let { IcsSerializer.zonesOf(net.fortuna.ical4j.data.CalendarBuilder().build(java.io.StringReader(source(it)))) } ?: emptyMap()
+        return IcsSerializer.serialize("-//t//t//EN", "cal", parsed.getComponents<VEvent>("VEVENT").toList(), zones)
     }
 
     /**

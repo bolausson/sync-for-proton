@@ -134,14 +134,12 @@ internal object ContactGroupRows {
         return record(provider, account, ContactGroupLinks.Record(rowId, labelId, title, retitle = false, expectTitle = title))
     }
 
-    private const val MEMBERS = "${Data.MIMETYPE} = ? AND ${GroupMembership.GROUP_ROW_ID} = ? AND " +
-        "${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ?"
+    private const val MEMBERS = "${Data.MIMETYPE} = ? AND ${GroupMembership.GROUP_ROW_ID} = ?"
 
     /** The raw contacts of [account] in group [rowId]; null when the provider cannot be read. */
     fun members(provider: ContentProviderClient, account: Account, rowId: Long): Set<Long>? = try {
         provider.query(
-            Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID), MEMBERS,
-            arrayOf(GroupMembership.CONTENT_ITEM_TYPE, rowId.toString(), account.name, account.type), null
+            SyncUtils.dataOf(account), arrayOf(Data.RAW_CONTACT_ID), MEMBERS, arrayOf(GroupMembership.CONTENT_ITEM_TYPE, rowId.toString()), null
         )?.use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
     } catch (e: Exception) {
         null
@@ -164,9 +162,8 @@ internal object ContactGroupRows {
     /** The groups raw contact [rawContactId] of [account] is in; null when the provider cannot be read. */
     fun groupsOf(provider: ContentProviderClient, account: Account, rawContactId: Long): Set<Long>? = try {
         provider.query(
-            Data.CONTENT_URI, arrayOf(GroupMembership.GROUP_ROW_ID),
-            "${Data.MIMETYPE} = ? AND ${Data.RAW_CONTACT_ID} = ? AND ${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ?",
-            arrayOf(GroupMembership.CONTENT_ITEM_TYPE, rawContactId.toString(), account.name, account.type), null
+            SyncUtils.dataOf(account), arrayOf(GroupMembership.GROUP_ROW_ID), "${Data.MIMETYPE} = ? AND ${Data.RAW_CONTACT_ID} = ?",
+            arrayOf(GroupMembership.CONTENT_ITEM_TYPE, rawContactId.toString()), null
         )?.use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
     } catch (e: Exception) {
         null
@@ -175,9 +172,8 @@ internal object ContactGroupRows {
     /** Each raw contact of [account] that is in a group, with its groups; null when the provider cannot be read. */
     fun allMemberships(provider: ContentProviderClient, account: Account): Map<Long, Set<Long>>? = try {
         provider.query(
-            Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID, GroupMembership.GROUP_ROW_ID),
-            "${Data.MIMETYPE} = ? AND ${RawContacts.ACCOUNT_NAME} = ? AND ${RawContacts.ACCOUNT_TYPE} = ?",
-            arrayOf(GroupMembership.CONTENT_ITEM_TYPE, account.name, account.type), null
+            SyncUtils.dataOf(account), arrayOf(Data.RAW_CONTACT_ID, GroupMembership.GROUP_ROW_ID),
+            "${Data.MIMETYPE} = ?", arrayOf(GroupMembership.CONTENT_ITEM_TYPE), null
         )?.use { c -> HashMap<Long, HashSet<Long>>().also { all -> while (c.moveToNext()) all.getOrPut(c.getLong(0)) { HashSet() }.add(c.getLong(1)) } }
     } catch (e: Exception) {
         null

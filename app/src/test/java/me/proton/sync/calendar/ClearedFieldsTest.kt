@@ -475,7 +475,7 @@ class ClearedFieldsTest {
             "if (!foundSummary) { sb.append(\"SUMMARY:\${ClearedFields.EXTERNAL_TITLE}\${cr}\") }"
         ))
         assertTrue(squash(body(adapter, "private fun parseEventICal(")).contains(
-            "return ParsedICal(CalendarBuilder().build(StringReader(fallback)), fallback, rebuilt = true)"
+            "return ParsedICal(ICalGuard.parse(fallback), fallback, rebuilt = true)"
         ))
         val write = squash(body(adapter, "private fun writeFetchedEventRows("))
         assertTrue(write, write.contains("times = downloaded.times, goneOnProton = proof, keptExdates = kept.values, rowExpansion = rowExpansion )"))

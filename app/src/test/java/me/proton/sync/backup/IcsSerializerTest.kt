@@ -71,10 +71,13 @@ class IcsSerializerTest {
 
     private fun parse(ics: String) = IcsSerializer.parseFaithfully(ics)
 
+    /** Proton sends no zone definition, and ICalGuard refuses text with one (2.3.0): such text is read by ical4j itself here. */
+    private fun parseWithZone(ics: String) = net.fortuna.ical4j.data.CalendarBuilder().build(java.io.StringReader(ics))
+
     private fun roundTrip(withZone: Boolean): String {
-        val parsed = parse(source(withZone))
-        val events = parsed.getComponents<VEvent>("VEVENT").toList()
-        return IcsSerializer.serialize("-//test//test//EN", "Prive", events, IcsSerializer.zonesOf(parsed))
+        val events = parse(source(withZone = false)).getComponents<VEvent>("VEVENT").toList()
+        val zones = if (withZone) IcsSerializer.zonesOf(parseWithZone(source(withZone = true))) else emptyMap()
+        return IcsSerializer.serialize("-//test//test//EN", "Prive", events, zones)
     }
 
     @Test
@@ -137,8 +140,8 @@ class IcsSerializerTest {
     @Test
     fun `relabelling a zone does not move the event`() {
         for (withZone in listOf(true, false)) {
-            val source = parse(source(withZone)).getComponents<VEvent>("VEVENT").first()
-            val out = parse(roundTrip(withZone)).getComponents<VEvent>("VEVENT").first()
+            val source = parseWithZone(source(withZone)).getComponents<VEvent>("VEVENT").first()
+            val out = parseWithZone(roundTrip(withZone)).getComponents<VEvent>("VEVENT").first()
             assertEquals(
                 "the instant must be identical (withZone=$withZone)",
                 source.startDate.date.time, out.startDate.date.time
@@ -177,7 +180,7 @@ class IcsSerializerTest {
 
     @Test
     fun `zonesOf reads the definitions the source supplied`() {
-        assertEquals(setOf("Europe/Amsterdam"), IcsSerializer.zonesOf(parse(source(true))).keys)
+        assertEquals(setOf("Europe/Amsterdam"), IcsSerializer.zonesOf(parseWithZone(source(true))).keys)
         assertTrue(IcsSerializer.zonesOf(parse(source(false))).isEmpty())
     }
 

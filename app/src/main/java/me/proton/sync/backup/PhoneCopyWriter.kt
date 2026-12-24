@@ -208,15 +208,18 @@ internal class PhoneCopyWriter(private val context: Context) {
             refused = accounts.flatMapTo(HashSet()) { ContactUploadRefusals.refusedIds(prefs, it) },
             byRule = accounts.flatMapTo(HashSet()) { ContactFilterStore.keptLocalIds(context, it) },
             gone = accounts.flatMapTo(HashSet()) { RemoteDeletionGuard.unappliedIds(prefs, RemoteDeletionGuard.TYPE_CONTACTS, it) },
-            own = contactsWithMore(),
+            own = contactsWithMore(contacts.mapTo(HashSet()) { it.id }),
             off = books.filter { !ContentResolver.getSyncAutomatically(it, SyncConstants.AUTHORITY_CONTACTS) }.mapTo(HashSet()) { it.name },
         )
     }
 
-    /** The contacts that hold something no upload sends: a messenger entry, or a group made here that Proton does not have. */
+    /**
+     * Which of [ours], the app's contacts, hold something no upload sends: a messenger entry, or a group made here that Proton does not have.
+     * Told by their ids: the data rows' own account columns are gone for an app that targets Android 17 (SyncUtils.dataOf).
+     */
     @Suppress("DEPRECATION")
-    private fun contactsWithMore(): Set<Long> {
-        val messengers = rows(Data.CONTENT_URI, PhoneCopyUnsynced.MESSENGER_COLUMNS, "$OURS AND ${Data.MIMETYPE} = '${Im.CONTENT_ITEM_TYPE}'") {
+    private fun contactsWithMore(ours: Set<Long>): Set<Long> {
+        val messengers = rows(Data.CONTENT_URI, PhoneCopyUnsynced.MESSENGER_COLUMNS, "${Data.MIMETYPE} = '${Im.CONTENT_ITEM_TYPE}'") {
             if (PhoneCopyUnsynced.isMessenger(it)) it[Data.RAW_CONTACT_ID]?.toLongOrNull() else null
         }
         val groups = rows(Groups.CONTENT_URI, PhoneCopyUnsynced.GROUP_COLUMNS, OURS) {
@@ -224,9 +227,9 @@ internal class PhoneCopyWriter(private val context: Context) {
         }.filterNotNull()
         val members = if (groups.isEmpty()) emptyList() else {
             val inThem = "${Data.MIMETYPE} = '${GroupMembership.CONTENT_ITEM_TYPE}' AND ${GroupMembership.GROUP_ROW_ID} IN (${groups.joinToString(",")})"
-            rows(Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID), "$OURS AND $inThem") { it[Data.RAW_CONTACT_ID]?.toLongOrNull() }
+            rows(Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID), inThem) { it[Data.RAW_CONTACT_ID]?.toLongOrNull() }
         }
-        return (messengers + members).filterNotNullTo(HashSet())
+        return (messengers + members).filterNotNull().filterTo(HashSet()) { it in ours }
     }
 
     // ---- Events -----------------------------------------------------------------------------------------------------

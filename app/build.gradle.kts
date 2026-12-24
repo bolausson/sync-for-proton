@@ -3,7 +3,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
 }
@@ -20,14 +19,14 @@ if (hasKeystore) {
 
 android {
     namespace = "me.proton.sync"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "me.proton.sync"
         minSdk = 29
-        targetSdk = 36
-        versionCode = 202015
-        versionName = "2.2.15"
+        targetSdk = 37
+        versionCode = 203000
+        versionName = "2.3.0"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no
@@ -119,10 +118,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     buildFeatures {
@@ -260,29 +255,29 @@ tasks.withType<Test>().configureEach {
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-val roomVersion = "2.6.1"
+val roomVersion = "2.8.5"
 
 dependencies {
     // AndroidX
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.preference:preference-ktx:1.2.1")
     // SAF tree-URI access for the local data-backup feature: a Worker writes .ics/.vcf/.gpg
     // into a user-chosen folder via a persisted ACTION_OPEN_DOCUMENT_TREE permission, and
     // DocumentFile is needed to create child files/subfolders inside that tree.
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     // Pin androidx.activity explicitly. The transitively-resolved older version's
     // enableEdgeToEdge() implementation calls the deprecated Window.setStatusBarColor/
     // setNavigationBarColor (flagged by Play on SDK 35). 1.13.0 also re-applies
-    // EdgeToEdge on configuration changes. Requires compileSdk 36.
+    // EdgeToEdge on configuration changes.
     // VERIFIED 2026-07-26 by disassembling the shipped v1.6.24 dex: 1.13.0 does NOT
     // remove those calls. EdgeToEdgeApi35 (the impl selected when SDK_INT >= 35) still
     // invokes both setters unconditionally with Color.TRANSPARENT. That is upstream
     // behaviour, unavoidable while we use enableEdgeToEdge(), and harmless because both
     // are documented no-ops at SDK 35+. Do not "fix" it by hand-rolling edge-to-edge.
-    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.activity:activity-ktx:1.13.1")
 
-    // Material Design. 1.14.0 (with compileSdk 36) guards the Window.setStatusBarColor/
+    // Material Design. 1.14.0 guards the Window.setStatusBarColor/
     // setNavigationBarColor calls inside Material's own datepicker behind an
     // SDK_INT < 35 branch; 1.12.0 called them unconditionally and Play flagged it.
     // VERIFIED 2026-07-26 in the shipped v1.6.24 dex (both call sites sit behind
@@ -292,14 +287,14 @@ dependencies {
     // Database encryption at rest. The sync database holds contact names and a complete
     // timeline of calendar start times, which is life metadata for a privacy-focused audience,
     // and Android's own file encryption only protects it while the device is locked.
-    implementation("net.zetetic:sqlcipher-android:4.6.1")
-    implementation("androidx.sqlite:sqlite-ktx:2.4.0")
+    implementation("net.zetetic:sqlcipher-android:4.22.0")
+    implementation("androidx.sqlite:sqlite:2.7.1")
 
     // Declared explicitly rather than relied on transitively via Material: the contact filter
     // rule list needs ItemTouchHelper for drag-to-reorder, which ships in this artifact, and a
     // Material upgrade that dropped or moved the transitive dependency would break the build in a
     // confusing place.
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
 
     // Room
     implementation("androidx.room:room-runtime:$roomVersion")
@@ -307,20 +302,22 @@ dependencies {
     ksp("androidx.room:room-compiler:$roomVersion")
 
     // WorkManager
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
 
     // Hilt
-    implementation("com.google.dagger:hilt-android:2.55")
-    ksp("com.google.dagger:hilt-compiler:2.55")
+    implementation("com.google.dagger:hilt-android:2.61")
+    ksp("com.google.dagger:hilt-compiler:2.61")
 
     // Coroutines
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Networking (OkHttp + Retrofit)
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
-    implementation("com.google.code.gson:gson:2.10.1")
+    // OkHttp stays on 4.x, which Square supports until 2028-08-31: 5.x changes how connections are raced, their ciphers and what is read
+    // after a failed send, which the guard against sending twice (UnansweredAttempt) builds on. 4.12.1 blocks compromised certificates.
+    implementation("com.squareup.okhttp3:okhttp:4.12.1")
+    implementation("com.squareup.retrofit2:retrofit:3.0.0")
+    implementation("com.squareup.retrofit2:converter-gson:3.0.0")
+    implementation("com.google.code.gson:gson:2.15.0")
 
     // BCrypt for Proton SRP password hashing
     implementation("at.favre.lib:bcrypt:0.10.2")
@@ -333,7 +330,7 @@ dependencies {
     // type "BKS". Without the bundled provider, every OkHttp TLS trust-manager init throws
     // "KeyStoreException: BKS not found" — observed for real on the first Paddle licence check
     // at app start during v1.6.22 bring-up. That is the TLS stack, not OpenPGP.
-    implementation("org.bouncycastle:bcprov-jdk18on:1.80")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
     // GopenPGP via a gomobile binding we build ourselves — see native/gopenpgp-bridge/README.md.
     // BouncyCastle cannot parse Proton's post-quantum (v6) keys: it has no RFC 9980 algorithm IDs
@@ -351,14 +348,12 @@ dependencies {
 
     // iCalendar parsing
     implementation("org.mnode.ical4j:ical4j:3.2.14")
-    implementation("org.slf4j:slf4j-nop:2.0.9") // silence ical4j's SLF4J warnings
+    implementation("org.slf4j:slf4j-nop:2.0.20") // silence ical4j's SLF4J warnings
 
     // Google Play Billing (subscriptions) — play flavor only; must not leak into the
     // direct (Obtainium/Paddle) build, which carries no Google proprietary code.
-    // Play mandates 8.0.0+ from 2026-08-31; 8.3.0 is the newest that works with
-    // Kotlin 2.1.x (billing-ktx 9.x ships Kotlin 2.3 metadata and needs Kotlin 2.2+,
-    // which would cascade into a KSP/Hilt/Room toolchain bump — do that separately).
-    "playImplementation"("com.android.billingclient:billing-ktx:8.3.0")
+    // Play takes 8.x until 2027-08-31 and 9.x after it.
+    "playImplementation"("com.android.billingclient:billing-ktx:9.2.1")
 
     // Google Play Age Signals (2.2.10, B-002): the Play version asks Google Play once for the user's age signal where a
     // law makes every app ask its store (California from January 2027), and uses the answer for nothing (AgeSignalCheck).
@@ -377,6 +372,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub in plain JVM tests; the real one lets the backup model be tested.
     testImplementation("org.json:json:20240303")
-    // A real SQLite for the database migrations' tests (SyncDatabase), the version Room 2.6.1's compiler already uses.
+    // A real SQLite for the database migrations' tests (SyncDatabase), the version Room's compiler already uses.
     testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
 }
