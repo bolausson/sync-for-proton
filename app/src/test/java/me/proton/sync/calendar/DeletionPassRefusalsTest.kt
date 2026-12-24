@@ -1067,7 +1067,7 @@ class DeletionPassRefusalsTest {
             "if (passDeletionRejected(account.name, mapping.protonEventId, op ?: SyncOpResult(null, null))) { " +
                 "calendarEventSyncDao.deleteByProtonId(account.name, mapping.protonEventId) " +
                 "resetCalendarCursor(account, mapping.protonCalendarId) " +
-                "passDeletionGivenUp(account.name, mapping.protonEventId, DeletionPassRefusals.rejectionReason(op)) " +
+                "passDeletionGivenUp(account.name, mapping.protonEventId, protonsWords(DeletionPassRefusals.rejectionReason(op))) " +
                 "SyncLog.w(TAG, \"Giving up the delete of event \${mapping.protonEventId}; it comes back with the next sync\") }"
         ))
         // No longer under the per-row counters' key, which the sweep drops at every sync start; and still no failed run.
@@ -1141,7 +1141,7 @@ class DeletionPassRefusalsTest {
         assertTrue(settle, settle.contains(
             "DeleteOpVerdict.REJECTED -> { if (bumpDeleteRejectionStrike(deleteStrikeKey(androidEventId, mapping.protonEventId), " +
                 "mapping.protonEventId, op)) { restoreRefused(account, provider, mapping, androidEventId, " +
-                "op.error ?: \"Proton error code \${op.code}\", syncResult, keepRow) } else { " +
+                "protonsWords(op.error ?: \"Proton error code \${op.code}\"), syncResult, keepRow) } else { " +
                 "synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ } } }"
         ))
         val all = squash(code(adapter))
@@ -1228,7 +1228,7 @@ class DeletionPassRefusalsTest {
         // edit's, restoreRefused), and the rule is the pure object's.
         val settle = squash(code(body("private suspend fun settleDeleteResponse(")))
         assertTrue(settle, settle.contains(
-            "restoreRefused(account, provider, mapping, androidEventId, op.error ?: \"Proton error code \${op.code}\", syncResult, keepRow)"
+            "restoreRefused(account, provider, mapping, androidEventId, protonsWords(op.error ?: \"Proton error code \${op.code}\"), syncResult, keepRow)"
         ))
         val rule = squash(File("src/main/java/me/proton/sync/calendar/DeletionPassRefusals.kt").readText())
         assertTrue(rule, rule.contains(
@@ -1276,7 +1276,7 @@ class DeletionPassRefusalsTest {
         assertTrue(refused, refused.contains("passDeletionGivenUp(account.name, mapping.protonEventId, deleteRefusalReason())"))
         assertTrue(giveUp, giveUp.contains("passDeletionGivenUp(account.name, mapping.protonEventId, deleteRefusalReason())"))
         assertTrue(rejected, rejected.contains(
-            "passDeletionGivenUp(account.name, mapping.protonEventId, DeletionPassRefusals.rejectionReason(op))"
+            "passDeletionGivenUp(account.name, mapping.protonEventId, protonsWords(DeletionPassRefusals.rejectionReason(op)))"
         ))
         // The op is the answer that decided the verdict: the one val, read from the 200's body.
         assertTrue(pass, pass.contains("val op = if (response.isSuccessful) firstSyncOpResult(response.body()) else null"))

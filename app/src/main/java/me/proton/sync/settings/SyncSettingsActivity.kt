@@ -1765,6 +1765,12 @@ class SyncSettingsActivity : AppCompatActivity() {
                 me.proton.sync.agesignal.AgeSignal.debugCommand(this, intent)
                 return
             }
+            // The rating card the play version asks Google Play for (B-112, 2.2.15; RatingDebug says what each mode does): show is
+            // read-only. Play only.
+            "rating" -> {
+                me.proton.sync.rating.RatingRequest.debugCommand(this, intent)
+                return
+            }
             // Test fixture: one made-up prompt about a new event in a shared calendar, as a sync posts one, under a
             // made-up account name (refused while an account has it), in a language of the app (lang); clear takes it
             // down. Reads and writes no hold store, calendar, account or Proton (debugEventHoldPromptFixture).

@@ -88,6 +88,8 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
         // The Google Play version asks Google Play once for the age signal where a law requires that, some time after a
         // screen is up (B-002, 2.2.10). Here it only registers for that; the direct version does nothing.
         me.proton.sync.agesignal.AgeSignal.register(this)
+        // And asks it now and then to offer its rating card on the settings screen, once syncing has worked for a month (B-112, 2.2.15).
+        me.proton.sync.rating.RatingRequest.register(this)
         // Resume the user-chosen file log if it was enabled and the folder grant still holds.
         // This is the only path that writes the log to storage; without it the log lives in
         // memory only and does not survive the process.

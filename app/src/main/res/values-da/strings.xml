@@ -593,8 +593,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importér konti og indstillinger</string>
     <string name="sfp_login_import_hint">Skifter du fra en anden installation eller enhed? Gendan fra en sikkerhedskopi.</string>
-    <string name="notification_events_rejected_title">Nogle begivenheder kunne ikke synkroniseres</string>
-    <string name="notification_events_rejected_summary">Disse begivenheder på %1$s blev afvist af Proton og sprunget over:</string>
+    <string name="notification_events_rejected_title">Nogle begivenheder kræver din opmærksomhed</string>
+    <string name="notification_events_rejected_summary">Tjek disse begivenheder på %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton accepterede ikke dette: %1$s</string>
     <string name="notification_contacts_rejected_title">Nogle kontakter kunne ikke synkroniseres</string>
     <string name="notification_contacts_rejected_summary">Disse nye kontakter på %1$s kunne ikke gemmes i Proton. Indtil videre findes de kun på denne telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(uden navn)</string>

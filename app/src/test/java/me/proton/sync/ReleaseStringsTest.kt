@@ -33,6 +33,8 @@ class ReleaseStringsTest {
         "recovery_setup_uploaded_later", "recovery_setup_contact_twice", "recovery_try_again",
         // 2.2.10: why a birthday entered with its birth year 1958 does not go up (ProtonDates).
         "notification_events_rejected_date",
+        // 2.2.15: its heading is neutral, so Proton's own error says whose it is
+        "notification_events_rejected_by_proton",
         // B-031: "(no title)" of its own for the rejection notices and the new-event prompt
         "notification_events_rejected_untitled",
         "notification_new_event_hold_untitled",

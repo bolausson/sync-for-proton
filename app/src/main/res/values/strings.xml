@@ -44,7 +44,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.14</string>
+    <string name="version_label" translatable="false">v2.2.15</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -250,9 +250,11 @@
     <string name="notification_channel_sync_description">Notifications when calendar or contact sync fails</string>
     <string name="notification_sync_failed_title">%s sync failed</string>
     <string name="notification_action_view_details">View Details</string>
-    <!-- Aggregated "events Proton rejected and we gave up on" notification -->
-    <string name="notification_events_rejected_title">Some events couldn\'t sync</string>
-    <string name="notification_events_rejected_summary">These events on %1$s were rejected by Proton and skipped:</string>
+    <!-- The notice about events whose change did not go through as made: refused by Proton (its own words in ..._by_proton), kept on this
+         phone only, or an email about them not sent. Neutral since 2.2.15: "rejected by Proton and skipped" was wrong for the last two. -->
+    <string name="notification_events_rejected_title">Some events need your attention</string>
+    <string name="notification_events_rejected_summary">Please check these events on %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton did not accept this: %1$s</string>
     <string name="notification_contacts_rejected_title">Some contacts couldn\'t sync</string>
     <string name="notification_contacts_rejected_summary">These new contacts on %1$s could not be saved to Proton. For now they exist only on this phone:</string>
     <string name="notification_contacts_rejected_unnamed">(no name)</string>

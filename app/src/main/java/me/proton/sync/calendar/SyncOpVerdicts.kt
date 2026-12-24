@@ -164,11 +164,14 @@ internal fun uploadSwallowedFailure(verb: String, httpCode: Int, errorBody: Stri
  *
  * [attendeeRefusalText] is used only for the guest-list refusal, which Proton delivers as a 2011 with a
  * message about the attendee list and which needs its own explanation rather than the calendar wording.
+ * [protonsWords] puts the notice's lead-in before Proton's own message (2.2.15): the notice's heading does not say who refused.
  */
-internal fun refusedUploadReason(errorBody: String, calendarName: String?, attendeeRefusalText: String): String {
+internal fun refusedUploadReason(
+    errorBody: String, calendarName: String?, attendeeRefusalText: String, protonsWords: (String) -> String
+): String {
     val serverMessage = errorBody.substringAfter("\"Error\":\"", "").substringBefore("\"")
         .takeIf { it.isNotBlank() }
     if (hasErrorCode(errorBody, 2011) && isAttendeeListRefusal(2011, serverMessage)) return attendeeRefusalText
-    val message = serverMessage ?: "Proton does not allow writing to this calendar"
+    val message = serverMessage?.let(protonsWords) ?: "Proton does not allow writing to this calendar"
     return if (calendarName.isNullOrBlank()) message else "$message (calendar: $calendarName)"
 }

@@ -148,6 +148,10 @@ class BackupSettingsTypeMapTest {
         // install, which has to ask again.
         SyncPreferences.KEY_AGE_SIGNAL_ASKED,
         SyncPreferences.KEY_AGE_SIGNAL_LAST_CHECK,
+        // The Play version's requests for Google Play's rating card (2.2.15, B-112): of this install.
+        SyncPreferences.KEY_RATING_REQUESTS,
+        SyncPreferences.KEY_RATING_LAST_REQUEST,
+        SyncPreferences.KEY_RATING_LAST_TRY,
         SyncPreferences.KEY_LOG_FOLDER_URI,
         SyncPreferences.KEY_TZ_OUTDATED_NOTICE_ANSWER,
         SyncPreferences.KEY_TZ_OUTDATED_NOTICE_LAST_SHOWN_MS,

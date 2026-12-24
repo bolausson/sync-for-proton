@@ -575,8 +575,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Импортиране на акаунти и настройки</string>
     <string name="sfp_login_import_hint">Преминавате от друга инсталация или устройство? Възстановете от резервно копие.</string>
-    <string name="notification_events_rejected_title">Някои събития не се синхронизираха</string>
-    <string name="notification_events_rejected_summary">Тези събития в %1$s бяха отхвърлени от Proton и пропуснати:</string>
+    <string name="notification_events_rejected_title">Някои събития изискват вниманието ви</string>
+    <string name="notification_events_rejected_summary">Моля, проверете тези събития в %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton не прие това: %1$s</string>
     <string name="notification_contacts_rejected_title">Някои контакти не се синхронизираха</string>
     <string name="notification_contacts_rejected_summary">Тези нови контакти в %1$s не можаха да бъдат запазени в Proton. Засега съществуват само на този телефон:</string>
     <string name="notification_contacts_rejected_unnamed">(без име)</string>

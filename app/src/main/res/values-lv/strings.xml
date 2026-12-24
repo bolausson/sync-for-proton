@@ -598,8 +598,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importēt kontus un iestatījumus</string>
     <string name="sfp_login_import_hint">Maināt instalāciju vai ierīci? Atjaunojiet no dublējuma faila.</string>
-    <string name="notification_events_rejected_title">Dažus notikumus neizdevās sinhronizēt</string>
-    <string name="notification_events_rejected_summary">Šos notikumus kontā %1$s Proton noraidīja un izlaida:</string>
+    <string name="notification_events_rejected_title">Dažiem notikumiem nepieciešama jūsu uzmanība</string>
+    <string name="notification_events_rejected_summary">Lūdzu, pārbaudiet šos notikumus kontā %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton to nepieņēma: %1$s</string>
     <string name="notification_contacts_rejected_title">Dažus kontaktus neizdevās sinhronizēt</string>
     <string name="notification_contacts_rejected_summary">Šos jaunos kontaktus kontā %1$s neizdevās saglabāt Proton. Pagaidām tie ir tikai šajā tālrunī:</string>
     <string name="notification_contacts_rejected_unnamed">(bez vārda)</string>

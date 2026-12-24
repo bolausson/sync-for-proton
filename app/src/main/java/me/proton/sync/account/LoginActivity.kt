@@ -205,10 +205,13 @@ class LoginActivity : AppCompatActivity() {
      * it), and that restart opens settings again from onCreate. So settings is started with CLEAR_TOP and SINGLE_TOP:
      * a second start reaches the settings screen already open (onNewIntent, which ignores a plain intent) instead of
      * stacking another one.
+     *
+     * ACTION_MAIN says that the app's icon led there, not a notification or a sign-in (rating.RatingRequest, 2.2.15).
      */
     private fun openSettings() {
         val settings = Intent(this, SyncSettingsActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setAction(Intent.ACTION_MAIN)
         if (ImportManager.hasPendingLanguage(this)) {
             finish()
             ImportManager.applyPendingLanguage(this)

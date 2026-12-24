@@ -58,8 +58,9 @@ class AgeSignalWiringTest {
     fun `Google's library is in the Play version only`() {
         val build = File("build.gradle.kts").readText().lines().map { it.trim() }.filterNot { it.startsWith("//") }
         val declared = build.filter { "com.google.android.play" in it }
-        assertEquals(declared.toString(), 1, declared.size)
-        assertTrue(declared.single(), declared.single().startsWith("\"playImplementation\"(\"com.google.android.play:age-signals:"))
+        // With the rating card's (2.2.15, RatingWiringTest).
+        assertEquals(declared.toString(), listOf("age-signals", "review"), declared.map { it.substringAfter("com.google.android.play:").substringBefore(":") })
+        assertTrue(declared.toString(), declared.all { it.startsWith("\"playImplementation\"(\"com.google.android.play:") })
         val shared = kotlin("main", "direct", "debug")
         assertTrue("the sources are where the test runs", shared.size > 200)
         assertEquals(emptySet<String>(), shared.filterValues { "com.google.android.play" in it }.keys)

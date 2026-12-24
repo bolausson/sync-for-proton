@@ -580,8 +580,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Konten &amp; Einstellungen importieren</string>
     <string name="sfp_login_import_hint">Wechseln Sie von einer anderen Installation oder einem anderen Gerät? Aus einer Sicherungsdatei wiederherstellen.</string>
-    <string name="notification_events_rejected_title">Einige Termine konnten nicht synchronisiert werden</string>
-    <string name="notification_events_rejected_summary">Diese Termine in %1$s wurden von Proton abgelehnt und übersprungen:</string>
+    <string name="notification_events_rejected_title">Einige Termine brauchen Ihre Aufmerksamkeit</string>
+    <string name="notification_events_rejected_summary">Bitte prüfen Sie diese Termine in %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton hat dies nicht angenommen: %1$s</string>
     <string name="notification_contacts_rejected_title">Einige Kontakte konnten nicht synchronisiert werden</string>
     <string name="notification_contacts_rejected_summary">Diese neuen Kontakte in %1$s konnten nicht in Proton gespeichert werden. Vorerst gibt es sie nur auf diesem Telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(ohne Namen)</string>

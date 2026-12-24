@@ -616,8 +616,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importuoti paskyras ir nustatymus</string>
     <string name="sfp_login_import_hint">Keičiate diegimą ar įrenginį? Atkurkite iš atsarginės kopijos failo.</string>
-    <string name="notification_events_rejected_title">Kai kurių įvykių nepavyko sinchronizuoti</string>
-    <string name="notification_events_rejected_summary">Šiuos įvykius paskyroje %1$s „Proton“ atmetė ir praleido:</string>
+    <string name="notification_events_rejected_title">Kai kuriems įvykiams reikia jūsų dėmesio</string>
+    <string name="notification_events_rejected_summary">Patikrinkite šiuos įvykius paskyroje %1$s:</string>
+    <string name="notification_events_rejected_by_proton">„Proton“ to nepriėmė: %1$s</string>
     <string name="notification_contacts_rejected_title">Kai kurių kontaktų nepavyko sinchronizuoti</string>
     <string name="notification_contacts_rejected_summary">Šių naujų kontaktų paskyroje %1$s nepavyko išsaugoti „Proton“. Kol kas jie yra tik šiame telefone:</string>
     <string name="notification_contacts_rejected_unnamed">(be vardo)</string>

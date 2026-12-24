@@ -633,8 +633,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importa kontijiet u settings</string>
     <string name="sfp_login_import_hint">Sejjer minn installazzjoni jew apparat ieħor? Irrestawra minn fajl ta\' backup.</string>
-    <string name="notification_events_rejected_title">Xi avvenimenti ma setgħux jiġu sinkronizzati</string>
-    <string name="notification_events_rejected_summary">Dawn l-avvenimenti fuq %1$s ġew miċħuda minn Proton u maqbuża:</string>
+    <string name="notification_events_rejected_title">Xi avvenimenti jeħtieġu l-attenzjoni tiegħek</string>
+    <string name="notification_events_rejected_summary">Iċċekkja dawn l-avvenimenti fuq %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton ma aċċettax dan: %1$s</string>
     <string name="notification_contacts_rejected_title">Xi kuntatti ma setgħux jiġu sinkronizzati</string>
     <string name="notification_contacts_rejected_summary">Dawn il-kuntatti ġodda fuq %1$s ma setgħux jiġu ssejvjati fi Proton. Għalissa jeżistu biss fuq dan it-telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(bla isem)</string>

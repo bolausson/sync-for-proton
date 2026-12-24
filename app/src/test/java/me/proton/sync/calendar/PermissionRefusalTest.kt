@@ -120,16 +120,16 @@ class PermissionRefusalTest {
         val refused =
             """{"Code":2026,"Error":"You do not have sufficient permissions to perform this action"}"""
         assertEquals(
-            "You do not have sufficient permissions to perform this action (calendar: Work)",
-            refusedUploadReason(refused, "Work", "guests")
+            "Refused: You do not have sufficient permissions to perform this action (calendar: Work)",
+            refusedUploadReason(refused, "Work", "guests") { "Refused: $it" }
         )
         assertEquals(
-            "You do not have sufficient permissions to perform this action",
-            refusedUploadReason(refused, null, "guests")
+            "Refused: You do not have sufficient permissions to perform this action",
+            refusedUploadReason(refused, null, "guests") { "Refused: $it" }
         )
         assertEquals(
             "Proton does not allow writing to this calendar (calendar: Work)",
-            refusedUploadReason("no body", "Work", "guests")
+            refusedUploadReason("no body", "Work", "guests") { "Refused: $it" }
         )
     }
 
@@ -137,5 +137,5 @@ class PermissionRefusalTest {
     @Test
     fun `a guest list refusal uses the guest wording`() {
         val body = """{"Code":2011,"Error":"You cannot modify the attendee list of this event"}"""
-        assertEquals("guests", refusedUploadReason(body, "Work", "guests"))
+        assertEquals("guests", refusedUploadReason(body, "Work", "guests") { "Refused: $it" })
     }}

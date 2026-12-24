@@ -595,8 +595,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Accounts en instellingen importeren</string>
     <string name="sfp_login_import_hint">Overstappen van een andere installatie of apparaat? Herstel vanuit een back-upbestand.</string>
-    <string name="notification_events_rejected_title">Sommige gebeurtenissen konden niet worden gesynchroniseerd</string>
-    <string name="notification_events_rejected_summary">Deze gebeurtenissen op %1$s zijn door Proton geweigerd en overgeslagen:</string>
+    <string name="notification_events_rejected_title">Sommige gebeurtenissen vragen uw aandacht</string>
+    <string name="notification_events_rejected_summary">Controleer deze gebeurtenissen op %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton heeft dit niet geaccepteerd: %1$s</string>
     <string name="notification_contacts_rejected_title">Sommige contacten konden niet worden gesynchroniseerd</string>
     <string name="notification_contacts_rejected_summary">Deze nieuwe contacten op %1$s konden niet in Proton worden opgeslagen. Voorlopig staan ze alleen op deze telefoon:</string>
     <string name="notification_contacts_rejected_unnamed">(zonder naam)</string>

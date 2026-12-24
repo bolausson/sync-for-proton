@@ -617,8 +617,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importovať účty a nastavenia</string>
     <string name="sfp_login_import_hint">Prechádzate z inej inštalácie alebo zariadenia? Obnovte zo záložného súboru.</string>
-    <string name="notification_events_rejected_title">Niektoré udalosti sa nepodarilo synchronizovať</string>
-    <string name="notification_events_rejected_summary">Tieto udalosti v %1$s Proton odmietol a preskočil:</string>
+    <string name="notification_events_rejected_title">Niektoré udalosti si vyžadujú vašu pozornosť</string>
+    <string name="notification_events_rejected_summary">Skontrolujte tieto udalosti v %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton to neprijal: %1$s</string>
     <string name="notification_contacts_rejected_title">Niektoré kontakty sa nepodarilo synchronizovať</string>
     <string name="notification_contacts_rejected_summary">Tieto nové kontakty v %1$s sa nepodarilo uložiť do Protonu. Zatiaľ existujú iba v tomto telefóne:</string>
     <string name="notification_contacts_rejected_unnamed">(bez mena)</string>

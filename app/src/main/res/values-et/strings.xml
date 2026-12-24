@@ -574,8 +574,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Impordi kontod ja seaded</string>
     <string name="sfp_login_import_hint">Kas vahetate installi või seadet? Taastage varukoopia failist.</string>
-    <string name="notification_events_rejected_title">Mõnda sündmust ei õnnestunud sünkroonida</string>
-    <string name="notification_events_rejected_summary">Need sündmused kontol %1$s lükkas Proton tagasi ja jäeti vahele:</string>
+    <string name="notification_events_rejected_title">Mõned sündmused vajavad teie tähelepanu</string>
+    <string name="notification_events_rejected_summary">Palun kontrollige neid sündmusi kontol %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton ei võtnud seda vastu: %1$s</string>
     <string name="notification_contacts_rejected_title">Mõnda kontakti ei õnnestunud sünkroonida</string>
     <string name="notification_contacts_rejected_summary">Neid uusi kontakte kontol %1$s ei õnnestunud Protonisse salvestada. Praegu on need olemas ainult selles telefonis:</string>
     <string name="notification_contacts_rejected_unnamed">(nimeta)</string>

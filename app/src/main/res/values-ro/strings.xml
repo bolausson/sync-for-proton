@@ -598,8 +598,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importare conturi și setări</string>
     <string name="sfp_login_import_hint">Treceți de la altă instalare sau alt dispozitiv? Restaurați dintr-un fișier de rezervă.</string>
-    <string name="notification_events_rejected_title">Unele evenimente nu s-au sincronizat</string>
-    <string name="notification_events_rejected_summary">Aceste evenimente din %1$s au fost respinse de Proton și omise:</string>
+    <string name="notification_events_rejected_title">Unele evenimente necesită atenția dumneavoastră</string>
+    <string name="notification_events_rejected_summary">Verificați aceste evenimente din %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton nu a acceptat acest lucru: %1$s</string>
     <string name="notification_contacts_rejected_title">Unele contacte nu s-au sincronizat</string>
     <string name="notification_contacts_rejected_summary">Aceste contacte noi din %1$s nu au putut fi salvate în Proton. Deocamdată există doar pe acest telefon:</string>
     <string name="notification_contacts_rejected_unnamed">(fără nume)</string>

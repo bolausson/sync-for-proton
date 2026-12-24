@@ -634,8 +634,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Iompórtáil cuntais &amp; socruithe</string>
     <string name="sfp_login_import_hint">Ag aistriú ó shuiteáil nó ó ghléas eile? Athchóirigh ó chomhad cúltaca.</string>
-    <string name="notification_events_rejected_title">Níorbh fhéidir roinnt imeachtaí a shioncronú</string>
-    <string name="notification_events_rejected_summary">Dhiúltaigh Proton do na himeachtaí seo ar %1$s agus rinneadh iad a scipeáil:</string>
+    <string name="notification_events_rejected_title">Tá d\'aird de dhíth ar roinnt imeachtaí</string>
+    <string name="notification_events_rejected_summary">Seiceáil na himeachtaí seo ar %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Níor ghlac Proton leis seo: %1$s</string>
     <string name="notification_contacts_rejected_title">Níorbh fhéidir roinnt teagmhálaithe a shioncronú</string>
     <string name="notification_contacts_rejected_summary">Níorbh fhéidir na teagmhálaithe nua seo ar %1$s a shábháil in Proton. Faoi láthair níl siad ach ar an bhfón seo:</string>
     <string name="notification_contacts_rejected_unnamed">(gan ainm)</string>

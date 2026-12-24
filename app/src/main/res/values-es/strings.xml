@@ -592,8 +592,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importar cuentas y ajustes</string>
     <string name="sfp_login_import_hint">¿Cambia de instalación o de dispositivo? Restaure desde un archivo de copia de seguridad.</string>
-    <string name="notification_events_rejected_title">Algunos eventos no se sincronizaron</string>
-    <string name="notification_events_rejected_summary">Estos eventos en %1$s fueron rechazados por Proton y omitidos:</string>
+    <string name="notification_events_rejected_title">Algunos eventos requieren su atención</string>
+    <string name="notification_events_rejected_summary">Revise estos eventos en %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton no lo aceptó: %1$s</string>
     <string name="notification_contacts_rejected_title">Algunos contactos no se sincronizaron</string>
     <string name="notification_contacts_rejected_summary">Estos contactos nuevos en %1$s no se pudieron guardar en Proton. Por ahora solo existen en este teléfono:</string>
     <string name="notification_contacts_rejected_unnamed">(sin nombre)</string>

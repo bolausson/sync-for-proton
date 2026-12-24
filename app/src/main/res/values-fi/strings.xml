@@ -596,8 +596,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Tuo tilit ja asetukset</string>
     <string name="sfp_login_import_hint">Vaihdatko toisesta asennuksesta tai laitteesta? Palauta varmuuskopiotiedostosta.</string>
-    <string name="notification_events_rejected_title">Joitakin tapahtumia ei voitu synkronoida</string>
-    <string name="notification_events_rejected_summary">Proton hylkäsi nämä tilin %1$s tapahtumat ja ne ohitettiin:</string>
+    <string name="notification_events_rejected_title">Jotkin tapahtumat vaativat huomiotasi</string>
+    <string name="notification_events_rejected_summary">Tarkista nämä tilin %1$s tapahtumat:</string>
+    <string name="notification_events_rejected_by_proton">Proton ei hyväksynyt tätä: %1$s</string>
     <string name="notification_contacts_rejected_title">Joitakin yhteystietoja ei voitu synkronoida</string>
     <string name="notification_contacts_rejected_summary">Näitä tilin %1$s uusia yhteystietoja ei voitu tallentaa Protoniin. Toistaiseksi ne ovat vain tässä puhelimessa:</string>
     <string name="notification_contacts_rejected_unnamed">(ei nimeä)</string>

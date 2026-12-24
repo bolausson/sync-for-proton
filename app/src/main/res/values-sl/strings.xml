@@ -612,8 +612,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Uvozi račune in nastavitve</string>
     <string name="sfp_login_import_hint">Prehajate z druge namestitve ali naprave? Obnovite iz varnostne kopije.</string>
-    <string name="notification_events_rejected_title">Nekaterih dogodkov ni bilo mogoče sinhronizirati</string>
-    <string name="notification_events_rejected_summary">Te dogodke v %1$s je Proton zavrnil in jih preskočil:</string>
+    <string name="notification_events_rejected_title">Nekateri dogodki zahtevajo vašo pozornost</string>
+    <string name="notification_events_rejected_summary">Preverite te dogodke v %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton tega ni sprejel: %1$s</string>
     <string name="notification_contacts_rejected_title">Nekaterih stikov ni bilo mogoče sinhronizirati</string>
     <string name="notification_contacts_rejected_summary">Teh novih stikov v %1$s ni bilo mogoče shraniti v Proton. Zaenkrat obstajajo samo v tem telefonu:</string>
     <string name="notification_contacts_rejected_unnamed">(brez imena)</string>

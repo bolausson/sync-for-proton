@@ -30,9 +30,9 @@ object SyncNotificationHelper {
     private const val TAG = "SyncNotify"
 
     private const val CHANNEL_ID = "sync_failures"
-    private const val CHANNEL_ID_PROGRESS = "sync_progress"
+    internal const val CHANNEL_ID_PROGRESS = "sync_progress"
     internal const val CHANNEL_ID_ALERTS = "sync_alerts"
-    private const val CHANNEL_ID_BACKUP = "data_backup"
+    internal const val CHANNEL_ID_BACKUP = "data_backup"
 
     /**
      * Tracks which sync types are currently active per account so the ongoing
@@ -167,10 +167,10 @@ object SyncNotificationHelper {
         (new + shown.orEmpty().lines().drop(1).filter { it.isNotBlank() }).distinct().joinToString("\n")
 
     /**
-     * Aggregated "couldn't sync" notification: lists every calendar event we permanently
-     * gave up uploading this run (after the 3-strike cap), each with the server's raw reason.
-     * Surfaces permanently-rejected events instead of letting them vanish silently. Gated on
-     * the same per-account calendar sync-failure preference as [notifyFailure].
+     * The notice about this run's events whose change did not go through as it was made, each with its reason: given up
+     * after Proton refused it (three times, or for good), kept on this phone alone, or saved while the email about it was not
+     * sent. Its heading is neutral, as only the first are refusals (2.2.15). Gated on the same per-account calendar
+     * sync-failure preference as [notifyFailure].
      *
      * @param events (title, reason) per skipped event.
      */

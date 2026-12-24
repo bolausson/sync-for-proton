@@ -598,8 +598,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Εισαγωγή λογαριασμών &amp; ρυθμίσεων</string>
     <string name="sfp_login_import_hint">Αλλάζετε εγκατάσταση ή συσκευή; Επαναφορά από αρχείο αντιγράφου ασφαλείας.</string>
-    <string name="notification_events_rejected_title">Ορισμένα συμβάντα δεν συγχρονίστηκαν</string>
-    <string name="notification_events_rejected_summary">Αυτά τα συμβάντα στο %1$s απορρίφθηκαν από το Proton και παραλείφθηκαν:</string>
+    <string name="notification_events_rejected_title">Ορισμένα συμβάντα χρειάζονται την προσοχή σας</string>
+    <string name="notification_events_rejected_summary">Ελέγξτε αυτά τα συμβάντα στο %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Το Proton δεν το δέχτηκε: %1$s</string>
     <string name="notification_contacts_rejected_title">Ορισμένες επαφές δεν συγχρονίστηκαν</string>
     <string name="notification_contacts_rejected_summary">Αυτές οι νέες επαφές στο %1$s δεν ήταν δυνατό να αποθηκευτούν στο Proton. Προς το παρόν υπάρχουν μόνο σε αυτό το τηλέφωνο:</string>
     <string name="notification_contacts_rejected_unnamed">(χωρίς όνομα)</string>

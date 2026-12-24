@@ -598,8 +598,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Importera konton och inställningar</string>
     <string name="sfp_login_import_hint">Byter du från en annan installation eller enhet? Återställ från en säkerhetskopia.</string>
-    <string name="notification_events_rejected_title">Vissa händelser kunde inte synkroniseras</string>
-    <string name="notification_events_rejected_summary">Dessa händelser på %1$s avvisades av Proton och hoppades över:</string>
+    <string name="notification_events_rejected_title">Vissa händelser behöver din uppmärksamhet</string>
+    <string name="notification_events_rejected_summary">Kontrollera dessa händelser på %1$s:</string>
+    <string name="notification_events_rejected_by_proton">Proton godtog inte detta: %1$s</string>
     <string name="notification_contacts_rejected_title">Vissa kontakter kunde inte synkroniseras</string>
     <string name="notification_contacts_rejected_summary">Dessa nya kontakter på %1$s kunde inte sparas i Proton. Tills vidare finns de bara på den här telefonen:</string>
     <string name="notification_contacts_rejected_unnamed">(utan namn)</string>

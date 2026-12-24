@@ -26,8 +26,8 @@ android {
         applicationId = "me.proton.sync"
         minSdk = 29
         targetSdk = 36
-        versionCode = 202014
-        versionName = "2.2.14"
+        versionCode = 202015
+        versionName = "2.2.15"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no
@@ -367,6 +367,11 @@ dependencies {
     // ships no R8 rules and needs none: it looks nothing up by name, its two activities are in its manifests (which
     // keeps them), and the Play Store finds its binder by a string.
     "playImplementation"("com.google.android.play:age-signals:0.0.6")
+
+    // Google Play In-App Review (2.2.15, B-112): the Play version asks Google Play now and then to offer its own rating card
+    // (rating.RatingRequester). play flavor only, like the two above. 2.0.2 is the newest (2026-12-24); it brings nothing
+    // that those do not, declares no permission and no activity, and ships no R8 rules, as it looks nothing up by name.
+    "playImplementation"("com.google.android.play:review:2.0.2")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

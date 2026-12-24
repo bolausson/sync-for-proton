@@ -710,6 +710,17 @@ object SyncPreferences {
      */
     const val KEY_AGE_SIGNAL_LAST_CHECK = "age_signal_last_check_ms"
 
+    // ---- Google Play's rating card (device-wide) ----
+
+    /**
+     * (play flavor) How often Google Play was asked to offer its rating card, when last, and when the app last tried to ask (epoch millis; 0/absent =
+     * never), B-112, 2.2.15 (rating.RatingRules). Google Play never says whether the card appeared, so nothing else is known. Not exported
+     * (BackupSettings) nor copied to a new phone (data_extraction_rules.xml).
+     */
+    const val KEY_RATING_REQUESTS = "rating_requests"
+    const val KEY_RATING_LAST_REQUEST = "rating_last_request_ms"
+    const val KEY_RATING_LAST_TRY = "rating_last_try_ms"
+
     // ---- Diagnostic / debug settings (device-wide) ----
 
     /**
@@ -1089,6 +1100,7 @@ object SyncPreferences {
         KEY_SUBSCRIPTION_SUSPENDED,
         KEY_SUBSCRIPTION_SCHEDULED_CHANGE, KEY_SUBSCRIPTION_SCHEDULED_CHANGE_AT, KEY_LICENSE_CONFIRMED,
         KEY_AGE_SIGNAL_ASKED, KEY_AGE_SIGNAL_LAST_CHECK, KEY_RENAME_UNDER_WAY, KEY_RENAME_CALENDARS_MOVED, KEY_RENAME_SETTINGS_MOVED,
+        KEY_RATING_REQUESTS, KEY_RATING_LAST_REQUEST, KEY_RATING_LAST_TRY,
         KEY_APP_LANGUAGE_TAG, KEY_PENDING_APP_LANGUAGE, KEY_PENDING_APP_LANGUAGE_OVER, KEY_VERBOSE_LOGGING,
         KEY_FILE_LOGGING, KEY_LOG_FOLDER_URI,
         KEY_TIMEZONE_UPDATES, KEY_TZ_OUTDATED_NOTICE_ANSWER, KEY_TZ_OUTDATED_NOTICE_LAST_SHOWN_MS,

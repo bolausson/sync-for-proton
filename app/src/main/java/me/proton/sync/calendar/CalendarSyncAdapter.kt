@@ -7609,7 +7609,7 @@ class CalendarSyncAdapter(
                             if (passDeletionRejected(account.name, mapping.protonEventId, op ?: SyncOpResult(null, null))) {
                                 calendarEventSyncDao.deleteByProtonId(account.name, mapping.protonEventId)
                                 resetCalendarCursor(account, mapping.protonCalendarId)
-                                passDeletionGivenUp(account.name, mapping.protonEventId, DeletionPassRefusals.rejectionReason(op))
+                                passDeletionGivenUp(account.name, mapping.protonEventId, protonsWords(DeletionPassRefusals.rejectionReason(op)))
                                 SyncLog.w(TAG, "Giving up the delete of event ${mapping.protonEventId}; it comes back with the next sync")
                             }
                         }
@@ -10593,7 +10593,7 @@ class CalendarSyncAdapter(
                 }
                 DeleteOpVerdict.REJECTED -> {
                     if (bumpDeleteRejectionStrike(deleteStrikeKey(androidEventId, mapping.protonEventId), mapping.protonEventId, op)) {
-                        restoreRefused(account, provider, mapping, androidEventId, op.error ?: "Proton error code ${op.code}", syncResult, keepRow)
+                        restoreRefused(account, provider, mapping, androidEventId, protonsWords(op.error ?: "Proton error code ${op.code}"), syncResult, keepRow)
                     } else {
                         synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
                     }
@@ -10874,6 +10874,9 @@ class CalendarSyncAdapter(
     private fun noteZoneRuleFallbacks(account: Account) {
         TimeZoneRuleSource.noteDownloadFallbacks(context, account.name, zoneRules)
     }
+
+    /** [error], what Proton answered to an operation it refused, as the line of the notice: its heading does not say so (2.2.15). Non-suspend. */
+    private fun protonsWords(error: String): String = context.getString(me.proton.sync.R.string.notification_events_rejected_by_proton, error)
 
     /** Why a refused delete is back, in the user's language, for the rejection notification. */
     private fun deleteRefusalReason(): String =
@@ -11895,7 +11898,7 @@ class CalendarSyncAdapter(
                 CancelledRowAction.RESTORE
             }
             GuestExclusions.EditVerdict.REJECTED -> if (bumpDeleteRejectionStrike(strikeKey, mapping.protonEventId, SyncOpResult(answer.code, answer.error))) {
-                restoreCancelledEdit(account, provider, mapping, rowId, answer.error ?: "Proton error code ${answer.code}", syncResult)
+                restoreCancelledEdit(account, provider, mapping, rowId, protonsWords(answer.error ?: "Proton error code ${answer.code}"), syncResult)
                 CancelledRowAction.RESTORE
             } else {
                 synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
@@ -12095,7 +12098,7 @@ class CalendarSyncAdapter(
             GuestExclusions.EditVerdict.REJECTED ->
                 if (bumpDeleteRejectionStrike(strikeKey, mapping.protonEventId, SyncOpResult(answer.code, answer.error))) {
                     runBlocking {
-                        restoreRefusedDelete(account, provider, mapping, row.androidEventId, answer.error ?: "Proton error code ${answer.code}", syncResult)
+                        restoreRefusedDelete(account, provider, mapping, row.androidEventId, protonsWords(answer.error ?: "Proton error code ${answer.code}"), syncResult)
                     }
                 } else {
                     synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
@@ -12301,7 +12304,7 @@ class CalendarSyncAdapter(
             // reason (falls back to the bare op-code when the API returns no error string).
             // Not for an event the user changed while this attempt ran (2.2.10, round 11): it stays pending as it is
             // now, and that version gets its attempts from the start.
-            val reason = opError?.takeIf { it.isNotBlank() } ?: "Proton error code $opCode"
+            val reason = protonsWords(opError?.takeIf { it.isNotBlank() } ?: "Proton error code $opCode")
             if (settled) RejectedEventNotices.addUpload(account.name, rejectedEventTitle(row.title) to reason)
         } else {
             SyncLog.e(TAG, "$phase rejected by server (code=$opCode error='${ProtonApiError.clean(opError)}') for event " +
@@ -12400,7 +12403,7 @@ class CalendarSyncAdapter(
         // "Keep mine" answer that chose it (round 9).
         forgetEventUploadRefusals(account.name, androidEventId)
         retireKeepMine(account, androidEventId)
-        val reason = refusedUploadReason(errorBody, calendarName, attendeeRefusalReason(phase))
+        val reason = refusedUploadReason(errorBody, calendarName, attendeeRefusalReason(phase), ::protonsWords)
         RejectedEventNotices.addUpload(account.name, rejectedEventTitle(row.title) to reason)
         synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
         return true

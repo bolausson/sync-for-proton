@@ -56,8 +56,9 @@ libraries that ship one follow the table; the Apache License 2.0 and every other
 
 "play only" marks what only the Google Play build contains. Google Play Billing, Play Age Signals and the Google
 Play services libraries they bring are proprietary, under the Android Software Development Kit License
-(https://developer.android.com/studio/terms), and so is Play Core common, which Play Age Signals brings, under
-the Play Core Software Development Kit Terms of Service (https://developer.android.com/guide/playcore/license).
+(https://developer.android.com/studio/terms), and so are Play In-App Review and Play Core common, which it and
+Play Age Signals bring, under the Play Core Software Development Kit Terms of Service
+(https://developer.android.com/guide/playcore/license).
 They contain open-source software of their own, which the sections marked "Google Play build only" name, with
 its licenses.
 
@@ -156,6 +157,7 @@ its licenses.
 | com.google.android.material:material | 1.14.0 | Apache-2.0 | both |
 | com.google.android.play:age-signals | 0.0.6 | Android SDK License (proprietary) | play only |
 | com.google.android.play:core-common | 2.0.4 | Play Core SDK Terms of Service (proprietary) | play only |
+| com.google.android.play:review | 2.0.2 | Play Core SDK Terms of Service (proprietary) | play only |
 | com.google.code.findbugs:jsr305 | 3.0.2 | Apache-2.0 | both |
 | com.google.code.gson:gson | 2.10.1 | Apache-2.0 | both |
 | com.google.dagger:dagger | 2.55 | Apache-2.0 | both |
@@ -450,8 +452,8 @@ https://mozilla.org/MPL/2.0/
 
 ### Open-source software inside Google's Play libraries (Google Play build only)
 
-Google's notices for Google Play Billing 8.3.0, Play Age Signals 0.0.6, Play Core common 2.0.4 and the Google
-Play services libraries above list the open-source software these libraries contain. Under the Apache License
+Google's notices for Google Play Billing 8.3.0, Play Age Signals 0.0.6, Play In-App Review 2.0.2, Play Core common
+2.0.4 and the Google Play services libraries above list the open-source software these libraries contain. Under the Apache License
 2.0, whose text is under "License texts": android_annotations, apksig, archive_patcher, bazel_features_mock,
 bazel_skylib, Dagger, Error Prone, Firebase, flatbuffers, Google Auto, gsfclient, Guava JDK5, Guava JDK7,
 HighwayHash, J2ObjC, Jakarta Inject, java_annotations, JsInterop Annotations, JSpecify, JSR 250, JSR 330,

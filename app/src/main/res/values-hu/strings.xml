@@ -575,8 +575,9 @@
     <!-- First-run "Import accounts & settings" restore (login screen) -->
     <string name="btn_import_accounts">Fiókok és beállítások importálása</string>
     <string name="sfp_login_import_hint">Másik telepítésről vagy eszközről vált? Állítsa vissza biztonsági mentésből.</string>
-    <string name="notification_events_rejected_title">Néhány esemény nem szinkronizálódott</string>
-    <string name="notification_events_rejected_summary">Ezeket az eseményeket a(z) %1$s fiókon a Proton elutasította és kihagyta:</string>
+    <string name="notification_events_rejected_title">Néhány esemény figyelmet igényel</string>
+    <string name="notification_events_rejected_summary">Kérjük, ellenőrizze ezeket az eseményeket a(z) %1$s fiókon:</string>
+    <string name="notification_events_rejected_by_proton">A Proton ezt nem fogadta el: %1$s</string>
     <string name="notification_contacts_rejected_title">Néhány névjegy nem szinkronizálódott</string>
     <string name="notification_contacts_rejected_summary">Ezeket az új névjegyeket a(z) %1$s fiókon nem sikerült a Protonba menteni. Egyelőre csak ezen a telefonon vannak meg:</string>
     <string name="notification_contacts_rejected_unnamed">(név nélkül)</string>
