@@ -386,6 +386,7 @@ internal object StartOverContacts {
         fun carry(old: Long, copy: Long, unsent: UnsentDetails.Details): Boolean = try {
             val ops = (toCarry(rows[old].orEmpty(), rows[copy].orEmpty()) + unsent.rows).mapTo(ArrayList()) { insert(it.id, copy) }
             unsent.changes.mapTo(ops) { (id, values) -> change(id, values) }
+            if (unsent.written.isNotEmpty()) shown(copy, unsent.written)?.let { ops += it }
             if (ops.isNotEmpty()) provider.applyBatch(ops)
             val groups = members.filterValues { old in it && copy !in it }.keys.toList()
             if (!ContactGroupRows.addMemberships(provider, account, copy, groups)) throw IOException("the group memberships were not written")
@@ -399,6 +400,16 @@ internal object StartOverContacts {
         private fun change(id: Long, values: Map<String, String?>): ContentProviderOperation =
             ContentProviderOperation.newUpdate(SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(Data.CONTENT_URI, id), account))
                 .apply { values.forEach { (column, value) -> withValue(column, value) } }.withExpectedCount(1).build()
+
+        /**
+         * The record of what the phone shows of Proton's copy (RawContacts.SYNC3), of the contact [copy] that gets [written] of the old
+         * one (ShownFields.withRows, 2.2.13); null for one without a record. As the sync adapter, so it is no edit.
+         */
+        private fun shown(copy: Long, written: List<DataRow>): ContentProviderOperation? =
+            PhoneCopyStore(provider, account).read(copy).record?.let { record ->
+                ContentProviderOperation.newUpdate(SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(RawContacts.CONTENT_URI, copy), account))
+                    .withValue(RawContacts.SYNC3, record.withRows(written).text()).withExpectedCount(1).build()
+            }
 
         /** Data row [id] once more, for contact [copy]. Its image, if it has one, with it. */
         private fun insert(id: Long, copy: Long): ContentProviderOperation {

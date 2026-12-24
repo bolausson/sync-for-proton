@@ -476,10 +476,15 @@ class ContactsRunNotesTest {
         assertTrue(write, write.trimEnd().endsWith("settleDownload(provider, account, rawContactId, writtenCopy, photoStored) return ContactStep.WRITTEN"))
         assertFalse(write, write.contains("clearContactDirtyFlag"))
         val settle = body("private fun settleDownload(")
-        assertTrue(settle, settle.contains("if (left.edited) { runNotes?.foundEdited(rawContactId)"))
-        assertTrue(settle, settle.contains("runNotes?.downloaded(rawContactId, left)"))
+        assertTrue(settle, settle.contains("noteDownload(rawContactId, PhoneCopyStore(provider, account).settleDownload(rawContactId, writtenCopy, photoStored))"))
+        val note = body("private fun noteDownload(")
+        assertTrue(note, note.contains("if (left.edited) { runNotes?.foundEdited(rawContactId)"))
+        assertTrue(note, note.contains("runNotes?.downloaded(rawContactId, left)"))
         val store = source("PhoneCopy").substringAfter("fun settleDownload(rawContactId: Long, written: String?, photoStored: Boolean): Downloaded {")
-        assertTrue(store, store.indexOf("return Downloaded(edited = true, copy = null, photoStored)") in 0 until store.indexOf("SyncUtils.clearContactDirtyFlag("))
+        assertTrue(store, store.contains("now -> written == null || PhoneCopy.digestWithoutPhotos(now) == written }"))
+        // Cleared only while the contact is still of the version its rows were looked at in (2.2.13; KeptOnPhoneTest plays it through).
+        assertTrue(store, store.contains("PhoneCopy.clearUnlessEdited({ PhoneCopy.Look(version(rawContactId), rows(rawContactId)) }, isLeft) { version -> " +
+            "SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true, version = version) } ?: return Downloaded(edited = true, copy = null, photoStored)"))
     }
 
     @Test
@@ -522,7 +527,7 @@ class ContactsRunNotesTest {
         assertEquals(photos, 2, Regex("return stored").findAll(photos).count())
         val write = body("private suspend fun writeFetchedContact(")
         assertTrue(write, write.contains("val photoStored = ContactsMapper.writePhotos(provider, rawContactId, vCard, account, nameMode)"))
-        assertTrue(source("PhoneCopy").contains("return Downloaded(edited = false, copy = if (photoStored) PhoneCopy.digestOf(now) else without, photoStored)"))
+        assertTrue(source("PhoneCopy").contains("return Downloaded(edited = false, copy = if (photoStored) PhoneCopy.digestOf(left.rows) else PhoneCopy.digestWithoutPhotos(left.rows), photoStored)"))
     }
 
     @Test

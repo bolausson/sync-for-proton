@@ -57,7 +57,7 @@ class StartOverTest {
             "contact_filter_rules_", "contact_filter_dirty_", "display_name_user_chosen_", "display_name_recovery_offered_",
             "fallback_contacts_enabled_", "fallback_contacts_interval_", "fallback_calendar_enabled_", "fallback_calendar_interval_",
             "include_external_calendars_", "invite_subject_include_title_", "notify_sync_in_progress_", "poll_attendee_status_",
-            "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_", "contact_name_mode_",
+            "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_", "send_calendar_replies_", "contact_name_mode_",
             "contact_name_mode_reapply_", "notify_sync_failure_contacts_", "notify_sync_failure_calendar_", "primary_calendar_last_",
         ),
         "what the user chose to keep on the phone" to listOf(
@@ -68,7 +68,7 @@ class StartOverTest {
             "contacts_rejected_repost_", "new_event_holds_",
         ),
         "an event by its Proton id, which its row keeps, or by the row itself" to listOf(
-            "conflict_held_", "conflict_local_wins_", "calendar_pending_cancels_", "calendar_unsure_emails_", "calendar_series_guests_", "calendar_restore_answers_", "calendar_coming_back_", "restore_awaited_series_",
+            "conflict_held_", "conflict_local_wins_", "calendar_pending_cancels_", "calendar_pending_replies_", "calendar_unsure_emails_", "calendar_series_guests_", "calendar_restore_answers_", "calendar_coming_back_", "restore_awaited_series_",
             "remote_del_count_calendar_", "remote_del_pending_calendar_", "remote_del_approved_calendar_",
             "remote_del_confirmed_calendar_", "remote_del_rekeyed_calendar_", "event_delete_strikes_", "event_delete_noticed_",
             "event_download_strikes_", "event_download_noticed_", "event_remove_strikes_", "event_remove_noticed_",

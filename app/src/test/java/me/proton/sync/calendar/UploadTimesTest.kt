@@ -259,4 +259,31 @@ class UploadTimesTest {
         assertTrue(longer.startUntouched)
         assertFalse(longer.endUntouched)
     }
+
+    /** A flight: Berlin 10:00 to New York 13:00 (2.2.13, B-137). */
+    @Test
+    fun `an event that ends in another zone keeps it when it is edited on the phone`() {
+        val start = "DTSTART;TZID=Europe/Berlin:20261221T100000"
+        val end = "DTEND;TZID=America/New_York:20261221T130000"
+        val landing = java.time.Instant.parse("2026-12-21T18:00:00Z").toEpochMilli()
+        assertEquals(end, UploadTimes.endInItsOwnZone("Europe/Berlin", landing, start, end, untouched = true))
+        assertEquals(end, UploadTimes.endInItsOwnZone("Europe/Berlin", landing, start, "$end\r\n", untouched = false))
+        // Half an hour later, set on the phone.
+        assertEquals("DTEND;TZID=America/New_York:20261221T133000", UploadTimes.endInItsOwnZone("Europe/Berlin", landing + 1_800_000, start, end, untouched = false))
+        // One zone, a start moved to another one, or no line of Proton's: as before.
+        assertEquals(null, UploadTimes.endInItsOwnZone("Europe/Berlin", landing, start, "DTEND;TZID=Europe/Berlin:20261221T190000", untouched = true))
+        assertEquals(null, UploadTimes.endInItsOwnZone("Asia/Tokyo", landing, start, end, untouched = true))
+        assertEquals(null, UploadTimes.endInItsOwnZone("Europe/Berlin", landing, null, null, untouched = false))
+        assertEquals(null, UploadTimes.endInItsOwnZone("Europe/Berlin", landing, start, "DTEND:20261221T180000Z", untouched = true))
+    }
+
+    /** The clocks of New York show 1:30 twice on 7 November 2027; the text means the first (the review of 2.2.13). */
+    @Test
+    fun `an end in the second of a doubled hour is written in the start's zone`() {
+        val start = "DTSTART;TZID=Europe/Berlin:20271106T200000"
+        val end = "DTEND;TZID=America/New_York:20271107T003000"
+        val first = java.time.Instant.parse("2027-11-07T05:30:00Z").toEpochMilli()
+        assertEquals("DTEND;TZID=America/New_York:20271107T013000", UploadTimes.endInItsOwnZone("Europe/Berlin", first, start, end, untouched = false))
+        assertEquals(null, UploadTimes.endInItsOwnZone("Europe/Berlin", first + 3_600_000, start, end, untouched = false))
+    }
 }

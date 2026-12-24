@@ -48,21 +48,23 @@ internal object PendingPersonalPart {
 
     /**
      * What Proton's copy changed of an event since the last sync: nothing its guests answer for, only that its series goes on
-     * [LONGER], or its [TIMES].
+     * [LONGER] or has [FEWER] of its old days (2.2.13), or its [TIMES].
      */
-    enum class Change { NONE, LONGER, TIMES }
+    enum class Change { NONE, LONGER, FEWER, TIMES }
 
     /**
      * What Proton's copy changed of an event since the last sync, by the DTSTART, DTEND and RRULE lines then and now; not known
      * is not changed. Any other rule than the old one with a later end gives other [Change.TIMES], a single meeting made a series
-     * too: taken for a longer series, a "Yes" given on the phone for the one meeting went out for all of them (CAL-D-1).
+     * too: taken for a longer series, a "Yes" given on the phone for the one meeting went out for all of them (CAL-D-1). The same
+     * for a series that had one meeting left (2.2.13, B-126).
      */
     fun changeOf(startThen: String?, endThen: String?, ruleThen: String?, startNow: String?, endNow: String?, ruleNow: String?): Change = when {
         startThen == null || startNow == null -> Change.NONE
         !isBreakingChange(startThen, endThen, ruleThen, startNow, endNow, ruleNow) -> Change.NONE
         isBreakingChange(startThen, endThen, null, startNow, endNow, null) -> Change.TIMES
         // The old rule ends sooner than the new one and is the same otherwise.
-        isSameOrShortenedRecurrence(ruleNow, ruleThen, startNow) -> Change.LONGER
+        isSameOrShortenedRecurrence(ruleNow, ruleThen, startNow) -> if (isSingleOccurrence(ruleThen, startThen)) Change.TIMES else Change.LONGER
+        occurrencesAmong(ruleThen, ruleNow, startNow) -> Change.FEWER
         else -> Change.TIMES
     }
 
@@ -73,16 +75,23 @@ internal object PendingPersonalPart {
      * reminder nor the colour (PersonalBaseline). Without that the answer in the row can be older than Proton's, which the guest
      * may have given for the new time elsewhere, in Proton Mail say, and went over it (CAL-C-1). An answer just given on the
      * phone goes up as before, but for one to a time that is over where Proton has none ([protonsAnswer], as the phone writes
-     * it): the organiser asked again. Pure.
+     * it): the organiser asked again.
+     *
+     * Since 2.2.13 (B-126) by the answer both sides last had, where the record has it ([recorded], PersonalBaseline.recordedAnswer;
+     * [given]: whether the phone's is another one, answerGiven). Only such a one was given on the phone. One that is not gives way
+     * whatever else was changed: a colour taken off, or a reminder changed and set back, looked like an answer. One that is goes up
+     * whatever was changed beside it, for a series that goes on longer or has lost some of its days; for other times only while Proton
+     * still has the answer of then, as another one there was given since, to the new time. Pure.
      */
-    fun keepsAnswer(protonsAnswer: Int?, change: Change, answerAlone: Boolean): Boolean = when (change) {
+    fun keepsAnswer(protonsAnswer: Int?, change: Change, answerAlone: Boolean, given: Boolean? = null, recorded: Set<Int>? = null): Boolean = when (change) {
         Change.NONE -> true
-        Change.LONGER -> answerAlone
-        Change.TIMES -> answerAlone && protonsAnswer != CalendarContract.Attendees.ATTENDEE_STATUS_INVITED
+        Change.LONGER, Change.FEWER -> given ?: answerAlone
+        Change.TIMES -> (given ?: answerAlone) && protonsAnswer != CalendarContract.Attendees.ATTENDEE_STATUS_INVITED &&
+            (recorded == null || protonsAnswer == null || protonsAnswer in recorded)
     }
 
-    /** Whether an attendee row's [email] is one of this account's own ([own], from [ownEmails]). */
-    fun isOwn(email: String?, own: Set<String>): Boolean = email != null && email.trim().lowercase() in own
+    /** Whether an attendee row's [email] is one of this account's own ([own], from [ownEmails]), in any spelling of it ([isOwnAddress]). */
+    fun isOwn(email: String?, own: Set<String>): Boolean = isOwnAddress(email, own)
 
     /**
      * The selection that deletes the attendee rows of one event ([eventIdColumn] = the event) but this account's own:

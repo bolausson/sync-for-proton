@@ -562,4 +562,18 @@ class GuestExclusionsTest {
         Assume.assumeTrue("no debug script in this source tree", script.exists())
         assertTrue(script.readText().contains("--es debug_command guest_exclusions --es account \"\$(dq \"\$2\")\" --es section calendar"))
     }
+
+    /** An answer to "only this event" of an invited series went up as an event of the user's own (2.2.13, B-137). */
+    @Test
+    fun `one date of an invited series changed on the phone never becomes an event of one's own`() {
+        assertTrue(GuestExclusions.isOnlyOnPhone(0))
+        assertFalse(GuestExclusions.isOnlyOnPhone(1))
+        assertFalse(GuestExclusions.isOnlyOnPhone(null))
+        assertTrue("its invitation is gone from Proton by now", GuestExclusions.isOnlyOnPhone(null, strangersLeftover = true))
+        assertFalse("the user's own series", GuestExclusions.isOnlyOnPhone(1, strangersLeftover = true))
+        val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
+        val upload = adapter.substringAfter("private suspend fun uploadModifiedEvent(").substringBefore("private fun giveUpForItsDate(")
+        val kept = upload.indexOf("if (existingMapping == null && GuestExclusions.isOnlyOnPhone( seriesMapping?.cachedIsOrganizer, seriesMapping == null && isStrangersLeftover(")
+        assertTrue(upload, kept in 0 until upload.indexOf("return uploadCreateEvent("))
+    }
 }

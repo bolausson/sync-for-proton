@@ -45,6 +45,8 @@ internal object OrphanPlaceholders {
         val dirty: Boolean,
         val originalInstance: Long? = null,
         val marked: Boolean = false,
+        /** The mark of a date kept on this phone alone (KeptDates), null on every other row. */
+        val keptAs: String? = null,
     )
 
     /** The selection a delete re-checks for each picked row (with its _ID), so nothing changed meanwhile goes. */

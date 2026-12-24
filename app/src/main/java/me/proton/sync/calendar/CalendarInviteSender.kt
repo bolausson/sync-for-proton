@@ -252,12 +252,22 @@ class CalendarInviteSender(
             }
             when {
                 method == "CANCEL" -> sb.appendLine("$name was canceled.")
+                // Before 2.2.13 only "has been updated", with the time of the first date: the guest's calendar dropped the right one, and
+                // whoever read the email did not learn which.
+                isUpdate && event.cancelledDates.isNotEmpty() -> {
+                    // The rest of the series changed too: the dates alone hid a new room or time, which the calendar file brings along.
+                    if (event.alsoChanged) sb.appendLine("$name has been updated.").appendLine()
+                    val dates = event.cancelledDates.sorted()
+                    sb.appendLine(if (dates.size == 1) "One date of ${title.ifEmpty { "an event" }} was canceled:" else "${dates.size} dates of ${title.ifEmpty { "an event" }} were canceled:")
+                    for (date in dates.take(MOST_DATES_NAMED)) sb.appendLine(if (event.allDay) allDayDate(date) else timedDate(date, event.timezone))
+                    if (dates.size > MOST_DATES_NAMED) sb.appendLine("...")
+                }
                 isUpdate -> sb.appendLine("$name has been updated.")
                 else -> sb.appendLine(if (title.isEmpty()) "You are invited to an event." else "You are invited to $title.")
             }
             sb.appendLine()
 
-            sb.appendLine("TIME:")
+            sb.appendLine(if (method == "REQUEST" && isUpdate && event.cancelledDates.isNotEmpty()) "FIRST DATE OF THE SERIES:" else "TIME:")
             if (event.allDay) {
                 // All-day times are UTC midnights (CalendarContract); in any other zone the date shifts.
                 sb.appendLine(
@@ -323,6 +333,12 @@ class CalendarInviteSender(
             val abs = Math.abs(minutes)
             return if (abs % 60 == 0) "GMT$sign${abs / 60}" else String.format(Locale.ROOT, "GMT%s%d:%02d", sign, abs / 60, abs % 60)
         }
+
+        private const val MOST_DATES_NAMED = 10
+
+        private fun timedDate(epochMillis: Long, zone: String): String =
+            SimpleDateFormat("EEEE d MMMM yyyy 'at' HH:mm", Locale.ENGLISH).apply { timeZone = TimeZone.getTimeZone(zone) }.format(Date(epochMillis)) +
+                " (${getTimezoneAbbr(zone, epochMillis)})"
 
         /** An all-day date. The times are UTC midnights, so it is read in UTC, never in the phone's zone. */
         private fun allDayDate(epochMillis: Long): String =
@@ -439,7 +455,11 @@ class CalendarInviteSender(
          * video meeting's X-PM-CONFERENCE-ID and X-PM-CONFERENCE-URL reach Proton Mail's join card as web's invitations
          * carry them. Never into a CANCEL.
          */
-        val extraLines: String = ""
+        val extraLines: String = "",
+        /** For an update: the occurrences of the series it calls off (their starts), which its text names (2.2.13, B-137). */
+        val cancelledDates: Set<Long> = emptySet(),
+        /** The update changes more than these dates (GuestStatusPlan.alsoChanged). */
+        val alsoChanged: Boolean = false
     ) {
         /**
          * Ids, times and counts only (2.2.10, found with B-023): a data class prints [sessionKey], which decrypts the
@@ -552,6 +572,37 @@ class CalendarInviteSender(
         } catch (e: Exception) {
             SyncLog.w(TAG, "Failed to send cancellations for event ${event.uid.take(12)}…: ${e.message}")
             SendResult(emptySet(), removedAttendees.map { it.email.lowercase() }.toSet())
+        }
+    }
+
+    /** The message of [sendReply]'s last try whose answer did not arrive. */
+    private var unansweredReply: String? = null
+    /** Told the message of a reply before it is sent: the app may end before the answer. */
+    private var noteDraft: (String) -> Unit = {}
+
+    /** What came of a reply ([sendReply]): sent; not sent; or not known, with the message ([draftId]) Proton can be asked about. */
+    internal class ReplyResult(val sent: Boolean, val draftId: String? = null)
+
+    /**
+     * Sends [reply], an answer to the organiser of an invitation (InviteReply), as Proton web sends it: one email from the invited address with the
+     * calendar file. Encrypted to an organiser whose key Proton knows, like every other email of the app. [beforeSend] gets its message's id just
+     * before it goes. Never throws.
+     */
+    internal suspend fun sendReply(reply: PendingReply, beforeSend: (String) -> Unit = {}): ReplyResult {
+        unansweredReply = null
+        noteDraft = beforeSend
+        val event = EventInfo(
+            uid = reply.uid, summary = reply.title, description = null, location = null, dtStart = 0, dtEnd = 0, timezone = "UTC", allDay = false,
+            organizer = reply.from, attendees = emptyList(), sharedEventId = null, sessionKey = null, recurrenceIdLine = reply.recurrenceIdLine, eventId = reply.eventId
+        )
+        return try {
+            val result = sendToAllRecipients(event, listOf(AttendeeInfo(reply.to, reply.toName, "")), reply.subject, reply.body, reply.ics, "REPLY", UnsureEmail.REPLY)
+            ReplyResult(result.sent.isNotEmpty(), unansweredReply)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "An answer to an invitation was not mailed to its organiser: ${e.message}")
+            ReplyResult(false)
         }
     }
 
@@ -785,19 +836,21 @@ class CalendarInviteSender(
         val payload = Gson().toJson(mapOf("AutoSaveContacts" to 0, "Packages" to sendPackages))
         // Noted before Proton is asked: should the answer, or the app, be gone by then, a later sync asks what became of it.
         val guests = recipients.map { normalizeGuestEmail(it.email) }.toSet()
+        // A reply is no email to guests: its own record waits for the answer (PendingReply.draftId), and nobody is asked about it.
+        val isReply = kind == UnsureEmail.REPLY
         val note = UnsureEmail(
             draftId = draftId, kind = kind, eventId = event.eventId, uid = event.uid, recurrenceIdLine = event.recurrenceIdLine?.ifEmpty { null },
             title = event.summary, recipients = guests, askedAgain = event.askedAgain.map { normalizeGuestEmail(it) }.toSet() intersect guests,
             sentAt = System.currentTimeMillis(), cancellation = cancellation,
             tries = prefs.getInt("invite_retry_count_${event.eventId}", 0) + 1
         )
-        UnsureEmailStore.update(prefs, accountName) { it + note }
+        if (!isReply) UnsureEmailStore.update(prefs, accountName) { it + note } else noteDraft(draftId)
         // In the event's records at once, not only after the run's last email: the app may end during the next one, and mailed this
         // one's guests again then. From here on the note stands for them.
-        UnsureEmailStore.countAsReached(prefs, note)
+        if (!isReply) UnsureEmailStore.countAsReached(prefs, note)
         // A cancellation counts once it is off the queue too, below or at the next sync's look.
-        if (kind != UnsureEmail.CANCELLATION) UnsureEmailStore.counted(prefs, accountName, draftId)
-        UnsureEmailStore.owedNoLonger(prefs, note)
+        if (kind != UnsureEmail.CANCELLATION && !isReply) UnsureEmailStore.counted(prefs, accountName, draftId)
+        if (!isReply) UnsureEmailStore.owedNoLonger(prefs, note)
         val fault = if (me.proton.sync.BuildConfig.DEBUG) prefs.getString(SyncPreferences.debugEmailFaultKey(accountName), null) else null
         val result = DraftSending.run(
             send = {
@@ -813,6 +866,11 @@ class CalendarInviteSender(
                 kotlinx.coroutines.delay(SEND_RETRY_MS * tried)
             }
         )
+        if (result.outcome == DraftSending.Outcome.UNKNOWN && isReply) {
+            unansweredReply = draftId
+            SyncLog.w(TAG, "Whether Proton sent this reply is not known (HTTP ${result.answer?.code ?: "none"}); asked at a later sync")
+            return SendResult(emptySet(), guests)
+        }
         if (result.outcome == DraftSending.Outcome.UNKNOWN) {
             // Proton may have sent it: the draft and the note stay, its guests count as reached, and a later sync asks Proton.
             if (kind == UnsureEmail.CANCELLATION) {
@@ -822,7 +880,7 @@ class CalendarInviteSender(
             SyncLog.w(TAG, "Whether Proton sent this $kind is not known (HTTP ${result.answer?.code ?: "none"}); asked at a later sync")
             return SendResult(recipients.map { it.email.lowercase() }.toSet(), emptySet())
         }
-        if (result.outcome == DraftSending.Outcome.REFUSED && event.eventId != null && kind != UnsureEmail.CANCELLATION) {
+        if (result.outcome == DraftSending.Outcome.REFUSED && event.eventId != null && kind != UnsureEmail.CANCELLATION && !isReply) {
             UnsureEmailStore.write(prefs, event.eventId, UnsureEmails.notSent(UnsureEmailStore.records(prefs, event.eventId), note), settled = false)
         }
         // A cancellation it took comes off the queue before its note goes: from the queue alone it would go again, should the app end here.
@@ -830,7 +888,7 @@ class CalendarInviteSender(
             PendingCancellations.purgeReinvited(it, event.uid, note.recurrenceIdLine, guests)
         }
         // Proton's answer is there. One it took also ends the notes of what the same guests were told before.
-        UnsureEmailStore.update(prefs, accountName) { all ->
+        if (!isReply) UnsureEmailStore.update(prefs, accountName) { all ->
             val others = all.filter { it.draftId != draftId }
             if (result.outcome == DraftSending.Outcome.REFUSED) others
             else UnsureEmails.superseded(others, event.uid, note.key, whole = method == "CANCEL" && event.cancelWholeEvent && note.recurrenceIdLine == null, guests)

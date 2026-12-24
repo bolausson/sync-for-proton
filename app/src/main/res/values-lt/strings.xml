@@ -65,6 +65,7 @@
     <string name="label_send_email_invites">Siųsti kvietimus el. paštu</string>
     <string name="label_send_email_updates">Siųsti el. pašto naujinimus</string>
     <string name="label_send_email_cancellations">Siųsti el. pašto atšaukimus</string>
+    <string name="label_send_email_replies">Siųsti mano atsakymus organizatoriams</string>
     <string name="label_invite_subject_include_title">Įtraukti renginio pavadinimą į kvietimo temą</string>
     <string name="btn_sync_calendar">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti kalendorių</string>
     <string name="btn_sync_all_now">Sinchronizuoti viską dabar</string>
@@ -386,6 +387,7 @@
     <string name="info_send_invites_body">Kai savo telefone pridedate dalyvių prie įvykio, išsiųskite jiems kvietimą el. paštu. Pagal numatytuosius nustatymus išjungta: įjunkite tik tuo atveju, jei norite, kad programėlė jūsų vardu siųstų el. laiškus dalyviams.</string>
     <string name="info_send_updates_body">Išsiųskite dalyviams el. laišką, kai pakeičiate įvykio, į kurį jie pakviesti, detales (laiką, vietą ir kt.). Pagal numatytuosius nustatymus išjungta.</string>
     <string name="info_send_cancellations_body">Išsiųskite dalyviams el. laišką, kai ištrinate įvykį, į kurį jie pakviesti, kad jį pašalintų ir jų kalendoriai. Pagal numatytuosius nustatymus išjungta.</string>
+    <string name="info_send_replies_body">Kai šiame telefone atsakote į kvietimą arba ištrinate susitikimą, kurį buvote priėmę, jūsų atsakymas organizatoriui išsiunčiamas el. paštu. Ištrynus vieną pasikartojančio susitikimo datą el. laiškas nesiunčiamas, todėl organizatoriui praneškite patys. Organizatoriai, turintys „Proton“ paskyrą, jį mato be el. laiško. Pagal numatytuosius nustatymus įjungta.</string>
     <string name="info_invite_subject_title_body">Siųsdami kvietimo el. laiškus, įrašykite įvykio pavadinimą į el. laiško temos eilutę, kad gavėjai jį iškart atpažintų. Pagal numatytuosius nustatymus išjungta dėl privatumo: el. laiškų temos standartiniame pašto perdavime nėra šifruojamos, todėl pavadinimas būtų matomas pašto serveriams maršrute.</string>
     <string name="info_background_sync_body">Android gali pristabdyti foninį sinchronizavimą, kad taupytų bateriją, o tai gali atidėti arba sustabdyti automatinį sinchronizavimą. Šios programėlės pašalinimas iš baterijos optimizavimo užtikrina patikimą suplanuotų sinchronizavimų veikimą. Naudokite mygtuką, kad atidarytumėte programėlės sistemos baterijos nustatymus.</string>
     <string name="info_verbose_logging_body">Į žurnalą fiksuoja papildomas diagnostines detales (autentifikavimo būseną, raktų atrakinimą, sinchronizavimo vidinę veiklą), naudinga pranešant apie problemą. Kol ši parinktis įjungta, žurnale taip pat nurodomi jūsų kalendorių ir į juos įvykius įtraukiančių programėlių pavadinimai. Programa el. pašto adresus žurnale pakeičia trumpais kodais, tačiau jame gali būti paskyrų ir kalendorių pavadinimų, todėl žurnalais dalykitės tik su kūrėju. Įprastam naudojimui palikite išjungtą.</string>
@@ -623,8 +625,10 @@
     <string name="notification_events_rejected_date">Proton Calendar priima tik įvykius, kurie prasideda nuo 1970 iki 2037 metų. Šis įvykis šiame telefone lieka nepakeistas; pakeiskite jo pradžios datą, kad jis būtų sinchronizuotas.</string>
     <string name="notification_events_rejected_guests_create">svečius galima kviesti tik į jums priklausančius kalendorius. Įvykis liko tik šiame telefone; pašalinkite svečius arba perkelkite jį į vieną iš savo kalendorių, kad jis būtų sinchronizuotas.</string>
     <string name="notification_events_rejected_guests_update">įvykius su svečiais gali keisti tik šio bendrinamo kalendoriaus savininkas, todėl šis pakeitimas nebuvo išsaugotas „Proton“.</string>
+    <string name="notification_events_rejected_guests_date">„Proton“ saugo vieną atsakymą visai serijai, į kurią esate pakviesti, todėl vienos datos pakeitimas lieka tik šiame telefone.</string>
     <string name="notification_events_rejected_delete">ši paskyra negali jo ištrinti „Proton“, todėl per kitą sinchronizavimą jis grįš į šį telefoną.</string>
     <string name="notification_events_rejected_emails">įvykis išsaugotas „Proton“, tačiau jo svečiams nepavyko išsiųsti el. laiško. Pakeiskite įvykį dar kartą, kad bandytumėte iš naujo, arba praneškite jiems patys.</string>
+    <string name="notification_events_rejected_reply">jūsų atsakymas įrašytas „Proton“, bet el. laiško organizatoriui išsiųsti nepavyko. Praneškite jam patys.</string>
     <string name="notification_unsure_email_title">Ar šis el. laiškas buvo išsiųstas?</string>
     <string name="notification_unsure_email_body">Ryšys nutrūko, kol el. laiškas apie „%1$s“ buvo siunčiamas adresu %2$s, ir „Proton“ nebegali pasakyti, ar jis išėjo. Pažiūrėkite „Proton Mail“ išsiųstų laiškų aplanke. Jei laiškas ten yra, nubraukite šį pranešimą. Jei ne, palieskite Siųsti dar kartą.</string>
     <string name="notification_unsure_email_again">Siųsti dar kartą</string>

@@ -117,8 +117,8 @@ class FullResyncWiringTest {
         assertTrue(rows, ask > decide && deletion > ask)
         assertTrue(rows, rows.indexOf("suppressAttendeeEmails = quiet,", deletion) in deletion until rows.indexOf("uploadModifiedRow(", deletion))
         assertTrue(rows, rows.indexOf("noEmails = noEmails,") > rows.indexOf("uploadModifiedRow(", deletion))
-        // Queued cancellations are no part of a re-sync: retried in every run.
-        assertTrue(rows, rows.contains("retryPendingCancellations(account, provider) }") || rows.trim().endsWith("retryPendingCancellations(account, provider)"))
+        // Queued cancellations are no part of a re-sync: retried in every run; and so are answers to organisers (2.2.13).
+        assertTrue(rows, rows.trim().endsWith("retryPendingCancellations(account, provider) sendReplies(account)"))
         assertFalse(rows, rows.contains("if (!suppressAttendeeEmails) retryPendingCancellations"))
         // The start-of-run dirty rows are read before the run's download, only while a Remote to Local record is open, and
         // the settle reads them.

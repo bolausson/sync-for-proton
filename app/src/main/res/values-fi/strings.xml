@@ -67,6 +67,7 @@
     <string name="label_send_email_invites">Lähetä säh\u00ADkö\u00ADpos\u00ADti\u00ADkut\u00ADsut</string>
     <string name="label_send_email_updates">Lähetä säh\u00ADkö\u00ADpos\u00ADti\u00ADpäi\u00ADvi\u00ADtyk\u00ADsiä</string>
     <string name="label_send_email_cancellations">Lähetä säh\u00ADkö\u00ADpos\u00ADti\u00ADpe\u00ADruu\u00ADtuk\u00ADsia</string>
+    <string name="label_send_email_replies">Lähetä vastaukseni järjestäjille</string>
     <string name="label_invite_subject_include_title">Sisällytä tapahtuman nimi kutsun otsikkoon</string>
     <string name="btn_sync_calendar">Synkronoi kalenteri</string>
     <string name="btn_sync_all_now">Synkronoi kaikki nyt</string>
@@ -378,6 +379,7 @@
     <string name="info_send_invites_body">Kun lisäät osallistujia tapahtumaan puhelimessasi, lähetä heille kutsu sähköpostitse. Oletuksena pois päältä: ota käyttöön vain, jos haluat sovelluksen lähettävän sähköpostia osallistujille puolestasi.</string>
     <string name="info_send_updates_body">Lähetä sähköpostia osallistujille, kun muutat heille kutsutun tapahtuman tietoja (aika, paikka jne.). Oletuksena pois päältä.</string>
     <string name="info_send_cancellations_body">Lähetä sähköpostia osallistujille, kun poistat heille kutsutun tapahtuman, jotta myös heidän kalentereistaan se poistuu. Oletuksena pois päältä.</string>
+    <string name="info_send_replies_body">Kun vastaat kutsuun tällä puhelimella tai poistat hyväksymäsi kokouksen, vastauksesi lähetetään järjestäjälle sähköpostitse. Toistuvan kokouksen yksittäisen päivän poistamisesta ei lähetetä sähköpostia, joten ilmoitathan siitä järjestäjälle itse. Järjestäjät, joilla on Proton-tili, näkevät sen ilman sähköpostia. Oletuksena päällä.</string>
     <string name="info_invite_subject_title_body">Kun lähetät kutsusähköposteja, laita tapahtuman otsikko sähköpostin aiheriville, jotta vastaanottajat tunnistavat sen yhdellä silmäyksellä. Oletuksena pois päältä yksityisyyden vuoksi: sähköpostin aiheita ei ole salattu tavallisessa postinkuljetuksessa, joten otsikko olisi näkyvissä reitin varrella oleville sähköpostipalvelimille.</string>
     <string name="info_background_sync_body">Android saattaa keskeyttää taustasynkronoinnin akun säästämiseksi, mikä voi viivästyttää tai pysäyttää automaattisen synkronoinnin. Tämän sovelluksen jättäminen pois akun optimoinnista pitää ajastetut synkronoinnit käynnissä luotettavasti. Käytä painiketta avataksesi sovelluksen järjestelmän akkuasetukset.</string>
     <string name="info_verbose_logging_body">Tallentaa lisädiagnostiikkatietoja (todennustila, avainten avaus, synkronoinnin sisäiset toiminnot) lokiin, hyödyllinen ongelmaa raportoitaessa. Kun tämä on käytössä, lokissa mainitaan myös kalenteriesi ja niihin tapahtumia lisäävien sovellusten nimet. Sovellus korvaa lokin sähköpostiosoitteet lyhyillä koodeilla, mutta loki voi sisältää tilien ja kalenterien nimiä, joten jaa lokeja vain kehittäjän kanssa. Jätä pois päältä normaalissa käytössä.</string>
@@ -603,8 +605,10 @@
     <string name="notification_events_rejected_date">Proton Calendar ottaa vastaan vain tapahtumia, jotka alkavat vuosien 1970 ja 2037 välillä. Tämä tapahtuma pysyy tässä puhelimessa ennallaan; muuta sen alkamispäivää, jotta se synkronoidaan.</string>
     <string name="notification_events_rejected_guests_create">vieraita voi kutsua vain kalentereihin, jotka omistat. Tapahtuma jäi vain tähän puhelimeen; poista vieraat tai siirrä se johonkin omista kalentereistasi, jotta se synkronoidaan.</string>
     <string name="notification_events_rejected_guests_update">vain tämän jaetun kalenterin omistaja voi muuttaa tapahtumia, joissa on vieraita, joten muutosta ei tallennettu Protoniin.</string>
+    <string name="notification_events_rejected_guests_date">Proton säilyttää yhden vastauksen koko sarjalle, johon sinut on kutsuttu, joten yksittäisen päivän muutos jää vain tähän puhelimeen.</string>
     <string name="notification_events_rejected_delete">tämä tili ei voi poistaa sitä Protonista, joten se palaa tähän puhelimeen seuraavassa synkronoinnissa.</string>
     <string name="notification_events_rejected_emails">tapahtuma on tallennettu Protoniin, mutta sähköpostia sen vieraille ei voitu lähettää. Muuta tapahtumaa uudelleen yrittääksesi uudestaan tai kerro heille itse.</string>
+    <string name="notification_events_rejected_reply">vastauksesi on tallennettu Protoniin, mutta sähköpostia järjestäjälle ei voitu lähettää. Ilmoita hänelle itse.</string>
     <string name="notification_unsure_email_title">Lähetettiinkö tämä sähköposti?</string>
     <string name="notification_unsure_email_body">Yhteys katkesi, kun sähköpostia tapahtumasta ”%1$s” lähetettiin osoitteisiin %2$s, eikä Proton enää pysty kertomaan, lähtikö se. Katso Proton Mailin lähetettyjen kansiosta. Jos sähköposti on siellä, pyyhkäise tämä ilmoitus pois. Jos ei, napauta Lähetä uudelleen.</string>
     <string name="notification_unsure_email_again">Lähetä uudelleen</string>

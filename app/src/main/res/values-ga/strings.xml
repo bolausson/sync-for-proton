@@ -65,6 +65,7 @@
     <string name="label_send_email_invites">Seol cuirí ríomhphoist</string>
     <string name="label_send_email_updates">Seol nuashonruithe ríomhphoist</string>
     <string name="label_send_email_cancellations">Seol cealuithe ríomhphoist</string>
+    <string name="label_send_email_replies">Seol mo fhreagraí chuig eagraithe</string>
     <string name="label_invite_subject_include_title">Cuir teideal an imeachta in ábhar an chuiridh</string>
     <string name="btn_sync_calendar">Sioncronaigh féilire</string>
     <string name="btn_sync_all_now">Sioncronaigh gach rud anois</string>
@@ -397,6 +398,7 @@
     <string name="info_send_invites_body">Nuair a chuireann tú freastalaithe le himeacht ar do ghuthán, seol cuireadh chucu trí ríomhphost. Múchta de réir réamhshocraithe: cuir ar siúl é ach amháin más mian leat go seolfadh an aip ríomhphoist chuig rannpháirtithe thar do cheann.</string>
     <string name="info_send_updates_body">Seol ríomhphost chuig freastalaithe nuair a athraíonn tú sonraí (am, suíomh, srl.) imeachta ar tugadh cuireadh dóibh chuige. Múchta de réir réamhshocraithe.</string>
     <string name="info_send_cancellations_body">Seol ríomhphost chuig freastalaithe nuair a scriosann tú imeacht ar tugadh cuireadh dóibh chuige, ionas go mbainfidh a bhféilirí é freisin. Múchta de réir réamhshocraithe.</string>
+    <string name="info_send_replies_body">Nuair a fhreagraíonn tú cuireadh ar an bhfón seo, nó nuair a scriosann tú cruinniú ar ghlac tú leis, seoltar do fhreagra chuig an eagraí le ríomhphost. Ní sheoltar ríomhphost nuair a scriosann tú dáta aonair de chruinniú athfhillteach, mar sin cuir féin an t-eagraí ar an eolas. Feiceann eagraithe a bhfuil cuntas Proton acu é gan ríomhphost. Ar siúl de réir réamhshocraithe.</string>
     <string name="info_invite_subject_title_body">Agus ríomhphoist chuiridh á seoladh, cuir teideal an imeachta i líne ábhair an ríomhphoist ionas go n-aithneoidh faighteoirí láithreach é. Múchta de réir réamhshocraithe ar mhaithe le príobháideacht: níl ábhair ríomhphoist criptithe in iompar caighdeánach poist, mar sin bheadh an teideal le feiceáil ag freastalaithe poist ar feadh an bhealaigh.</string>
     <string name="info_background_sync_body">D\'fhéadfadh Android sioncronú cúlra a chur ar sos chun ceallra a choigilt, rud a d\'fhéadfadh moill a chur ar shioncronú uathoibríoch nó é a stopadh. Coinníonn eisiamh na haipe seo ó optamú ceallra na sioncronuithe sceidealta ag rith go hiontaofa. Úsáid an cnaipe chun socruithe ceallra an chórais don aip a oscailt.</string>
     <string name="info_verbose_logging_body">Gabhann sé sonraí diagnóiseacha breise (staid fhíordheimhnithe, díghlasáil eochracha, gnéithe inmheánacha sioncronaithe) sa log, cabhrach agus tú ag tuairisciú faidhbe. Fad atá sé ar siúl, bíonn ainmneacha do chuid féilirí agus na n-aipeanna a chuireann imeachtaí leo sa log freisin. Cuireann an feidhmchlár cóid ghearra in ionad seoltaí ríomhphoist sa log, ach d\'fhéadfadh ainmneacha cuntas agus féilirí a bheith ann, mar sin ná roinn na logaí ach leis an bhforbróir. Fág múchta le haghaidh gnáthúsáide.</string>
@@ -641,8 +643,10 @@
     <string name="notification_events_rejected_date">ní ghlacann Proton Calendar ach le himeachtaí a thosaíonn idir 1970 agus 2037. Fanann an ceann seo mar atá ar an bhfón seo; athraigh a dháta tosaithe chun é a shioncrónú.</string>
     <string name="notification_events_rejected_guests_create">ní féidir aíonna a thabhairt isteach ach i bhféilirí is leatsa. D\'fhan an t-imeacht ar an bhfón seo amháin; bain na haíonna nó bog é chuig ceann de d\'fhéilirí féin chun é a shioncrónú.</string>
     <string name="notification_events_rejected_guests_update">ní féidir ach le húinéir an fhéilire chomhroinnte seo imeachtaí le haíonna a athrú, mar sin níor sábháladh an t-athrú seo in Proton.</string>
+    <string name="notification_events_rejected_guests_date">Coinníonn Proton freagra amháin don tsraith iomlán ar tugadh cuireadh duit chuici, mar sin fanann athrú ar dháta aonair ar an bhfón seo amháin.</string>
     <string name="notification_events_rejected_delete">ní féidir leis an gcuntas seo é a scriosadh in Proton, mar sin tiocfaidh sé ar ais ar an bhfón seo leis an gcéad sioncrónú eile.</string>
     <string name="notification_events_rejected_emails">tá an imeacht sábháilte in Proton, ach níorbh fhéidir ríomhphost a sheoladh chuig a aíonna. Athraigh an imeacht arís chun triail eile a bhaint as, nó cuir féin in iúl dóibh.</string>
+    <string name="notification_events_rejected_reply">tá do fhreagra sábháilte i Proton, ach níorbh fhéidir an ríomhphost chuig an eagraí a sheoladh. Inis dóibh tú féin, le do thoil.</string>
     <string name="notification_unsure_email_title">Ar seoladh an ríomhphost seo?</string>
     <string name="notification_unsure_email_body">Bhris an ceangal fad a bhí ríomhphost faoi “%1$s” á sheoladh chuig %2$s, agus ní féidir le Proton a rá a thuilleadh ar imigh sé. Féach san fhillteán seolta i Proton Mail. Má tá an ríomhphost ann, ruaig an fógra seo. Mura bhfuil, tapáil Seol arís.</string>
     <string name="notification_unsure_email_again">Seol arís</string>

@@ -116,6 +116,25 @@ internal object UploadTimes {
         return phoneText
     }
 
+    /**
+     * The DTEND line of an event that ends in another zone than it starts in, a flight, say (2.2.13, B-137): Proton's own line where the end is
+     * [untouched] or still the same instant, else the new end in that zone. Written in the start's zone it kept the instant, but Proton and its
+     * guests then saw a landing in New York in Berlin time, after a mere change of title on the phone. Null for every other event: Proton's
+     * lines name one zone, the start's is not the row's [timezone] any more, or the new end cannot be written in its own.
+     */
+    fun endInItsOwnZone(timezone: String, endMillis: Long, cachedDtStartLine: String?, cachedDtEndLine: String?, untouched: Boolean): String? {
+        fun zoned(line: String?) = IcalPropLine.parse(line)?.let { IcalTimeValues.single(it) } as? IcalTimeValue.Zoned
+        val start = zoned(cachedDtStartLine) ?: return null
+        val end = zoned(cachedDtEndLine) ?: return null
+        if (sameZone(start.tzid, end.tzid) || !sameZone(start.tzid, timezone)) return null
+        val zone = try { ZoneId.of(end.tzid) } catch (_: Exception) { return null }
+        if (untouched || LocalTimes.toInstant(end.local, zone.rules).toEpochMilli() == endMillis) return cachedDtEndLine!!.trim()
+        // The later one of an hour that zone's clocks show twice cannot be said there: in the start's zone then.
+        val local = java.time.LocalDateTime.ofInstant(Instant.ofEpochMilli(endMillis), zone)
+        if (LocalTimes.toInstant(local, zone.rules).toEpochMilli() != endMillis) return null
+        return "DTEND;TZID=${end.tzid}:${ICalUtils.formatLocalTimestamp(endMillis, end.tzid)}"
+    }
+
     /** [millis] as local "yyyyMMdd'T'HHmmss" text in [timezone]: with [rules], or the phone's own when null. */
     fun formatLocal(millis: Long, timezone: String, rules: ZoneRules?): String =
         if (rules == null) {

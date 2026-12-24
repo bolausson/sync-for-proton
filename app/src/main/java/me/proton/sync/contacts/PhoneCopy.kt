@@ -127,6 +127,9 @@ internal class PhoneCopy(
         completion = server?.takeIf { !current && !now.isNullOrEmpty() }?.let { LegacyPhoneCopies.completion(now.orEmpty(), it, trimmed) },
     )
 
+    /** A contact's version (RawContacts.VERSION, null where it cannot be read), and its rows as they were at that version or a later one. */
+    class Look(val version: Long?, val rows: List<DataRow>?)
+
     companion object {
         /** A digest of what [rows] hold, in any order; null for none read. */
         fun digestOf(rows: List<DataRow>?): String? = rows?.let { all ->
@@ -136,6 +139,35 @@ internal class PhoneCopy(
 
         /** [digestOf] without the photos, which a download stores after its other rows (ContactsMapper.writePhotos). */
         fun digestWithoutPhotos(rows: List<DataRow>?): String? = digestOf(rows?.filter { it.photoKind == null })
+
+        /**
+         * Whether [now] are the rows [before] with nothing changed but the groups the sync itself put the contact into ([add]) and took
+         * it out of ([remove]): any other difference is the user's edit (2.2.13, B-125).
+         */
+        fun isGroupChange(before: List<DataRow>, now: List<DataRow>, add: Collection<Long>, remove: Collection<Long>): Boolean {
+            fun others(rows: List<DataRow>) = digestOf(rows.filter { it.mimeType != GroupMembership.CONTENT_ITEM_TYPE })
+            fun groups(rows: List<DataRow>) = rows.filter { it.mimeType == GroupMembership.CONTENT_ITEM_TYPE }.mapNotNullTo(HashSet()) { it[GroupMembership.GROUP_ROW_ID]?.toLongOrNull() }
+            return others(now) == others(before) && groups(now) == groups(before) - remove.toSet() + add
+        }
+
+        /**
+         * Clears a contact's edit flag ([clear]) once the sync wrote into it, unless its rows are not what that left ([isLeft]): then
+         * null, and the flag stays for the user's edit. What was read last is returned otherwise. An edit saved between the [look] and
+         * the clearing changes the contact's version, so nothing is cleared, and the look is taken again (2.2.13, B-125: that edit
+         * lost its flag, so it stayed on the phone until the contact's next one). Without a version to go by, and where only that
+         * moves on, three times over, while the rows stay the same (a photo the provider still works on), the flag goes as before.
+         */
+        fun clearUnlessEdited(look: () -> Look, isLeft: (List<DataRow>) -> Boolean, clear: (Long?) -> Boolean): Look? {
+            var left = CLEAR_TRIES
+            while (true) {
+                val looked = look()
+                if (looked.rows != null && !isLeft(looked.rows)) return null
+                val last = looked.version == null || --left == 0
+                if (clear(if (last) null else looked.version) || last) return looked
+            }
+        }
+
+        private const val CLEAR_TRIES = 3
     }
 }
 
@@ -447,11 +479,55 @@ internal class PhoneCopyStore(private val provider: ContentProviderClient, priva
      * (ContactsMapper.writePhotos).
      */
     fun settleDownload(rawContactId: Long, written: String?, photoStored: Boolean): Downloaded {
-        val now = rows(rawContactId)
-        val without = PhoneCopy.digestWithoutPhotos(now)
-        if (written != null && without != null && without != written) return Downloaded(edited = true, copy = null, photoStored)
-        SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true)
-        return Downloaded(edited = false, copy = if (photoStored) PhoneCopy.digestOf(now) else without, photoStored)
+        return settleWrite(rawContactId, photoStored) { now -> written == null || PhoneCopy.digestWithoutPhotos(now) == written }
+    }
+
+    /**
+     * [settleDownload] for raw contact [rawContactId] once the sync changed its groups alone, putting it into [add] and taking it out
+     * of [remove]. [before]: its rows as read ahead of that, which was written only while no edit waited. Told from these and not
+     * from the rows read after it (2.2.13, B-125): an edit saved in the milliseconds in between was taken for the sync's own then.
+     */
+    fun settleGroups(rawContactId: Long, before: List<DataRow>?, add: Collection<Long>, remove: Collection<Long>): Downloaded =
+        settleWrite(rawContactId, photoStored = true) { now -> before == null || PhoneCopy.isGroupChange(before, now, add, remove) }
+
+    /**
+     * The name of raw contact [rawContactId] alone written as a download of [card] under the name mode [mode] writes it
+     * (PhoneFields.nameRewrite, 2.2.13), and its record of where the display name is with it, in one step and only while no edit
+     * waits: throws an OperationApplicationException otherwise, with nothing written. The rest of its rows stays as it is. What is
+     * returned ends it as [settleDownload] ends a download, for once the sync record is written; null where there was nothing to
+     * write. An edit made meanwhile is told by the rows from before, but for one of the name itself, by those read right after.
+     */
+    fun writeName(rawContactId: Long, card: VCard, mode: ContactNameMode, mapping: ContactSyncEntity): (() -> Downloaded)? {
+        val phone = read(rawContactId)
+        val before = phone.rows ?: throw android.os.RemoteException("the rows of raw contact $rawContactId could not be read")
+        val name = PhoneFields.nameRewrite(before, card, mode, phone.record, mapping) ?: return null
+        val dataUri = SyncUtils.asCallerSyncAdapter(Data.CONTENT_URI, account)
+        val ops = arrayListOf(ContactsMapper.stillClean(rawContactId, account))
+        for (row in name.gone) {
+            ops += ContentProviderOperation.newDelete(dataUri)
+                .withSelection("${Data._ID} = ? AND ${Data.RAW_CONTACT_ID} = ?", arrayOf(row.id.toString(), rawContactId.toString())).build()
+        }
+        val inserts = LegacyPhoneCopies.Completion(before, updates = emptyList(), inserts = name.rows, short = true, shown = ShownFields.NONE)
+        val shown = ContentValues().apply { put(RawContacts.SYNC3, name.recordWith(phone.record)) }
+        write(rawContactId, ops, inserts, shown)
+        val after = rows(rawContactId)
+        val untouched = after == null || name.isAllOf(before, after)
+        return { settleWrite(rawContactId, photoStored = true) { now -> untouched && (after == null || PhoneCopy.digestOf(now) == PhoneCopy.digestOf(after)) } }
+    }
+
+    private fun settleWrite(rawContactId: Long, photoStored: Boolean, isLeft: (List<DataRow>) -> Boolean): Downloaded {
+        val left = PhoneCopy.clearUnlessEdited({ PhoneCopy.Look(version(rawContactId), rows(rawContactId)) }, isLeft) { version ->
+            SyncUtils.clearContactDirtyFlag(provider, account, rawContactId, TAG, onlyIfNotDeleted = true, version = version)
+        } ?: return Downloaded(edited = true, copy = null, photoStored)
+        return Downloaded(edited = false, copy = if (photoStored) PhoneCopy.digestOf(left.rows) else PhoneCopy.digestWithoutPhotos(left.rows), photoStored)
+    }
+
+    /** RawContacts.VERSION of raw contact [rawContactId], which every change of it raises; null when it cannot be read. */
+    private fun version(rawContactId: Long): Long? = try {
+        provider.query(ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawContactId), arrayOf(RawContacts.VERSION), null, null, null)
+            ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    } catch (e: Exception) {
+        null
     }
 
     /** The marks of rows as this version's download writes them, showing [shown] of Proton's copy. */

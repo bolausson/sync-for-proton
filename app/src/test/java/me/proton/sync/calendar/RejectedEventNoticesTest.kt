@@ -122,8 +122,9 @@ class RejectedEventNoticesTest {
         // Since 2.2.10 also a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), and an
         // event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest). Since 2.2.11 also the events an
         // older version gave up for their date (nameEventsGivenUpBefore) and guest emails that failed three times, also ones it took a later sync
-        // to tell (settleUnsureEmail).
-        assertEquals(all, 10, count(all, "RejectedEventNotices.addUpload("))
+        // to tell (settleUnsureEmail). Since 2.2.13 one date of an invited series changed on the phone (keepGuestsDate), and
+        // an answer whose email to the organiser failed for good (sendReplies).
+        assertEquals(all, 12, count(all, "RejectedEventNotices.addUpload("))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(title) to reason, once = true)"))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addPass("))

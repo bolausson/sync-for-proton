@@ -44,6 +44,12 @@ import org.json.JSONObject
  */
 internal object SentCreate {
 
+    /**
+     * Whether a copy of an event that Proton refused for its UID gets one of its own (CalendarSyncAdapter.givesCopyItsOwnUid): a one-off event by
+     * its [row] (RRULE, RDATE, ORIGINAL_ID, ORIGINAL_SYNC_ID and _SYNC_ID, all empty), with no changed occurrences ([changedDates], null: not known).
+     */
+    fun takesUidOfItsOwn(row: List<String?>, changedDates: Int?): Boolean = row.all { it.isNullOrBlank() } && changedDates == 0
+
     /** The sync-adapter column of an event's row that holds its [Record] while the answer to its create is missing. */
     const val COLUMN: String = CalendarContract.Events.SYNC_DATA8
 

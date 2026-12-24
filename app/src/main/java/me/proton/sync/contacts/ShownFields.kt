@@ -1,5 +1,7 @@
 package me.proton.sync.contacts
 
+import android.provider.ContactsContract.CommonDataKinds.Nickname
+import android.provider.ContactsContract.CommonDataKinds.Organization
 import ezvcard.VCard
 import ezvcard.property.Photo
 import ezvcard.property.VCardProperty
@@ -104,6 +106,29 @@ internal class ShownFields private constructor(
         val shownIn = PhotoRow(row.id, row.version, digestOf(photo))
         return ShownFields(kinds + (Kind.AVATAR to Shown(1, hidden)), photoRows + (Kind.AVATAR to shownIn), borrowed, sentRows, companySplit)
     }
+
+    /**
+     * This record once the contact has [rows] too, which a start-over took from its old copy (UnsentDetails, 2.2.13, B-125): each of
+     * Proton's job titles, roles, organisations and nicknames it did not show that is in them is one it shows. On record as never
+     * shown, the title of a second job went up beside the one the user made of it, and one deleted on the phone came back.
+     */
+    fun withRows(rows: List<DataRow>): ShownFields {
+        val card = VCard()
+        rows.filter { it.mimeType == Organization.CONTENT_ITEM_TYPE || it.mimeType == Nickname.CONTENT_ITEM_TYPE }
+            .forEach { PhoneFields.addTo(card, it.mimeType, it, current = true) }
+        val held = listed(card).mapValues { it.value.toMutableList() }
+        val now = kinds.mapValues { (kind, shown) ->
+            // Those not shown, in Proton's order after the ones shown: of what the count then takes in, the others stay by their digests.
+            val on = shown.hidden.map { held[kind]?.remove(it) == true }
+            val more = on.lastIndexOf(true) + 1
+            Shown(shown.count + more, shown.hidden.filterIndexed { i, _ -> !on[i] })
+        }
+        return ShownFields(now, photoRows, borrowed, sentRows, companySplit)
+    }
+
+    /** This record once the nickname row holds the display name [name], null for none (PhoneFields.nameRewrite, 2.2.13). */
+    fun withBorrowed(name: String?): ShownFields =
+        ShownFields(kinds, photoRows, name?.let { digestOf(listOf(it)) }.orEmpty(), sentRows, companySplit)
 
     /** Whether the phone never showed [photo] as its contact photo: true too when the record says nothing of photos. */
     fun neverShowed(photo: Photo): Boolean = kinds[Kind.AVATAR]?.let { it.count == 0 && digestOf(photo) in it.hidden } ?: true

@@ -214,6 +214,29 @@ class VanishedRowsTest {
     }
 
     @Test
+    fun `the one-time look for missing groups ends although a contact's row is gone from the phone (B-125)`() {
+        // Under 2.2.11 the record went on naming the row: its groups were missing for good, no write could give them back, and every
+        // sync looked at every contact again.
+        fun missing(record: ContactSyncEntity) = ContactGroupLinks.missingGroups(
+            record.serverLabels, "friends", mapOf("friends" to 81L), emptySet(), memberOf = emptySet(), groupRows = setOf(81L), edited = false, mayDiffer = false
+        )
+        val gone = ben.copy(serverLabels = "friends")
+        assertEquals(setOf(81L), missing(gone)!!.add)
+        // Since 2.2.12 the look for vanished contacts takes the row's id out of such a record first, and the look passes it over.
+        val phone = Phone(1L to ours("Anna Sample"))
+        assertEquals(listOf("Ben Sample"), find(phone, looked, anna, gone)!!.records.map { it.protonContactId })
+        val adapter = source("contacts/ContactsSyncAdapter.kt")
+        val sync = adapter.substringAfter("private suspend fun performContactsSync(").substringBefore("private suspend fun resignLegacyCards(")
+        val steps = listOf("settleLostAnswers(account, parentAccountName, provider, allContacts)", "val existingMappings = contactSyncDao.getAllByAccount(parentAccountName)", "contactsWithGroupDrift(")
+            .map { sync.indexOf(it) }
+        assertTrue("$steps", steps.none { it < 0 } && steps == steps.sorted())
+        assertTrue(adapter.substringAfter("private fun giveBackGroups(").contains("for ((id, mapping) in mappings) { val raw = mapping.androidRawContactId ?: continue"))
+        // Where the storage gives no sure answer (the contacts are in the address book of the account's old name still, say) no record
+        // loses its row, and the look goes on: ended there, those contacts would never get their groups back.
+        assertEquals(null, find(Answers(State(1), { phone.rows }, there = setOf(2L)), looked, anna, gone))
+    }
+
+    @Test
     fun `a wipe before any sync leaves a contact made on the phone since the clearing`() {
         for (path in listOf("SyncedDataRemover.kt", "settings/SyncSettingsActivity.kt", "backup/ImportManager.kt")) {
             assertTrue(path, source(path).contains("me.proton.sync.contacts.VanishedRows.rowsFromProton("))

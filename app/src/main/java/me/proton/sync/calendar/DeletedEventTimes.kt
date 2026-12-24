@@ -30,6 +30,9 @@ internal data class DeletedEventTimes(
     val rruleLine: String,
 ) {
     companion object {
+        /** Whether Proton's copy of a deleted event, last changed at [changeTime], is newer than the one the phone last saw ([lastModified]; 2.2.13, B-126). */
+        fun isNewer(changeTime: Long, lastModified: Long): Boolean = changeTime > 0 && changeTime > lastModified
+
         /**
          * The times the mapping's lines give ([dtStartLine], [dtEndLine], and [rrule] without its name), read with the phone's
          * rules, as the email writes them. Without a DTEND the event is as long as the last sync recorded ([record],

@@ -60,6 +60,7 @@
     <string name="label_send_email_invites">Enviar invitaciones por correo</string>
     <string name="label_send_email_updates">Enviar actualizaciones por correo</string>
     <string name="label_send_email_cancellations">Enviar cancelaciones por correo</string>
+    <string name="label_send_email_replies">Enviar mis respuestas a los organizadores</string>
     <string name="label_invite_subject_include_title">Incluir el título del evento en el asunto de la invitación</string>
     <string name="btn_sync_calendar">Sincronizar calendario</string>
     <string name="btn_sync_all_now">Sincronizar todo ahora</string>
@@ -370,6 +371,7 @@
     <string name="info_send_invites_body">Cuando añade asistentes a un evento en su teléfono, enviarles una invitación por correo electrónico. Desactivado de forma predeterminada: actívelo solo si desea que la aplicación envíe correos a los participantes en su nombre.</string>
     <string name="info_send_updates_body">Enviar un correo a los asistentes cuando cambie los detalles (hora, ubicación, etc.) de un evento al que están invitados. Desactivado de forma predeterminada.</string>
     <string name="info_send_cancellations_body">Enviar un correo a los asistentes cuando elimine un evento al que están invitados, para que sus calendarios también lo eliminen. Desactivado de forma predeterminada.</string>
+    <string name="info_send_replies_body">Cuando responda a una invitación en este teléfono o elimine una reunión que había aceptado, su respuesta se envía por correo al organizador. Si elimina una sola fecha de una reunión periódica, no se envía ningún correo, así que avise usted al organizador. Los organizadores con cuenta de Proton la ven sin correo. Activado de forma predeterminada.</string>
     <string name="info_invite_subject_title_body">Al enviar correos de invitación, poner el título del evento en el asunto del correo para que los destinatarios lo reconozcan de un vistazo. Desactivado de forma predeterminada por privacidad: los asuntos de los correos no se cifran en el transporte de correo estándar, por lo que el título sería visible para los servidores de correo a lo largo de la ruta.</string>
     <string name="info_background_sync_body">Android puede pausar la sincronización en segundo plano para ahorrar batería, lo que puede retrasar o detener la sincronización automática. Excluir esta aplicación de la optimización de batería mantiene las sincronizaciones programadas funcionando de forma fiable. Use el botón para abrir los ajustes de batería del sistema para la aplicación.</string>
     <string name="info_verbose_logging_body">Captura detalles de diagnóstico adicionales (estado de autenticación, desbloqueo de claves, internos de sincronización) en el registro, útil al informar de un problema. Mientras esta opción está activada, el registro también incluye los nombres de sus calendarios y de las aplicaciones que les añaden eventos. La aplicación sustituye en el registro las direcciones de correo por códigos cortos, pero este puede incluir nombres de cuentas y de calendarios, por lo que solo debe compartir los registros con el desarrollador. Déjelo desactivado para el uso normal.</string>
@@ -599,8 +601,10 @@
     <string name="notification_events_rejected_date">Proton Calendar solo admite eventos que empiecen entre 1970 y 2037. Este se queda tal como está en este teléfono; cambie su fecha de inicio para sincronizarlo.</string>
     <string name="notification_events_rejected_guests_create">solo puede invitar a personas en calendarios que le pertenecen. El evento se ha quedado solo en este teléfono; quite a los invitados o muévalo a uno de sus calendarios para sincronizarlo.</string>
     <string name="notification_events_rejected_guests_update">solo el propietario de este calendario compartido puede cambiar eventos con invitados, así que este cambio no se ha guardado en Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton guarda una sola respuesta para toda la serie a la que le han invitado, así que el cambio de una sola fecha se queda solo en este teléfono.</string>
     <string name="notification_events_rejected_delete">esta cuenta no puede eliminarlo en Proton, así que volverá a este teléfono con la próxima sincronización.</string>
     <string name="notification_events_rejected_emails">el evento se ha guardado en Proton, pero no se ha podido enviar un correo a sus invitados. Cambie de nuevo el evento para volver a intentarlo o avíseles usted mismo.</string>
+    <string name="notification_events_rejected_reply">su respuesta está guardada en Proton, pero no se pudo enviar el correo al organizador. Avísele usted mismo.</string>
     <string name="notification_unsure_email_title">¿Se envió este correo?</string>
     <string name="notification_unsure_email_body">La conexión se cortó mientras se enviaba un correo sobre «%1$s» a %2$s, y Proton ya no puede decir si salió. Mire en la carpeta de enviados de Proton Mail. Si el correo está ahí, descarte este mensaje. Si no, toque Enviar de nuevo.</string>
     <string name="notification_unsure_email_again">Enviar de nuevo</string>

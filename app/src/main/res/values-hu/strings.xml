@@ -60,6 +60,7 @@
     <string name="label_send_email_invites">E-mail megh\u00edv\u00f3k k\u00fcld\u00e9se</string>
     <string name="label_send_email_updates">E-mail frissítések küldése</string>
     <string name="label_send_email_cancellations">E-mail lemondások küldése</string>
+    <string name="label_send_email_replies">Válaszaim küldése a szervezőknek</string>
     <string name="label_invite_subject_include_title">Esemény címének belefoglalása a meghívó tárgyába</string>
     <string name="btn_sync_calendar">Napt\u00e1r szinkroniz\u00e1l\u00e1sa</string>
     <string name="btn_sync_all_now">Mindent szinkroniz\u00e1lni most</string>
@@ -359,6 +360,7 @@
     <string name="info_send_invites_body">Amikor résztvevőket adsz egy eseményhez a telefonodon, küldj nekik meghívót e-mailben. Alapértelmezés szerint kikapcsolva: csak akkor kapcsold be, ha azt szeretnéd, hogy az alkalmazás a nevedben küldjön e-mailt a résztvevőknek.</string>
     <string name="info_send_updates_body">E-mailt küld a résztvevőknek, amikor megváltoztatod egy esemény részleteit (idő, hely stb.), amelyre meg vannak hívva. Alapértelmezés szerint kikapcsolva.</string>
     <string name="info_send_cancellations_body">E-mailt küld a résztvevőknek, amikor törölsz egy eseményt, amelyre meg vannak hívva, hogy az ő naptárukból is eltávolítsa azt. Alapértelmezés szerint kikapcsolva.</string>
+    <string name="info_send_replies_body">Ha ezen a telefonon válaszol egy meghívóra, vagy töröl egy elfogadott találkozót, a válaszát e-mailben megkapja a szervező. Egy ismétlődő találkozó egyetlen alkalmának törléséről nem megy e-mail, ezért erről Ön értesítse a szervezőt. A Proton-fiókkal rendelkező szervezők e-mail nélkül is látják. Alapértelmezés szerint bekapcsolva.</string>
     <string name="info_invite_subject_title_body">Meghívó e-mailek küldésekor az esemény címét az e-mail tárgysorába helyezi, hogy a címzettek egy pillantással felismerjék. Adatvédelmi okból alapértelmezés szerint kikapcsolva: az e-mailek tárgysorai a szabványos levéltovábbítás során nincsenek titkosítva, így a cím látható lenne az útvonalon lévő levelezőszerverek számára.</string>
     <string name="info_background_sync_body">Az Android felfüggesztheti a háttér-szinkronizálást az akkumulátor kímélése érdekében, ami késleltetheti vagy leállíthatja az automatikus szinkronizálást. Ha kizárod ezt az alkalmazást az akkumulátor-optimalizálásból, az megbízhatóan futtatja az ütemezett szinkronizálásokat. A gombbal nyisd meg az alkalmazás rendszer-akkumulátorbeállításait.</string>
     <string name="info_verbose_logging_body">További diagnosztikai részleteket rögzít (hitelesítési állapot, kulcsfeloldás, szinkronizálás belső működése) a naplóban, ami hibabejelentéskor hasznos. Amíg be van kapcsolva, a napló a naptárai és az azokba eseményeket felvevő alkalmazások nevét is tartalmazza. Az alkalmazás a naplóban az e-mail-címeket rövid kódokra cseréli, de a napló tartalmazhat fiók- és naptárneveket, ezért a naplókat csak a fejlesztővel ossza meg. Normál használat esetén hagyja kikapcsolva.</string>
@@ -582,8 +584,10 @@
     <string name="notification_events_rejected_date">a Proton Calendar csak olyan eseményeket fogad el, amelyek 1970 és 2037 között kezdődnek. Ez az esemény változatlanul ezen a telefonon marad; a szinkronizáláshoz módosítsa a kezdő dátumát.</string>
     <string name="notification_events_rejected_guests_create">vendégeket csak a saját naptáraiban hívhat meg. Az esemény csak ezen a telefonon maradt meg; távolítsa el a vendégeket, vagy helyezze át az egyik saját naptárába a szinkronizáláshoz.</string>
     <string name="notification_events_rejected_guests_update">vendégeket tartalmazó eseményeket csak ennek a megosztott naptárnak a tulajdonosa módosíthat, ezért ez a módosítás nem lett mentve a Protonba.</string>
+    <string name="notification_events_rejected_guests_date">A Proton egyetlen választ tárol a teljes sorozathoz, amelyre meghívták, ezért egyetlen dátum módosítása csak ezen a telefonon marad meg.</string>
     <string name="notification_events_rejected_delete">ez a fiók nem törölheti a Protonban, ezért a következő szinkronizáláskor visszakerül erre a telefonra.</string>
     <string name="notification_events_rejected_emails">az eseményt a Proton elmentette, de egy e-mailt nem sikerült elküldeni a vendégeinek. Módosítsa újra az eseményt az újrapróbálkozáshoz, vagy értesítse őket saját maga.</string>
+    <string name="notification_events_rejected_reply">a válasza mentve van a Protonban, de a szervezőnek szánt e-mailt nem sikerült elküldeni. Kérjük, értesítse őt személyesen.</string>
     <string name="notification_unsure_email_title">Elment ez az e-mail?</string>
     <string name="notification_unsure_email_body">A kapcsolat megszakadt, miközben egy e-mail a(z) „%1$s“ eseményről a következő címekre ment: %2$s, és a Proton már nem tudja megmondani, hogy elment-e. Nézze meg az elküldött levelek mappáját a Proton Mailben. Ha az e-mail ott van, húzza el ezt az értesítést. Ha nincs, koppintson az Újraküldés gombra.</string>
     <string name="notification_unsure_email_again">Újraküldés</string>

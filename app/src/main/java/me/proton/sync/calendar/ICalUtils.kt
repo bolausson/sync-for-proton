@@ -12,6 +12,30 @@ package me.proton.sync.calendar
 object ICalUtils {
 
     /**
+     * The EXDATE line, with its line end, of the excluded occurrences [dates], sorted; empty for none. In zone [extraTimezone] of the occurrences just
+     * cancelled, else in the event's [timezone]. Dates alone, those of an [allDay] series, say so (VALUE=DATE; 2.2.13, B-137): the standard takes a
+     * value without it for a date and time (RFC 5545, 3.8.5.1), and the parser of Proton web throws on "20261224" there, so that it could not
+     * open the series at all.
+     */
+    internal fun exdateLine(dates: Set<String>, allDay: Boolean, timezone: String, extraTimezone: String?): String {
+        if (dates.isEmpty()) return ""
+        // A calendar app may keep the day of an all-day series as its midnight.
+        val days = if (!allDay) null else dates.map { value -> Regex("([0-9]{8})(T000000Z?)?").matchEntire(value)?.groupValues?.get(1) }.takeIf { null !in it }
+        if (days != null) return days.filterNotNull().distinct().sorted().joinToString(",", prefix = "EXDATE;VALUE=DATE:", postfix = "\r\n")
+        val param = when {
+            !extraTimezone.isNullOrEmpty() && extraTimezone != "UTC" -> ";TZID=$extraTimezone"
+            timezone != "UTC" && !allDay -> ";TZID=$timezone"
+            else -> ""
+        }
+        // A value in UTC takes no zone (RFC 5545, 3.2.19): under one, web compared it as the local time it is not, and showed the date again.
+        if (param.isNotEmpty()) {
+            val zone = param.substringAfter('=')
+            return dates.map { if (it.endsWith("Z")) utcToLocal(it, zone) ?: it else it }.distinct().sorted().joinToString(",", prefix = "EXDATE$param:", postfix = "\r\n")
+        }
+        return dates.sorted().joinToString(",", prefix = "EXDATE$param:", postfix = "\r\n")
+    }
+
+    /**
      * This app's PRODID (RFC 5545 3.7.3) on every iCalendar object it sends: the parts it uploads and the
      * invitation .ics, and on the merged download it keeps on the phone. It names this app, in the owner
      * field too, and its version. Backups use [me.proton.sync.backup.CalendarBackupBuilder.PRODID], the
@@ -128,6 +152,37 @@ object ICalUtils {
      *
      * Returns the input unchanged (including null/empty) when no limit is exceeded.
      */
+    /** The UTC value [value] ("yyyyMMdd'T'HHmmss'Z'") as local text of [zone]; null where either does not read. */
+    private fun utcToLocal(value: String, zone: String): String? = try {
+        val utc = java.time.LocalDateTime.parse(value.dropLast(1), UNTIL_TIME).atOffset(java.time.ZoneOffset.UTC)
+        utc.atZoneSameInstant(java.time.ZoneId.of(zone)).toLocalDateTime().format(UNTIL_TIME)
+    } catch (_: Exception) {
+        null
+    }
+
+    private val UNTIL_TIME = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+
+    /**
+     * [rrule] with its UNTIL in the form its DTSTART asks for (RFC 5545, 3.3.10; 2.2.13, B-137), as Proton web corrects it on import
+     * (getSupportedUntil): a date for an all-day series, where calendar apps write a time in UTC, whose date it is; for a timed one the time in
+     * UTC, a lone date being the end of that day in the event's [timezone]: read as a date, web and others ended the series a day or two early.
+     */
+    fun untilOfItsKind(rrule: String?, allDay: Boolean, timezone: String): String? {
+        val match = Regex("UNTIL=([0-9]{8})(T([0-9]{6})(Z?))?").find(rrule ?: return null) ?: return rrule
+        val (date, timed, time, utc) = match.destructured
+        val until = when {
+            allDay -> date
+            utc == "Z" -> return rrule
+            else -> try {
+                val local = java.time.LocalDateTime.parse(date + "T" + (if (timed.isEmpty()) "235959" else time), UNTIL_TIME)
+                local.atZone(java.time.ZoneId.of(timezone)).withZoneSameInstant(java.time.ZoneOffset.UTC).format(UNTIL_TIME) + "Z"
+            } catch (_: Exception) {
+                return rrule
+            }
+        }
+        return rrule.replace(match.value, "UNTIL=$until")
+    }
+
     /** 2037-12-31T00:00:00Z, the latest UNTIL Proton web accepts (MAXIMUM_DATE_UTC). */
     private const val WEB_MAX_UNTIL_MILLIS = 2_145_830_400_000L
 

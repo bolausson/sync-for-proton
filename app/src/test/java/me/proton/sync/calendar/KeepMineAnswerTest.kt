@@ -88,11 +88,10 @@ class KeepMineAnswerTest {
         // copy, whatever the row's own change was.
         val update = body("private fun planUpdateGuests(")
         assertTrue(update, update.contains(
-            "sharedChanged = CancelledSingleEdits.exdatesTold( parts.newExdates, exdatesToldApart[androidEventId].orEmpty() + datesTold ) || " +
-                "ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) || " +
+            "val seriesChanged = ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) || " +
                 "(EventConflictGuard.isLocalWins(context, account.name, protonEventId) && undoesProtonsChange( " +
                 "serverDtStart, serverDtEnd, serverRrule, currentDtStart, currentDtEnd, currentRrule, " +
-                "cleartextCards(existingEvent?.sharedEvents), parts.exdateStr )),"
+                "cleartextCards(existingEvent?.sharedEvents), parts.exdateStr ))"
         ))
     }
 

@@ -499,4 +499,32 @@ class DeletedSeriesTest {
         val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
         assertTrue(adapter.contains("if (!bringMissingEdits(account, provider, row, mapping, uploadContext, suppressAttendeeEmails, syncResult)) return"))
     }
+
+    /** As Proton web's getResetPartstatActions: the organiser still saw a "Yes" to a changed date of a series its guest had deleted (2.2.13, B-126). */
+    @Test
+    fun `with an invited series deleted the answers to its changed occurrences go back to not answered`() {
+        for (answered in listOf(3, 1)) assertTrue(DeletedSeries.resetsAnswer(cancelled = false, status = answered))
+        for (left in listOf(0, 2, null)) assertFalse("$left", DeletedSeries.resetsAnswer(cancelled = false, status = left))
+        assertFalse(DeletedSeries.resetsAnswer(cancelled = true, status = 3))
+        // Only for a deletion of the user's own that Proton took, and only of an invitation.
+        val adapter = squash(code(File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText()))
+        assertTrue(adapter.contains("if (!keepRow && !suppressAttendeeEmails) resetAnswersLeft(account, provider, androidEventId, mapping)"))
+        val reset = adapter.substringAfter("private fun resetAnswersLeft(").substringBefore("private fun isOrganizersOwnEdit(")
+        assertTrue(reset, reset.contains("if (series.cachedIsOrganizer != 0) return"))
+        assertTrue(reset, reset.contains("if (event.isOrganizer != 0 || !DeletedSeries.resetsAnswer(edit.cancelled, mine.status)) continue"))
+    }
+
+    /** A meeting deleted instead of answering the question about its two versions (2.2.13, B-126): its guests hold Proton's newer one. */
+    @Test
+    fun `the cancellation of a deleted meeting is written from Proton's newer copy, which never brings it back`() {
+        assertTrue(DeletedEventTimes.isNewer(changeTime = 200, lastModified = 100))
+        assertFalse(DeletedEventTimes.isNewer(changeTime = 100, lastModified = 100))
+        assertFalse(DeletedEventTimes.isNewer(changeTime = 0, lastModified = -1))
+        val adapter = squash(code(File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText()))
+        val send = adapter.substringAfter("private suspend fun uploadDeletedRow(").substringBefore("private suspend fun bringNewerCopy(")
+        assertTrue(send, send.indexOf("val mapping = bringNewerCopy(") in 0 until send.indexOf("apiClient.syncCalendarEvents("))
+        val bring = adapter.substringAfter("private suspend fun bringNewerCopy(").substringBefore("private suspend fun bringMissingEdits(")
+        assertTrue(bring, bring.contains("if (mapping.cachedIsOrganizer != 1 || !deletionMayMail(account, provider, mapping, row.androidEventId, quiet)) return mapping"))
+        assertTrue(bring, bring.contains("locallyDirtyIds = readDirtyEventIds(provider, row.androidCalId)?.takeIf { LocalEdits.deletedOnPhone(it, row.androidEventId) } ?: return mapping,"))
+    }
 }

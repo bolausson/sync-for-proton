@@ -82,6 +82,56 @@ internal fun canonicalizeEmailByGuess(email: String): String {
     }
 }
 
+/**
+ * Whether [email] is one of the user's [own] addresses, in whichever spelling Proton takes for it (2.2.13, B-126): dots, hyphens, underscores
+ * and a plus alias before the @ make no other Proton address, and an organiser may write any of them. By the address as written alone the
+ * phone's row of such an invitation passed for another guest's.
+ */
+internal fun isOwnAddress(email: String?, own: Set<String>): Boolean {
+    val written = email?.trim()?.lowercase()?.ifEmpty { null } ?: return false
+    if (written in own) return true
+    val canonical = canonicalizeEmailByGuess(written)
+    return own.any { canonicalizeEmailByGuess(it) == canonical }
+}
+
+/** This account's answer as the phone has it ([ownAnswer]): the ATTENDEE_STATUS, and the address of the row it is on. */
+internal class OwnAnswer(val status: Int, val email: String?)
+
+/**
+ * This account's answer in [rows], an event's attendee rows (address, ATTENDEE_STATUS), of its [own] addresses, [member] its calendar member's.
+ *
+ * An invitation has several rows of ours as a rule: the one from Proton's list, and the one Android or the calendar app makes for the
+ * calendar's owner, which is the one a tap on "No" changes. Of one address the most decisive row counts, as Android's stale "invited" went
+ * over the user's answer. Of several addresses, the row with another answer than both sides last had ([recorded],
+ * PersonalBaseline.recordedAnswer; null: not known): that is the one just given (2.2.13, B-137). By decisiveness alone the invitation's old
+ * "Yes" to a second or otherwise spelled address won over it, and the change was lost. Then the calendar's own ([member]), as nothing changes the
+ * other row, which went up again over the "No" that had been taken; then an address as the account writes it before another spelling of it, then
+ * the most decisive one. Pure.
+ */
+internal fun ownAnswer(rows: List<Pair<String, Int>>, own: Set<String>, member: String?, recorded: Set<Int>?): OwnAnswer {
+    val order = listOf(
+        CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED, CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
+        CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE, CalendarContract.Attendees.ATTENDEE_STATUS_INVITED
+    )
+    fun rank(status: Int) = order.indexOf(status).let { if (it < 0) order.size else it }
+    fun decided(status: Int) = rank(status) < 3
+    val mine = LinkedHashMap<String, Int>()
+    for ((address, status) in rows) {
+        val email = address.lowercase().trim()
+        if (!isOwnAddress(email, own)) continue
+        val before = mine[email]
+        if (before == null || rank(status) < rank(before)) mine[email] = status
+    }
+    if (mine.isEmpty()) return OwnAnswer(CalendarContract.Attendees.ATTENDEE_STATUS_NONE, null)
+    val given = if (recorded == null) emptyMap() else mine.filterValues { decided(it) && it !in recorded }
+    val among = listOf(
+        given.filterKeys { it in own }, given, mine.filter { (email, status) -> email == member && decided(status) },
+        mine.filter { (email, status) -> email in own && decided(status) }, mine
+    ).first { it.isNotEmpty() }
+    val best = among.entries.minWith(compareBy({ minOf(rank(it.value), 3) }, { if (it.key == member) 0 else 1 }))
+    return OwnAnswer(best.value, best.key)
+}
+
 /** Proton's `x-pm-token`: SHA-1 of the event UID followed by the (lower-cased, trimmed) address. */
 internal fun attendeeToken(uid: String, email: String): String =
     MessageDigest.getInstance("SHA-1")
@@ -102,6 +152,19 @@ internal fun attendeeTokenCandidates(email: String, uids: List<String>): List<St
     for (uid in distinctUids) out.add(attendeeToken(uid, exact))
     if (canonical != exact) for (uid in distinctUids) out.add(attendeeToken(uid, canonical))
     return out.toList()
+}
+
+/**
+ * The guests Proton's copy lists that nobody here knows of (2.2.13, B-126): of [onProton], the addresses its own guest part names, those whose
+ * token it lists ([listedTokens], lower case) and who are in none of [known], the phone's guests, the ones recorded at the last sync and
+ * the user's own addresses. They were added in Proton web since. [uids]: the event's, for the tokens.
+ */
+internal fun guestsAddedOnProton(onProton: Collection<String>, listedTokens: Set<String>, known: Set<String>, uids: List<String>): Set<String> {
+    val knownTokens = known.flatMapTo(HashSet()) { attendeeTokenCandidates(it, uids) }
+    return onProton.map { normalizeGuestEmail(it) }.filterTo(LinkedHashSet()) { email ->
+        val tokens = attendeeTokenCandidates(email, uids)
+        email.contains('@') && email !in known && tokens.any { it in listedTokens } && tokens.none { it in knownTokens }
+    }
 }
 
 /** One local Attendees row as the planner sees it. [own] = the user or the organiser. */
@@ -217,7 +280,18 @@ internal fun planInviteRecipients(
     owedUpdates: Set<String> = emptySet(),
     owedCancellations: Set<String> = emptySet(),
     // Guests whose answer Proton holds: they have the event, whatever became of the email (2.2.11, review of B-126).
-    answered: Set<String> = emptySet()
+    answered: Set<String> = emptySet(),
+    /** The update calls off occurrences of the series: told also where only cancellation emails are on (2.2.13, B-137). */
+    datesCancelled: Boolean = false,
+    /**
+     * With that alone, whom the email may go to besides those one reached or who answered: the guests Proton's own client invited
+     * ([knownFromProton]). It is a REQUEST, and one who was never invited, as invitations are off, got the whole series with it.
+     */
+    knowing: Set<String> = emptySet(),
+    /** Such dates still wait for an email that names them: only then are cancellation emails alone a reason to repeat a failed or owed one. */
+    datesOwed: Boolean = false,
+    /** Guests noted as never mailed: on record as reached they only are because Proton lists them ([alreadyReached]) or an update to them failed. */
+    uninvited: Set<String> = emptySet()
 ): InviteRecipients {
     val cur = current - own
     val listed = onServer?.let { it - own }
@@ -242,9 +316,14 @@ internal fun planInviteRecipients(
     val visibleChange = sharedChanged || newGuests.isNotEmpty() || removed.isNotEmpty()
     // A failed email is retried under whichever switch sent it, so under either.
     // But never an invitation as an update, once invitations are off, nor again to one who has answered.
-    val retry = if (sendUpdates || sendInvites) (prevFailed intersect existing) - neverReached - (unreached intersect answered) else emptySet()
-    val owed = if (sendUpdates) owedUpdates intersect existing else emptySet()
-    val updatees = ((if (sendUpdates && visibleChange) existing else emptySet()) + retry + owed) - invitees
+    val retry = if (sendUpdates || sendInvites || sendCancellations && datesOwed) (prevFailed intersect existing) - neverReached - (unreached intersect answered) else emptySet()
+    val owed = if (sendUpdates || sendCancellations && datesOwed) owedUpdates intersect existing else emptySet()
+    val told = when {
+        sendUpdates && visibleChange -> existing
+        sendCancellations && datesCancelled -> existing intersect (prevSent - uninvited + answered + (knowing - neverReached))
+        else -> emptySet()
+    }
+    val updatees = (told + retry + owed) - invitees
     return InviteRecipients(
         invitees = invitees,
         updatees = updatees,
@@ -252,6 +331,22 @@ internal fun planInviteRecipients(
         alreadyReached = reachedByProton
     )
 }
+
+/**
+ * The UID Proton web gives an event it makes (generateProtonCalendarUID: 21 random bytes in URL-safe Base64), with the ending of a series split
+ * by "this and future events", and its older form.
+ */
+private val WEB_UID = Regex("([A-Za-z0-9_-]{28}|[^@]+_R[0-9]{8}(T[0-9]{6})?)@proton\\.me|proton-calendar-[0-9a-f-]{36}(_R[0-9]{8}(T[0-9]{6})?)?")
+
+/** Whether [uid] has the form this app gives an event without one: a UUID at proton.me. */
+internal fun madeByThisApp(uid: String): Boolean = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}@proton\\.me").matches(uid)
+
+/**
+ * The [guests] of an event with [uid] whom Proton's own client invited: all of one made in Proton web but those added on this phone while
+ * invitation emails were off ([uninvited]). Nobody of one made elsewhere: before 2.2.13 nothing recorded that its guests were never mailed. Pure.
+ */
+internal fun knownFromProton(uid: String, guests: Set<String>, uninvited: Set<String>): Set<String> =
+    if (WEB_UID.matches(uid)) guests - uninvited else emptySet()
 
 /**
  * The guest list the download records for an event this account organises but never emailed about
@@ -353,7 +448,9 @@ internal class GuestStatusPlan(
      * An occurrence only the organiser changed for themselves (IsPersonalSingleEdit; 2.2.11, review of B-126): its guests were never
      * told of it, so Proton web mails nobody when it goes with its series. Sent as another one it brought each a cancellation of it.
      */
-    val personalEdit: Boolean = false
+    val personalEdit: Boolean = false,
+    /** More changed than the dates the update calls off, so that its email says so too (2.2.13, B-137). */
+    val alsoChanged: Boolean = false
 ) {
     val removedAttendeeAddresses: List<String>? get() = removedFromProton.takeIf { it.isNotEmpty() }?.sorted()
 
@@ -401,7 +498,8 @@ internal fun planGuestStatuses(
     sharedEventId: String? = null,
     // The tokens of the user's own addresses (see guestsNewToProton): one Proton lists is no guest the phone lacks.
     userTokens: Set<String> = emptySet(),
-    personalEdit: Boolean = false
+    personalEdit: Boolean = false,
+    alsoChanged: Boolean = false
 ): GuestStatusPlan {
     val reset = breaking && recipients.updatees.isNotEmpty()
     val serverStatus = guests.map { g -> serverStatusByToken?.let { m -> g.tokens.firstNotNullOfOrNull { m[it.lowercase()] } } }
@@ -443,7 +541,7 @@ internal fun planGuestStatuses(
         serverTokenCount == nonOwn.size + ownListed
     return GuestStatusPlan(
         guests, statuses, recipients, reset, matchesServer, fromServer, askedAgain,
-        addedToProton, removedFromProton, sharedEventId, personalEdit
+        addedToProton, removedFromProton, sharedEventId, personalEdit, alsoChanged
     )
 }
 
@@ -567,6 +665,23 @@ internal fun polledStatusChanges(
         if (androidStatuses[i] != expected) out.add(i to expected)
     }
     return out
+}
+
+/**
+ * The guest-status check's changes to the user's other rows of an invitation ([own]: the account's addresses): index and new status. Proton lists
+ * the address that was invited; the row Android or a calendar app keeps for the calendar's own address beside it follows once that one's answer
+ * [changes], else an answer given in Proton web went back to the older one there with the next edit on the phone (2.2.13, B-137). Pure.
+ */
+internal fun ownRowsBeside(
+    changes: List<Pair<Int, Int>>, emails: List<String>, androidStatuses: List<Int>, statusByToken: Map<String, Int>, uids: List<String>, own: Set<String>
+): List<Pair<Int, Int>> {
+    val answer = changes.firstOrNull { (index, _) -> isOwnAddress(emails[index], own) }?.second ?: return emptyList()
+    val changed = changes.map { it.first }.toSet()
+    // As the check itself matches them: the dotted address's canonical form may be the invited one, whose row it is not.
+    val guests = buildLocalGuests(emails, androidStatuses, emptySet(), uids)
+    return emails.indices.filter { i ->
+        i !in changed && isOwnAddress(emails[i], own) && androidStatuses[i] != answer && guests[i].tokens.none { it.lowercase() in statusByToken }
+    }.map { it to answer }
 }
 
 /**
@@ -712,12 +827,12 @@ internal fun isSameOrShortenedRecurrence(old: String?, current: String?, dtStart
     val b = recurParts(current)
     if (a == b) return true
     if (a.isEmpty() || b.isEmpty()) return false
-    if (isShortenedByParts(a, b)) return true
+    if (isShortenedByParts(a, b, try { parseWallClockStart(dtStart) } catch (_: Exception) { null })) return true
     return occurrencesSameOrShortened(old!!, current!!, dtStart) ?: false
 }
 
 /** The text comparison's verdict for two different, non-empty rules: the same rule with an earlier end. */
-private fun isShortenedByParts(a: Map<String, String>, b: Map<String, String>): Boolean {
+private fun isShortenedByParts(a: Map<String, String>, b: Map<String, String>, start: WallClockStart?): Boolean {
     val aCore = a - "COUNT" - "UNTIL"
     val bCore = b - "COUNT" - "UNTIL"
     if (aCore != bCore) return false
@@ -728,7 +843,7 @@ private fun isShortenedByParts(a: Map<String, String>, b: Map<String, String>): 
     return when {
         oldCount == null && oldUntil == null -> newCount != null || newUntil != null
         oldCount != null && newCount != null && oldUntil == null && newUntil == null -> newCount <= oldCount
-        oldUntil != null && newUntil != null && oldCount == null && newCount == null -> untilKey(newUntil) <= untilKey(oldUntil)
+        oldUntil != null && newUntil != null && oldCount == null && newCount == null -> untilKey(newUntil, start) <= untilKey(oldUntil, start)
         else -> false
     }
 }
@@ -750,8 +865,16 @@ private fun recurParts(rrule: String?): Map<String, String> {
     return out
 }
 
-/** UNTIL as a sortable string: a date sorts as the end of that day, so a DATE and a DATE-TIME compare. */
-private fun untilKey(until: String): String = if (until.length == 8) "${until}T235959Z" else until
+/**
+ * UNTIL as a sortable string, on the clock of the series' [start] where that is known: the day for an all-day one, and the end of its day for a
+ * lone date. So the form an UNTIL is written in tells nothing (2.2.13: ICalUtils.untilOfItsKind respells old ones), also for a series too long to expand.
+ */
+private fun untilKey(until: String, start: WallClockStart?): String {
+    val asWritten = if (until.length == 8) "${until}T235959Z" else until
+    val match = Regex("([0-9]{8})(T[0-9]{6}Z?)?").matchEntire(until)
+    if (start == null || match == null) return asWritten
+    return try { wallClockUntil(match, start).let { if (start.allDay) it.take(8) else it } } catch (_: Exception) { asWritten }
+}
 
 /** Proton's last date: occurrences after it exist for no Proton client. */
 private const val RECUR_HORIZON_MILLIS = 2_145_916_800_000L   // 2038-01-01T00:00:00Z
@@ -781,6 +904,28 @@ internal fun occurrencesSameOrShortened(old: String, current: String, dtStart: S
     }
 } catch (_: Exception) {
     null
+}
+
+/**
+ * Whether every occurrence of [current] is one of [old] too, with some of the old ones gone: a weekday taken off, every other week for
+ * every week (2.2.13, B-126). Whoever answered for the old ones answered for these. False for the same ones, and where a rule cannot be expanded.
+ */
+internal fun occurrencesAmong(old: String?, current: String?, dtStart: String?): Boolean = try {
+    val start = parseWallClockStart(dtStart)
+    if (start == null || old.isNullOrBlank() || current.isNullOrBlank()) false else {
+        val previous = expandWallClock(old, start).orEmpty()
+        // An old list cut off at the limit is known only up to its last one.
+        val next = expandWallClock(current, start).orEmpty().let { all -> if (previous.size < RECUR_MAX_OCCURRENCES) all else all.filter { it <= previous.last() } }
+        next.isNotEmpty() && next != previous && previous.toHashSet().containsAll(next)
+    }
+} catch (_: Exception) {
+    false
+}
+
+/** Whether series [rule] from [dtStart] on has one occurrence only; by its COUNT where it cannot be expanded. */
+internal fun isSingleOccurrence(rule: String?, dtStart: String?): Boolean {
+    val expanded = try { parseWallClockStart(dtStart)?.let { start -> rule?.let { expandWallClock(it, start) } } } catch (_: Exception) { null }
+    return if (expanded != null) expanded.size <= 1 else recurParts(rule)["COUNT"] == "1"
 }
 
 /** DTSTART on the wall clock: its local time as UTC millis, whether it is a date, and its zone (null: UTC or none). */

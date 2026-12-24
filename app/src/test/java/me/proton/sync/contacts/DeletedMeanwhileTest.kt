@@ -128,7 +128,7 @@ class DeletedMeanwhileTest {
         assertTrue(source("PhoneCopy").contains("fun isDeleted(rawContactId: Long): Boolean = marks(rawContactId)?.deleted == true"))
         // A contact recorded ahead whose rows are gone from the phone still lacks all of Proton's, and comes down again.
         val holds = body(adapter, "private fun phoneHoldsAll(")
-        assertTrue(holds, holds.contains("if (phone.rows == null || upload == null) throw IllegalStateException("))
+        assertTrue(holds, holds.contains("if (phone.rows == null || upload == null) throw android.os.RemoteException("))
         assertFalse(holds, holds.contains("noRows"))
     }
 

@@ -180,7 +180,7 @@ class UploadSettleDecisionsTest {
         assertTrue(answerGoes(PROTON_STATUS_DECLINED, PROTON_STATUS_ACCEPTED))
         // Asked before the request, and settled without one: the row's other changes go their own way (the personal part).
         val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
-        val asked = adapter.indexOf("} else if (!answerGoes(protonStatus, stored?.status, answerIsSynced(mapping, parts, row, allMyEmails))) {")
+        val asked = adapter.indexOf("} else if (!answerGoes(protonStatus, stored?.status, answerIsSynced(known, parts, row, allMyEmails))) {")
         assertTrue(asked in 0 until adapter.indexOf("val statusResp = apiClient.updateAttendeeStatus("))
     }
 
@@ -210,7 +210,8 @@ class UploadSettleDecisionsTest {
         assertFalse(goes(record, listOf(accepted, invited), reminder, PROTON_STATUS_ACCEPTED, PROTON_STATUS_NEEDS_ACTION))
         // The recorded answer goes before a new one does: "No", its answer lost, and back to "Yes" is no old answer.
         val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
-        assertTrue(adapter.contains("record = withoutAnswer(account, mapping) val statusResp = apiClient.updateAttendeeStatus("))
+        val answer = adapter.substringAfter("private suspend fun uploadAttendeeRsvp(")
+        assertTrue(answer.indexOf("record = mapping.copy(personalBaseline = PersonalBaseline.underWay(mapping.personalBaseline))") in 0 until answer.indexOf("apiClient.updateAttendeeStatus("))
         assertTrue(adapter.contains("settleInviteePersonalPart(account, record, parts,"))
         assertTrue(goes(record, listOf(accepted, invited), reminder, PROTON_STATUS_ACCEPTED, null))
     }

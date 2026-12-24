@@ -165,7 +165,9 @@ class OlderRecoveryFaultsTest {
         assertTrue(heal, heal.contains("if (memberOf.any { it !in rows }) unwritten?.add(id)"))
         assertTrue(heal, heal.contains("if (back.whole && ContactGroupRows.changeMemberships(provider, account, raw, back.add.toList(), back.remove.toList(), onlyClean = raw !in edited)) {"))
         // On a phone that marks a contact for a row the sync itself added it would go up as the user's edit (second review).
-        assertTrue(heal, heal.contains("if (raw !in edited) phone.settleDownload(raw, phone.written(raw), photoStored = true)"))
+        assertTrue(heal, heal.contains("if (raw !in edited) phone.settleGroups(raw, before, back.add, back.remove)"))
+        // Told by the rows from before the groups were written: an edit saved right after that is none of the sync's own (B-125).
+        assertTrue(heal, heal.indexOf("val before = if (raw in edited) null else phone.rows(raw)") in 0 until heal.indexOf("ContactGroupRows.changeMemberships("))
         assertTrue(heal, heal.contains("if (memberships == null || rows == null) { unwritten?.addAll(mappings.keys) return }"))
         assertTrue(heal, heal.contains("val mayDiffer = StartOverContacts.holdsEdits("))
         assertTrue(heal, heal.contains("val listed = headers.associate { it.id to labelKey(it.labelIds) }"))

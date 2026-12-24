@@ -15,6 +15,7 @@ import ezvcard.VCard
 import ezvcard.property.DateOrTimeProperty
 import ezvcard.property.RawProperty
 import me.proton.sync.contacts.ContactFieldTypes.RowType
+import me.proton.sync.db.entities.ContactSyncEntity
 
 /**
  * A contact's fields as columns of the phone's data rows, and back (2.2.10, the eighth review of 2.2.10). The one place
@@ -122,6 +123,63 @@ internal object PhoneFields {
         // display-name source. Phonetic components would drag a structured name back in, so they only ride along when
         // there is one.
         return listOf(NewRow(Nickname.CONTENT_ITEM_TYPE, mapOf(Nickname.NAME to borrowed))) + if (phonetic.isEmpty()) emptyList() else listOf(row)
+    }
+
+    /**
+     * What takes the place of a contact's name on the phone: the rows [gone], and [rows] for them. [borrowed]: the display name among
+     * these as a nickname ([borrowedNickname]).
+     */
+    class NameRewrite(val gone: List<DataRow>, val rows: List<NewRow>, val borrowed: String?) {
+        /**
+         * The contact's [record] once this is written: it says which nickname row holds the display name. Also for one 2.2.9 left without a
+         * record: beside a nickname a contact rule kept from Proton nothing else tells the two apart, and the contact's next edit renamed it
+         * on Proton to that nickname.
+         */
+        fun recordWith(record: ShownFields?): String? =
+            if (record == null && borrowed == null) null else (record ?: ShownFields.NONE).withBorrowed(borrowed).text()
+
+        /**
+         * Whether [now] are the rows [before] with nothing changed but this: any other difference is the user's edit. What it wrote
+         * itself is not looked at, as the provider completes a name it stores.
+         */
+        fun isAllOf(before: List<DataRow>, now: List<DataRow>): Boolean {
+            val ids = gone.mapTo(HashSet()) { it.id }
+            fun others(rows: List<DataRow>) = PhoneCopy.digestOf(rows.filterNot { row ->
+                row.id in ids || row.mimeType == StructuredName.CONTENT_ITEM_TYPE ||
+                    borrowed != null && row.mimeType == Nickname.CONTENT_ITEM_TYPE && row[Nickname.NAME] == borrowed
+            })
+            return others(before) == others(now)
+        }
+    }
+
+    /**
+     * The name alone of a contact on the phone written as a download of [card], Proton's copy, writes it under the name mode [mode]
+     * (2.2.13, B-125), for a contact whose copy on Proton did not change: after a change of that mode, or once the name repair took a
+     * first and last name off there. Written anew as a whole it lost what versions up to 2.2.9 never sent of it, a post office box
+     * or a second job. Of its [rows] the name goes, and the nickname row that holds the display name by the contact's [record], or
+     * without one by the name of [mapping], its sync record; never a nickname Proton has or the user typed.
+     *
+     * Null where there is nothing to write: Proton gives no name, or the name on the phone is one the user typed that never went up,
+     * as a contact rule keeps it from Proton (R13-CON-3): Proton has no first and last name, and the one here is not its display
+     * name, whole or as Android splits it. Pure.
+     */
+    fun nameRewrite(rows: List<DataRow>, card: VCard, mode: ContactNameMode, record: ShownFields?, mapping: ContactSyncEntity): NameRewrite? {
+        val new = nameRows(card, mode).ifEmpty { return null }
+        val names = (card.formattedNames.map { it.value } + mapping.serverFn).mapNotNullTo(HashSet()) { it?.trim() }
+        fun holdsName(row: DataRow): Boolean {
+            val text = row.takeIf { it.mimeType == Nickname.CONTENT_ITEM_TYPE }?.text(Nickname.NAME) ?: return false
+            return card.nicknames.none { text in it.values } && (record?.isBorrowed(text) ?: (text.trim() in names))
+        }
+        val named = rows.filter { it.mimeType == StructuredName.CONTENT_ITEM_TYPE }
+        if (mapping.serverHasN == 0) {
+            val typed = named.any { row ->
+                val shown = row.text(StructuredName.DISPLAY_NAME)?.trim()
+                val parts = listOfNotNull(row.text(StructuredName.GIVEN_NAME), row.text(StructuredName.FAMILY_NAME)).joinToString(" ") { it.trim() }
+                shown != null && shown !in names && names.none { ContactsSyncAdapter.isAndroidsOwnDerivation(shown, it, parts) }
+            }
+            if (typed || named.isEmpty() && record?.nameInNickname == true && rows.none(::holdsName)) return null
+        }
+        return NameRewrite(named + rows.filter(::holdsName), new, borrowedNickname(card, mode))
     }
 
     /**

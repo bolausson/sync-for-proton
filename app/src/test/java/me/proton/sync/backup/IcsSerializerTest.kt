@@ -261,4 +261,21 @@ class IcsSerializerTest {
     /** Every TZID= parameter appearing in a serialised file. */
     private fun referencedTzIds(ics: String): Set<String> =
         Regex("TZID=([^:;\r\n]+)").findAll(ics).map { it.groupValues[1] }.toSet()
+
+    /** ical4j folds by UTF-16 units and cut an emoji on a fold in half, each half a "?" in the file (2.2.13, B-137). */
+    @Test
+    fun `long texts with emoji come out of a backup as they are, in lines of 75 octets`() {
+        val tree = String(Character.toChars(0x1F384))
+        for (shift in 0..4) {
+            val text = "x".repeat(shift) + tree.repeat(60) + " Gr\u00fc\u00dfe \u4f60\u597d " + tree
+            val ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//x//x//EN\r\nBEGIN:VEVENT\r\nUID:a@example.test\r\nDTSTAMP:20261224T000000Z\r\n" +
+                "DTSTART:20261224T090000Z\r\nSUMMARY:$text\r\nDESCRIPTION:$text\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+            val out = IcsSerializer.serialize("-//x//x//EN", "Kalender $tree", parse(ics).getComponents<net.fortuna.ical4j.model.component.VEvent>("VEVENT"), emptyMap())
+            assertTrue("$shift", out.split("\r\n").all { it.toByteArray(Charsets.UTF_8).size <= 75 })
+            val unfolded = out.replace("\r\n ", "")
+            assertTrue("$shift", unfolded.contains("SUMMARY:$text\r\n") && unfolded.contains("DESCRIPTION:$text\r\n"))
+            assertTrue(unfolded.contains("X-WR-CALNAME:Kalender $tree\r\n"))
+            assertTrue(out.endsWith("END:VCALENDAR\r\n"))
+        }
+    }
 }

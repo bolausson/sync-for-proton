@@ -60,6 +60,7 @@
     <string name="label_send_email_invites">Saada e-posti kutsed</string>
     <string name="label_send_email_updates">Saada meilivärskendusi</string>
     <string name="label_send_email_cancellations">Saada meilitühistamisi</string>
+    <string name="label_send_email_replies">Saada minu vastused korraldajatele</string>
     <string name="label_invite_subject_include_title">Lisa sündmuse pealkiri kutse teemareale</string>
     <string name="btn_sync_calendar">S\u00fcnkrooni kalender</string>
     <string name="btn_sync_all_now">S\u00fcnkrooni k\u00f5ik kohe</string>
@@ -359,6 +360,7 @@
     <string name="info_send_invites_body">Kui lisate oma telefonis sündmusele osalejaid, saatke neile e-postiga kutse. Vaikimisi väljas: lülitage sisse ainult siis, kui soovite, et rakendus saadaks teie nimel osalejatele e-kirju.</string>
     <string name="info_send_updates_body">Saatke osalejatele e-kiri, kui muudate sündmuse üksikasju (aeg, asukoht jne), millele nad on kutsutud. Vaikimisi väljas.</string>
     <string name="info_send_cancellations_body">Saatke osalejatele e-kiri, kui kustutate sündmuse, millele nad on kutsutud, et ka nende kalendrid selle eemaldaksid. Vaikimisi väljas.</string>
+    <string name="info_send_replies_body">Kui vastate selles telefonis kutsele või kustutate kohtumise, mille olite vastu võtnud, saadetakse teie vastus korraldajale e-kirjaga. Korduva kohtumise ühe kuupäeva kustutamisel e-kirja ei saadeta, seega andke korraldajale ise teada. Protoni kontoga korraldajad näevad seda ka ilma e-kirjata. Vaikimisi sees.</string>
     <string name="info_invite_subject_title_body">Kutse-e-kirjade saatmisel pange sündmuse pealkiri e-kirja teemaritta, et adressaadid selle kohe ära tunneksid. Vaikimisi väljas privaatsuse huvides: e-kirja teemaread ei ole tavalises postiedastuses krüpteeritud, seega oleks pealkiri marsruudil olevatele meiliserveritele nähtav.</string>
     <string name="info_background_sync_body">Android võib aku säästmiseks taustasünkroonimise peatada, mis võib automaatset sünkroonimist edasi lükata või peatada. Selle rakenduse välistamine aku optimeerimisest hoiab ajastatud sünkroonimised usaldusväärselt töötamas. Kasutage nuppu, et avada rakenduse jaoks süsteemi akuseaded.</string>
     <string name="info_verbose_logging_body">Salvestab logisse täiendavaid diagnostikaandmeid (autentimisolek, võtmete avamine, sünkroonimise sisemine toimimine), kasulik probleemist teatamisel. Kui see valik on sisse lülitatud, on logis ka teie kalendrite ja neisse sündmusi lisavate rakenduste nimed. Rakendus asendab logis olevad e-posti aadressid lühikeste koodidega, kuid logi võib sisaldada kontode ja kalendrite nimesid, seega jagage logisid ainult arendajaga. Tavakasutuses jätke välja lülitatuks.</string>
@@ -581,8 +583,10 @@
     <string name="notification_events_rejected_date">Proton Calendar võtab vastu ainult sündmusi, mis algavad aastatel 1970 kuni 2037. See sündmus jääb telefoni muutmata kujul; muutke selle alguskuupäeva, et see sünkroonida.</string>
     <string name="notification_events_rejected_guests_create">külalisi saab kutsuda ainult teile kuuluvates kalendrites. Sündmus jäi ainult sellesse telefoni; eemaldage külalised või teisaldage see mõnda oma kalendrisse, et see sünkroonida.</string>
     <string name="notification_events_rejected_guests_update">külalistega sündmusi saab muuta ainult selle jagatud kalendri omanik, seega seda muudatust Protonisse ei salvestatud.</string>
+    <string name="notification_events_rejected_guests_date">Proton hoiab kogu sarja kohta, kuhu teid kutsuti, üht vastust, seega jääb üksiku kuupäeva muudatus ainult sellesse telefoni.</string>
     <string name="notification_events_rejected_delete">see konto ei saa seda Protonis kustutada, seega tuleb see järgmise sünkroonimisega sellesse telefoni tagasi.</string>
     <string name="notification_events_rejected_emails">sündmus on Protonisse salvestatud, kuid e-kirja selle külalistele ei õnnestunud saata. Muutke sündmust uuesti, et uuesti proovida, või andke neile ise teada.</string>
+    <string name="notification_events_rejected_reply">teie vastus on Protonis salvestatud, kuid e-kirja korraldajale ei õnnestunud saata. Andke talle palun ise teada.</string>
     <string name="notification_unsure_email_title">Kas see e-kiri saadeti?</string>
     <string name="notification_unsure_email_body">Ühendus katkes, kui e-kirja sündmuse „%1$s“ kohta saadeti aadressidele %2$s, ja Proton ei oska enam öelda, kas see läks teele. Vaadake Proton Maili saadetud kirjade kausta. Kui e-kiri on seal, pühkige see teade ära. Kui ei ole, puudutage Saada uuesti.</string>
     <string name="notification_unsure_email_again">Saada uuesti</string>

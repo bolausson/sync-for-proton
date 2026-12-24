@@ -343,7 +343,7 @@ class HoldsAllTest {
         assertTrue(lacks, lacks.contains("activeConflictIds += contactMeta.id row.copy(lastModified = ContactRecordTimes.behind(contactMeta.modifyTime))"))
         assertTrue(look, look.contains("contactSyncDao.upsert(settled)"))
         // Its rows cannot be read: nothing is known, and the next sync looks again.
-        assertTrue(body("private fun phoneHoldsAll(").contains("if (phone.rows == null || upload == null) throw IllegalStateException("))
+        assertTrue(body("private fun phoneHoldsAll(").contains("if (phone.rows == null || upload == null) throw android.os.RemoteException("))
         // The counts, once per run; no name, no value.
         assertTrue(body("private suspend fun applyFetchedContacts(").contains("runNotes?.aheadSummary()?.let { SyncLog.i(TAG, it) }"))
     }

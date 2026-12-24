@@ -151,6 +151,18 @@ internal class FakePhone(var mode: ContactNameMode = ContactNameMode.ANDROID) : 
         modeOwed = false
     }
 
+    /** The name alone written as a download of [proton] has it under the [mode] of now, whose copy did not change (PhoneCopyStore.writeName). */
+    fun takeName(proton: ProtonCopy) {
+        modeOwed = false
+        val name = PhoneFields.nameRewrite(rows, proton.card, mode, record, mapping) ?: return
+        check(rows.removeAll(name.gone) || name.gone.isEmpty())
+        val before = rows.toList() + name.gone
+        name.rows.forEach { row -> rows += DataRow(nextId++, row.mimeType, stored(row.mimeType, row.columns).mapValues { it.value?.toString() }) }
+        check(name.isAllOf(before, rows))
+        record = ShownFields.read(name.recordWith(record))
+        recordNames(proton.card)
+    }
+
     /** What the contact's sync record keeps of the names on [card], Proton's copy, as a download and an upload write it. */
     private fun recordNames(card: VCard, fn: String? = card.formattedName?.value) {
         mapping = mapping.copy(

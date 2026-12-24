@@ -842,4 +842,110 @@ class GuestStatusesTest {
         )
     }
 
+    /** "Keep mine" over a guest list that has grown in Proton web (2.2.13, B-126). */
+    @Test
+    fun `a guest added in Proton web whom Keep mine takes off gets a cancellation`() {
+        val uid = "event-1@example.test"
+        val own = setOf("me@example.test")
+        val phone = setOf("anna@example.test")
+        val listed = listOf("anna@example.test", "bo@example.test", "me@example.test").map { attendeeToken(uid, it) }.toSet()
+        val added = guestsAddedOnProton(listOf("Anna@example.test", "Bo@example.test", "me@example.test", "gone@example.test"), listed, phone + own, listOf(uid))
+        assertEquals(setOf("bo@example.test"), added)
+        // Another spelling of a guest the phone knows is no new one.
+        val proton = attendeeToken(uid, "abcd@proton.me")
+        assertEquals(emptySet<String>(), guestsAddedOnProton(listOf("a.b_c-d+x@proton.me"), setOf(proton), setOf("abcd@proton.me"), listOf(uid)))
+        fun plan(previous: Set<String>, onProton: Set<String>) = planInviteRecipients(
+            previous = previous, current = phone, own = own, prevSent = phone, prevFailed = emptySet(),
+            sendInvites = true, sendUpdates = true, sendCancellations = true, sharedChanged = false, onServer = phone, recordedOnServer = onProton
+        )
+        assertEquals(emptySet<String>(), plan(phone, emptySet()).removed)
+        assertEquals(setOf("bo@example.test"), plan(phone + added, added).removed)
+        assertEquals(emptySet<String>(), plan(phone + added, added).invitees)
+    }
+
+    /** The review of 2.2.13: the answer just given was lost where the invitation went to another address of the user's than the calendar's. */
+    @Test
+    fun `the answer just given counts, on whichever row of ours it is`() {
+        val yes = Attendees.ATTENDEE_STATUS_ACCEPTED; val no = Attendees.ATTENDEE_STATUS_DECLINED
+        val maybe = Attendees.ATTENDEE_STATUS_TENTATIVE; val asked = Attendees.ATTENDEE_STATUS_INVITED
+        val own = setOf("abcd@proton.me", "carol@proton.me")
+        fun answer(vararg rows: Pair<String, Int>, recorded: Set<Int>?) = ownAnswer(rows.toList(), own, "abcd@proton.me", recorded).let { it.email to it.status }
+        // Accepted in web, then "No" or "Maybe" on the phone, which writes the calendar owner's row.
+        for (invited in listOf("a.b_c-d+x@proton.me", "carol@proton.me")) for (new in listOf(no, maybe)) {
+            assertEquals("abcd@proton.me" to new, answer("abcd@proton.me" to new, invited to yes, recorded = setOf(yes)))
+            assertEquals("abcd@proton.me" to new, answer("abcd@proton.me" to new, invited to yes, recorded = setOf(yes, asked)))
+            // A calendar app that changes the invited address's row instead.
+            assertEquals(invited to new, answer("abcd@proton.me" to asked, invited to new, recorded = setOf(yes, asked)))
+        }
+        // Taken by Proton, both on record or none: it stays the answer of every later upload (the emails' review: it went back to "Yes").
+        for (invited in listOf("carol@proton.me", "a.b_c-d+x@proton.me")) for (known in listOf(setOf(yes, no), null)) {
+            assertEquals("abcd@proton.me" to no, answer("abcd@proton.me" to no, invited to yes, recorded = known))
+        }
+        // Nothing given since, or not known: the address as written, then the most decisive answer.
+        assertEquals("abcd@proton.me" to no, answer("abcd@proton.me" to no, "a.b_c-d+x@proton.me" to yes, recorded = setOf(yes, no)))
+        assertEquals("abcd@proton.me" to no, answer("abcd@proton.me" to no, "a.b_c-d+x@proton.me" to yes, recorded = null))
+        assertEquals("a.b_c-d+x@proton.me" to yes, answer("abcd@proton.me" to asked, "a.b_c-d+x@proton.me" to yes, recorded = null))
+        // Two rows of one address (Android's stale one), a stranger's, none of ours.
+        assertEquals("abcd@proton.me" to yes, answer("abcd@proton.me" to asked, "ABCD@proton.me" to yes, "bo@example.test" to no, recorded = setOf(asked)))
+        assertEquals(null to Attendees.ATTENDEE_STATUS_NONE, answer("bo@example.test" to no, recorded = null))
+    }
+
+    /** The form of an UNTIL is no change, also of a series too long to expand (the review of 2.2.13): its guests were asked again. */
+    @Test
+    fun `an UNTIL respelled asks nobody again however long the series is`() {
+        val day = "DTSTART;VALUE=DATE:20200101"
+        assertTrue(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20370101T000000Z", "FREQ=DAILY;UNTIL=20370101", day))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20370101T000000Z", "FREQ=DAILY;UNTIL=20370102", day))
+        // A lone date under a zone west of UTC ends on the next day in UTC.
+        val timed = "DTSTART;TZID=America/New_York:20200101T090000"
+        assertTrue(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20370101", "FREQ=DAILY;UNTIL=20370102T045959Z", timed))
+        assertFalse(isSameOrShortenedRecurrence("FREQ=DAILY;UNTIL=20370101", "FREQ=DAILY;UNTIL=20370103T045959Z", timed))
+    }
+
+    /** The emails' review of 2.2.13: a guest nobody ever invited got the whole series as a REQUEST about one date called off. */
+    @Test
+    fun `with cancellation emails alone, a called-off date goes to guests who know of the event`() {
+        val anna = "anna@example.test"; val bo = "bo@example.test"; val cy = "cy@example.test"
+        fun told(sent: Set<String> = emptySet(), answered: Set<String> = emptySet(), knowing: Set<String> = emptySet(), updates: Boolean = false, failed: Set<String> = emptySet(), dates: Boolean = true, owed: Boolean = false, uninvited: Set<String> = emptySet()) =
+            planInviteRecipients(
+                previous = setOf(anna, bo, cy), current = setOf(anna, bo, cy), own = emptySet(), prevSent = sent, prevFailed = failed,
+                sendInvites = false, sendUpdates = updates, sendCancellations = true, sharedChanged = dates, answered = answered, datesCancelled = dates, knowing = knowing, datesOwed = owed, uninvited = uninvited
+            ).updatees
+        assertEquals(emptySet<String>(), told())
+        assertEquals(setOf(anna, bo, cy), told(sent = setOf(anna), answered = setOf(bo), knowing = setOf(cy)))
+        assertEquals(setOf(anna, bo, cy), told(updates = true))
+        // On record as reached only as Proton lists them, or as an update to them failed: noted as never mailed, unless they answered.
+        assertEquals(setOf(anna), told(sent = setOf(anna, bo, cy), uninvited = setOf(bo, cy)))
+        assertEquals(setOf(anna, bo), told(sent = setOf(anna, bo), answered = setOf(bo), uninvited = setOf(bo)))
+        // One that failed goes again, though no new date is called off.
+        assertEquals(setOf(anna), told(sent = setOf(anna), failed = setOf(anna), dates = false, owed = true))
+        assertEquals("a failed email about something else", emptySet<String>(), told(sent = setOf(anna), failed = setOf(anna), dates = false))
+        assertEquals("their invitation failed for good", emptySet<String>(), told(knowing = setOf(cy), failed = setOf(cy)))
+        val webUid = "Ab3_-6789012345678901234567x"; val splitUid = webUid + "_R20270119T100000"
+        for (web in listOf("proton-calendar-0b0ce0a4-6f0e-4c39-9d2f-0a6f1f5a2b11", "$splitUid@proton.me")) {
+            assertEquals(web, setOf(anna), knownFromProton(web, setOf(anna), emptySet()))
+            assertFalse(madeByThisApp(web))
+        }
+        assertTrue(madeByThisApp("123e4567-e89b-12d3-a456-426614174000@proton.me"))
+        // Proton web's own events, but for guests added on the phone while invitations are off; nobody of an event made elsewhere.
+        assertEquals(setOf(anna), knownFromProton("$webUid@proton.me", setOf(anna, bo), setOf(bo)))
+        assertEquals(emptySet<String>(), knownFromProton("123e4567-e89b-12d3-a456-426614174000@proton.me", setOf(anna), emptySet()))
+        assertEquals(emptySet<String>(), knownFromProton("040000008200E00074C5B7101A82E008", setOf(anna), emptySet()))
+    }
+
+    /** An answer given in web reached the invited address's row alone, and the older one beside it went back up later (the second review). */
+    @Test
+    fun `the status check brings the user's other rows along`() {
+        val uid = "u@example.test"; val yes = Attendees.ATTENDEE_STATUS_ACCEPTED; val no = Attendees.ATTENDEE_STATUS_DECLINED
+        val emails = listOf("abcd@proton.me", "carol@proton.me", "bo@example.test"); val own = setOf("abcd@proton.me", "carol@proton.me")
+        val web = mapOf(attendeeToken(uid, "carol@proton.me") to PROTON_STATUS_DECLINED)
+        fun beside(statuses: List<Int>, tokens: Map<String, Int> = web) = ownRowsBeside(polledStatusChanges(emails, statuses, tokens, listOf(uid)), emails, statuses, tokens, listOf(uid), own)
+        assertEquals(listOf(0 to no), beside(listOf(yes, yes, yes)))
+        // Invited without the dots the address has: its canonical form is the invited one, whose row it is not.
+        val dotted = listOf("a.b_c-d+x@proton.me", "abcd@proton.me"); val one = mapOf(attendeeToken(uid, "abcd@proton.me") to PROTON_STATUS_DECLINED)
+        val changes = polledStatusChanges(dotted, listOf(yes, yes), one, listOf(uid))
+        assertEquals(setOf(0 to no, 1 to no), (changes + ownRowsBeside(changes, dotted, listOf(yes, yes), one, listOf(uid), setOf("a.b_c-d+x@proton.me"))).toSet())
+        assertEquals("nothing new", emptyList<Pair<Int, Int>>(), beside(listOf(yes, no, yes)))
+        assertEquals("both invited: each has its own", emptyList<Pair<Int, Int>>(), beside(listOf(yes, yes, yes), web + (attendeeToken(uid, "abcd@proton.me") to PROTON_STATUS_ACCEPTED)))
+    }
 }

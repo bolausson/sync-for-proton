@@ -16,6 +16,53 @@ import java.io.File
  */
 class PendingPersonalPartTest {
 
+    /** The answer both sides last had tells which of the two is the newer one (2.2.13, B-126). */
+    @Test
+    fun `an answer goes up only where it was given on the phone, and for the times the event has now`() {
+        val yes = CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED
+        val no = CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
+        val open = CalendarContract.Attendees.ATTENDEE_STATUS_INVITED
+        val moved = PendingPersonalPart.Change.TIMES
+        fun keeps(recorded: Int, phone: Int, proton: Int, change: PendingPersonalPart.Change, alone: Boolean) = PersonalBaseline.withAnswer(
+            PersonalBaseline.encode(PersonalBaseline.State("1:15", null), inherits = false), PersonalBaseline.answerText(listOf(recorded))
+        ).let { PendingPersonalPart.keepsAnswer(proton, change, alone, PersonalBaseline.answerGiven(it, PersonalBaseline.answerText(listOf(phone))), PersonalBaseline.recordedAnswer(it)) }
+        // "No" long since on both sides, "Yes" to the new time in Proton Mail; on the phone only a colour was taken off, which looks like an answer alone.
+        assertFalse(keeps(recorded = no, phone = no, proton = yes, change = moved, alone = true))
+        // "No" to the old time given offline, "Yes" to the new one in Proton Mail.
+        assertFalse(keeps(recorded = open, phone = no, proton = yes, change = moved, alone = true))
+        // Changed on the phone, Proton still has the answer of then: the organiser's app did not ask again.
+        assertTrue(keeps(recorded = yes, phone = no, proton = yes, change = moved, alone = false))
+        // Asked again: never an answer to the old time.
+        assertFalse(keeps(recorded = open, phone = yes, proton = open, change = moved, alone = true))
+        // A first "Yes" while the organiser took a day off the series or let it go on longer, a reminder changed in the same go.
+        for (change in listOf(PendingPersonalPart.Change.FEWER, PendingPersonalPart.Change.LONGER)) {
+            assertTrue(keeps(recorded = open, phone = yes, proton = open, change = change, alone = false))
+            assertFalse(keeps(recorded = no, phone = no, proton = yes, change = change, alone = true))
+        }
+    }
+
+    @Test
+    fun `a series with one meeting left that goes on longer has other times, one that loses a weekday has fewer`() {
+        val start = "DTSTART;TZID=Europe/Berlin:20270104T090000"
+        val end = "DTEND;TZID=Europe/Berlin:20270104T100000"
+        fun change(then: String?, now: String?) = PendingPersonalPart.changeOf(start, end, then, start, end, now)
+        assertEquals(PendingPersonalPart.Change.TIMES, change("RRULE:FREQ=WEEKLY;COUNT=1", "RRULE:FREQ=WEEKLY;COUNT=5"))
+        assertEquals(PendingPersonalPart.Change.TIMES, change("RRULE:FREQ=WEEKLY;UNTIL=20270108T080000Z", "RRULE:FREQ=WEEKLY"))
+        assertEquals(PendingPersonalPart.Change.LONGER, change("RRULE:FREQ=WEEKLY;COUNT=2", "RRULE:FREQ=WEEKLY;COUNT=5"))
+        assertEquals(PendingPersonalPart.Change.FEWER, change("RRULE:FREQ=WEEKLY;BYDAY=MO,WE", "RRULE:FREQ=WEEKLY;BYDAY=MO"))
+        assertEquals(PendingPersonalPart.Change.FEWER, change("RRULE:FREQ=WEEKLY", "RRULE:FREQ=WEEKLY;INTERVAL=2"))
+        assertEquals(PendingPersonalPart.Change.TIMES, change("RRULE:FREQ=WEEKLY;BYDAY=MO,WE", "RRULE:FREQ=WEEKLY;BYDAY=MO,TH"))
+        assertEquals(PendingPersonalPart.Change.TIMES, change("RRULE:FREQ=WEEKLY", null))
+        assertEquals(PendingPersonalPart.Change.NONE, change("RRULE:FREQ=WEEKLY", "RRULE:FREQ=WEEKLY;COUNT=5"))
+    }
+
+    @Test
+    fun `an invitation to another spelling of the own address is the user's own`() {
+        val own = setOf("abcd@proton.me", "carol@proton.me", "me@example.test")
+        for (written in listOf("a.b_c-d+x@proton.me", "ABCD@proton.me", "ME@example.test ")) assertTrue(written, PendingPersonalPart.isOwn(written, own))
+        for (other in listOf("carol@pm.me", "m.e@example.test", "alice@proton.me", "", null)) assertFalse("$other", PendingPersonalPart.isOwn(other, own))
+    }
+
     private companion object {
         const val ADAPTER = "src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"
         const val MAPPER = "src/main/java/me/proton/sync/calendar/CalendarMapper.kt"
@@ -154,7 +201,7 @@ class PendingPersonalPartTest {
         assertTrue(ops, ops.contains(
             "val keptOwn = if (keepAnswer) { PendingPersonalPart.ownEmails(userAddressEmails, calendarMemberEmail, account.name) } else emptySet()"
         ))
-        assertTrue(ops, ops.contains("val keepAnswer = preserveDirty && keepsAnswer(selfStatus)"
+        assertTrue(ops, ops.contains("val keepAnswer = (preserveDirty || rowDeleted) && keepsAnswer(selfStatus)"
         ))
         assertTrue(ops, ops.contains(
             "val (selection, selectionArgs) = PendingPersonalPart.othersSelection( CalendarContract.Attendees.EVENT_ID, " +
@@ -181,18 +228,19 @@ class PendingPersonalPartTest {
         // With what became of the row's answer: what the event changed since the last sync, by the lines its mapping keeps (not
         // known is not moved), and whether the pending edit is that answer alone, by the record of reminders and colour.
         assertTrue(write, write.contains(
-            "keepsAnswer = if (preserveLocalDirty && existing != null && effectiveExistingId != null) { " +
-                "val kept = answerKept(provider, effectiveExistingId, existing, event); { protonsAnswer -> kept(protonsAnswer).also { answerReplaced = !it } } } else { _ -> true },"
+            "keepsAnswer = if ((preserveLocalDirty || deletedRow) && existing != null && effectiveExistingId != null) { " +
+                "val kept = answerKept(provider, account, effectiveExistingId, existing, event); { protonsAnswer -> kept(protonsAnswer).also { answerReplaced = !it } } } else { _ -> true },"
         ))
         val since = squash(code(body(adapter, "private fun changeSince(")))
         assertTrue(since, since.contains(
             "return PendingPersonalPart.changeOf( existing.cachedDtStartLine, existing.cachedDtEndLine, existing.cachedRrule, " +
                 "now.dtStartLine, now.dtEndLine, now.rrule )"
         ))
-        val kept = squash(code(body(adapter, "private fun answerKept(")))
+        // Two of the name since 2.2.13: the one that reads the row, and the one it and the upload decide with.
+        val kept = squash(code(adapter.substringAfter("private fun answerKept(").substringBefore("private fun ownAnswerRows(")))
         assertTrue(kept, kept.contains(
-            "val alone = state != null && existing.personalBaseline != null && " +
-                "!PersonalBaseline.remindersEdited(existing.personalBaseline, state) && !PersonalBaseline.colorEdited(existing.personalBaseline, state)"
+            "val alone = state != null && record != null && " +
+                "!PersonalBaseline.remindersEdited(record, state) && !PersonalBaseline.colorEdited(record, state)"
         ))
         // Set where the collision guard finds a personal-only edit, the only way preserveDirty is ever true.
         val apply = squash(code(body(adapter, "private suspend fun applyFetchedEvents(")))

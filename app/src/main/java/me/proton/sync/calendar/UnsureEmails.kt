@@ -51,6 +51,8 @@ internal data class UnsureEmail(
         const val INVITATION = "invitation"
         const val UPDATE = "update"
         const val CANCELLATION = "cancellation"
+        /** An answer to an organiser (InviteReply): it keeps its own record, never a note here. */
+        const val REPLY = "reply"
     }
 }
 

@@ -258,6 +258,7 @@ object BackupSettings {
         "send_calendar_invites_" to BOOLEAN,
         "send_calendar_updates_" to BOOLEAN,
         "send_calendar_cancellations_" to BOOLEAN,
+        "send_calendar_replies_" to BOOLEAN,
         "invite_subject_include_title_" to BOOLEAN,
         "calendar_sync_mode_" to STRING,
         // Day counts and intervals in seconds: numbers, stored as text by the list pickers.

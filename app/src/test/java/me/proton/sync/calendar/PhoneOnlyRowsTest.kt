@@ -31,6 +31,7 @@ class PhoneOnlyRowsTest {
         // Even mapped or with a _SYNC_ID (no such row is written, but the mark decides).
         assertEquals(PhoneOnlyRows.Restore.GUEST_EXCLUSION, PhoneOnlyRows.restoreOf(5, "proton-5", "proton-parent", GuestExclusions.MARK, setOf(5L)))
         // The download's placeholder of the same series and Proton's rows go; the phone's own stay.
+        assertEquals(PhoneOnlyRows.Restore.GUEST_EXCLUSION, PhoneOnlyRows.restoreOf(8, null, "proton-parent", KeptDates.MARK, emptySet()))
         assertEquals(PhoneOnlyRows.Restore.DELETE, PhoneOnlyRows.restoreOf(6, null, "proton-parent", null, emptySet()))
         assertEquals(PhoneOnlyRows.Restore.DELETE, PhoneOnlyRows.restoreOf(7, "proton-7", null, "something else", emptySet()))
         assertEquals(PhoneOnlyRows.Restore.DELETE, PhoneOnlyRows.restoreOf(8, null, null, null, setOf(8L)))

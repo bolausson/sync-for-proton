@@ -163,7 +163,7 @@ class UnsureEmailsTest {
         // The records at once, and Proton's refusal in them too.
         assertTrue(sender.indexOf("UnsureEmailStore.owedNoLonger(prefs, note)") > sender.indexOf("UnsureEmailStore.countAsReached(prefs, note)") && sender.indexOf("UnsureEmailStore.countAsReached(prefs, note)") > noted)
         assertTrue("one run is one try", sender.contains("tries = prefs.getInt(\"invite_retry_count_\${event.eventId}\", 0) + 1"))
-        assertTrue("once", sender.contains("if (kind != UnsureEmail.CANCELLATION) UnsureEmailStore.counted(prefs, accountName, draftId)"))
+        assertTrue("once", sender.contains("if (kind != UnsureEmail.CANCELLATION && !isReply) UnsureEmailStore.counted(prefs, accountName, draftId)"))
         assertTrue(sender.contains("UnsureEmails.notSent(UnsureEmailStore.records(prefs, event.eventId), note), settled = false)"))
         assertTrue("off the queue before the note goes", sender.indexOf("PendingCancellations.purgeReinvited(it, event.uid, note.recurrenceIdLine, guests)") in
             0 until sender.indexOf("val others = all.filter { it.draftId != draftId }"))
@@ -178,7 +178,7 @@ class UnsureEmailsTest {
         assertTrue(asks, asks.contains("manualOnlyApplies = false) if (decision != BackgroundRequest.SEND) return"))
         assertTrue(source("calendar/RangeTrimPass.kt").contains("unsure.any { it.eventId == id } || prefs"))
         assertTrue(adapter.contains("eventId = createdProtonEventId, askedAgain = overridePlan?.askedAgain.orEmpty()"))
-        assertTrue(adapter.contains(").copy(eventId = protonEventId, askedAgain = plan.askedAgain)"))
+        assertTrue(adapter.contains(").copy( eventId = protonEventId, askedAgain = plan.askedAgain,"))
         assertTrue("the count of failures stands", adapter.contains("if (strike == null && UnsureEmailStore.read(prefs, account.name).any { it.eventId == protonEventId }) return false"))
         assertEquals("every sender notes", 5, adapter.split("prefs = prefs )").size)
     }

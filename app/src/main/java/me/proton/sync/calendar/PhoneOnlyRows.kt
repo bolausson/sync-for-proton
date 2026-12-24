@@ -38,11 +38,11 @@ internal object PhoneOnlyRows {
      * GuestExclusions.MARK_COLUMN, as read; [mappedIds] the calendar's mapped rows). A guest's own exclusion
      * (GuestExclusions.MARK) carries its series' ORIGINAL_SYNC_ID, so it looked like Proton's and was deleted, but Proton keeps
      * none of them: the guest's deleted occurrences came back for good. It stays now ([Restore.GUEST_EXCLUSION]), linked
-     * to its series by that id. Any other row from Proton ([isFromProton]) goes ([Restore.DELETE]); the rest is the phone's
+     * to its series by that id. So does a date kept on this phone alone (KeptDates, 2.2.13). Any other row from Proton ([isFromProton]) goes ([Restore.DELETE]); the rest is the phone's
      * own ([Restore.PHONE_ONLY]). Pure.
      */
     fun restoreOf(id: Long, syncId: String?, originalSyncId: String?, mark: String?, mappedIds: Set<Long>): Restore = when {
-        mark == GuestExclusions.MARK -> Restore.GUEST_EXCLUSION
+        mark == GuestExclusions.MARK || KeptDates.isMark(mark) -> Restore.GUEST_EXCLUSION
         isFromProton(id, syncId, originalSyncId, mappedIds) -> Restore.DELETE
         else -> Restore.PHONE_ONLY
     }

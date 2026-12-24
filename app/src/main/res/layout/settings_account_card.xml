@@ -1289,6 +1289,35 @@
                     <View android:layout_width="match_parent" android:layout_height="1dp"
                         android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
 
+                    <!-- Email answers to organizers -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                        android:paddingVertical="@dimen/sfp_row_pad_v">
+
+                        <TextView
+                            style="@style/Widget.SyncForProton.Label"
+                            android:layout_width="0dp"
+                        android:layout_weight="1"
+                            android:layout_height="wrap_content"
+                            android:text="@string/label_send_email_replies"
+                            android:textColor="@color/sfp_text"
+                            android:textSize="@dimen/sfp_text_row_title" />
+
+                        <ImageView android:id="@+id/info_send_replies" style="@style/InfoIcon" />
+
+                        <com.google.android.material.switchmaterial.SwitchMaterial
+                            android:id="@+id/switch_send_replies"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
+
                     <!-- Include event title in invite subject -->
                     <LinearLayout
                         android:layout_width="match_parent"

@@ -74,6 +74,14 @@ internal object DeletedSeries {
     }
 
     /**
+     * Whether the user's answer ([status], Proton's Attendees[].Status) to a changed occurrence that stays, with its invited series deleted on
+     * this phone, goes back to "not answered" (2.2.13, B-126; Proton web's getResetPartstatActions): the organiser still saw a "Yes" to it, given
+     * with the series the user has just deleted. Not a "No", which the deletion says as well, and none for a [cancelled] one, which goes itself.
+     */
+    fun resetsAnswer(cancelled: Boolean, status: Int?): Boolean = !cancelled && status != null && status != PROTON_STATUS_NEEDS_ACTION && status != PROTON_STATUS_DECLINED
+
+
+    /**
      * Of the run's changed and deleted rows ([rows]) the deleted ones that are no exception themselves, each with the live
      * exceptions among the rows that name it, by its row (ORIGINAL_ID) or its Proton id (ORIGINAL_SYNC_ID): edited occurrences
      * with an unsent change whose series is deleted on the phone too. Without those that have none.

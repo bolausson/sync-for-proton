@@ -2015,7 +2015,11 @@ class ContactsSyncAdapter(
             )
 
             // Recorded ahead of Proton (2.2.10): its card settles the record first, by which everything below goes.
-            val mapping = if (existing == null || runNotes?.recordedAhead(contactMeta.id) != true) existing
+            // As does that of one recorded a little later, fetched for its groups, a rule or the name mode (2.2.13), unless its rows
+            // are left alone anyway: a backfill, or an edit of it that waits, now too.
+            val look = existing != null && (runNotes?.recordedAhead(contactMeta.id) == true || runNotes?.recordedLater(contactMeta, existing) == true &&
+                contactMeta.id !in backfillOnly && contactMeta.id !in rejudgeNoWrite && existing.androidRawContactId?.let { rawContactDirty(provider, account, it) } == 0)
+            val mapping = if (existing == null || !look) existing
                 else lookAgain(account, parentAccountName, provider, contactMeta, card, existing, nameMode, filterSession, activeConflictIds)
                     ?: return ContactStep.HELD_FOR_RULES
 
@@ -2026,8 +2030,8 @@ class ContactsSyncAdapter(
             if (held != null) return held
             // Fetched for that alone, and the phone holds all Proton has: its rows stay.
             if (runNotes?.onlyRecordedAhead(contactMeta.id) == true && mapping?.lastModified == contactMeta.modifyTime) return ContactStep.LEFT
-            if (mapping != null && runNotes?.onlyGroupsChanged(contactMeta, mapping) == true) {
-                writeGroupsOnly(account, provider, contactMeta, card.vCard, mapping, memberships, contactLabels, filterSession)?.let { return it }
+            if (mapping != null && runNotes?.copyUnchanged(contactMeta, mapping) == true) {
+                writeGroupsOnly(account, provider, contactMeta, card.vCard, mapping, memberships, contactLabels, nameMode, filterSession)?.let { return it }
             }
             writeFetchedContact(
                 account, parentAccountName, provider, syncResult, contactMeta, card.vCard, mapping,
@@ -3620,7 +3624,7 @@ class ContactsSyncAdapter(
         val phone = PhoneCopyStore(provider, account).read(rawContactId)
         phone.names = namesOf(nameMode, existing)
         val upload = buildVCardFromAndroid(provider, rawContactId, account, phone)
-        if (phone.rows == null || upload == null) throw IllegalStateException("the rows of raw contact $rawContactId could not be read")
+        if (phone.rows == null || upload == null) throw android.os.RemoteException("the rows of raw contact $rawContactId could not be read")
         // As its upload judges it, before what follows puts Proton's fields on it.
         val sent = VCard(upload)
         val holdsAll = ProtonFieldForms.holdsAll(upload, server, trimmed, phone, existing.serverFn, phone.names.nicknameLayout, ContactsMapper::isShowable, PhotoLikeness::samePicture)
@@ -3787,12 +3791,14 @@ class ContactsSyncAdapter(
 
     /**
      * Contact [contactMeta], whose copy on Proton did not change since the phone took it, only its groups or the rules' verdict
-     * (ContactsRunNotes.onlyGroupsChanged): its [memberships] written, and nothing else of its rows (2.2.11, B-125). Written anew as
+     * (ContactsRunNotes.copyUnchanged): its [memberships] written, and nothing else of its rows (2.2.11, B-125). Written anew as
      * a whole, it lost what versions up to 2.2.9 never sent of it: a post office box, a second job, a relation's own label.
+     * Since 2.2.13 so is one the name mode or the name repair owes its name (ContactsRunNotes.owesName): that first ([writeNameOnly]).
      */
     private suspend fun writeGroupsOnly(
         account: Account, provider: ContentProviderClient, contactMeta: ContactMeta, vCard: VCard, existing: ContactSyncEntity,
-        memberships: ContactGroupLinks.Memberships, labels: ContactLabels, filterSession: me.proton.sync.contacts.filter.ContactFilterSession?
+        memberships: ContactGroupLinks.Memberships, labels: ContactLabels, nameMode: ContactNameMode,
+        filterSession: me.proton.sync.contacts.filter.ContactFilterSession?
     ): ContactStep? {
         val rawContactId = existing.androidRawContactId ?: return null
         when (downloadTargetFor(provider, account, rawContactId)) {
@@ -3801,24 +3807,52 @@ class ContactsSyncAdapter(
             NEW_ROW -> return null
             else -> return leaveToItsEdit(provider, account, existing, memberships)
         }
+        val named = if (runNotes?.owesName(contactMeta, existing) != true) existing
+            else writeNameOnly(account, provider, rawContactId, vCard, existing, nameMode) ?: return leaveToItsEdit(provider, account, existing, memberships)
         val (wanted, recorded) = ContactGroupLinks.membershipWrite(memberships, contactMeta.labelIds, newRow = false, recorded = existing.serverLabels)
-        var writtenCopy: String? = null
+        val phone = PhoneCopyStore(provider, account)
+        var settle: (() -> PhoneCopyStore.Downloaded)? = null
         if (wanted != null) {
             val memberOf = ContactGroupRows.groupsOf(provider, account, rawContactId) ?: return ContactStep.RETRY
             val gone = memberOf.filter { it !in wanted && it in labels.groupRowIds.values }
             val new = wanted.filter { it !in memberOf }
             if (gone.isNotEmpty() || new.isNotEmpty()) {
-                // Only while no edit waits, in one step, and what it left read at once: an edit saved since is told from it.
-                if (!ContactGroupRows.changeMemberships(provider, account, rawContactId, new, gone, onlyClean = true)) return ContactStep.RETRY
-                writtenCopy = PhoneCopyStore(provider, account).written(rawContactId)
+                // Only while no edit waits, in one step; an edit saved since is told by the rows from before it.
+                val before = phone.rows(rawContactId)
+                if (!ContactGroupRows.changeMemberships(provider, account, rawContactId, new, gone, onlyClean = true)) {
+                    // Refused for an edit made since the look above: as if that had found it.
+                    return if (downloadTargetFor(provider, account, rawContactId) == rawContactId) ContactStep.RETRY else leaveToItsEdit(provider, account, existing, memberships)
+                }
+                settle = { phone.settleGroups(rawContactId, before, new, gone) }
             }
         }
         val tag = filterSession?.takeIf { it.applies }?.tagFor(
             me.proton.sync.contacts.filter.RuleAction.SYNC, contactMeta.labelIds ?: emptyList(), contactMeta.name, contactMeta.size.toLong()
         )
-        contactSyncDao.upsert(existing.copy(syncTag = tag, serverLabels = recorded).withNamesOf(vCard))
-        if (writtenCopy != null) settleDownload(provider, account, rawContactId, writtenCopy, photoStored = true)
+        contactSyncDao.upsert(named.copy(syncTag = tag, serverLabels = recorded).withNamesOf(vCard))
+        settle?.let { noteDownload(rawContactId, it()) }
         return ContactStep.WRITTEN
+    }
+
+    /**
+     * The name of raw contact [rawContactId] alone written as the name mode [nameMode] has it (PhoneCopyStore.writeName, 2.2.13), and
+     * recorded: the record as it is then, [existing] where there was nothing to write. Null for a contact edited on the phone since
+     * its row was looked at, which keeps that edit; its name stays owed.
+     */
+    private suspend fun writeNameOnly(
+        account: Account, provider: ContentProviderClient, rawContactId: Long, vCard: VCard, existing: ContactSyncEntity, nameMode: ContactNameMode
+    ): ContactSyncEntity? {
+        val settle = try {
+            PhoneCopyStore(provider, account).writeName(rawContactId, vCard, nameMode, existing) ?: return existing
+        } catch (e: android.content.OperationApplicationException) {
+            if (downloadTargetFor(provider, account, rawContactId) == rawContactId) throw e
+            return null
+        }
+        // The phone shows the first of Proton's display names now, as after a download.
+        val named = existing.copy(serverFn = vCard.formattedName?.value).withNamesOf(vCard)
+        contactSyncDao.upsert(named)
+        noteDownload(rawContactId, settle())
+        return named
     }
 
     /**
@@ -4002,7 +4036,11 @@ class ContactsSyncAdapter(
      * from a mark the provider sets later ([settleResyncContacts]).
      */
     private fun settleDownload(provider: ContentProviderClient, account: Account, rawContactId: Long, writtenCopy: String?, photoStored: Boolean) {
-        val left = PhoneCopyStore(provider, account).settleDownload(rawContactId, writtenCopy, photoStored)
+        noteDownload(rawContactId, PhoneCopyStore(provider, account).settleDownload(rawContactId, writtenCopy, photoStored))
+    }
+
+    /** Notes for the run how a download [left] raw contact [rawContactId] ([settleDownload]). */
+    private fun noteDownload(rawContactId: Long, left: PhoneCopyStore.Downloaded) {
         if (left.edited) {
             runNotes?.foundEdited(rawContactId)
             SyncLog.i(TAG, "Raw contact $rawContactId was changed on the phone while its download was finished; that change goes up as an edit")
@@ -5228,10 +5266,12 @@ class ContactsSyncAdapter(
             val back = ContactGroupLinks.missingGroups(
                 mapping.serverLabels, listed[id], labels.groupRowIds, unmade, memberOf, rows, edited = raw in edited, mayDiffer = mayDiffer
             ) ?: continue
+            // What an edit made while this writes is told by (PhoneCopyStore.settleGroups).
+            val before = if (raw in edited) null else phone.rows(raw)
             // All of its groups or none: with some of them back the user could take it out of one again before the rest came.
             if (back.whole && ContactGroupRows.changeMemberships(provider, account, raw, back.add.toList(), back.remove.toList(), onlyClean = raw !in edited)) {
                 // Where the phone marks a contact as edited for a row the sync adapter added (PhoneCopyStore.clearOwnMark) the mark goes.
-                if (raw !in edited) phone.settleDownload(raw, phone.written(raw), photoStored = true)
+                if (raw !in edited) phone.settleGroups(raw, before, back.add, back.remove)
                 given++
                 continue
             }

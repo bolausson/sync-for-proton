@@ -4478,7 +4478,8 @@ class CalendarSyncAdapter(
                 if (read != null && !read.dirty) {
                     val look = PersonalBaseline.firstLook(
                         read.state, protonReminders, inherits, invitation = event.isOrganizer == 0,
-                        defaults = defaultNotificationsFor(calendarSettings, event.fullDay == 1), defaultsKnown = calendarSettings != null
+                        defaults = defaultNotificationsFor(calendarSettings, event.fullDay == 1), defaultsKnown = calendarSettings != null,
+                        withGuests = event.isOrganizer != 0 && !event.effectiveAttendees.isNullOrEmpty()
                     )
                     look.refresh?.let { writePersonalRefresh(provider, account, localId, event.id, it) }
                     record = look.record
@@ -4822,14 +4823,36 @@ class CalendarSyncAdapter(
     /**
      * Whether row [rowId]'s own answer stays over [event], given Proton's (PendingPersonalPart.keepsAnswer): whether the pending
      * edit is that answer alone, by the record of this member's reminders and colour ([existing], PersonalBaseline); without a
-     * record nothing says so. Non-suspend; reads the row only for an event whose times or rule changed.
+     * record nothing says so. Since 2.2.13 whether it was given on the phone at all, where the record has the answer of the last sync.
+     * Non-suspend; reads the row only for an event whose times or rule changed.
      */
-    private fun answerKept(provider: ContentProviderClient, rowId: Long, existing: CalendarEventSyncEntity, event: CalendarEventDetail): (Int?) -> Boolean {
+    private fun answerKept(provider: ContentProviderClient, account: Account, rowId: Long, existing: CalendarEventSyncEntity, event: CalendarEventDetail): (Int?) -> Boolean {
         val change = changeSince(existing, event)
-        val state = if (change == PendingPersonalPart.Change.NONE) null else readPersonalState(provider, rowId)?.state
-        val alone = state != null && existing.personalBaseline != null &&
-            !PersonalBaseline.remindersEdited(existing.personalBaseline, state) && !PersonalBaseline.colorEdited(existing.personalBaseline, state)
-        return { protonsAnswer -> PendingPersonalPart.keepsAnswer(protonsAnswer, change, alone) }
+        if (change == PendingPersonalPart.Change.NONE) return { true }
+        val state = readPersonalState(provider, rowId)?.state
+        val rows = ownAnswerRows(provider, account, rowId)
+        val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+        val known = answerRecord(existing.personalBaseline, rows, own, state)
+        return answerKept(change, existing.copy(personalBaseline = known), state, PersonalBaseline.answerText(rows.map { it.second }))
+    }
+
+    /** [answerKept] for the phone's reminders and colour ([state]) and its own answer ([answer], PersonalBaseline.answerText). */
+    private fun answerKept(change: PendingPersonalPart.Change, existing: CalendarEventSyncEntity, state: PersonalBaseline.State?, answer: String?): (Int?) -> Boolean {
+        val record = existing.personalBaseline
+        val alone = state != null && record != null && !PersonalBaseline.remindersEdited(record, state) && !PersonalBaseline.colorEdited(record, state)
+        val given = PersonalBaseline.answerGiven(record, answer)
+        return { protonsAnswer -> PendingPersonalPart.keepsAnswer(protonsAnswer, change, alone, given, PersonalBaseline.recordedAnswer(record)) }
+    }
+
+    /** The attendee rows of event row [rowId] that are this account's own ([isOwnAddress]): address and ATTENDEE_STATUS. Throws where they cannot be read. */
+    private fun ownAnswerRows(provider: ContentProviderClient, account: Account, rowId: Long): List<Pair<String, Int>> {
+        val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+        return provider.query(
+            CalendarContract.Attendees.CONTENT_URI,
+            arrayOf(CalendarContract.Attendees.ATTENDEE_EMAIL, CalendarContract.Attendees.ATTENDEE_STATUS),
+            "${CalendarContract.Attendees.EVENT_ID} = ?", arrayOf(rowId.toString()), null
+        )?.use { c -> buildList { while (c.moveToNext()) add(c.getString(0).orEmpty().lowercase().trim() to c.getInt(1)) } }
+            .orEmpty().filter { isOwnAddress(it.first, own) }
     }
 
     /** Writes one fetched event to the provider: its row, reminders, attendees, overrides and guest baseline. */
@@ -4925,8 +4948,8 @@ class CalendarSyncAdapter(
             // colour edit still uploads after we apply the server's shared fields. Since 2.2.10
             // the edit itself too: its reminder rows, colour and own answer (PendingPersonalPart).
             preserveDirty = preserveLocalDirty,
-            keepsAnswer = if (preserveLocalDirty && existing != null && effectiveExistingId != null) {
-                val kept = answerKept(provider, effectiveExistingId, existing, event);
+            keepsAnswer = if ((preserveLocalDirty || deletedRow) && existing != null && effectiveExistingId != null) {
+                val kept = answerKept(provider, account, effectiveExistingId, existing, event);
                 { protonsAnswer -> kept(protonsAnswer).also { answerReplaced = !it } }
             } else { _ -> true },
             rowDeleted = deletedRow,
@@ -4961,7 +4984,7 @@ class CalendarSyncAdapter(
             if (effectiveExistingId !in locallyDirtyIds) ops.add(0, CalendarRunNotes.noEditOf(account, effectiveExistingId))
         }
         // Beside an edit that waits only where this write replaces the row's own answer (keepsAnswer): the record is of another one then.
-        val recorded = if (existing != null && (!preserveLocalDirty || answerReplaced)) withoutAnswer(account, existing) else existing
+        val recorded = if (existing != null && (!preserveLocalDirty && !deletedRow || answerReplaced)) withoutAnswer(account, existing) else existing
         val results = applyToRow(provider, ops, effectiveExistingId)
         // A guest's own exclusions that name no occurrence of the series as now written go after it (2.2.10), once their dates
         // have left its EXDATE column: a new row's never held them, an update carried the column without them (rowExpansion,
@@ -7009,7 +7032,8 @@ class CalendarSyncAdapter(
             }
         } ?: return 0
         val uids = listOfNotNull(protonEvent.uid, mapping.cachedUid)
-        val changes = polledStatusChanges(emails, statuses, statusByToken, uids)
+        val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+        val changes = polledStatusChanges(emails, statuses, statusByToken, uids).let { it + ownRowsBeside(it, emails, statuses, statusByToken, uids, own) }
         if (changes.isEmpty()) return 0
         // In one batch that looks at the event first (CalendarRunNotes.noEditOf, 2.2.10, round 11): the events were found
         // without unsent changes before the first of them was read from Proton, and an answer the user gave since was written
@@ -7137,7 +7161,8 @@ class CalendarSyncAdapter(
                             originalId = if (c.isNull(5)) null else c.getLong(5),
                             status = if (c.isNull(4)) -1 else c.getInt(4), dirty = !c.isNull(6) && c.getInt(6) != 0,
                             originalInstance = if (c.isNull(3)) null else c.getLong(3),
-                            marked = c.getString(mark) == GuestExclusions.MARK
+                            marked = c.getString(mark) == GuestExclusions.MARK,
+                            keptAs = c.getString(mark)?.takeIf { KeptDates.isMark(it) }
                         )
                     )
                 }
@@ -7146,6 +7171,10 @@ class CalendarSyncAdapter(
             SyncLog.w(TAG, "Duplicate sweep: query failed for $calLogName (calId=$androidCalId): ${e.message}")
             return
         }
+
+        // (d) dates of invited series kept on this phone whose organiser changed them since; first, so that a placeholder of theirs stays below
+        val outdated = sweepKeptDates(provider, account, androidCalId, rows, eventMappings, calLogName)
+        if (outdated.isNotEmpty()) rows.removeAll { it.id in outdated }
 
         val toDelete = LinkedHashSet<Long>()
 
@@ -7179,6 +7208,53 @@ class CalendarSyncAdapter(
             }
         }
         SyncLog.i(TAG, "Duplicate sweep: removed $removed redundant row(s) from $calLogName")
+    }
+
+    /**
+     * Class (d) of [sweepDuplicateLocalRows] (2.2.13, B-137): the dates of series this account was invited to that this phone kept for itself
+     * ([keepGuestsDate]) and that [KeptDates.pick] finds outdated among [rows]. Such a row has no event on Proton, so no download ever looked at
+     * it again: once the organiser moved that date or the series it was shown twice, and once they deleted it, it stayed. Deleted as the sync
+     * adapter, with its mark in the selection and only while clean. Returns the rows gone. Logs a count. Never throws.
+     */
+    private fun sweepKeptDates(
+        provider: ContentProviderClient, account: Account, androidCalId: Long, rows: List<OrphanPlaceholders.Row>, eventMappings: List<CalendarEventSyncEntity>, calLogName: String
+    ): Set<Long> {
+        if (rows.none { it.keptAs != null }) return emptySet()
+        val lost = rows.filter { it.keptAs != null && seriesLacks(provider, androidCalId, it) }.mapTo(HashSet()) { it.id }
+        val picked = KeptDates.pick(
+            rows, eventMappings.mapTo(HashSet()) { it.protonEventId }, seriesAwaited(account, eventMappings, rows),
+            eventMappings.mapNotNullTo(HashSet()) { it.androidEventId }, lost
+        )
+        val gone = picked.filterTo(HashSet()) { id ->
+            try {
+                KeptDates.delete(provider, account, id)
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "Duplicate sweep: failed to delete kept date $id: ${e.message}")
+                false
+            }
+        }
+        if (picked.isNotEmpty()) SyncLog.i(TAG, "Removed ${gone.size} of ${picked.size} date(s) kept on this phone alone that the organiser changed since in $calLogName")
+        return gone
+    }
+
+    /** Whether the series of kept date [row], as its own row in calendar [androidCalId] is now, has no occurrence there any more ([staleGuestExclusions]'s rule); not known: no. Non-suspend. */
+    private fun seriesLacks(provider: ContentProviderClient, androidCalId: Long, row: OrphanPlaceholders.Row): Boolean = try {
+        val instance = row.originalInstance
+        if (instance == null) false else provider.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(
+                CalendarContract.Events.DTSTART, CalendarContract.Events.EVENT_TIMEZONE, CalendarContract.Events.ALL_DAY,
+                CalendarContract.Events.RRULE, CalendarContract.Events.RDATE
+            ),
+            // In this calendar: another account that shares it has a row of its own, which may be an older copy.
+            "${CalendarContract.Events._SYNC_ID} = ? AND ${CalendarContract.Events.DELETED} = 0 AND ${CalendarContract.Events.CALENDAR_ID} = ?",
+            arrayOf(row.originalSyncId.orEmpty(), androidCalId.toString()), null
+        )?.use { c ->
+            c.moveToFirst() && !c.isNull(0) &&
+                SeriesInstants.occurs(instance, c.getLong(0), c.getString(1), !c.isNull(2) && c.getInt(2) == 1, c.getString(3), c.getString(4)) == false
+        } == true
+    } catch (e: Exception) {
+        false
     }
 
     /**
@@ -8303,6 +8379,8 @@ class CalendarSyncAdapter(
         // same run is already off the queue; ones queued just now wait for the next sync (their turn is later).
         // In every run since 2.2.10 (B-092): they are no part of a full re-sync, and the retry checks each guest list again.
         retryPendingCancellations(account, provider)
+        // The answers to organisers outside Proton: those given now, whose uploads are done, and earlier ones that did not get through.
+        sendReplies(account)
     }
 
     /**
@@ -8897,7 +8975,8 @@ class CalendarSyncAdapter(
                 return
             }
             // Its IsOrganizer read from Proton where its mapping records none and that decides (2.2.10): not read, it waits.
-            val mapping = deletedRowMapping(account, provider, stored, row, suppressAttendeeEmails, syncResult) ?: return
+            val read = deletedRowMapping(account, provider, stored, row, suppressAttendeeEmails, syncResult) ?: return
+            val mapping = bringNewerCopy(account, provider, row, read, uploadContext, suppressAttendeeEmails, syncResult)
             // A single edit of a series this account was invited to goes as Proton web deletes it (GuestExclusions, 2.2.10);
             // a single edit by its row (isSingleEdit, review finding F3 of round 7).
             if (GuestExclusions.isGuestSingleEdit(mapping.cachedIsOrganizer, isSingleEdit(row, mapping)) &&
@@ -8905,6 +8984,7 @@ class CalendarSyncAdapter(
             ) return
             // The changed occurrences of a series that lie outside the phone's date range, to go with it below.
             if (!bringMissingEdits(account, provider, row, mapping, uploadContext, suppressAttendeeEmails, syncResult)) return
+            if (!declineBeforeDeletion(account, provider, row, mapping, uploadContext, suppressAttendeeEmails, syncResult)) return
             // Asked at every try of the deletion: an edited occurrence only its organiser had goes quietly once its series is gone too.
             val quiet = suppressAttendeeEmails || isOrganizersOwnEdit(account, provider, row, mapping) || isPastEditOfGoneSeries(provider, row, mapping)
             val deleteCalInfo = uploadContext.calInfo
@@ -8937,6 +9017,80 @@ class CalendarSyncAdapter(
         } else {
             dropUnsyncedTombstone(account, provider, row.androidEventId, tombstoneCount)
         }
+    }
+
+    /**
+     * The mapping of deleted row [row] ([mapping]) once Proton's newer copy of its event is in the row, where Proton has one the phone has not
+     * seen (2.2.13, B-126): the guests' cancellation is written from it ([mailDeletionCancellations]). The run's download puts it there
+     * (APPLY_TO_DELETED), but not where it skipped the calendar as unchanged, as after a question about two versions the user answered by
+     * deleting the meeting; where the event lies outside a custom range by now; or where its read failed. The guests then got a cancellation
+     * for the old time, older than the invitation they hold, and one added in Proton web none at all. Only for a deletion that may mail guests
+     * ([deletionMayMail]). A copy that cannot be read leaves the deletion as it was. For a changed date of a series too, since the
+     * review of 2.2.13; one only cancelled on the phone (not [deleted]) takes the times alone. Its own suspend function (the ART limits).
+     */
+    private suspend fun bringNewerCopy(
+        account: Account,
+        provider: ContentProviderClient,
+        row: DirtyRow,
+        mapping: CalendarEventSyncEntity,
+        uploadContext: CalendarUploadContext,
+        quiet: Boolean,
+        syncResult: SyncResult,
+        deleted: Boolean = true
+    ): CalendarEventSyncEntity {
+        if (mapping.cachedIsOrganizer != 1 || !deletionMayMail(account, provider, mapping, row.androidEventId, quiet)) return mapping
+        try {
+            val event = apiClient.getCalendarEvent(account.name, mapping.protonCalendarId, mapping.protonEventId).body()?.event ?: return mapping
+            if (!DeletedEventTimes.isNewer(event.changeTime, mapping.lastModified)) return mapping
+            SyncLog.i(TAG, "Event ${mapping.protonEventId} (row ${row.androidEventId}) is deleted, and Proton has a newer copy of it than the phone: read first, for the guests' cancellation")
+            // A date cancelled on the phone has a live row, which Proton's copy would bring back: its times alone, for the cancellation.
+            if (!deleted) return withTimesOf(account, provider, row.androidEventId, mapping, event)
+            val userAddressEmails = keyManager.getAddressEmails(account.name)
+            applyFetchedEvents(
+                account, provider, uploadContext.calInfo, row.androidCalId,
+                fetchCalendarKeys(account.name, mapping.protonCalendarId), fetchCalendarPassphrases(account.name, mapping.protonCalendarId),
+                syncResult, false, me.proton.sync.LogNames.calendar(uploadContext.displayName, mapping.protonCalendarId), listOf(event), mapOf(event.id to mapping),
+                EventApplyContext(
+                    userAddressEmails = userAddressEmails,
+                    calendarMemberEmail = memberForUser(uploadContext.calInfo.members, userAddressEmails)?.email,
+                    masterIdByUid = emptyMap(),
+                    settingsRead = uploadContext.settingsRead.takeIf { it.known } ?: CalendarSettingsRead(CalendarSettingsData()),
+                    // Only as a read that knows the row as deleted: without that Proton's copy would bring the event back.
+                    locallyDirtyIds = readDirtyEventIds(provider, row.androidCalId)?.takeIf { LocalEdits.deletedOnPhone(it, row.androidEventId) } ?: return mapping,
+                    eventIdsWithReminders = null,
+                    strikes = EventDownloadStrikes(PreferenceManager.getDefaultSharedPreferences(context), account.name, mapping.protonCalendarId)
+                )
+            )
+            return calendarEventSyncDao.getByProtonId(account.name, mapping.protonEventId) ?: mapping
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Event ${mapping.protonEventId} (row ${row.androidEventId}): Proton's copy could not be read before its deletion (${e.javaClass.simpleName})")
+            return mapping
+        }
+    }
+
+    /**
+     * [mapping] with the times and the SEQUENCE of [event], Proton's newer copy of a date that is only cancelled on the phone (row [rowId]), for its
+     * guests' cancellation; stored, as the event is gone at the next sync where this deletion's answer gets lost. A guest added to it in Proton
+     * web joins the recorded ones, who are told. Non-suspend.
+     */
+    private fun withTimesOf(account: Account, provider: ContentProviderClient, rowId: Long, mapping: CalendarEventSyncEntity, event: CalendarEventDetail): CalendarEventSyncEntity {
+        val now = extractEventCacheFields(event)
+        if (now.dtStartLine == null) return mapping
+        val newer = mapping.copy(
+            cachedDtStartLine = now.dtStartLine, cachedDtEndLine = now.dtEndLine, cachedRrule = now.rrule, cachedTimes = null,
+            sequence = maxOf(mapping.sequence, now.sequence ?: 0)
+        )
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val key = SyncPreferences.eventAttendeesKey(mapping.protonEventId)
+        val known = prefs.getStringSet(key, null) ?: readAttendees(provider, rowId).map { normalizeGuestEmail(it.email) }.toSet()
+        val listed = serverAttendeesOf(account, mapping.protonCalendarId, event)?.statusByToken?.keys.orEmpty()
+        val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+        val added = guestsAddedInWeb(account, mapping.protonCalendarId, event, listed, known + own, listOfNotNull(event.uid, mapping.cachedUid))
+        if (added.isNotEmpty()) prefs.edit().putStringSet(key, known + added).commit()
+        // The recorded ones count then, not the row's, which lacks them (deletedEventGuests); at the next sync too, should this deletion fail.
+        return (if (added.isEmpty()) newer else newer.copy(guestFingerprint = null)).also { runBlocking { calendarEventSyncDao.upsert(it) } }
     }
 
     /**
@@ -9181,6 +9335,35 @@ class CalendarSyncAdapter(
         editsDeletedWith[seriesRow] = edits
         edits.mapTo(rowsDeletedWithSeries) { it.androidEventId }
         SyncLog.i(TAG, "Series ${series.protonEventId} (row $seriesRow) is deleted: its ${edits.size} edited occurrence(s) go with it (rows ${edits.joinToString(",") { it.androidEventId.toString() }})")
+    }
+
+    /**
+     * The user deleted invited series [series] (row [seriesRow]) on this phone, and Proton took it: the answer to each of its changed occurrences,
+     * which stay, goes back to "not answered", as in Proton web (DeletedSeries.resetsAnswer, 2.2.13, B-126). Once, and only here: one that does
+     * not get through stays as it is, since nothing would tell the next sync that the user meant it. The phone's row takes the answer over with the
+     * next look at the guests' answers. Only the user's own address, so never another member's of a shared calendar. Non-suspend, never throws.
+     */
+    private fun resetAnswersLeft(account: Account, provider: ContentProviderClient, seriesRow: Long, series: CalendarEventSyncEntity) {
+        if (series.cachedIsOrganizer != 0) return
+        try {
+            val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+            for (edit in DeletedSeries.liveEdits(provider, seriesRow, series.protonEventId)) {
+                if (edit.cancelled) continue
+                val mapping = runBlocking { calendarEventSyncDao.getByAndroidId(account.name, edit.row.androidEventId) }
+                    ?.takeIf { it.protonCalendarId == series.protonCalendarId } ?: continue
+                val event = runBlocking { apiClient.getCalendarEvent(account.name, mapping.protonCalendarId, mapping.protonEventId) }.body()?.event ?: continue
+                val guests = allAttendeesOf(account, mapping.protonCalendarId, event)?.first.orEmpty()
+                val mine = ownAttendeeId(guests, event.uid, own)?.let { id -> guests.firstOrNull { it.id == id } } ?: continue
+                if (event.isOrganizer != 0 || !DeletedSeries.resetsAnswer(edit.cancelled, mine.status)) continue
+                val body = com.google.gson.Gson().toJson(mapOf("Status" to PROTON_STATUS_NEEDS_ACTION, "UpdateTime" to answerTime(null, System.currentTimeMillis() / 1000, mine.updateTime)))
+                    .toRequestBody("application/json; charset=utf-8".toMediaType())
+                val response = runBlocking { apiClient.updateAttendeeStatus(account.name, mapping.protonCalendarId, mapping.protonEventId, mine.id, body) }
+                SyncLog.i(TAG, "Series ${series.protonEventId} is deleted: the answer to its changed occurrence ${mapping.protonEventId}, which stays, " +
+                    if (response.isSuccessful) "is taken back" else "was not taken back (HTTP ${response.code()}${response.protonErrorSuffix()})")
+            }
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Series ${series.protonEventId} is deleted: the answers to its changed occurrences were not all taken back (${e.javaClass.simpleName})")
+        }
     }
 
     /**
@@ -9980,7 +10163,7 @@ class CalendarSyncAdapter(
         quiet: Boolean,
         syncResult: SyncResult
     ): Boolean {
-        val mapping = edit.mapping
+        val mapping = bringNewerCopy(account, provider, edit.row, edit.mapping, edit.context, quiet, syncResult, deleted = edit.tombstone)
         logSingleEditDeletion(edit, quiet)
         noteDeletionSent(account, mapping, quiet)
         val response = try {
@@ -10380,6 +10563,7 @@ class CalendarSyncAdapter(
                             if (verdict == DeleteOpVerdict.DELETED) "" else ": gone by this phone's own deletion, whose answer did not arrive")
                         // A deleted series' edited occurrences go with it: marked before anything of its own is settled.
                         if (!keepRow) markEditsDeleted(account, provider, androidEventId, mapping, suppressAttendeeEmails)
+                        if (!keepRow && !suppressAttendeeEmails) resetAnswersLeft(account, provider, androidEventId, mapping)
                         // The record first: whatever becomes of this run, nobody is mailed the cancellation twice.
                         if (!suppressAttendeeEmails) {
                             calendarEventSyncDao.setUpdateSent(account.name, mapping.protonEventId, SentUpdate.TOLD)
@@ -10809,6 +10993,8 @@ class CalendarSyncAdapter(
             .remove("invite_retry_count_$protonEventId")
             .remove("invite_personal_edit_$protonEventId")
             .remove("invite_exdates_told_$protonEventId")
+            .remove("invite_uninvited_$protonEventId")
+            .remove("invite_dates_owed_$protonEventId")
             .remove("invite_series_guests_$protonEventId")
             .remove(DeletedSeries.LIST_FAILURES + protonEventId)
             .apply()
@@ -12470,9 +12656,9 @@ class CalendarSyncAdapter(
         // calendar apps can carry e.g. an Outlook-style "forever" UNTIL=45000831 into
         // CalendarContract; unclamped, that upload is rejected server-side on every sync.
         val rawRrule = cursor.getString(8)
-        val rrule = ICalUtils.clampRrule(rawRrule, cursor.getLong(3))
+        val rrule = ICalUtils.untilOfItsKind(ICalUtils.clampRrule(rawRrule, cursor.getLong(3)), allDay == 1, timezone)
         if (rrule != rawRrule) {
-            SyncLog.w(TAG, "Event $androidEventId RRULE exceeds Proton limits - clamped '$rawRrule' → '$rrule'")
+            SyncLog.i(TAG, "Event $androidEventId RRULE is not as Proton takes it (its limits, or the form of its end) - sent as another one: '$rawRrule' → '$rrule'")
         }
         val exdate = cursor.getString(9)
         var durationStr = cursor.getString(10)
@@ -12785,16 +12971,8 @@ class CalendarSyncAdapter(
         val allExdates = mutableSetOf<String>() // Set for dedup
         if (!row.exdate.isNullOrEmpty()) allExdates.addAll(row.exdate.split(",").map { it.trim() })
         if (!extraExdates.isNullOrEmpty()) allExdates.addAll(extraExdates)
-        val exdateStr = if (allExdates.isNotEmpty()) {
-            // Use proper iCal parameter syntax: EXDATE;TZID=...:value (semicolon, not colon)
-            val tzParam = if (!extraExdateTz.isNullOrEmpty() && extraExdateTz != "UTC") {
-                ";TZID=$extraExdateTz"
-            } else if (timezone != "UTC" && allDay != 1) {
-                ";TZID=$timezone"
-            } else ""
-            // Sort chronologically and join
-            allExdates.sorted().joinToString(",", prefix = "EXDATE${tzParam}:", postfix = cr)
-        } else ""
+        // Use proper iCal parameter syntax: EXDATE;TZID=...:value (semicolon, not colon)
+        val exdateStr = ICalUtils.exdateLine(allExdates, allDay == 1, timezone, extraExdateTz)
 
         val effectiveDtEndStr = if (allDay == 1) {
             ICalUtils.formatDate(effectiveDtEndMillis)
@@ -12815,8 +12993,9 @@ class CalendarSyncAdapter(
             "DTSTART;VALUE=DATE:$dtStartStr${cr}" +
                 if (!stripDtEnd) "DTEND;VALUE=DATE:$effectiveDtEndStr${cr}" else ""
         } else if (timezone != "UTC") {
+            val ownEnd = UploadTimes.endInItsOwnZone(timezone, effectiveDtEndMillis, cachedDtStartLine, cachedDtEndLine, timeEdits.endUntouched)
             "DTSTART;TZID=$timezone:$dtStartStr${cr}" +
-                if (!stripDtEnd) "DTEND;TZID=$timezone:$effectiveDtEndStr${cr}" else ""
+                if (!stripDtEnd) (ownEnd ?: "DTEND;TZID=$timezone:$effectiveDtEndStr") + cr else ""
         } else {
             "DTSTART:$dtStartStr${cr}" +
                 if (!stripDtEnd) "DTEND:$effectiveDtEndStr${cr}" else ""
@@ -13302,7 +13481,8 @@ class CalendarSyncAdapter(
             else -> fetchServerAttendees(account, protonCalendarId, protonEventId)
         }
         // A record without any email sent is Proton's own list, recorded by the download (recordGuestBaseline).
-        val previousFromProton = previous != null && !prefs.contains("invite_sent_$protonEventId")
+        // Not one this app made: with invitation emails off, versions up to 2.2.12 left the same two records behind, and nobody was told.
+        val previousFromProton = previous != null && !prefs.contains("invite_sent_$protonEventId") && !madeByThisApp(updateUid)
         val onServer = server?.let { s ->
             val listed = guestsListedByProton(guests, s.statusByToken.keys)
             // On an event created in Proton, a guest Proton does not list counts as added on the phone.
@@ -13311,43 +13491,51 @@ class CalendarSyncAdapter(
             if (previous == null && (s.truncated || (listed.isEmpty() && s.count > 0))) null else listed
         }
         val currentEmails = guests.map { it.email }.toSet()
+        // "Keep mine" puts the phone's guest list over Proton's, a guest added in Proton web since the last sync included. They hear that it is
+        // off, as every guest taken off does (2.2.13, B-126): until then they kept a meeting that no longer lists them.
+        val addedInWeb = if (previous == null || server == null || server.truncated || existingEvent == null || !EventConflictGuard.isLocalWins(context, account.name, protonEventId)) emptySet() else
+            guestsAddedInWeb(account, protonCalendarId, existingEvent, server.statusByToken.keys, currentEmails + previous + own, listOf(row.uid2445, updateUid))
         val recordedOnServer = if (server == null || server.truncated || previous == null) null else
             emailsListedByProton(
                 previous - currentEmails, listOf(row.uid2445, updateUid), server.statusByToken.keys,
                 taken = guests.flatMap { g -> listOf(row.uid2445, updateUid).map { attendeeToken(it, g.email) } }.toSet()
-            )
+            ) + addedInWeb
         val pendingKey = "invite_pending_$protonEventId"
         val pending = prefs.getStringSet(pendingKey, null).orEmpty().map { normalizeGuestEmail(it) }.toSet()
         val breaking = isBreakingChange(serverDtStart, serverDtEnd, serverRrule, currentDtStart, currentDtEnd, currentRrule)
         val datesTold = prefs.getStringSet("invite_exdates_told_$protonEventId", null).orEmpty()
+        var alsoChanged = false
         val recipients = if (suppressAttendeeEmails) InviteRecipients.NONE else {
             val baseline = existingMapping.sharedFingerprint
             val owed = owedEmails(prefs, protonEventId, existingMapping.updateSent, existingEvent)
+            val prevFailed = prefs.getStringSet("invite_failed_$protonEventId", null).orEmpty().map { normalizeGuestEmail(it) }.toSet()
+            // An update carrying out "Keep mine" puts the phone's version over a newer one of Proton's. Where that moves the
+            // event, or brings back a day excluded there, its guests may have been mailed the other version: they hear of the
+            // one that now stands, also where the phone's own change was the guest list alone (review finding R13-CAL-4: it
+            // moved the event back on Proton with no email to anyone). Where it changes nothing of that they do not: Proton's
+            // change may be the same guest added there, and each would get an update about nothing.
+            val seriesChanged = ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) ||
+                (EventConflictGuard.isLocalWins(context, account.name, protonEventId) && undoesProtonsChange(
+                    serverDtStart, serverDtEnd, serverRrule, currentDtStart, currentDtEnd, currentRrule,
+                    cleartextCards(existingEvent?.sharedEvents), parts.exdateStr
+                ))
+            // What a failed or an owed email was about is not known here.
+            alsoChanged = seriesChanged || prevFailed.isNotEmpty() || owed.updatees.isNotEmpty()
             planInviteRecipients(
-                previous = previous,
+                previous = previous?.plus(addedInWeb),
                 current = currentEmails,
                 own = own,
                 prevSent = prefs.getStringSet("invite_sent_$protonEventId", null).orEmpty().map { normalizeGuestEmail(it) }.toSet(),
-                prevFailed = prefs.getStringSet("invite_failed_$protonEventId", null).orEmpty().map { normalizeGuestEmail(it) }.toSet(),
+                prevFailed = prevFailed,
                 sendInvites = prefs.getBoolean(SyncPreferences.sendCalendarInvitesKey(account.name), false),
                 sendUpdates = prefs.getBoolean(SyncPreferences.sendCalendarUpdatesKey(account.name), false),
                 sendCancellations = prefs.getBoolean(SyncPreferences.sendCalendarCancellationsKey(account.name), false),
                 // Occurrences deleted on the phone reach the local row only after this upload; one whose guests get its own
                 // cancellation in this run (a single edit's, exdatesToldApart) is no change to mail about by itself (2.2.10).
-                // An update carrying out "Keep mine" puts the phone's version over a newer one of Proton's. Where that moves the
-                // event, or brings back a day excluded there, its guests may have been mailed the other version: they hear of the
-                // one that now stands, also where the phone's own change was the guest list alone (review finding R13-CAL-4: it
-                // moved the event back on Proton with no email to anyone). Where it changes nothing of that they do not: Proton's
-                // change may be the same guest added there, and each would get an update about nothing.
                 // Nor are those an update has told already whose dates did not get into the row, as the app ended after its emails.
                 sharedChanged = CancelledSingleEdits.exdatesTold(
                     parts.newExdates, exdatesToldApart[androidEventId].orEmpty() + datesTold
-                ) ||
-                    ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) ||
-                    (EventConflictGuard.isLocalWins(context, account.name, protonEventId) && undoesProtonsChange(
-                        serverDtStart, serverDtEnd, serverRrule, currentDtStart, currentDtEnd, currentRrule,
-                        cleartextCards(existingEvent?.sharedEvents), parts.exdateStr
-                    )),
+                ) || seriesChanged,
                 onServer = onServer,
                 pending = pending,
                 recordedOnServer = recordedOnServer,
@@ -13355,8 +13543,18 @@ class CalendarSyncAdapter(
                 owedUpdates = owed.updatees,
                 owedCancellations = owed.removed,
                 answered = guests.filter { g -> !g.own && g.tokens.any { (server?.statusByToken?.get(it.lowercase()) ?: 0) != PROTON_STATUS_NEEDS_ACTION } }
-                    .map { it.email }.toSet()
+                    .map { it.email }.toSet(),
+                datesCancelled = CancelledSingleEdits.exdatesTold(parts.newExdates, exdatesToldApart[androidEventId].orEmpty() + datesTold),
+                knowing = knownFromProton(updateUid, currentEmails - own, prefs.getStringSet("invite_uninvited_$protonEventId", null).orEmpty()),
+                datesOwed = prefs.getStringSet("invite_dates_owed_$protonEventId", null).orEmpty().any { it in parts.exdateStr },
+                uninvited = prefs.getStringSet("invite_uninvited_$protonEventId", null).orEmpty()
             )
+        }
+        // Guests added while invitation emails are off, or by a full re-sync, which mails nobody: nobody has told them of the event, which a
+        // later email about one date must not do.
+        if ((previous != null || onServer != null) && (suppressAttendeeEmails || !prefs.getBoolean(SyncPreferences.sendCalendarInvitesKey(account.name), false))) {
+            val added = currentEmails - own - previous.orEmpty() - onServer.orEmpty()
+            if (added.isNotEmpty()) prefs.edit().putStringSet("invite_uninvited_$protonEventId", prefs.getStringSet("invite_uninvited_$protonEventId", null).orEmpty() + added).apply()
         }
         // Remember who is about to be invited before the upload puts them on Proton: if this run dies
         // between the upload and the email, the next one must still see them as new, not as guests
@@ -13383,10 +13581,30 @@ class CalendarSyncAdapter(
             removedFromProton = recordedOnServer.orEmpty() - own,
             sharedEventId = server?.sharedEventId ?: existingEvent?.sharedEventId,
             userTokens = userTokens,
-            personalEdit = personalEdit
+            personalEdit = personalEdit,
+            alsoChanged = alsoChanged
         )
         if (hasGuests || plan.removedFromProton.isNotEmpty()) logGuestPlan("Update", androidEventId, plan, server, breaking)
         return plan
+    }
+
+    /**
+     * The guests of [event], as Proton has it, who were added in Proton web since the last sync ([guestsAddedOnProton]): their addresses are only
+     * in the encrypted part, read when Proton lists a token that is nobody's of [known]. Nobody, with a log line, where that part does not open.
+     * Never throws. Non-suspend.
+     */
+    private fun guestsAddedInWeb(account: Account, calendarId: String, event: CalendarEventDetail, listedTokens: Set<String>, known: Set<String>, uids: List<String>): Set<String> {
+        val knownTokens = known.flatMapTo(HashSet()) { attendeeTokenCandidates(it, uids) }
+        if (listedTokens.all { it in knownTokens }) return emptySet()
+        return try {
+            val keys = runBlocking { fetchCalendarKeys(account.name, calendarId) to fetchCalendarPassphrases(account.name, calendarId) }
+            val downloaded = decryptAndParseVEvent(account, event, keys.first, keys.second, isExternalCalendar = false, calLogName = me.proton.sync.LogNames.calendar(null, calendarId))
+            guestsAddedOnProton(CalendarMapper.attendeeEmails(downloaded.vEvent), listedTokens, known, uids)
+                .also { SyncLog.i(TAG, "Event ${event.id}: ${it.size} guest(s) added in Proton web since the last sync lose it with this change; they are told") }
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Event ${event.id}: the guests added in Proton web since the last sync could not be read (${e.javaClass.simpleName}); they lose it without an email")
+            emptySet()
+        }
     }
 
     /**
@@ -13419,6 +13637,18 @@ class CalendarSyncAdapter(
             .putStringSet("invite_owed_$protonEventId", recipients.updatees.ifEmpty { null })
             .putStringSet("invite_removed_$protonEventId", recipients.removed.ifEmpty { null })
             .apply()
+    }
+
+    /**
+     * The dates of its series the update of event [protonEventId] (row [androidEventId]) calls off, kept until an email names them: its answer may
+     * get lost, or the app end before the emails, and the next sync's update has no new date any more (2.2.13, B-137). Non-suspend.
+     */
+    private fun rememberOwedDates(protonEventId: String, androidEventId: Long, parts: EventIcalParts, recipients: InviteRecipients) {
+        val dates = parts.newExdates.filter { it !in exdatesToldApart[androidEventId].orEmpty() }
+        if (dates.isEmpty() || recipients.updatees.isEmpty()) return
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val key = "invite_dates_owed_$protonEventId"
+        prefs.edit().putStringSet(key, prefs.getStringSet(key, null).orEmpty() + dates).commit()
     }
 
     /**
@@ -13758,9 +13988,18 @@ class CalendarSyncAdapter(
                 ),
                 prefs = prefs
             )
+            // The dates this update calls off, with those of an email that failed before: its next try named none.
+            val datesKey = "invite_dates_owed_$protonEventId"
+            val owedDates = prefs.getStringSet(datesKey, null).orEmpty().filter { it in parts.exdateStr } // not one put back since
+            val calledOff = (parts.newExdates.filter { it !in exdatesToldApart[androidEventId].orEmpty() } + owedDates).distinct()
+            prefs.edit().putStringSet(datesKey, calledOff.toSet().ifEmpty { null }).commit()
             val eventInfo = updateInviteEvent(
                 account, row, parts, organizerInfo, attendees, newSequence, plan, sharedKeyPacket, extraLines
-            ).copy(eventId = protonEventId, askedAgain = plan.askedAgain)
+            ).copy(
+                eventId = protonEventId, askedAgain = plan.askedAgain,
+                // Those of the series that go with this update; one whose guests get its own cancellation in this run is told by that.
+                cancelledDates = GuestExclusions.instantsOf(calledOff.joinToString(","), row.timezone, row.allDay == 1), alsoChanged = plan.alsoChanged
+            )
 
             // A queued cancellation to someone who is a guest again would take the event away from them.
             if (sendCancellations) {
@@ -13790,22 +14029,33 @@ class CalendarSyncAdapter(
                 val result = runBlocking {
                     inviteSender.sendInvitationsAndUpdates(eventInfo, recipients.invitees, recipients.updatees)
                 }
-                val newSent = (prevSent - recipients.removed) + recipients.alreadyReached + result.sent
+                // Without a record of their emails, as on a new phone or where web added the guests, a guest whose first update from here fails was
+                // invited before: the next try stays an update, and a deletion still tells them. Whether the event has a record says nothing of
+                // them: another guest's email starts one, also in this run (UnsureEmailStore.countAsReached).
+                val invitedBefore = invitedBeforeRecords(prefs, protonEventId, result.failed intersect recipients.updatees)
+                val newSent = (prevSent - recipients.removed) + recipients.alreadyReached + result.sent + invitedBefore
                 val newFailed = result.failed
+                // Not while it is unknown what became of an email: its next try names them (UnsureEmailSettle ends that).
+                val datesSettled = (newFailed intersect recipients.updatees).isEmpty() &&
+                    UnsureEmailStore.read(prefs, account.name).none { it.eventId == protonEventId && it.kind != UnsureEmail.CANCELLATION }
                 val newReask = ((reaskPending - result.sent) + (plan.askedAgain intersect result.failed))
                     .filter { it in currentAttendeeEmails && (plan.statusFor(it) ?: PROTON_STATUS_NEEDS_ACTION) == PROTON_STATUS_NEEDS_ACTION }
                     .toSet()
                 prefs.edit()
-                    .putStringSet(sentKey, newSent)
+                    .apply { if (keepsSentRecord(prefs, sentKey, newSent, row.uid2445)) putStringSet(sentKey, newSent) }
+                    // Whom an email reached knows of the event from here on.
+                    .putStringSet("invite_uninvited_$protonEventId", (prefs.getStringSet("invite_uninvited_$protonEventId", null).orEmpty() - result.sent).ifEmpty { null })
                     .putStringSet(failedKey, newFailed)
                     .putStringSet(prevAttendeesKey, currentAttendeeEmails)
                     .putStringSet(reaskKey, newReask)
                     .remove("invite_pending_$protonEventId")
+                    .apply { if (datesSettled) remove(datesKey) }
                     .apply()
                 newFailed.isNotEmpty()
             } else {
                 prefs.edit()
-                    .putStringSet(sentKey, prevSent + recipients.alreadyReached)
+                    .remove(datesKey)
+                    .apply { (prevSent + recipients.alreadyReached).let { if (keepsSentRecord(prefs, sentKey, it, row.uid2445)) putStringSet(sentKey, it) } }
                     .putStringSet(failedKey, prefs.getStringSet(failedKey, emptySet()).orEmpty() - recipients.alreadyReached)
                     .putStringSet(prevAttendeesKey, currentAttendeeEmails)
                     .remove("invite_pending_$protonEventId")
@@ -13817,10 +14067,20 @@ class CalendarSyncAdapter(
             // Whom it owed an email, which the next update sends.
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val failed = prefs.getStringSet("invite_failed_$protonEventId", null).orEmpty()
-            prefs.edit().putStringSet("invite_failed_$protonEventId", failed + plan.recipients.invitees + plan.recipients.updatees).apply()
+            val invitedBefore = invitedBeforeRecords(prefs, protonEventId, plan.recipients.updatees) + prefs.getStringSet("invite_sent_$protonEventId", null).orEmpty()
+            prefs.edit().putStringSet("invite_failed_$protonEventId", failed + plan.recipients.invitees + plan.recipients.updatees)
+                .apply { if (invitedBefore.isNotEmpty()) putStringSet("invite_sent_$protonEventId", invitedBefore) }.apply()
             true
         }
     }
+
+    /** Those of [guests] of event [eventId], existing ones whose update failed, who count as invited: all but whom an email failed to reach before. */
+    private fun invitedBeforeRecords(prefs: android.content.SharedPreferences, eventId: String, guests: Set<String>): Set<String> =
+        guests - prefs.getStringSet("invite_failed_$eventId", null).orEmpty()
+
+    /** Whether [sent] goes into the record [key]: not an empty first one of an event this app made ([uid]), which would say that nobody was mailed. */
+    private fun keepsSentRecord(prefs: android.content.SharedPreferences, key: String, sent: Set<String>, uid: String): Boolean =
+        sent.isNotEmpty() || prefs.contains(key) || !madeByThisApp(uid)
 
     // UploadOutcome lives in SyncOpVerdicts.kt.
 
@@ -13906,6 +14166,13 @@ class CalendarSyncAdapter(
         val seriesMapping = if (existingMapping == null) row.originalId?.let { calendarEventSyncDao.getByAndroidId(account.name, it) } else null
         // Not yet, when what goes up would replace Proton's data with the wrong values (B-113, B-012).
         uploadHold(account, uploadContext, existingMapping, seriesMapping, androidEventId, syncResult)?.let { return it }
+        if (existingMapping == null && GuestExclusions.isOnlyOnPhone(
+                seriesMapping?.cachedIsOrganizer, seriesMapping == null && isStrangersLeftover(provider, account, uploadContext.calInfo, row)
+            )
+        ) {
+            keepGuestsDate(provider, account, androidEventId, row, syncResult)
+            return UploadOutcome.DONE
+        }
         seriesUid(row, seriesMapping)
         val parts = buildIcalParts(
             row, reminders, uploadContext.calendarSettings, extraExdates, extraExdateTz,
@@ -13960,6 +14227,45 @@ class CalendarSyncAdapter(
         if (waited && settled) RejectedEventNotices.addUpload(
             account.name,
             rejectedEventTitle(row.title) to context.getString(me.proton.sync.R.string.notification_events_rejected_date)
+        )
+        synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
+    }
+
+    /**
+     * Whether exception [row], whose series has no record, is what is left of an invitation: its series is gone from the phone, as after its
+     * deletion in Proton web, and somebody else organises it, on this account's own calendar. A series that only waits for its own upload is
+     * still there. As a new event it became the user's own, with the stranger as organiser. Non-suspend.
+     */
+    private fun isStrangersLeftover(provider: ContentProviderClient, account: Account, calInfo: CalendarInfo?, row: LocalEventRow): Boolean {
+        val series = row.originalId ?: return false
+        val organizer = row.organizer?.takeIf { it.contains('@') } ?: return false
+        val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+        return !isOwnAddress(organizer, own) && ownsCalendar(account, calInfo) && !isRowLive(provider, series)
+    }
+
+    /**
+     * Exception row [androidEventId] ([row]) is one date of a series this account was invited to, changed on this phone alone: an answer to "only this
+     * event", mostly (2.2.13, B-137). It stays on the phone and never goes up. Proton keeps one answer for the whole series and none for a plain
+     * date of it (Proton web offers a guest none, getSaveEventActions), and as the new event an exception otherwise is it became an event of the
+     * user's own on Proton, with the stranger as its organiser. Named once in the notice, as the user may have declined that one date and
+     * counts on the organiser knowing. Not while the row was changed again since this upload read it. Logs the row's id only. Non-suspend.
+     */
+    private fun keepGuestsDate(
+        provider: ContentProviderClient, account: Account, androidEventId: Long, row: LocalEventRow, syncResult: SyncResult
+    ) {
+        SyncLog.i(TAG, "Event $androidEventId is one date of a series this account was invited to, changed on this phone; Proton has no place for that, so it stays here")
+        val waited = isRowDirty(provider, androidEventId)
+        // Known again by it once the organiser changes the series or that date ([sweepKeptDates]); never a reason for the upload to fail.
+        try {
+            KeptDates.mark(provider, account, androidEventId)
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "Event $androidEventId could not be marked as kept on this phone (${e.javaClass.simpleName})")
+        }
+        val settled = clearSentEdit(provider, account, androidEventId, row.asRead)
+        clearUploadRejectionCounter(account.name, androidEventId)
+        forgetEventUploadRefusals(account.name, androidEventId)
+        if (waited && settled) RejectedEventNotices.addUpload(
+            account.name, rejectedEventTitle(row.title) to context.getString(me.proton.sync.R.string.notification_events_rejected_guests_date), once = true
         )
         synchronized(syncResult.stats) { syncResult.stats.numSkippedEntries++ }
     }
@@ -14159,6 +14465,7 @@ class CalendarSyncAdapter(
                 mapping = existingMapping,
                 row = row,
                 serverSeconds = baseline.serverSeconds,
+                noEmails = suppressAttendeeEmails,
                 syncResult = syncResult
             )
         }
@@ -14769,7 +15076,10 @@ class CalendarSyncAdapter(
             EventPart(type = 3, data = updateDataPacketB64, signature = updateType3Sig, memberId = null, author = null)
         )
         // And who it is to tell of a change or of their removal, should its answer not arrive (round 11).
-        if (noteUpdateSent(account, protonEventId, sharedParts)) rememberOwedEmails(protonEventId, guestPlan.recipients)
+        if (noteUpdateSent(account, protonEventId, sharedParts)) {
+            rememberOwedEmails(protonEventId, guestPlan.recipients)
+            rememberOwedDates(protonEventId, androidEventId, parts, guestPlan.recipients)
+        }
 
         // The update sync operation: NO SharedKeyPacket, NO CalendarKeyPacket
         return CalendarEventSyncOperation(
@@ -15012,6 +15322,8 @@ class CalendarSyncAdapter(
         row: LocalEventRow,
         /** Proton's clock at the read of [existingEvent] (UpdateBaseline.serverSeconds), for the answer's time ([answerTime]). */
         serverSeconds: Long?,
+        /** The row is a full re-sync's: nobody is mailed (InviteReply). */
+        noEmails: Boolean,
         syncResult: SyncResult
     ): UploadOutcome {
     SyncLog.i(TAG, "Event $protonEventId: we are attendee (not organizer), updating participation status")
@@ -15026,10 +15338,15 @@ class CalendarSyncAdapter(
         val userAddrs = keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet()
         val calMemberEmail = ownMember(calInfo?.members, userAddrs)?.email?.lowercase()
         val allMyEmails = ownAddresses(userAddrs, account.name)
+        // Its record of the last answer over every row of ours; [mapping]'s own stays what the database has.
+        // Not while an answer whose request failed still waits: that one is no older answer the record lacks.
+        val waits = PendingReplyStore.read(PreferenceManager.getDefaultSharedPreferences(context), account.name).any { it.eventId == protonEventId && !it.taken }
+        val known = if (waits) mapping else mapping.copy(personalBaseline = answerRecord(mapping.personalBaseline, row.asRead.guests.orEmpty().map { it.email to it.status }, allMyEmails, parts.personalState))
                 val ownRsvp = resolveOwnRsvp(
                     rows = row.asRead.guests.orEmpty(),
                     allMyEmails = allMyEmails,
-                    calMemberEmail = calMemberEmail
+                    calMemberEmail = calMemberEmail,
+                    recorded = PersonalBaseline.recordedAnswer(known.personalBaseline)
                 )
         val localStatus = ownRsvp.status
 
@@ -15054,10 +15371,21 @@ class CalendarSyncAdapter(
         )
 
         val stored = protonAttendees.firstOrNull { it.id == matchedAttendeeId }
+        // The event as Proton has it now, where the download has not brought it yet: it failed, or the event lies outside a custom range. An
+        // answer given for other times than it has now does not go up (2.2.13, B-126); the next download shows it at its new time.
+        val change = if (existingEvent == null || parts.phoneWins) PendingPersonalPart.Change.NONE else changeSince(mapping, existingEvent)
+        val overtaken = change != PendingPersonalPart.Change.NONE && stored != null &&
+            !answerKept(change, known, parts.personalState, ownAnswerText(row.asRead.guests, allMyEmails))(protonToAndroidStatus(stored.status))
         if (matchedAttendeeId == null) {
             SyncLog.w(TAG, "Could not find our attendee ID in event $protonEventId")
-        } else if (!answerGoes(protonStatus, stored?.status, answerIsSynced(mapping, parts, row, allMyEmails))) {
+        } else if (overtaken) {
+            SyncLog.i(TAG, "Event $protonEventId: the answer on the phone was given before the organiser changed its times; none sent")
+            calendarEventSyncDao.setSyncTag(account.name, listOf(protonEventId), EventRetimePlanner.RETIME_TAG)
+            resetCalendarCursor(account, protonCalendarId)
+            runNotes?.awaitsDownload()
+        } else if (!answerGoes(protonStatus, stored?.status, answerIsSynced(known, parts, row, allMyEmails))) {
             if (protonStatus == stored?.status) parts.agreedAnswer = ownAnswerText(row.asRead.guests, allMyEmails)
+            settleLostReply(account, protonEventId, stored)
             SyncLog.i(TAG, "Event $protonEventId: the phone has no answer that Proton lacks (status $protonStatus, Proton's ${stored?.status}); none sent")
         } else {
             val phoneSeconds = System.currentTimeMillis() / 1000
@@ -15070,12 +15398,15 @@ class CalendarSyncAdapter(
             takenOver = takeOverForAnswer(account, protonCalendarId, protonEventId, existingEvent)
             // From here on Proton may have another answer than the one on record, also where its own to this request gets lost: the user
             // going back to the recorded one would look as if nothing had been answered since.
-            record = withoutAnswer(account, mapping)
+            record = mapping.copy(personalBaseline = PersonalBaseline.underWay(mapping.personalBaseline))
+                .also { recordPersonalBaseline(account, mapping, it.personalBaseline) }
+            val replies = !noEmails && stored != null && prepareReply(account, calInfo, protonCalendarId, existingEvent, known, parts, row, stored, allMyEmails, protonStatus, answeredAt)
             val statusResp = apiClient.updateAttendeeStatus(
                 account.name, protonCalendarId, protonEventId, matchedAttendeeId, statusPayload
             )
             if (statusResp.isSuccessful) {
                 parts.agreedAnswer = ownAnswerText(row.asRead.guests, allMyEmails)
+                if (replies) updateReplies(account, protonEventId) { it.copy(taken = true) }
                 val statusLabel = when (protonStatus) { 3 -> "ACCEPTED"; 2 -> "DECLINED"; 1 -> "TENTATIVE"; else -> "NEEDS-ACTION" }
                 // The phone's clock only where it is off: the answer does not go by it (answerTime, round 11).
                 SyncLog.i(TAG, "Updated attendance to $statusLabel for event $protonEventId" +
@@ -15085,6 +15416,7 @@ class CalendarSyncAdapter(
                 // 429/408/5xx are transient — a cleared dirty flag here would
                 // silently drop the user's RSVP (the organizer never learns of it).
                 rsvpRetryable = rsvpNotTaken(account, syncResult, statusResp.code(), err)
+                if (replies && !rsvpRetryable) updateReplies(account, protonEventId) { null }
             }
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -15115,9 +15447,255 @@ class CalendarSyncAdapter(
     return if (rsvpRetryable) UploadOutcome.RETRY else UploadOutcome.DONE
     }
 
+    /**
+     * The email that tells an organiser outside Proton the answer [status] about to go up for invitation [event], kept until Proton has the answer
+     * (InviteReply, 2.2.13, B-137). None with the switch off, for an organiser Proton tells itself (IsProtonProtonInvite), on somebody else's
+     * calendar, for a cancelled event, or where the answer was not given on this phone. [stored]: this account's entry in Proton's guest list,
+     * [own] its addresses. Whether one waits now. Non-suspend, never throws.
+     */
+    private fun prepareReply(
+        account: Account, calInfo: CalendarInfo?, calendarId: String, event: CalendarEventDetail?, mapping: CalendarEventSyncEntity, parts: EventIcalParts,
+        row: LocalEventRow, stored: EventAttendee, own: Set<String>, status: Int, answeredAt: Long
+    ): Boolean = try {
+        val record = mapping.personalBaseline
+        val alone = record != null && !PersonalBaseline.remindersEdited(record, parts.personalState) && !PersonalBaseline.colorEdited(record, parts.personalState)
+        val given = InviteReply.wasGivenHere(PersonalBaseline.answerGiven(record, ownAnswerText(row.asRead.guests, own)), alone) ||
+            // One given before whose request failed, or another one whose email still waits: this one is given here too, whatever else changed.
+            PendingReplyStore.read(PreferenceManager.getDefaultSharedPreferences(context), account.name)
+                .any { it.eventId == mapping.protonEventId && (!it.taken || it.status != status) }
+        val invited = row.asRead.guests.orEmpty().map { it.email }.filter { isOwnAddress(it, own) && attendeeTokenCandidates(it, listOf(event?.uid.orEmpty())).any { t -> t.equals(stored.token, ignoreCase = true) } }
+            .let { found -> found.firstOrNull { it.trim().lowercase() !in own } ?: found.firstOrNull() }
+        val reply = if (event == null || invited == null || !given) null else replyTo(
+            account, calInfo, calendarId, event, row.title, row.location, invited, status, answeredAt,
+            CalendarInviteSender.EventInfo(
+                uid = event.uid, summary = row.title, description = null, location = null, dtStart = row.dtStartMillis, dtEnd = parts.effectiveDtEndMillis,
+                timezone = row.timezone, allDay = row.allDay == 1, organizer = "", attendees = emptyList(), sharedEventId = null, sessionKey = null
+            )
+        )
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        // Also where none goes now: an older answer that still waits is not the user's any more.
+        PendingReplyStore.update(prefs, account.name) { q -> if (reply != null) InviteReply.with(q, reply) else q.filter { it.eventId != mapping.protonEventId } }
+        reply != null
+    } catch (e: Exception) {
+        SyncLog.w(TAG, "The answer to invitation ${mapping.protonEventId} could not be prepared for its organiser (${e.javaClass.simpleName})")
+        false
+    }
+
+    /** The reply itself ([prepareReply], [declineBeforeDeletion]); null where its organiser gets none. [about]: the event for the subject's words. */
+    private fun replyTo(
+        account: Account, calInfo: CalendarInfo?, calendarId: String, event: CalendarEventDetail, title: String, location: String?, invited: String,
+        status: Int, answeredAt: Long, about: CalendarInviteSender.EventInfo
+    ): PendingReply? {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val cards = cleartextCards(event.sharedEvents)
+        if (!prefs.getBoolean(SyncPreferences.sendCalendarRepliesKey(account.name), SyncPreferences.DEFAULT_SEND_CALENDAR_REPLIES)) return null
+        if (event.isProtonProtonInvite == 1 || !ownsCalendar(account, calInfo) || CancelledSingleEdits.cancelledOnProton(cards + cleartextCards(event.calendarEvents))) return null
+        val addresses = keyManager.getAddressEmails(account.name)
+        val organizer = InviteReply.organizerOf(cards)?.takeUnless { isOwnAddress(it.address, addresses.map { a -> a.lowercase() }.toSet()) } ?: return null
+        val from = InviteReply.senderOf(invited, addresses) ?: return null
+        val ics = InviteReply.buildIcs(cards, title, location, invited, status, answeredAt) ?: return null
+        val withTitle = prefs.getBoolean(SyncPreferences.inviteSubjectIncludeTitleKey(account.name), false)
+        return PendingReply(
+            uid = event.uid, recurrenceIdLine = extractEventCacheFields(event).recurrenceId?.ifBlank { null }, eventId = event.id, calendarId = calendarId,
+            status = status, answeredAt = answeredAt, to = organizer.address, toName = organizer.name, from = from, title = title,
+            subject = "Re: " + CalendarInviteSender.buildSubject(about, "REQUEST", isUpdate = false, includeTitleInSubject = withTitle),
+            body = InviteReply.body(invited, status, title), ics = ics, createdAt = System.currentTimeMillis()
+        )
+    }
+
+    /** The waiting reply about event [eventId] changed by [change]; null takes it away. Non-suspend. */
+    private fun updateReplies(account: Account, eventId: String, change: (PendingReply) -> PendingReply?) =
+        PendingReplyStore.update(PreferenceManager.getDefaultSharedPreferences(context), account.name) { q -> q.mapNotNull { if (it.eventId == eventId) change(it) else it } }
+
+    /** A reply whose answer's own request got no answer: it goes where Proton turns out to have that answer ([stored]), else it is dropped. Non-suspend. */
+    private fun settleLostReply(account: Account, eventId: String, stored: EventAttendee?) =
+        updateReplies(account, eventId) { if (it.taken) it else InviteReply.afterLostAnswer(it, stored?.status, stored?.updateTime) }
+
+    /**
+     * Sends the replies whose turn has come (InviteReply.due) at the end of the run's uploads: the answers given now, and earlier ones that did not get
+     * through. Before another try Proton is asked what became of the last one, and whether its answer is still this one: the user may have given
+     * another in Proton web since, whose client mailed the organiser. With the switch off none goes. The user is told of one given up. Non-suspend.
+     */
+    private fun sendReplies(account: Account) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        if (PendingReplyStore.read(prefs, account.name).isEmpty()) return
+        if (!prefs.getBoolean(SyncPreferences.sendCalendarRepliesKey(account.name), SyncPreferences.DEFAULT_SEND_CALENDAR_REPLIES)) {
+            PendingReplyStore.update(prefs, account.name) { emptyList() }
+            return
+        }
+        PendingReplyStore.update(prefs, account.name) { InviteReply.current(it, System.currentTimeMillis()) }
+        val sender = CalendarInviteSender(apiClient, account.name, keyManager, includeTitleInSubject = false, prefs = prefs)
+        for (reply in InviteReply.due(PendingReplyStore.read(prefs, account.name), System.currentTimeMillis())) {
+            fun settle(next: PendingReply?) = PendingReplyStore.update(prefs, account.name) { q -> q.mapNotNull { if (it.key == reply.key && it.answeredAt == reply.answeredAt && it.from == reply.from) next else it } }
+            try {
+                val outcome = runBlocking {
+                    val asked = reply.draftId?.let { CalendarInviteSender.askProton(apiClient, account.name, it) ?: return@runBlocking null }
+                    if (asked == UnsureEmails.Answer.SENT || asked == UnsureEmails.Answer.GONE) return@runBlocking CalendarInviteSender.ReplyResult(true)
+                    if (asked == UnsureEmails.Answer.NONE) return@runBlocking CalendarInviteSender.ReplyResult(false, reply.draftId)
+                    if (asked == UnsureEmails.Answer.NOT_SENT) {
+                        // Off the record first: gone, it would count as sent the next time.
+                        settle(reply.copy(draftId = null))
+                        CalendarInviteSender.deleteDraft(apiClient, account.name, reply.draftId!!)
+                    }
+                    // Not only after a try of its own: the app may have ended once the answer was up, and web got another one since.
+                    if ((reply.attempts > 0 || System.currentTimeMillis() - reply.createdAt > UnsureEmails.SETTLED_AFTER_MS) && !reply.deleted) {
+                        val event = apiClient.getCalendarEvent(account.name, reply.calendarId, reply.eventId)
+                        if (!event.isSuccessful && me.proton.sync.contacts.ContactUploadRefusals.isTransient(event.code(), ProtonApiError.parse(event.errorBody()?.string())?.first)) return@runBlocking null
+                        val guests = event.body()?.event?.let { allAttendeesOf(account, reply.calendarId, it)?.first }.orEmpty()
+                        val id = ownAttendeeId(guests, reply.uid, listOf(reply.from))
+                        if (guests.firstOrNull { it.id == id }?.status != reply.status) {
+                            SyncLog.i(TAG, "The answer to invitation ${reply.eventId} is another one by now; its organiser is not mailed the old one")
+                            return@runBlocking CalendarInviteSender.ReplyResult(true)
+                        }
+                    }
+                    sender.sendReply(reply.copy(draftId = null)) { id -> settle(reply.copy(draftId = id, nextAttemptAt = System.currentTimeMillis() + UnsureEmails.SETTLED_AFTER_MS)) }
+                } ?: continue
+                val next = if (outcome.sent) null else InviteReply.afterFailure(reply.copy(draftId = outcome.draftId), System.currentTimeMillis())
+                settle(next)
+                if (!outcome.sent && next == null) {
+                    SyncLog.w(TAG, "Giving up the answer to the organiser of ${reply.eventId} after ${reply.attempts + 1} tries")
+                    RejectedEventNotices.addUpload(account.name, rejectedEventTitle(reply.title) to context.getString(me.proton.sync.R.string.notification_events_rejected_reply))
+                }
+            } catch (e: java.io.IOException) {
+                SyncLog.i(TAG, "An answer to an organiser waits for the next sync (${e.javaClass.simpleName})")
+            } catch (e: Exception) {
+                SyncLog.w(TAG, "An answer to an organiser waits for the next sync (${e.javaClass.simpleName})")
+                settle(InviteReply.afterFailure(reply, System.currentTimeMillis()))
+            }
+        }
+    }
+
+    /**
+     * Invitation [mapping] (deleted row [row]) is about to be deleted on Proton: one the user had accepted, wholly or tentatively, is declined first, as
+     * Proton's clients do (getDeleteEventActions; HandleDeleteUseCase), so that the organiser no longer counts on them (2.2.13, B-137). A Proton organiser
+     * learns it from Proton, one outside by email ([replyTo]). Not for a full re-sync's row, one date of a series, somebody else's calendar, an event the
+     * organiser cancelled or one that is over. False where the answer did not get through for a passing reason: the deletion waits for the next sync,
+     * but not at the third time in a row (DeletedSeries.waitsOnceMore). Its own suspend function (the ART limits).
+     */
+    private suspend fun declineBeforeDeletion(
+        account: Account, provider: ContentProviderClient, row: DirtyRow, mapping: CalendarEventSyncEntity, uploadContext: CalendarUploadContext, quiet: Boolean, syncResult: SyncResult
+    ): Boolean {
+        if (quiet || mapping.cachedIsOrganizer != 0 || isSingleEdit(row, mapping) || !ownsCalendar(account, uploadContext.calInfo)) return true
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        try {
+            val shared = EventConflictGuard.readSharedValues(provider, row.androidEventId)
+            if (InviteReply.isOver(shared, mapping.cachedRrule, System.currentTimeMillis())) return true
+            val read = apiClient.getCalendarEvent(account.name, mapping.protonCalendarId, mapping.protonEventId)
+            val event = read.body()?.event
+            if (event == null) {
+                val code = ProtonApiError.parse(read.errorBody()?.string())?.first
+                if (read.isSuccessful || !me.proton.sync.contacts.ContactUploadRefusals.isTransient(read.code(), code) || !DeletedSeries.waitsOnceMore(prefs, mapping.protonEventId)) return true
+                reportDeletionNotTaken(account, syncResult, row.androidEventId, read.code(), code)
+                return false
+            }
+            val guests = allAttendeesOf(account, mapping.protonCalendarId, event)?.first.orEmpty()
+            val own = ownAddresses(keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet(), account.name)
+            // With two of our addresses invited, each one that accepted.
+            val entries = own.mapNotNull { address -> ownAttendeeId(guests, event.uid, listOf(address))?.let { id -> guests.firstOrNull { it.id == id } } }.distinctBy { it.id }
+            val cancelled = CancelledSingleEdits.cancelledOnProton(cleartextCards(event.sharedEvents) + cleartextCards(event.calendarEvents))
+            val accepted = if (event.isOrganizer != 0) emptyList() else entries.filter { DeletedSeries.resetsAnswer(cancelled, it.status) }.ifEmpty {
+                if (cancelled) emptyList() else listOfNotNull(declinedUnsent(provider, account, row.androidEventId, mapping, uploadContext.calInfo, event.uid, guests, own))
+            }
+            // One declined by an earlier try whose answer got lost: its email goes now, each by the address it was invited at.
+            updateReplies(account, mapping.protonEventId) { reply ->
+                val mine = ownAttendeeId(guests, event.uid, listOf(reply.from))?.let { id -> guests.firstOrNull { it.id == id } }
+                if (reply.taken) reply else InviteReply.afterLostAnswer(reply, mine?.status, mine?.updateTime)
+            }
+            // A "No" given before whose email still waits: there is no event left to compare it with.
+            if (entries.any { it.status == PROTON_STATUS_DECLINED }) updateReplies(account, mapping.protonEventId) {
+                if (it.status == PROTON_STATUS_DECLINED) it.copy(deleted = true) else it
+            }
+            for (mine in accepted) {
+                val answeredAt = answerTime(read.headers().getDate("Date")?.time?.div(1000), System.currentTimeMillis() / 1000, mine.updateTime)
+                val body = com.google.gson.Gson().toJson(mapOf("Status" to PROTON_STATUS_DECLINED, "UpdateTime" to answeredAt)).toRequestBody("application/json; charset=utf-8".toMediaType())
+                queueDecline(account, provider, row, mapping, uploadContext, event, mine, own, answeredAt)
+                val response = apiClient.updateAttendeeStatus(account.name, mapping.protonCalendarId, mapping.protonEventId, mine.id, body)
+                if (!response.isSuccessful) {
+                    val code = ProtonApiError.parse(response.errorBody()?.string())?.first
+                    SyncLog.w(TAG, "Invitation ${mapping.protonEventId} is deleted on the phone: Proton did not take the decline (HTTP ${response.code()})")
+                    if (!me.proton.sync.contacts.ContactUploadRefusals.isTransient(response.code(), code) || !DeletedSeries.waitsOnceMore(prefs, mapping.protonEventId)) {
+                        updateReplies(account, mapping.protonEventId) { if (it.taken) it else null }
+                        return true
+                    }
+                    reportDeletionNotTaken(account, syncResult, row.androidEventId, response.code(), code)
+                    return false
+                }
+                SyncLog.i(TAG, "Invitation ${mapping.protonEventId} is deleted on the phone: declined first")
+                updateReplies(account, mapping.protonEventId) { it.copy(taken = true) }
+            }
+            return true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (me.proton.sync.contacts.ContactUploadRefusals.isPassingThrow(e) && DeletedSeries.waitsOnceMore(prefs, mapping.protonEventId)) {
+                deletionThrew(account, mapping, quiet, e, syncResult)
+                return false
+            }
+            // Nothing asks about it again once the event is gone.
+            updateReplies(account, mapping.protonEventId) { if (it.taken) it else null }
+            SyncLog.w(TAG, "Invitation ${mapping.protonEventId} is deleted on the phone; it could not be declined first (${e.javaClass.simpleName})")
+            return true
+        }
+    }
+
+    /**
+     * This account's entry in [guests], the guest list of invitation [mapping] with [uid], where Proton has no answer of it yet and the user said "No" on the phone and
+     * then deleted the event (row [rowId]) before a sync sent that: the answer went with the event, and its organiser went on waiting for one. Not
+     * the answer both sides last had; where the record does not say, as after a failed try of it, a "No" Proton lacks was given here all the same.
+     * Non-suspend; throws where the row cannot be read.
+     */
+    private fun declinedUnsent(
+        provider: ContentProviderClient, account: Account, rowId: Long, mapping: CalendarEventSyncEntity, calInfo: CalendarInfo?, uid: String, guests: List<EventAttendee>, own: Set<String>
+    ): EventAttendee? {
+        val rows = ownAnswerRows(provider, account, rowId)
+        val record = answerRecord(mapping.personalBaseline, rows, own, readPersonalState(provider, rowId)?.state)
+        if (PersonalBaseline.answerGiven(record, PersonalBaseline.answerText(rows.map { it.second })) == false) return null
+        val member = ownMember(calInfo?.members, keyManager.getAddressEmails(account.name).map { it.lowercase() }.toSet())?.email?.lowercase()
+        val answer = ownAnswer(rows, own, member, PersonalBaseline.recordedAnswer(record))
+        if (answer.status != CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) return null
+        val id = ownAttendeeId(guests, uid, (listOfNotNull(answer.email, member) + own).distinct())
+        return guests.firstOrNull { it.id == id && it.status == PROTON_STATUS_NEEDS_ACTION }
+    }
+
+    /**
+     * The email that tells an organiser outside Proton about the decline of deleted invitation [row] ([mine]: this account's entry in [event]'s
+     * guest list, [own] its addresses), written before the decline goes up at [answeredAt], so that one whose answer gets lost is still told
+     * ([settleLostReply]), and sent once Proton has it ([PendingReply.taken]). Never throws. Non-suspend.
+     */
+    private fun queueDecline(
+        account: Account, provider: ContentProviderClient, row: DirtyRow, mapping: CalendarEventSyncEntity, uploadContext: CalendarUploadContext,
+        event: CalendarEventDetail, mine: EventAttendee, own: Set<String>, answeredAt: Long
+    ) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        try {
+            val invited = readAttendees(provider, row.androidEventId).map { it.email }.filter { isOwnAddress(it, own) && attendeeTokenCandidates(it, listOf(event.uid)).any { t -> t.equals(mine.token, ignoreCase = true) } }
+                .let { found -> found.firstOrNull { it.trim().lowercase() !in own } ?: found.firstOrNull() } ?: return
+            val tomb = readEventRow(provider, row.androidEventId) ?: return
+            val times = buildIcalParts(tomb, emptyList(), null, null, null)
+            val reply = replyTo(
+                account, uploadContext.calInfo, mapping.protonCalendarId, event, tomb.title, tomb.location, invited, PROTON_STATUS_DECLINED, answeredAt,
+                CalendarInviteSender.EventInfo(
+                    uid = event.uid, summary = tomb.title, description = null, location = null, dtStart = tomb.dtStartMillis, dtEnd = times.effectiveDtEndMillis,
+                    timezone = tomb.timezone, allDay = tomb.allDay == 1, organizer = "", attendees = emptyList(), sharedEventId = null, sessionKey = null
+                )
+            )
+            PendingReplyStore.update(prefs, account.name) { q ->
+                if (reply != null) InviteReply.with(q, reply.copy(deleted = true)) else q.filter { it.eventId != mapping.protonEventId }
+            }
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "The decline of ${mapping.protonEventId} could not be prepared for its organiser (${e.javaClass.simpleName})")
+        }
+    }
+
+    /** [record] with the last answer over every row of this account's in [guests] ([own] its addresses; PersonalBaseline.overEverySpelling). */
+    private fun answerRecord(record: String?, guests: List<Pair<String, Int>>, own: Set<String>, state: PersonalBaseline.State?): String? {
+        val (exact, others) = guests.filter { isOwnAddress(it.first, own) }.partition { it.first.trim().lowercase() in own }
+        return PersonalBaseline.overEverySpelling(record, exact.map { it.second }, others.map { it.second }, state)
+    }
+
     /** This account's answer in [guests], an event's attendee rows, as the record keeps it (PersonalBaseline.answerText). */
     private fun ownAnswerText(guests: List<EventAsRead.Guest>?, own: Set<String>): String? =
-        PersonalBaseline.answerText(guests.orEmpty().filter { it.email.lowercase().trim() in own }.map { it.status })
+        PersonalBaseline.answerText(guests.orEmpty().filter { isOwnAddress(it.email, own) }.map { it.status })
 
     /**
      * Whether the answer invitation [row] has is the one of the last sync ([mapping]), and its reminders or colour were changed on
@@ -15151,12 +15729,7 @@ class CalendarSyncAdapter(
         return try {
             val userAddresses = keyManager.getAddressEmails(account.name)
             val own = ownAddresses(userAddresses, account.name)
-            val rows = provider.query(
-                CalendarContract.Attendees.CONTENT_URI,
-                arrayOf(CalendarContract.Attendees.ATTENDEE_EMAIL, CalendarContract.Attendees.ATTENDEE_STATUS),
-                "${CalendarContract.Attendees.EVENT_ID} = ?", arrayOf(rowId.toString()), null
-            )?.use { c -> buildList { while (c.moveToNext()) add(c.getString(0).orEmpty().lowercase().trim() to c.getInt(1)) } }
-                .orEmpty().filter { it.first in own }
+            val rows = ownAnswerRows(provider, account, rowId)
             val answer = rows.minByOrNull { rsvpDecisiveness(it.second) } ?: return null
             val guests = event.effectiveAttendees.orEmpty()
             val ownId = ownAttendeeId(guests, event.uid, (listOfNotNull(answer.first, ownMember(calInfo.members, userAddresses)?.email) + own).distinct())
@@ -15388,9 +15961,6 @@ class CalendarSyncAdapter(
         return retryable
     }
 
-    /** Our answer as the phone has it ([resolveOwnRsvp]): the status, and the address of the row it is on. */
-    private class OwnRsvp(val status: Int, val email: String?)
-
     /**
      * Our own answer as the upload read it from the phone ([rows], the event's attendee rows): the most decisive status
      * across our addresses, our own member's ([ownMember]) first. From the upload's one read of the event since 2.2.10
@@ -15399,54 +15969,13 @@ class CalendarSyncAdapter(
     private fun resolveOwnRsvp(
         rows: List<EventAsRead.Guest>,
         allMyEmails: Set<String>,
-        calMemberEmail: String?
-    ): OwnRsvp {
-    // Of all our attendee statuses prefer the calendar member email's,
-    // then pick the one with the most decisive status (ACCEPTED > DECLINED > TENTATIVE > INVITED > NONE)
-    var localStatus = CalendarContract.Attendees.ATTENDEE_STATUS_NONE
-    var matchedEmail: String? = null
-    val allAttendeeEmails = mutableListOf<String>()
-    val myStatuses = mutableMapOf<String, Int>()
-    for (row in rows) {
-        val email = row.email.lowercase().trim()
-        val status = row.status
-        allAttendeeEmails.add("${LogRedaction.addressOrShape(email)}(status=$status)")
-        if (email in allMyEmails) {
-            // Keep the most DECISIVE answer for an address, not whichever row the
-            // cursor happened to return last. An event we were invited to reliably
-            // carries TWO rows for our own address: the one we insert from Proton's
-            // attendee list, plus the one AOSP's CalendarProvider2 fabricates for
-            // OWNER_ACCOUNT because the INSERT carries SELF_ATTENDEE_STATUS. With
-            // last-write-wins, that stale INVITED twin silently overwrote the
-            // ACCEPTED/DECLINED the user had just chosen, and the RSVP uploaded as
-            // NEEDS-ACTION every time.
-            val prev = myStatuses[email]
-            if (prev == null || rsvpDecisiveness(status) < rsvpDecisiveness(prev)) {
-                myStatuses[email] = status
-            }
-        }
-    }
-    // Priority: pick the attendee with the most decisive RSVP response
-    // (ACCEPTED > DECLINED > TENTATIVE > INVITED > NONE)
-    // Business Calendar updates the account-name attendee row, while
-    // the calendar-member-email row may stay at INVITED from Proton sync.
-    if (myStatuses.isNotEmpty()) {
-        val priorityOrder = listOf(
-            CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED,
-            CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
-            CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE
-        )
-        val best = myStatuses.entries.sortedBy { (email, s) ->
-            val idx = priorityOrder.indexOf(s)
-            // Decisive status first, then prefer calendar member email as tiebreaker
-            if (idx >= 0) idx else priorityOrder.size + (if (email == calMemberEmail) 0 else 1)
-        }.first()
-        matchedEmail = best.key
-        localStatus = best.value
-    }
-    SyncLog.d(TAG, "RSVP: our emails=$allMyEmails, attendees=$allAttendeeEmails, matched=$matchedEmail, localStatus=$localStatus")
-
-        return OwnRsvp(localStatus, matchedEmail)
+        calMemberEmail: String?,
+        recorded: Set<Int>?
+    ): OwnAnswer {
+        val found = ownAnswer(rows.map { it.email to it.status }, allMyEmails, calMemberEmail, recorded)
+        val shown = rows.map { "${LogRedaction.addressOrShape(it.email.lowercase().trim())}(status=${it.status})" }
+        SyncLog.d(TAG, "RSVP: our emails=$allMyEmails, attendees=$shown, matched=${found.email}, localStatus=${found.status}")
+        return found
     }
 
     /**
@@ -15995,9 +16524,46 @@ class CalendarSyncAdapter(
                 runNotes?.awaitsDownload()
                 return true
             }
+            if (givesCopyItsOwnUid(account, provider, rowId, events)) {
+                SentCreate.forget(provider, account, rowId, TAG)
+                runNotes?.awaitsDownload()
+                return true
+            }
         }
         SentCreate.forget(provider, account, rowId, TAG)
         return false
+    }
+
+    /**
+     * New event [rowId] is a calendar app's copy of an event that kept its UID, one of [events], which another live row of the phone has: it gets a
+     * UID of its own, as Proton web gives a duplicate, and goes up under that at the next sync (2.2.13, B-126). Proton takes a UID once per
+     * calendar, so such a copy was refused for good and stayed on the phone alone. Only once Proton has refused it for that, and only for a one-off
+     * event (SentCreate.takesUidOfItsOwn): giving every copy a new one before its upload was taken back in 2.2.11, as a changed occurrence of a
+     * copied series that goes up at the same time went under the original's UID and changed the original. Non-suspend.
+     */
+    private fun givesCopyItsOwnUid(account: Account, provider: ContentProviderClient, rowId: Long, events: List<CalendarEventDetail>): Boolean = try {
+        // Not of somebody else's invitation: with a UID of its own it became the user's own event on Proton, the stranger its organiser.
+        val isCopy = events.filter { it.isOrganizer != 0 }.any { e ->
+            val other = runBlocking { calendarEventSyncDao.getByProtonId(account.name, e.id) }?.androidEventId
+            other != null && other != rowId && isRowLive(provider, other)
+        }
+        val row = if (!isCopy) null else provider.query(
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, rowId),
+            arrayOf(CalendarContract.Events.RRULE, CalendarContract.Events.RDATE, CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.ORIGINAL_SYNC_ID, CalendarContract.Events._SYNC_ID),
+            null, null, null
+        )?.use { c -> if (c.moveToFirst()) (0..4).map { c.getString(it) } else null }
+        val changedDates = if (row == null) null else provider.query(
+            CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.ORIGINAL_ID} = ?", arrayOf(rowId.toString()), null
+        )?.use { it.count }
+        val takes = row != null && SentCreate.takesUidOfItsOwn(row, changedDates)
+        if (takes) {
+            writeUidBack(provider, account, rowId, "${java.util.UUID.randomUUID()}@proton.me")
+            SyncLog.i(TAG, "New event $rowId is a copy under the UID of an event Proton has; it goes up under one of its own at the next sync")
+        }
+        takes
+    } catch (e: Exception) {
+        SyncLog.w(TAG, "Whether new event $rowId is a copy of another one could not be told (${e.javaClass.simpleName})")
+        false
     }
 
     /**
@@ -16573,7 +17139,14 @@ class CalendarSyncAdapter(
                 if (!prefs.getBoolean(SyncPreferences.sendCalendarInvitesKey(account.name), false)) {
                     // Still track attendees so we don't send duplicates if enabled later
                     val allEmails = attendees.map { it.email.lowercase().trim() }.toSet()
-                    prefs.edit().putStringSet(SyncPreferences.eventAttendeesKey(createdProtonEventId), allEmails).apply()
+                    // And that nobody was mailed: without that the list passed for Proton's own, whose guests web had invited. Not so of one date
+                    // of a series, whose guests may have been invited to that.
+                    prefs.edit().putStringSet(SyncPreferences.eventAttendeesKey(createdProtonEventId), allEmails).apply {
+                        if (event.originalId == null) {
+                            putStringSet("invite_sent_$createdProtonEventId", emptySet())
+                            putStringSet("invite_uninvited_$createdProtonEventId", allEmails)
+                        }
+                    }.apply()
                 } else {
 
                 val inviteSender = CalendarInviteSender(

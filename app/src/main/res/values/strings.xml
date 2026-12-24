@@ -44,7 +44,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.2.12</string>
+    <string name="version_label" translatable="false">v2.2.13</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -134,6 +134,7 @@
     <string name="label_send_email_invites">Send email invites</string>
     <string name="label_send_email_updates">Send email updates</string>
     <string name="label_send_email_cancellations">Send email cancellations</string>
+    <string name="label_send_email_replies">Email my answers to organisers</string>
     <string name="label_invite_subject_include_title">Include event title in invite subject</string>
     <string name="btn_sync_calendar">Sync calendar</string>
     <string name="btn_sync_all_now">Sync all now</string>
@@ -259,8 +260,10 @@
     <string name="notification_events_rejected_date">Proton Calendar only takes events that start between 1970 and 2037. This one stays as it is on this phone; change its start date to sync it.</string>
     <string name="notification_events_rejected_guests_create">guests can only be invited on calendars you own. The event was kept on this phone only; remove the guests or move it to one of your own calendars to sync it.</string>
     <string name="notification_events_rejected_guests_update">only the owner of this shared calendar can change events that have guests, so this change was not saved to Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton keeps one answer for the whole series you were invited to, so a change to a single date stays on this phone only.</string>
     <string name="notification_events_rejected_delete">this account cannot delete it on Proton, so it comes back to this phone with the next sync.</string>
     <string name="notification_events_rejected_emails">the event is saved to Proton, but an email to its guests could not be sent. Change the event again to retry, or tell them yourself.</string>
+    <string name="notification_events_rejected_reply">your answer is saved to Proton, but the email to the organiser could not be sent. Please tell them yourself.</string>
     <string name="notification_unsure_email_title">Was this email sent?</string>
     <string name="notification_unsure_email_body">The connection broke while an email about “%1$s” was being sent to %2$s, and Proton can no longer say whether it went out. Look in your Sent folder in Proton Mail. If the email is there, dismiss this message. If not, tap Send again.</string>
     <string name="notification_unsure_email_again">Send again</string>
@@ -620,6 +623,7 @@
     <string name="info_send_invites_body">When you add attendees to an event on your phone, email them an invitation. Off by default: turn on only if you want the app to email participants on your behalf.</string>
     <string name="info_send_updates_body">Email attendees when you change the details (time, location, etc.) of an event they\'re invited to. Off by default.</string>
     <string name="info_send_cancellations_body">Email attendees when you delete an event they\'re invited to, so their calendars remove it too. Off by default.</string>
+    <string name="info_send_replies_body">When you answer an invitation on this phone, or delete a meeting you had accepted, email your answer to the organiser. Deleting a single date of a repeating meeting emails nobody, so tell the organiser yourself. Organisers with a Proton account see it without an email. On by default.</string>
     <string name="info_invite_subject_title_body">When sending invitation emails, put the event\'s title in the email subject line so recipients recognize it at a glance. Off by default for privacy: email subjects aren\'t encrypted in standard mail transport, so the title would be visible to mail servers along the route.</string>
     <string name="info_background_sync_body">Android may pause background sync to save battery, which can delay or stop automatic syncing. Excluding this app from battery optimization keeps scheduled syncs running reliably. Use the button to open the system battery settings for the app.</string>
     <!-- Behind the info icon of the Verbose logging switch. "While it is on": while the switch is on, the log also names

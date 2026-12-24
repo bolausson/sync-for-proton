@@ -65,6 +65,7 @@
     <string name="label_send_email_invites">Ibgħat stediniet bl-email</string>
     <string name="label_send_email_updates">Ibgħat aġġornamenti bl-email</string>
     <string name="label_send_email_cancellations">Ibgħat kan\u00ADċel\u00ADlaz\u00ADzjo\u00ADni\u00ADjiet bl-email</string>
+    <string name="label_send_email_replies">Ibgħat ir-risposti tiegħi lill-organizzaturi</string>
     <string name="label_invite_subject_include_title">Inkludi t-titlu tal-avveniment fis-suġġett tal-istedina</string>
     <string name="btn_sync_calendar">Sinkronizza l-kalendarju</string>
     <string name="btn_sync_all_now">Sinkronizza kollox issa</string>
@@ -397,6 +398,7 @@
     <string name="info_send_invites_body">Meta żżid parteċipanti ma\' avveniment fuq it-telefon tiegħek, ibgħatilhom stedina bl-email. Mitfi b\'mod prestabbilit: ixegħel biss jekk trid li l-app tibgħat emails lill-parteċipanti f\'ismek.</string>
     <string name="info_send_updates_body">Ibgħat email lill-parteċipanti meta tibdel id-dettalji (ħin, lok, eċċ.) ta\' avveniment li huma mistiedna għalih. Mitfi b\'mod prestabbilit.</string>
     <string name="info_send_cancellations_body">Ibgħat email lill-parteċipanti meta tħassar avveniment li huma mistiedna għalih, biex il-kalendarji tagħhom ineħħuh ukoll. Mitfi b\'mod prestabbilit.</string>
+    <string name="info_send_replies_body">Meta twieġeb stedina fuq dan it-telefon, jew tħassar laqgħa li kont aċċettajt, ir-risposta tiegħek tintbagħat bl-email lill-organizzatur. Meta tħassar data waħda biss ta\' laqgħa rikorrenti ma jintbagħat l-ebda email, għalhekk għarraf inti stess lill-organizzatur. Organizzaturi b\'kont Proton jarawha mingħajr email. Mixgħul b\'mod prestabbilit.</string>
     <string name="info_invite_subject_title_body">Meta tibgħat emails ta\' stedina, poġġi t-titlu tal-avveniment fil-linja tas-suġġett tal-email biex ir-riċevituri jagħrfuh minnufih. Mitfi b\'mod prestabbilit għall-privatezza: is-suġġetti tal-email mhumiex kriptati fit-trasport standard tal-posta, għalhekk it-titlu jkun viżibbli għas-servers tal-email tul ir-rotta.</string>
     <string name="info_background_sync_body">Android jista\' jwaqqaf temporanjament is-sinkronizzazzjoni fl-isfond biex jiffranka l-batterija, li tista\' ddewwem jew twaqqaf is-sinkronizzazzjoni awtomatika. L-esklużjoni ta\' din l-app mill-ottimizzazzjoni tal-batterija żżomm is-sinkronizzazzjonijiet skedati jaħdmu b\'mod affidabbli. Uża l-buttuna biex tiftaħ is-settings tal-batterija tas-sistema għall-app.</string>
     <string name="info_verbose_logging_body">Jaqbad dettalji djanjostiċi addizzjonali (status tal-awtentikazzjoni, qlugħ taċ-ċwievet, partijiet interni tas-sinkronizzazzjoni) fil-log, utli meta tirrapporta problema. Meta tkun mixgħula, il-log juri wkoll l-ismijiet tal-kalendarji tiegħek u tal-apps li jżidu avvenimenti fihom. L-app tissostitwixxi l-indirizzi tal-email fil-log b\'kodiċijiet qosra, iżda jista\' jinkludi ismijiet tal-kontijiet u tal-kalendarji, għalhekk aqsam il-logs biss mal-iżviluppatur. Ħalliha mitfija għall-użu normali.</string>
@@ -640,8 +642,10 @@
     <string name="notification_events_rejected_date">Proton Calendar jaċċetta biss avvenimenti li jibdew bejn l-1970 u l-2037. Dan jibqa\' kif inhu fuq dan it-telefon; ibdel id-data tal-bidu tiegħu biex jiġi sinkronizzat.</string>
     <string name="notification_events_rejected_guests_create">il-mistednin jistgħu jiġu mistiedna biss fil-kalendarji tiegħek. L-avveniment baqa\' biss fuq dan it-telefon; neħħi l-mistednin jew ċaqlaqu għal wieħed mill-kalendarji tiegħek biex jiġi sinkronizzat.</string>
     <string name="notification_events_rejected_guests_update">is-sid ta\' dan il-kalendarju kondiviż biss jista\' jibdel avvenimenti b\'mistednin, għalhekk din il-bidla ma ġietx issejvjata fi Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton iżomm risposta waħda għas-serje kollha li ġejt mistieden għaliha, għalhekk bidla f\'data waħda tibqa\' fuq dan it-telefon biss.</string>
     <string name="notification_events_rejected_delete">dan il-kont ma jistax iħassru fi Proton, għalhekk jerġa\' lura fuq dan it-telefon mas-sinkronizzazzjoni li jmiss.</string>
     <string name="notification_events_rejected_emails">l-avveniment ġie ssejvjat fi Proton, iżda email lill-mistednin tiegħu ma setgħetx tintbagħat. Erġa\' ibdel l-avveniment biex terġa\' tipprova, jew għidilhom int.</string>
+    <string name="notification_events_rejected_reply">ir-risposta tiegħek hija ssejvjata fi Proton, iżda l-email lill-organizzatur ma setgħetx tintbagħat. Jekk jogħġbok għidlu int.</string>
     <string name="notification_unsure_email_title">Din l-email intbagħtet?</string>
     <string name="notification_unsure_email_body">Il-konnessjoni nqatgħet waqt li email dwar “%1$s” kienet qed tintbagħat lil %2$s, u Proton ma jistax jgħid aktar jekk telqitx. Ħares fil-folder tal-messaġġi mibgħuta f\'Proton Mail. Jekk l-email qiegħda hemm, warrab dan l-avviż. Jekk le, agħfas Erġa\' ibgħat.</string>
     <string name="notification_unsure_email_again">Erġa\' ibgħat</string>

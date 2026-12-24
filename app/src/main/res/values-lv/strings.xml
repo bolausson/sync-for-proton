@@ -65,6 +65,7 @@
     <string name="label_send_email_invites">Sūtīt e-pasta ielūgumus</string>
     <string name="label_send_email_updates">Sūtīt e-pasta at\u00ADjau\u00ADni\u00ADnā\u00ADju\u00ADmus</string>
     <string name="label_send_email_cancellations">Sūtīt e-pasta atcelšanas</string>
+    <string name="label_send_email_replies">Sūtīt manas atbildes rīkotājiem</string>
     <string name="label_invite_subject_include_title">Iekļaut pasākuma nosaukumu ielūguma tēmā</string>
     <string name="btn_sync_calendar">Sinhronizēt kalendāru</string>
     <string name="btn_sync_all_now">Sinhronizēt visu tagad</string>
@@ -375,6 +376,7 @@
     <string name="info_send_invites_body">Kad savā tālrunī pievienojat notikumam dalībniekus, nosūtiet viņiem ielūgumu pa e-pastu. Pēc noklusējuma izslēgts: ieslēdziet tikai tad, ja vēlaties, lai lietotne jūsu vārdā sūtītu e-pastus dalībniekiem.</string>
     <string name="info_send_updates_body">Nosūtiet dalībniekiem e-pastu, kad maināt tā notikuma detaļas (laiku, vietu utt.), uz kuru viņi ir uzaicināti. Pēc noklusējuma izslēgts.</string>
     <string name="info_send_cancellations_body">Nosūtiet dalībniekiem e-pastu, kad dzēšat notikumu, uz kuru viņi ir uzaicināti, lai arī viņu kalendāri to noņemtu. Pēc noklusējuma izslēgts.</string>
+    <string name="info_send_replies_body">Kad šajā tālrunī atbildat uz ielūgumu vai izdzēšat sapulci, ko bijāt pieņēmis, jūsu atbilde tiek nosūtīta rīkotājam pa e-pastu. Izdzēšot tikai vienu atkārtotas sapulces datumu, e-pasts netiek sūtīts, tāpēc informējiet rīkotāju pats. Rīkotāji ar Proton kontu to redz bez e-pasta. Pēc noklusējuma ieslēgts.</string>
     <string name="info_invite_subject_title_body">Sūtot ielūgumu e-pastus, ievietojiet notikuma nosaukumu e-pasta tēmas rindā, lai saņēmēji to uzreiz atpazītu. Pēc noklusējuma izslēgts privātuma dēļ: e-pasta tēmas nav šifrētas standarta pasta pārsūtīšanā, tāpēc nosaukums būtu redzams pasta serveriem maršrutā.</string>
     <string name="info_background_sync_body">Android var apturēt fona sinhronizāciju, lai taupītu akumulatoru, kas var aizkavēt vai apturēt automātisko sinhronizāciju. Šīs lietotnes izslēgšana no akumulatora optimizācijas nodrošina, ka plānotās sinhronizācijas darbojas uzticami. Izmantojiet pogu, lai atvērtu lietotnes sistēmas akumulatora iestatījumus.</string>
     <string name="info_verbose_logging_body">Tver papildu diagnostikas informāciju (autentifikācijas stāvoklis, atslēgu atbloķēšana, sinhronizācijas iekšējie procesi) žurnālā, noder, ziņojot par problēmu. Kamēr šis iestatījums ir ieslēgts, žurnālā ir arī jūsu kalendāru un to lietotņu nosaukumi, kas tajos pievieno notikumus. Lietotne e-pasta adreses žurnālā aizstāj ar īsiem kodiem, taču tas var ietvert kontu un kalendāru nosaukumus, tāpēc žurnālus kopīgojiet tikai ar izstrādātāju. Parastai lietošanai atstājiet izslēgtu.</string>
@@ -605,8 +607,10 @@
     <string name="notification_events_rejected_date">Proton Calendar pieņem tikai notikumus, kas sākas no 1970. līdz 2037. gadam. Šis notikums paliek šajā tālrunī bez izmaiņām; mainiet tā sākuma datumu, lai to sinhronizētu.</string>
     <string name="notification_events_rejected_guests_create">viesus var uzaicināt tikai jums piederošos kalendāros. Notikums palika tikai šajā tālrunī; noņemiet viesus vai pārvietojiet to uz kādu no saviem kalendāriem, lai to sinhronizētu.</string>
     <string name="notification_events_rejected_guests_update">notikumus ar viesiem var mainīt tikai šī koplietotā kalendāra īpašnieks, tāpēc šīs izmaiņas netika saglabātas Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton glabā vienu atbildi visai sērijai, uz kuru esat uzaicināts, tāpēc atsevišķa datuma izmaiņas paliek tikai šajā tālrunī.</string>
     <string name="notification_events_rejected_delete">šis konts nevar to izdzēst Proton, tāpēc nākamajā sinhronizācijā tas atgriezīsies šajā tālrunī.</string>
     <string name="notification_events_rejected_emails">notikums ir saglabāts Proton, taču tā viesiem neizdevās nosūtīt e-pastu. Mainiet notikumu vēlreiz, lai mēģinātu vēlreiz, vai paziņojiet viņiem pats.</string>
+    <string name="notification_events_rejected_reply">jūsu atbilde ir saglabāta Proton, bet e-pastu rīkotājam neizdevās nosūtīt. Lūdzu, paziņojiet viņam pats.</string>
     <string name="notification_unsure_email_title">Vai šis e-pasts tika nosūtīts?</string>
     <string name="notification_unsure_email_body">Savienojums pārtrūka, kamēr e-pasts par “%1$s” tika sūtīts uz %2$s, un Proton vairs nevar pateikt, vai tas aizgāja. Apskatiet nosūtīto vēstuļu mapi Proton Mail. Ja e-pasts tur ir, aizvelciet šo paziņojumu. Ja nav, pieskarieties Sūtīt vēlreiz.</string>
     <string name="notification_unsure_email_again">Sūtīt vēlreiz</string>

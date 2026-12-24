@@ -67,6 +67,7 @@
     <string name="label_send_email_invites">Wysy\u0142aj zaproszenia e-mail</string>
     <string name="label_send_email_updates">Wysyłaj aktualizacje e-mail</string>
     <string name="label_send_email_cancellations">Wysyłaj anulowania e-mail</string>
+    <string name="label_send_email_replies">Wysyłaj moje odpowiedzi organizatorom</string>
     <string name="label_invite_subject_include_title">Dołącz nazwę wydarzenia w temacie zaproszenia</string>
     <string name="btn_sync_calendar">Synchronizuj kalendarz</string>
     <string name="btn_sync_all_now">Synchronizuj wszystko teraz</string>
@@ -400,6 +401,7 @@
     <string name="info_send_invites_body">Gdy dodajesz uczestników do wydarzenia w telefonie, wyślij im zaproszenie e-mailem. Domyślnie wyłączone: włącz tylko wtedy, gdy chcesz, aby aplikacja wysyłała e-maile do uczestników w Twoim imieniu.</string>
     <string name="info_send_updates_body">Wyślij e-mail do uczestników, gdy zmienisz szczegóły (czas, miejsce itp.) wydarzenia, na które są zaproszeni. Domyślnie wyłączone.</string>
     <string name="info_send_cancellations_body">Wyślij e-mail do uczestników, gdy usuniesz wydarzenie, na które są zaproszeni, aby ich kalendarze również je usunęły. Domyślnie wyłączone.</string>
+    <string name="info_send_replies_body">Gdy na tym telefonie odpowiadasz na zaproszenie lub usuwasz przyjęte spotkanie, odpowiedź jest wysyłana e-mailem do organizatora. Usunięcie pojedynczego terminu spotkania cyklicznego nie wysyła e-maila, więc powiadom organizatora samodzielnie. Organizatorzy z kontem Proton widzą ją bez e-maila. Domyślnie włączone.</string>
     <string name="info_invite_subject_title_body">Podczas wysyłania e-maili z zaproszeniami umieść tytuł wydarzenia w temacie wiadomości, aby odbiorcy rozpoznali je na pierwszy rzut oka. Domyślnie wyłączone ze względu na prywatność: tematy e-maili nie są szyfrowane w standardowym transporcie poczty, więc tytuł byłby widoczny dla serwerów pocztowych na trasie.</string>
     <string name="info_background_sync_body">Android może wstrzymać synchronizację w tle, aby oszczędzać baterię, co może opóźnić lub zatrzymać automatyczną synchronizację. Wyłączenie tej aplikacji z optymalizacji baterii utrzymuje niezawodne działanie zaplanowanych synchronizacji. Użyj przycisku, aby otworzyć systemowe ustawienia baterii dla aplikacji.</string>
     <string name="info_verbose_logging_body">Przechwytuje dodatkowe szczegóły diagnostyczne (stan uwierzytelnienia, odblokowywanie kluczy, wewnętrzne dane synchronizacji) w dzienniku, pomocne przy zgłaszaniu problemu. Gdy jest włączone, dziennik podaje też nazwy Twoich kalendarzy i aplikacji, które dodają do nich wydarzenia. Aplikacja zastępuje w nim adresy e-mail krótkimi kodami, ale może on zawierać nazwy kont i kalendarzy, więc udostępniaj dzienniki tylko deweloperowi. Pozostaw wyłączone do normalnego użytku.</string>
@@ -637,8 +639,10 @@
     <string name="notification_events_rejected_date">Proton Calendar przyjmuje tylko wydarzenia, które zaczynają się w latach od 1970 do 2037. To wydarzenie pozostaje na tym telefonie bez zmian; zmień jego datę rozpoczęcia, aby je zsynchronizować.</string>
     <string name="notification_events_rejected_guests_create">gości można zapraszać tylko w kalendarzach, których jesteś właścicielem. Wydarzenie zostało tylko na tym telefonie; usuń gości lub przenieś je do jednego ze swoich kalendarzy, aby je zsynchronizować.</string>
     <string name="notification_events_rejected_guests_update">tylko właściciel tego udostępnionego kalendarza może zmieniać wydarzenia z gośćmi, więc ta zmiana nie została zapisana w Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton przechowuje jedną odpowiedź dla całej serii, na którą masz zaproszenie, więc zmiana pojedynczej daty pozostaje tylko na tym telefonie.</string>
     <string name="notification_events_rejected_delete">to konto nie może go usunąć w Proton, więc przy następnej synchronizacji wróci na ten telefon.</string>
     <string name="notification_events_rejected_emails">wydarzenie zapisano w Proton, ale nie udało się wysłać e-maila do jego gości. Zmień wydarzenie ponownie, aby spróbować jeszcze raz, lub powiadom ich samodzielnie.</string>
+    <string name="notification_events_rejected_reply">odpowiedź jest zapisana w Proton, ale nie udało się wysłać e-maila do organizatora. Powiadom go samodzielnie.</string>
     <string name="notification_unsure_email_title">Czy ten e-mail został wysłany?</string>
     <string name="notification_unsure_email_body">Połączenie zostało przerwane podczas wysyłania e-maila o „%1$s“ do %2$s i Proton nie może już powiedzieć, czy został wysłany. Sprawdź folder wysłanych wiadomości w Proton Mail. Jeśli e-mail tam jest, odrzuć to powiadomienie. Jeśli nie, dotknij Wyślij ponownie.</string>
     <string name="notification_unsure_email_again">Wyślij ponownie</string>

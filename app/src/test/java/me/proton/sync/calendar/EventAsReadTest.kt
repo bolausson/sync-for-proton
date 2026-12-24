@@ -351,7 +351,7 @@ class EventAsReadTest {
             0 until create.indexOf("clearSentEdit(provider, account, androidEventId, row.asRead)"))
         // The answer: read with the event, and the only thing of the event compared.
         val answer = squash(code(adapter.substringAfter("private suspend fun uploadAttendeeRsvp(").substringBefore("private fun inviteePersonalPush(")))
-        assertTrue(answer, answer.contains("resolveOwnRsvp( rows = row.asRead.guests.orEmpty(), allMyEmails = allMyEmails, calMemberEmail = calMemberEmail )"))
+        assertTrue(answer, answer.contains("resolveOwnRsvp( rows = row.asRead.guests.orEmpty(), allMyEmails = allMyEmails, calMemberEmail = calMemberEmail, recorded = PersonalBaseline.recordedAnswer(known.personalBaseline) )"))
         assertTrue(answer, answer.contains("clearSentEdit(provider, account, androidEventId, row.asRead, EventAsRead.Sends.ANSWER)"))
         // Given up at the third refusal, an event the user changed meanwhile is not: no notice, its attempts anew.
         assertTrue(body("private fun handleUploadOpRejection(").contains(

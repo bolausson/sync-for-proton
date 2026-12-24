@@ -724,4 +724,40 @@ class CalendarInviteSenderIcsTest {
         val ics = CalendarInviteSender.buildIcs(event().copy(sharedEventId = null, sessionKey = null), "REQUEST")
         assertTrue(lines(ics).none { it.startsWith("X-PM-") })
     }
+
+    /** The guest's calendar drops the right date, but the email said only that the series "has been updated" (2.2.13, B-137). */
+    @Test
+    fun `an update that calls off dates of a series names them`() {
+        val first = java.time.Instant.parse("2027-01-13T09:00:00Z").toEpochMilli()
+        val week = 7 * 86_400_000L
+        val series = CalendarInviteSender.EventInfo(
+            uid = "u", summary = "Weekly", description = null, location = null, dtStart = first, dtEnd = first + 3_600_000, timezone = "Europe/Berlin", allDay = false,
+            organizer = "me@example.test", attendees = emptyList(), sharedEventId = null, sessionKey = null, rruleLine = "RRULE:FREQ=WEEKLY\r\n"
+        )
+        fun body(event: CalendarInviteSender.EventInfo, update: Boolean = true) = CalendarInviteSender.buildPlainTextBody(event, "REQUEST", update).replace("\r\n", "\n")
+        assertTrue(body(series.copy(cancelledDates = setOf(first + week))).startsWith("One date of Weekly was canceled:\nWednesday 20 January 2027 at 10:00 (GMT+1)\n\nFIRST DATE OF THE SERIES:\n"))
+        // More of the series changed in the same update: that comes first (the full review of 2.2.13).
+        assertTrue(body(series.copy(cancelledDates = setOf(first + week), alsoChanged = true)).startsWith("Weekly has been updated.\n\nOne date of Weekly was canceled:\nWednesday 20 January 2027 at 10:00 (GMT+1)\n\n"))
+        val two = body(series.copy(cancelledDates = setOf(first + 2 * week, first + week)))
+        assertTrue(two, two.startsWith("2 dates of Weekly were canceled:\nWednesday 20 January 2027 at 10:00 (GMT+1)\nWednesday 27 January 2027 at 10:00 (GMT+1)\n\n"))
+        val day = java.time.Instant.parse("2027-01-18T00:00:00Z").toEpochMilli()
+        assertTrue(body(series.copy(summary = "", allDay = true, timezone = "UTC", dtStart = day - week, dtEnd = day - week + 86_400_000, cancelledDates = setOf(day))).startsWith("One date of an event was canceled:\nMonday 18 January 2027\n"))
+        assertTrue(body(series).startsWith("Weekly has been updated."))
+        assertTrue(body(series.copy(cancelledDates = setOf(first)), update = false).startsWith("You are invited to Weekly."))
+        val many = body(series.copy(cancelledDates = (1..12).map { first + it * week }.toSet()))
+        assertEquals(10, many.lines().count { it.startsWith("Wednesday") && it.contains("at 10:00") } - 1)
+        assertTrue(many.contains("\n...\n"))
+    }
+
+    @Test
+    fun `a called off date is told with the cancellations switch alone`() {
+        fun plan(updates: Boolean, cancellations: Boolean, dates: Boolean) = planInviteRecipients(
+            previous = setOf("bo@example.test"), current = setOf("bo@example.test"), own = emptySet(), prevSent = setOf("bo@example.test"), prevFailed = emptySet(),
+            sendInvites = false, sendUpdates = updates, sendCancellations = cancellations, sharedChanged = dates, datesCancelled = dates
+        ).updatees
+        assertEquals(setOf("bo@example.test"), plan(updates = false, cancellations = true, dates = true))
+        assertEquals(setOf("bo@example.test"), plan(updates = true, cancellations = false, dates = true))
+        assertEquals(emptySet<String>(), plan(updates = false, cancellations = true, dates = false))
+        assertEquals(emptySet<String>(), plan(updates = false, cancellations = false, dates = true))
+    }
 }

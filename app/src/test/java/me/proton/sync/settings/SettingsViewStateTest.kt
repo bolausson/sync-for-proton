@@ -91,7 +91,7 @@ class SettingsViewStateTest {
         val scriptNames = case.substringAfter(" in ").substringBefore(")").split("|").map { it.replace('-', '_') }.toSet()
         val commandNames = Regex(""""([a-z_]+)" to it[.]switch""").findAll(activity.joinToString(" "))
             .map { it.groupValues[1] }.toSet()
-        assertEquals(11, commandNames.size)
+        assertEquals(12, commandNames.size)
         assertEquals(commandNames, scriptNames)
     }
 }

@@ -67,6 +67,7 @@
     <string name="label_send_email_invites">Odes\u00edlat e-mailov\u00e9 pozv\u00e1nky</string>
     <string name="label_send_email_updates">Odesílat aktualizace e-mailem</string>
     <string name="label_send_email_cancellations">Odesílat zrušení e-mailem</string>
+    <string name="label_send_email_replies">Posílat mé odpovědi organizátorům</string>
     <string name="label_invite_subject_include_title">Zahrnout název události do předmětu pozvánky</string>
     <string name="btn_sync_calendar">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvat kalend\u00e1\u0159</string>
     <string name="btn_sync_all_now">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvat v\u0161e nyn\u00ed</string>
@@ -399,6 +400,7 @@
     <string name="info_send_invites_body">Když do události v telefonu přidáte účastníky, poslat jim e-mailem pozvánku. Ve výchozím nastavení vypnuto: zapněte pouze tehdy, pokud chcete, aby aplikace posílala e-maily účastníkům vaším jménem.</string>
     <string name="info_send_updates_body">Poslat účastníkům e-mail, když změníte podrobnosti (čas, místo atd.) události, na kterou jsou pozváni. Ve výchozím nastavení vypnuto.</string>
     <string name="info_send_cancellations_body">Poslat účastníkům e-mail, když odstraníte událost, na kterou jsou pozváni, aby ji jejich kalendáře také odstranily. Ve výchozím nastavení vypnuto.</string>
+    <string name="info_send_replies_body">Když v tomto telefonu odpovíte na pozvánku nebo smažete schůzku, kterou jste přijali, pošle se vaše odpověď organizátorovi e-mailem. Smazání jednoho termínu opakované schůzky se nikomu neposílá, dejte proto organizátorovi vědět sami. Organizátoři s účtem Proton ji vidí i bez e-mailu. Ve výchozím nastavení zapnuto.</string>
     <string name="info_invite_subject_title_body">Při odesílání pozvánek e-mailem vložit název události do předmětu e-mailu, aby ji příjemci na první pohled poznali. Ve výchozím nastavení vypnuto z důvodu soukromí: předměty e-mailů nejsou v běžném poštovním přenosu šifrovány, takže by název byl viditelný pro poštovní servery na trase.</string>
     <string name="info_background_sync_body">Android může pozastavit synchronizaci na pozadí, aby šetřil baterii, což může zpozdit nebo zastavit automatickou synchronizaci. Vyloučení této aplikace z optimalizace baterie udržuje naplánované synchronizace spolehlivě v chodu. Tlačítkem otevřete systémové nastavení baterie pro aplikaci.</string>
     <string name="info_verbose_logging_body">Zachycuje do záznamu další diagnostické podrobnosti (stav ověření, odemknutí klíčů, interní data synchronizace), užitečné při hlášení problému. Když je zapnuto, záznam navíc uvádí názvy vašich kalendářů a aplikací, které do nich přidávají události. Aplikace v něm nahrazuje e-mailové adresy krátkými kódy, záznam ale může obsahovat názvy účtů a kalendářů, proto záznamy sdílejte pouze s vývojářem. Pro běžné použití ponechte vypnuté.</string>
@@ -636,8 +638,10 @@
     <string name="notification_events_rejected_date">Proton Calendar přijímá jen události, které začínají v letech 1970 až 2037. Tato událost zůstává v tomto telefonu beze změny; změňte její datum začátku, aby se synchronizovala.</string>
     <string name="notification_events_rejected_guests_create">hosty lze zvát jen v kalendářích, které vlastníte. Událost zůstala jen v tomto telefonu; odeberte hosty nebo ji přesuňte do některého ze svých kalendářů, aby se synchronizovala.</string>
     <string name="notification_events_rejected_guests_update">události s hosty může měnit jen vlastník tohoto sdíleného kalendáře, proto tato změna nebyla uložena do Protonu.</string>
+    <string name="notification_events_rejected_guests_date">Proton uchovává jednu odpověď pro celou sérii, na kterou jste byli pozváni, takže změna jednotlivého data zůstává jen v tomto telefonu.</string>
     <string name="notification_events_rejected_delete">tento účet ji v Protonu nemůže smazat, proto se při příští synchronizaci do tohoto telefonu vrátí.</string>
     <string name="notification_events_rejected_emails">událost je uložená v Protonu, ale e-mail jejím hostům se nepodařilo odeslat. Změňte událost znovu a zkuste to tak ještě jednou, nebo jim dejte vědět sami.</string>
+    <string name="notification_events_rejected_reply">vaše odpověď je uložena v Protonu, ale e-mail organizátorovi se nepodařilo odeslat. Dejte mu prosím vědět sami.</string>
     <string name="notification_unsure_email_title">Byl tento e-mail odeslán?</string>
     <string name="notification_unsure_email_body">Spojení se přerušilo, když se odesílal e-mail o „%1$s“ na adresy %2$s, a Proton už nedokáže říct, jestli odešel. Podívejte se do složky odeslané pošty v Proton Mailu. Pokud tam e-mail je, toto oznámení zavřete. Pokud ne, klepněte na Odeslat znovu.</string>
     <string name="notification_unsure_email_again">Odeslat znovu</string>

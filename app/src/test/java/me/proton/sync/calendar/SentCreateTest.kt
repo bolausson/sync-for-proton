@@ -724,4 +724,17 @@ class SentCreateTest {
         assertFalse(SentCreate.COLUMN in listOf(GuestExclusions.MARK_COLUMN, ResyncFingerprint.STAMP_COLUMN))
         assertFalse("so a create leaves a full re-sync's row as prepared", SentCreate.COLUMN in EventConflictGuard.SHARED_COLUMNS)
     }
+
+    /** A calendar app's copy that kept the original's UID, which Proton refuses (2.2.13, B-126). */
+    @Test
+    fun `a refused copy of a one-off event gets a UID of its own, one of a series does not`() {
+        val none = listOf<String?>(null, null, null, null, null)
+        assertTrue(SentCreate.takesUidOfItsOwn(none, 0))
+        assertTrue(SentCreate.takesUidOfItsOwn(listOf("", null, null, "", null), 0))
+        for (at in 0..4) assertFalse("$at", SentCreate.takesUidOfItsOwn(none.toMutableList().also { it[at] = "x" }, 0))
+        assertFalse(SentCreate.takesUidOfItsOwn(none, 1))
+        assertFalse(SentCreate.takesUidOfItsOwn(none, null))
+        val refused = squash(code(body("private fun createNotTaken(")))
+        assertTrue(refused, refused.indexOf("linkCreated(account, provider, rowId, sent, events, ownOnly = true)") in 0 until refused.indexOf("if (givesCopyItsOwnUid(account, provider, rowId, events)) {"))
+    }
 }

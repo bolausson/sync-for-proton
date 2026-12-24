@@ -46,6 +46,13 @@ import me.proton.sync.SyncUtils
  */
 internal object GuestExclusions {
 
+    /**
+     * Whether a new exception row stays on the phone alone (CalendarSyncAdapter.keepGuestsDate, 2.2.13): its series' record says that somebody else
+     * organises it ([seriesOrganizer], the mapping's IsOrganizer, 0). Not known (null): it goes up as before, but for one left behind by an
+     * invitation that is gone from Proton by now, and its record with it ([strangersLeftover]).
+     */
+    fun isOnlyOnPhone(seriesOrganizer: Int?, strangersLeftover: Boolean = false): Boolean = seriesOrganizer == 0 || seriesOrganizer == null && strangersLeftover
+
     /** The sync-adapter column marking a cancelled occurrence row as this account's own exclusion of a guest's series. */
     const val MARK_COLUMN: String = CalendarContract.Events.SYNC_DATA9
 

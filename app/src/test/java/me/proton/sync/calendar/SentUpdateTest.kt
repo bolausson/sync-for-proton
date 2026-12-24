@@ -613,7 +613,7 @@ class SentUpdateTest {
         // before it was built, they stood without a digest when that failed, as if Proton had acknowledged the update.
         assertFalse(plan, plan.contains("rememberOwedEmails("))
         val op = body("private fun buildUpdateSyncOp(")
-        val together = op.indexOf("if (noteUpdateSent(account, protonEventId, sharedParts)) rememberOwedEmails(protonEventId, guestPlan.recipients)")
+        val together = op.indexOf("if (noteUpdateSent(account, protonEventId, sharedParts)) { rememberOwedEmails(protonEventId, guestPlan.recipients)")
         assertTrue(op, together > op.lastIndexOf("return null"))
         assertEquals(1, Regex("rememberOwedEmails\\(protonEventId, ").findAll(squash(code(adapter))).count())
         // Only what Proton has: an update that never got there and was undone since is nothing to tell.

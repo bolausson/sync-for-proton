@@ -149,7 +149,7 @@ class LocalEditsTest {
         assertTrue(strip, strip.contains("for (column in EventExpansion.COLUMNS) values.remove(column) values.remove(CalendarContract.Events.DIRTY)"))
         // The attendee rows are written whatever the row's state: the cancellation goes to them.
         assertFalse(update, Regex("attendeeDataTrustworthy && !rowDeleted|rowDeleted[^\n]{0,40}addAttendeeOps").containsMatchIn(update))
-        assertEquals("the two reads of a tombstone in the download", 3, Regex(Regex.escape("LocalEdits.deletedOnPhone(")).findAll(squash(code(adapter))).count())
+        assertEquals("the two reads of a tombstone in the download, and before its deletion (bringNewerCopy, 2.2.13)", 4, Regex(Regex.escape("LocalEdits.deletedOnPhone(")).findAll(squash(code(adapter))).count())
     }
 
     @Test

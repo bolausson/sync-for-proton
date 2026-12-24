@@ -17,13 +17,17 @@ import me.proton.sync.contacts.ContactFieldTypes.RowType
  *    mother as "contact"), a relation's label, and the capitals of any other label;
  *  - a postal address's post office box and neighbourhood;
  *  - every job, nickname and anniversary but the last, and with two jobs which title and role goes with which;
+ *  - that the last job's department is one, where it has no company (they sent it as the company; 2.2.13);
  *  - what stands in place of an email address and is none ("ask@home"), which no version sends (PhoneFields.email).
  * On a phone that is only updated all of it stays in the contact's rows (LegacyPhoneCopies), and the contact's next edit
  * sends it. So it goes onto the new copy's rows ([of]), from where the next edit sends it the same way, and the contact is
  * there once. Not at once, as a change of the phone's: that sent contacts nobody had edited, and took each out of its groups
- * where those could not be read in that sync (tried and taken back, review of CON-B-2). The first try, both copies left on the
- * phone for good, also kept every contact twice whose company, nickname or relation somebody had changed in Proton web
- * meanwhile (review of R13-CON-1).
+ * where those could not be read in that sync (tried and taken back, review of CON-B-2). Looked at again for 2.2.13, now that such
+ * a sync waits for the groups (StartOverContacts.waitsForGroups), and left so: an upload replaces the whole contact, nobody
+ * having touched it, and leaves out its pinned keys where the signature of their card fails (ContactsSyncAdapter
+ * .keyFieldsToCarry); and a detail somebody deleted in Proton web meanwhile, which looks like one never sent, would go back there
+ * unseen. The first try, both copies left on the phone for good, also kept every contact twice whose company, nickname or relation
+ * somebody had changed in Proton web meanwhile (review of R13-CON-1).
  *
  * So each detail goes only where the copy says of it just what those uploads sent, or nothing: a number whose copy has another
  * type, a relation, an address or a last job that is another on Proton now, was changed there since, and Proton's stands, as in
@@ -33,9 +37,10 @@ internal object UnsentDetails {
 
     /**
      * What a contact's new copy gets of its old one: [changes], columns of the copy's own rows by the row's id, and [rows], old
-     * rows it gets as well.
+     * rows it gets as well. [written]: all of these as the copy has them then, for its record of what the phone shows
+     * (ShownFields.withRows, 2.2.13).
      */
-    class Details(val changes: Map<Long, Map<String, String?>>, val rows: List<DataRow>) {
+    class Details(val changes: Map<Long, Map<String, String?>>, val rows: List<DataRow>, val written: List<DataRow> = rows) {
 
         /** The rows of the [copy] with them. */
         fun on(copy: List<DataRow>): List<DataRow> =
@@ -78,7 +83,7 @@ internal object UnsentDetails {
         for (row in old) if (row[Data.IS_SUPER_PRIMARY] == "1" && (row.mimeType == Phone.CONTENT_ITEM_TYPE || row.mimeType == Email.CONTENT_ITEM_TYPE)) {
             sameIn(copy, row)?.takeIf { it[Data.IS_SUPER_PRIMARY] != "1" }?.gets(Data.IS_SUPER_PRIMARY, "1")
         }
-        return Details(changes, more)
+        return Details(changes, more, Details(changes, emptyList()).on(copy).filter { it.id in changes } + more)
     }
 
     /**
@@ -132,6 +137,10 @@ internal object UnsentDetails {
     private fun jobs(old: List<DataRow>, copy: List<DataRow>, more: MutableList<DataRow>, set: (DataRow, String, String?) -> Unit) {
         val jobs = old.filter { it.mimeType == Organization.CONTENT_ITEM_TYPE && (it[Organization.COMPANY] != null || it[Organization.DEPARTMENT] != null) }
         val theirs = copy.filter { it.mimeType == Organization.CONTENT_ITEM_TYPE }
+        jobs.lastOrNull()?.let { departmentAlone(it, jobs, theirs) }?.let { row ->
+            set(row, Organization.DEPARTMENT, row[Organization.COMPANY])
+            set(row, Organization.COMPANY, null)
+        }
         val unsent = jobs.dropLast(1).filter { job -> employer(job).isNotEmpty() && theirs.none { employer(it) == employer(job) } }
         if (unsent.isEmpty()) return
         more += unsent
@@ -141,6 +150,18 @@ internal object UnsentDetails {
             if (shown.isEmpty() || shown == letters(jobs.last()[column])) continue
             if (unsent.any { letters(it[column]) == shown }) set(last, column, jobs.last()[column])
         }
+    }
+
+    /**
+     * The copy's job that shows as its company what [sent], the one of the old [jobs] those uploads took, has as a department without
+     * a company (2.2.13, B-125): they sent it so (`ORG:Sales`, R8C-REV-12). Moved back, the contact's next edit sends the department
+     * as one, as it does on a phone that is only updated. Null where the copy has a department itself, which somebody gave it on
+     * Proton since, and where another of the old jobs has that text as its company.
+     */
+    private fun departmentAlone(sent: DataRow, jobs: List<DataRow>, theirs: List<DataRow>): DataRow? {
+        val department = letters(sent[Organization.DEPARTMENT])
+        if (department.isEmpty() || !sent[Organization.COMPANY].isNullOrBlank() || jobs.any { letters(it[Organization.COMPANY]) == department }) return null
+        return theirs.firstOrNull { letters(it[Organization.COMPANY]) == department && it[Organization.DEPARTMENT].isNullOrBlank() }
     }
 
     /**

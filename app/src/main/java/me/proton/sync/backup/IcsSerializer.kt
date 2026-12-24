@@ -1,6 +1,7 @@
 package me.proton.sync.backup
 
 import me.proton.sync.SyncLog
+import me.proton.sync.calendar.ICalUtils
 import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.Calendar
@@ -14,8 +15,8 @@ import net.fortuna.ical4j.model.property.DateProperty
 import net.fortuna.ical4j.model.property.ProdId
 import net.fortuna.ical4j.model.property.Version
 import net.fortuna.ical4j.model.property.XProperty
-import java.io.ByteArrayOutputStream
 import java.io.StringReader
+import java.io.StringWriter
 
 /**
  * Turns decrypted events back into a `.ics` file that other calendars will actually accept.
@@ -198,9 +199,11 @@ object IcsSerializer {
         for (id in referencedZoneIds(vevents)) zones[id]?.let { calendar.components.add(it) }
         for (event in vevents) calendar.components.add(event)
 
-        val bos = ByteArrayOutputStream()
-        CalendarOutputter(false).output(calendar, bos) // validation OFF (see CalendarBackupBuilder)
-        return bos.toString(Charsets.UTF_8.name())
+        val out = StringWriter()
+        CalendarOutputter(false).output(calendar, out) // validation OFF (see CalendarBackupBuilder)
+        // Folded again by octets and between characters (ICalUtils.foldLine, 2.2.13): ical4j folds by UTF-16 units, so an emoji on a fold was cut in
+        // half, and each half went into the file as "?". While the text is one string the two halves still stand side by side.
+        return out.toString().replace("\r\n ", "").split("\r\n").joinToString("\r\n") { ICalUtils.foldLine(it) }
     }
 
     /**

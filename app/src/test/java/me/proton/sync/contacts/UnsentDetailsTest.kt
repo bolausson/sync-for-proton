@@ -34,6 +34,7 @@ class UnsentDetailsTest {
         val details = details(old, copy)
         copy.rows.replaceAll { row -> details.changes[row.id]?.let { DataRow(row.id, row.mimeType, row.columns + it) } ?: row }
         for (row in details.rows) copy.add(row.mimeType, *row.columns.toList().toTypedArray())
+        if (details.written.isNotEmpty()) copy.record = ShownFields.read(copy.record?.withRows(details.written)?.text())
         copy.dirty = false
     }
 
@@ -275,6 +276,75 @@ class UnsentDetailsTest {
         take(old, copy)
         assertTrue(copy.told(*synced).toString(), "First Firm" in copy.column(Organization.CONTENT_ITEM_TYPE, Organization.COMPANY))
         assertTrue(copy.told(*synced).toString(), "Nick One" in copy.column(Nickname.CONTENT_ITEM_TYPE, Nickname.NAME))
+    }
+
+    @Test
+    fun `a department without a company is no company after signing in again (B-125)`() {
+        fun FakePhone.department(text: String, title: String? = null) = add(Organization.CONTENT_ITEM_TYPE, Organization.DEPARTMENT to text, Organization.TITLE to title)
+        for ((what, more) in listOf<Pair<String, FakePhone.() -> Unit>>(
+            "alone" to { department("Sales") },
+            "with a title" to { department("Sales", "Manager") },
+            "of several units" to { department("Sales;North, West") },
+            "after another job" to { job("First Firm", "Engineer"); department("Sales", "Manager") },
+        )) {
+            val old = typed(more)
+            val proton = old.uploadBy229()
+            val copy = FakePhone().apply { download(proton) }
+            assertTrue("$what: 2.2.9 sent it as the company", copy.column(Organization.CONTENT_ITEM_TYPE, Organization.COMPANY).single()!!.startsWith("Sales"))
+            take(old, copy)
+            assertEquals(what, old.told(*synced), copy.told(*synced))
+            assertTrue(what, details(old, copy).isEmpty())
+            // The next edit puts it right on Proton, as on a phone that is only updated.
+            val sent = copy.apply { addNote() }.upload(proton)
+            assertEquals(what, typed(more).apply { addNote() }.upload(proton).fields(), sent.fields())
+            assertTrue(sent.lines("ORG").toString(), sent.lines("ORG").any { it.startsWith("ORG:;Sales") } && "ORG:Sales" !in sent.lines("ORG"))
+        }
+        // What Proton has otherwise stands: a department given it there since, one that is there as such, another company, and a
+        // company the user has under that very name.
+        for (org in listOf("ORG:Sales;Support", "ORG:Sales Ltd;Sales", "ORG:;Sales", "ORG:New Firm")) {
+            assertTrue(org, details(typed { department("Sales") }, FakePhone().apply { download(ProtonCopy.of(org)) }).isEmpty())
+        }
+        val both = typed { job("Sales", null); department("Sales") }
+        assertTrue(details(both, FakePhone().apply { download(ProtonCopy.of("ORG:Sales")) }).isEmpty())
+    }
+
+    @Test
+    fun `an edit of what the old contact brought along replaces it on Proton, and a deletion takes it off (B-125)`() {
+        fun title(text: String) = { row: DataRow -> row[Organization.TITLE] == text }
+        fun company(text: String) = { row: DataRow -> row[Organization.COMPANY] == text }
+        /** The contact after signing in again, edited so: what Proton has then. */
+        fun edited(old: FakePhone, proton: ProtonCopy, change: (FakePhone) -> Unit): ProtonCopy =
+            FakePhone().apply { download(proton); take(old, this) }.also(change).upload(proton)
+        // 2.2.9 sent the last company and nickname, and every title, of which a download shows the first: with the first job on the
+        // phone again it shows both.
+        val typed229 = typed { job("First Firm", "Engineer"); job("Second Firm", "Manager"); nickname("Nick One"); nickname("Nick Two") }
+        val by229 = typed229.uploadBy229()
+        for ((was, other) in listOf("Manager" to "Engineer", "Engineer" to "Manager")) {
+            val sent = edited(typed229, by229) { it.edit(Organization.CONTENT_ITEM_TYPE, Organization.TITLE to "Director", which = title(was)) }
+            assertEquals(was, setOf("TITLE:Director", "TITLE:$other"), sent.lines("TITLE").toSet())
+        }
+        val left = edited(typed229, by229) { it.delete(Organization.CONTENT_ITEM_TYPE, company("Second Firm")) }
+        assertEquals(listOf("ORG:First Firm", "TITLE:Engineer"), left.lines("ORG", "TITLE"))
+        // This version sends every one, so of three the second is Proton's too; the third, which the phone does not show, stays there.
+        val typedNow = typed {
+            job("First Firm", "Engineer"); job("Second Firm", "Manager"); job("Third Firm", "Captain")
+            nickname("Nick One"); nickname("Nick Two"); nickname("Nick Three")
+        }
+        val now = edited(typedNow, typedNow.create()) { phone ->
+            phone.edit(Organization.CONTENT_ITEM_TYPE, Organization.COMPANY to "Other Firm", Organization.TITLE to "Director", which = company("Second Firm"))
+            phone.edit(Nickname.CONTENT_ITEM_TYPE, Nickname.NAME to "Nick New") { it[Nickname.NAME] == "Nick Two" }
+        }
+        assertEquals(
+            setOf("ORG:First Firm", "ORG:Other Firm", "ORG:Third Firm", "TITLE:Engineer", "TITLE:Director", "TITLE:Captain", "NICKNAME:Nick One", "NICKNAME:Nick New", "NICKNAME:Nick Three"),
+            now.lines("ORG", "TITLE", "NICKNAME").toSet()
+        )
+        // What neither the copy nor the old contact shows of Proton's stays there, by its digest.
+        val old = typed { job("First Firm", "Engineer"); job("Second Firm", "Manager") }
+        val more = ProtonCopy.of("ORG:Second Firm", "TITLE:Engineer", "TITLE:Web title", "TITLE:Manager", "TITLE:Last title")
+        val copy = FakePhone().apply { download(more) }
+        take(old, copy)
+        copy.edit(Organization.CONTENT_ITEM_TYPE, Organization.TITLE to "Director", which = title("Manager"))
+        assertEquals(setOf("TITLE:Engineer", "TITLE:Director", "TITLE:Web title", "TITLE:Last title"), copy.upload(more).lines("TITLE").toSet())
     }
 
     @Test

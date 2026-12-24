@@ -876,7 +876,8 @@ class DeletionPassRefusalsTest {
         // And since 2.2.10 a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), also
         // on the upload's list. Not an event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest).
         // Nor the events an older version gave up for theirs, all in one line (nameEventsGivenUpBefore).
-        assertEquals(3, count(squash(code(adapter)), "once = true"))
+        // Since 2.2.13 one date of an invited series that stays on the phone (keepGuestsDate).
+        assertEquals(4, count(squash(code(adapter)), "once = true"))
         assertTrue(squash(code(body("private fun restoreCancelledEdit("))).contains("RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         // The row is gone with its title, and its id may name another event by now: nothing is read from the provider.
         assertFalse(after, after.contains("localEventTitle(") || after.contains("provider"))

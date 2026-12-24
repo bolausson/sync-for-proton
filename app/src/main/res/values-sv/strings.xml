@@ -67,6 +67,7 @@
     <string name="label_send_email_invites">Skicka e-post\u00ADin\u00ADbjud\u00ADning\u00ADar</string>
     <string name="label_send_email_updates">Skicka e-post\u00ADupp\u00ADda\u00ADte\u00ADring\u00ADar</string>
     <string name="label_send_email_cancellations">Skicka e-post\u00ADav\u00ADbok\u00ADning\u00ADar</string>
+    <string name="label_send_email_replies">Skicka mina svar till arrangörer</string>
     <string name="label_invite_subject_include_title">Inkludera eve\u00ADne\u00ADmangs\u00ADnamn i inbjudningens ämne</string>
     <string name="btn_sync_calendar">Synka kalender</string>
     <string name="btn_sync_all_now">Synka allt nu</string>
@@ -379,6 +380,7 @@
     <string name="info_send_invites_body">När du lägger till deltagare i en händelse på din telefon, mejla dem en inbjudan. Av som standard: slå bara på om du vill att appen mejlar deltagare å dina vägnar.</string>
     <string name="info_send_updates_body">Mejla deltagare när du ändrar detaljerna (tid, plats osv.) för en händelse de är inbjudna till. Av som standard.</string>
     <string name="info_send_cancellations_body">Mejla deltagare när du tar bort en händelse de är inbjudna till, så att deras kalendrar också tar bort den. Av som standard.</string>
+    <string name="info_send_replies_body">När du svarar på en inbjudan på den här telefonen, eller tar bort ett möte du hade accepterat, mejlas ditt svar till arrangören. Om du tar bort ett enda datum i ett återkommande möte skickas inget mejl, så meddela arrangören själv. Arrangörer med Proton-konto ser det utan mejl. På som standard.</string>
     <string name="info_invite_subject_title_body">När inbjudningsmejl skickas, sätt händelsens titel i e-postens ämnesrad så att mottagarna känner igen den med en blick. Av som standard av integritetsskäl: e-postämnen är inte krypterade vid standard e-postöverföring, så titeln skulle vara synlig för e-postservrar längs vägen.</string>
     <string name="info_background_sync_body">Android kan pausa bakgrundssynkronisering för att spara batteri, vilket kan fördröja eller stoppa automatisk synkronisering. Att utesluta denna app från batterioptimering håller schemalagda synkroniseringar igång tillförlitligt. Använd knappen för att öppna systemets batteriinställningar för appen.</string>
     <string name="info_verbose_logging_body">Fångar extra diagnostikinformation (autentiseringsstatus, nyckelupplåsning, synkroniseringens interna delar) i loggen, användbart när du rapporterar ett problem. Medan inställningen är på innehåller loggen också namnen på dina kalendrar och på apparna som lägger till händelser i dem. Appen ersätter e-postadresser i loggen med korta koder, men konto- och kalendernamn kan finnas med, så dela endast loggar med utvecklaren. Låt vara avstängd vid normal användning.</string>
@@ -605,8 +607,10 @@
     <string name="notification_events_rejected_date">Proton Calendar tar bara emot händelser som börjar mellan 1970 och 2037. Den här ligger kvar oförändrad på telefonen; ändra dess startdatum för att synkronisera den.</string>
     <string name="notification_events_rejected_guests_create">gäster kan bara bjudas in i kalendrar som du äger. Händelsen finns bara kvar på den här telefonen; ta bort gästerna eller flytta den till en av dina egna kalendrar för att synkronisera den.</string>
     <string name="notification_events_rejected_guests_update">bara ägaren till den här delade kalendern kan ändra händelser med gäster, så ändringen sparades inte i Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton sparar ett svar för hela serien du är inbjuden till, så en ändring av ett enskilt datum stannar bara på den här telefonen.</string>
     <string name="notification_events_rejected_delete">det här kontot kan inte ta bort den i Proton, så den kommer tillbaka till den här telefonen vid nästa synkronisering.</string>
     <string name="notification_events_rejected_emails">händelsen är sparad i Proton, men ett mejl till dess gäster kunde inte skickas. Ändra händelsen igen för att försöka på nytt, eller meddela dem själv.</string>
+    <string name="notification_events_rejected_reply">ditt svar är sparat i Proton, men mejlet till arrangören kunde inte skickas. Meddela dem själv.</string>
     <string name="notification_unsure_email_title">Skickades det här mejlet?</string>
     <string name="notification_unsure_email_body">Anslutningen bröts medan ett mejl om ”%1$s” skickades till %2$s, och Proton kan inte längre säga om det gick iväg. Titta i mappen med skickade mejl i Proton Mail. Finns mejlet där, svep bort det här meddelandet. Om inte, tryck på Skicka igen.</string>
     <string name="notification_unsure_email_again">Skicka igen</string>

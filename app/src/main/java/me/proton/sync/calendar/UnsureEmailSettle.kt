@@ -58,7 +58,11 @@ internal class UnsureEmailSettle(
             email == null || step == UnsureEmails.Step.REACHED || over && step == UnsureEmails.Step.ASK_USER -> {
                 UnsureEmailStore.take(prefs, accountName, noted.draftId) ?: return
                 if (answer == UnsureEmails.Answer.SENT) UnsureEmailStore.wasSent(prefs, accountName, noted)
-                if (event != null && email.kind != UnsureEmail.CANCELLATION) prefs.edit().remove(tries(event)).commit()
+                if (event != null && email.kind != UnsureEmail.CANCELLATION) {
+                    // The dates a next email is to name wait for the last of the event's: another one may go again.
+                    val others = UnsureEmailStore.read(prefs, accountName).any { it.eventId == event && it.kind != UnsureEmail.CANCELLATION }
+                    prefs.edit().remove(tries(event)).apply { if (!others) remove("invite_dates_owed_$event") }.commit()
+                }
                 log("The ${noted.kind} to guests whose answer was lost: " + if (answer == UnsureEmails.Answer.SENT) "Proton sent it" else "it no longer matters")
                 if (answer == UnsureEmails.Answer.NOT_SENT) deleteDraft(noted.draftId)
             }

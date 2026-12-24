@@ -23,28 +23,98 @@ class KeptOnPhoneTest {
     @Test
     fun `a contact Proton did not change gets its groups alone written`() {
         fun meta(id: String, time: Long) = ContactMeta(id = id, name = "Sample", uid = "u$id", size = 1, createTime = 1, modifyTime = time, labelIds = listOf("a"))
-        val notes = ContactsRunNotes(listOf(meta("c1", 5)), ahead = mapOf("c4" to true)).apply { nameLayout = setOf("c3") }
+        val notes = ContactsRunNotes(listOf(meta("c1", 5)), ahead = mapOf("c4" to false)).apply { nameLayout = setOf("c3") }
         fun row(id: String, time: Long, raw: Long? = 1, labels: String? = "") = ContactSyncEntity("bob", id, raw, time, serverLabels = labels)
-        assertTrue(notes.onlyGroupsChanged(meta("c1", 5), row("c1", 5)))
-        assertTrue("its group renamed or gone", notes.onlyGroupsChanged(meta("c1", 5), row("c1", 5, labels = ContactGroupLinks.STALE_GROUPS)))
-        assertFalse("changed on Proton", notes.onlyGroupsChanged(meta("c1", 6), row("c1", 5)))
-        assertFalse("not on the phone", notes.onlyGroupsChanged(meta("c1", 5), row("c1", 5, raw = null)))
-        assertFalse("owed a name", notes.onlyGroupsChanged(meta("c1", 5), row("c1", 5, labels = ContactNameRepair.STALE_NAME)))
-        assertFalse("the name mode's", notes.onlyGroupsChanged(meta("c3", 5), row("c3", 5)))
-        assertFalse("recorded ahead", notes.onlyGroupsChanged(meta("c4", 5), row("c4", 5)))
+        assertTrue(notes.copyUnchanged(meta("c1", 5), row("c1", 5)))
+        assertTrue("its group renamed or gone", notes.copyUnchanged(meta("c1", 5), row("c1", 5, labels = ContactGroupLinks.STALE_GROUPS)))
+        assertFalse("changed on Proton", notes.copyUnchanged(meta("c1", 6), row("c1", 5)))
+        assertFalse("not on the phone", notes.copyUnchanged(meta("c1", 5), row("c1", 5, raw = null)))
+        // Since 2.2.13 its name alone goes with them, for one the name mode or the name repair owes it (NameLayoutTest).
+        assertTrue(notes.owesName(meta("c1", 5), row("c1", 5, labels = ContactNameRepair.STALE_NAME)))
+        assertTrue(notes.owesName(meta("c3", 5), row("c3", 5)))
+        assertFalse(notes.owesName(meta("c1", 5), row("c1", 5, labels = ContactGroupLinks.STALE_GROUPS)))
+        // Recorded later than Proton has it, by a second as an upload of 2.2.9 did or by more: only once its card settled the record.
+        for ((id, time) in listOf("c1" to 6L, "c4" to 500L)) {
+            assertTrue(id, notes.recordedLater(meta(id, 5), row(id, time)))
+            assertFalse(id, notes.copyUnchanged(meta(id, 5), row(id, time)))
+            assertTrue(id, notes.copyUnchanged(meta(id, 5), row(id, 5)))
+            assertFalse("it lacks something", notes.copyUnchanged(meta(id, 5), row(id, ContactRecordTimes.behind(5))))
+        }
+        assertFalse(notes.recordedLater(meta("c1", 5), row("c1", 5)))
+        assertFalse(notes.recordedLater(meta("c1", 5), row("c1", 4)))
+        assertFalse("not on the phone", notes.recordedLater(meta("c1", 5), row("c1", 6, raw = null)))
 
         val apply = body("private suspend fun applyFetchedContact(")
+        // Not one whose rows are left alone anyway: read for its name, or with an edit that waits, now too.
+        assertTrue(apply, apply.contains("runNotes?.recordedLater(contactMeta, existing) == true && contactMeta.id !in backfillOnly && " +
+            "contactMeta.id !in rejudgeNoWrite && existing.androidRawContactId?.let { rawContactDirty(provider, account, it) } == 0)"))
+        assertTrue(apply, apply.contains("if (mapping != null && runNotes?.copyUnchanged(contactMeta, mapping) == true) { writeGroupsOnly("))
         assertTrue(apply, apply.indexOf("writeGroupsOnly(") in apply.indexOf("if (held != null) return held") until apply.indexOf(" writeFetchedContact("))
         val write = body("private suspend fun writeGroupsOnly(")
         assertFalse(write, write.contains("ContactsMapper."))
         // An edit made meanwhile stays; only Proton's groups are left; the record follows the rows.
         assertTrue(write, write.contains("rawContactId -> Unit NEW_ROW -> return null else -> return leaveToItsEdit("))
-        assertTrue(write, write.contains("changeMemberships(provider, account, rawContactId, new, gone, onlyClean = true)) return ContactStep.RETRY writtenCopy = "))
-        assertTrue(write, write.contains("if (writtenCopy != null) settleDownload("))
-        assertTrue(write, write.contains("existing.copy(syncTag = tag, serverLabels = recorded)"))
+        assertTrue(write, write.contains("changeMemberships(provider, account, rawContactId, new, gone, onlyClean = true)) { " +
+            "return if (downloadTargetFor(provider, account, rawContactId) == rawContactId) ContactStep.RETRY else leaveToItsEdit(provider, account, existing, memberships) } settle = { phone.settleGroups(rawContactId, before, new, gone) }"))
+        assertTrue(write, write.indexOf("val before = phone.rows(rawContactId)") in 0 until write.indexOf("ContactGroupRows.changeMemberships("))
+        assertTrue(write, write.contains("settle?.let { noteDownload(rawContactId, it()) }"))
+        assertTrue(write, write.contains("named.copy(syncTag = tag, serverLabels = recorded)"))
+        // The name first, recorded once it is on the phone, and its mark of the repair stays until the groups are written too.
+        assertTrue(write, write.indexOf("writeNameOnly(") in 0 until write.indexOf("ContactGroupLinks.membershipWrite("))
+        val name = body("private suspend fun writeNameOnly(")
+        assertTrue(name, name.contains("if (downloadTargetFor(provider, account, rawContactId) == rawContactId) throw e return null"))
+        val steps = listOf("writeName(rawContactId, vCard, nameMode, existing) ?: return existing", "existing.copy(serverFn = vCard.formattedName?.value).withNamesOf(vCard)", "contactSyncDao.upsert(named)", "noteDownload(rawContactId, settle())").map { name.indexOf(it) }
+        assertTrue("$steps", steps.none { it < 0 } && steps == steps.sorted())
         assertTrue(write, write.contains("memberOf.filter { it !in wanted && it in labels.groupRowIds.values }"))
         assertTrue(write, write.indexOf("contactSyncDao.upsert(") > write.indexOf("ContactGroupRows.changeMemberships("))
         assertTrue(body("private suspend fun performContactsSync(").contains("runNotes?.nameLayout = plan.nameLayoutScope"))
+    }
+
+    @Test
+    fun `an edit saved while the sync writes a contact's groups keeps its mark (B-125)`() {
+        fun row(id: Long, mimeType: String, text: String, version: Long = 1) = DataRow(id, mimeType, mapOf("data1" to text), version)
+        val note = android.provider.ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE
+        val group = android.provider.ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE
+        val photo = android.provider.ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE
+        val before = listOf(row(1, note, "as synced"), row(2, group, "5"), row(3, group, "80"), row(4, photo, ""))
+        val given = listOf(before[0], before[1], before[3], row(6, group, "7"))
+
+        /** A phone that writes the groups; [edits]: what the user has saved by each look at it, and by each clearing. */
+        class Phone(var rows: List<DataRow>, val edits: Map<String, List<DataRow>> = emptyMap(), val versions: Boolean = true, val restless: Boolean = false) {
+            var version = 1L
+            var marked = true
+            var looks = 0
+            private fun at(moment: String) = edits[moment]?.let { rows = it; version++; marked = true }
+            fun settle(): PhoneCopy.Look? = PhoneCopy.clearUnlessEdited(
+                look = { looks++; at("look $looks"); if (restless) version++; PhoneCopy.Look(version.takeIf { versions }, rows).also { at("after look $looks"); if (restless) version++ } },
+                isLeft = { now -> PhoneCopy.isGroupChange(before, now, add = listOf(7), remove = listOf(80)) },
+                clear = { only -> (only == null || only == version).also { if (it) marked = false } }
+            )
+        }
+        // Nobody edited it: the mark some phones set for the rows the sync added goes.
+        Phone(given).let { phone ->
+            assertEquals(given, phone.settle()!!.rows)
+            assertFalse(phone.marked)
+            assertEquals(1, phone.looks)
+        }
+        // Saved right after the groups were written, before anything of the contact is read again; or between that and the clearing.
+        val edited = listOf(row(1, note, "typed by the user")) + given.drop(1)
+        for (moment in listOf("look 1", "after look 1")) {
+            val phone = Phone(given, mapOf(moment to edited))
+            assertNull(moment, phone.settle())
+            assertTrue(moment, phone.marked)
+        }
+        // Any edit: a group left again, another joined, a photo set, a row added.
+        for (now in listOf(given.dropLast(1), given + row(9, group, "8"), given.map { if (it.mimeType == photo) row(4, photo, "", version = 2) else it }, given + row(9, note, "more"))) {
+            assertNull(Phone(now).settle())
+        }
+        // A version that only moves on, or none, never keeps the mark for good: every sync would send the contact.
+        for (phone in listOf(Phone(given, restless = true), Phone(given, versions = false))) {
+            assertEquals(given, phone.settle()!!.rows)
+            assertFalse(phone.marked)
+        }
+        val utils = File("src/main/java/me/proton/sync/SyncUtils.kt").readText().replace(Regex("\\s+"), " ")
+        assertTrue(utils.contains("version?.let { \"\${ContactsContract.RawContacts.VERSION} = \$it\" }"))
     }
 
     @Test

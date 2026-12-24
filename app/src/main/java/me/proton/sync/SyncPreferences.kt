@@ -82,6 +82,13 @@ object SyncPreferences {
     fun sendCalendarCancellationsKey(accountName: String) =
         "send_calendar_cancellations_$accountName"
 
+    /** Key for the "email my answers to organizers" toggle (default: [DEFAULT_SEND_CALENDAR_REPLIES]; 2.2.13, InviteReply). */
+    fun sendCalendarRepliesKey(accountName: String) =
+        "send_calendar_replies_$accountName"
+
+    /** On, unlike the other three (the owner, 2026-12-23): an answer is what the organiser asked for, and Proton web sends it too. */
+    const val DEFAULT_SEND_CALENDAR_REPLIES = true
+
     /**
      * Key for the per-account "include event title in invite/update/cancellation
      * email subject" toggle (default: false — opt-in because mail subject lines
@@ -1165,7 +1172,7 @@ object SyncPreferences {
     val ACCOUNT_SCOPED_PREFIXES: List<String> = listOf(
         "event_loop_interval_",
         "calendar_sync_mode_", "calendar_past_days_", "calendar_future_days_",
-        "calendar_pending_cancels_", "calendar_unsure_emails_", "calendar_series_guests_", "calendar_restore_answers_", "calendar_coming_back_", "calendar_trim_past_", "calendar_trim_inflight_",
+        "calendar_pending_cancels_", "calendar_pending_replies_", "calendar_unsure_emails_", "calendar_series_guests_", "calendar_restore_answers_", "calendar_coming_back_", "calendar_trim_past_", "calendar_trim_inflight_",
         "primary_calendar_last_", "debug_default_calendar_fixture_", "new_event_holds_",
         "debug_calendar_settings_fixture_", "debug_own_rows_fixture_", "debug_email_fault_", "tz_retime_",
         "contact_filter_rules_", "contact_filter_dirty_", "contact_filter_kept_local_",
@@ -1185,7 +1192,7 @@ object SyncPreferences {
         "fallback_calendar_enabled_", "fallback_calendar_interval_",
         "include_external_calendars_", "invite_subject_include_title_",
         "notify_sync_in_progress_", "poll_attendee_status_",
-        "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_",
+        "send_calendar_invites_", "send_calendar_updates_", "send_calendar_cancellations_", "send_calendar_replies_",
         "sync_paused_until_", "verification_failed_contacts_", "verification_failed_calendar_", "relogin_reason_", "verification_posted_at_",
         "relogin_posted_at_", "filter_tel_uri_rejudged_", "filter_address_rejudged_", "filter_company_rejudged_", "contact_local_refusals_retried_", "blank_event_repair_",
         "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_",

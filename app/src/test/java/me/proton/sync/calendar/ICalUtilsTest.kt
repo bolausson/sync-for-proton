@@ -377,4 +377,38 @@ class ICalUtilsTest {
         assertEquals("FREQ=DAILY", ICalUtils.clampRrule("FREQ=DAILY"))
         assertEquals(null, ICalUtils.clampRrule(null))
     }
+
+    /** Proton web's parser throws on "EXDATE:20261224", and with it on the whole series (2.2.13, B-137). */
+    @Test
+    fun `the deleted days of an all-day series are written as dates`() {
+        assertEquals("", ICalUtils.exdateLine(emptySet(), allDay = true, timezone = "UTC", extraTimezone = null))
+        assertEquals("EXDATE;VALUE=DATE:20261224,20261231\r\n", ICalUtils.exdateLine(setOf("20261231", "20261224"), allDay = true, timezone = "UTC", extraTimezone = null))
+        // Whatever zone the row or its cancelled occurrence names, and a calendar app's midnight for the day.
+        assertEquals("EXDATE;VALUE=DATE:20261224\r\n", ICalUtils.exdateLine(setOf("20261224", "20261224T000000Z"), allDay = true, timezone = "Europe/Berlin", extraTimezone = "Europe/Berlin"))
+        // Timed series as before.
+        assertEquals("EXDATE;TZID=Europe/Berlin:20261224T090000\r\n", ICalUtils.exdateLine(setOf("20261224T090000"), allDay = false, timezone = "Europe/Berlin", extraTimezone = null))
+        assertEquals("EXDATE;TZID=Asia/Tokyo:20261224T090000\r\n", ICalUtils.exdateLine(setOf("20261224T090000"), allDay = false, timezone = "Europe/Berlin", extraTimezone = "Asia/Tokyo"))
+        assertEquals("EXDATE:20261224T090000Z\r\n", ICalUtils.exdateLine(setOf("20261224T090000Z"), allDay = false, timezone = "UTC", extraTimezone = "UTC"))
+    }
+
+    @Test
+    fun `a deleted date given in UTC goes up in the series' own zone`() {
+        assertEquals("EXDATE;TZID=Europe/Berlin:20261224T090000,20270701T090000\r\n",
+            ICalUtils.exdateLine(setOf("20261224T080000Z", "20270701T070000Z", "20261224T090000"), allDay = false, timezone = "Europe/Berlin", extraTimezone = null))
+        assertEquals("EXDATE:20261224T080000Z\r\n", ICalUtils.exdateLine(setOf("20261224T080000Z"), allDay = false, timezone = "UTC", extraTimezone = null))
+    }
+
+    /** 2.2.13, B-137: a timed series whose end is a lone date lost its last meetings, an all-day one had a time there. */
+    @Test
+    fun `the end of a series has the form of its start`() {
+        fun until(rule: String?, allDay: Boolean, zone: String) = ICalUtils.untilOfItsKind(rule, allDay, zone)
+        assertEquals("FREQ=DAILY;UNTIL=20261227;WKST=MO", until("FREQ=DAILY;UNTIL=20261227T230000Z;WKST=MO", true, "UTC"))
+        assertEquals("FREQ=DAILY;UNTIL=20261227", until("FREQ=DAILY;UNTIL=20261227", true, "UTC"))
+        assertEquals("FREQ=DAILY;UNTIL=20261227T225959Z", until("FREQ=DAILY;UNTIL=20261227", false, "Europe/Berlin"))
+        assertEquals("FREQ=DAILY;UNTIL=20261228T045959Z", until("FREQ=DAILY;UNTIL=20261227", false, "America/New_York"))
+        assertEquals("FREQ=DAILY;UNTIL=20261227T090000Z", until("FREQ=DAILY;UNTIL=20261227T100000", false, "Europe/Berlin"))
+        for (kept in listOf("FREQ=DAILY;UNTIL=20261227T090000Z", "FREQ=DAILY;COUNT=5", "FREQ=DAILY", "")) assertEquals(kept, until(kept, false, "Europe/Berlin"))
+        assertEquals(null, until(null, true, "UTC"))
+        assertEquals("FREQ=DAILY;UNTIL=20261227", until("FREQ=DAILY;UNTIL=20261227", false, "no/zone"))
+    }
 }

@@ -491,7 +491,7 @@ class PersonalBaselineTest {
         val agreed = body("private fun agreedAnswer(")
         assertTrue(agreed, agreed.contains(".takeIf { stored.status == androidToProtonStatus(answer.second) && CalendarRunNotes.holdsEdit(provider, rowId) == false }"))
         val write = body("private fun writeFetchedEventRows(")
-        assertTrue(write, write.indexOf("val recorded = if (existing != null && (!preserveLocalDirty || answerReplaced)) withoutAnswer(account, existing) else existing") in 0 until write.indexOf("applyToRow("))
+        assertTrue(write, write.indexOf("val recorded = if (existing != null && (!preserveLocalDirty && !deletedRow || answerReplaced)) withoutAnswer(account, existing) else existing") in 0 until write.indexOf("applyToRow("))
         val poll = body("private fun pollGuestStatuses(")
         assertTrue(poll, poll.indexOf("val before = withoutAnswer(account, mapping)") in 0 until poll.indexOf("provider.applyBatch(ops)"))
         val answer = squash(code(adapter.substringAfter("private suspend fun uploadAttendeeRsvp(").substringBefore("private fun inviteePersonalPush(")))
@@ -548,7 +548,8 @@ class PersonalBaselineTest {
         val settle = body("private fun settleUnchangedPersonalPart(")
         assertTrue(settle, settle.contains("if (read != null && !read.dirty) { val look = PersonalBaseline.firstLook( " +
             "read.state, protonReminders, inherits, invitation = event.isOrganizer == 0, " +
-            "defaults = defaultNotificationsFor(calendarSettings, event.fullDay == 1), defaultsKnown = calendarSettings != null ) " +
+            "defaults = defaultNotificationsFor(calendarSettings, event.fullDay == 1), defaultsKnown = calendarSettings != null, " +
+            "withGuests = event.isOrganizer != 0 && !event.effectiveAttendees.isNullOrEmpty() ) " +
             "look.refresh?.let { writePersonalRefresh(provider, account, localId, event.id, it) } record = look.record }"))
         assertTrue(settle, settle.contains(
             "else if (moved || " +
@@ -590,5 +591,61 @@ class PersonalBaselineTest {
             "val apiNotifications: List<EventNotification>? = when { inherits || ReminderTriggers.same(localNotifications, eventDefaults) -> null " +
                 "else -> localNotifications }"
         ))
+    }
+
+    /** 1.6.25 to 1.10.57 sent an own meeting's reminder before the update that reset it on Proton (2.2.13, B-126). */
+    @Test
+    fun `the reminder of an own meeting that an older version lost on Proton stays when a guest answers`() {
+        fun list(vararg minutes: Int) = minutes.map { EventNotification(type = 1, trigger = "-PT${it}M") }
+        val phone = PersonalBaseline.State("1:45", null)
+        val defaults = list(15)
+        fun record(state: PersonalBaseline.State, proton: List<EventNotification>?, inherits: Boolean, guests: Boolean, known: Boolean = true) =
+            PersonalBaseline.firstRecord(state, proton, inherits, invitation = false, defaults = defaults, defaultsKnown = known, withGuests = guests)
+        // A guest answers: the event's change on Proton brings the default, and the user's 45 minutes stay.
+        val meeting = record(phone, defaults, inherits = true, guests = true)
+        assertNull(PersonalBaseline.refresh(meeting, phone, defaults, null, inherits = true)?.reminders)
+        // Nor does the phone's next edit send them as a change: neither side's goes to the other until one of them changes.
+        assertFalse(PersonalBaseline.remindersEdited(meeting, phone))
+        assertEquals(list(60).size, PersonalBaseline.refresh(meeting, phone, list(60), null, inherits = false)?.reminders?.size)
+        // Without guests as before, and so where the phone has just the default.
+        assertEquals(1, PersonalBaseline.refresh(record(phone, defaults, inherits = true, guests = false), phone, defaults, null, inherits = true)?.reminders?.size)
+        val default = PersonalBaseline.State("1:15", null)
+        assertEquals(1, PersonalBaseline.refresh(record(default, list(60), inherits = false, guests = true), default, list(60), null, inherits = false)?.reminders?.size)
+        // The defaults not read this time: no record is made that takes the user's for the app's.
+        assertNull(record(phone, defaults, inherits = true, guests = true, known = false))
+    }
+
+    /** A record of 2.2.12 has the answer of the exact addresses alone (the review of 2.2.13). */
+    @Test
+    fun `a record from before 2_2_13 is read over every spelling of the own address`() {
+        val state = PersonalBaseline.state(listOf(15 to CalendarContract.Reminders.METHOD_ALERT), null)
+        val other = PersonalBaseline.state(listOf(30 to CalendarContract.Reminders.METHOD_ALERT), null)
+        val record = PersonalBaseline.withAnswer(PersonalBaseline.encode(state, inherits = false), "3")
+        // The reminder alone was changed: the "Yes" on the other row is an old one, and nothing goes up.
+        val reminder = PersonalBaseline.overEverySpelling(record, listOf(3), listOf(1), other)
+        assertEquals(false, PersonalBaseline.answerGiven(reminder, "1,3"))
+        assertTrue(PersonalBaseline.answerIsSynced(reminder, "1,3", other))
+        // "No" on the exact row: given, over the old "Yes".
+        val answered = PersonalBaseline.overEverySpelling(record, listOf(2), listOf(1), state)
+        assertEquals(true, PersonalBaseline.answerGiven(answered, "1,2"))
+        assertEquals(setOf(1, 3), PersonalBaseline.recordedAnswer(answered))
+        // Nothing says why it goes up: not known, and it counts as given as before.
+        assertNull(PersonalBaseline.answerGiven(PersonalBaseline.overEverySpelling(record, listOf(3), listOf(1), state), "1,3"))
+        // No answer recorded at all, as only another spelling was invited: a changed reminder is no answer.
+        val none = PersonalBaseline.encode(state, inherits = false)
+        assertTrue(PersonalBaseline.answerIsSynced(PersonalBaseline.overEverySpelling(none, listOf(3), listOf(1), other), "1,3", other))
+        assertEquals(none, PersonalBaseline.overEverySpelling(none, listOf(2), listOf(1), other))
+        // One whose request has not been answered: given here, whatever else is changed before the next try.
+        val sending = PersonalBaseline.underWay(none)
+        assertEquals(sending, PersonalBaseline.overEverySpelling(sending, listOf(3), listOf(1), other))
+        assertFalse(PersonalBaseline.hasAnswer(sending))
+        assertNull(PersonalBaseline.recordedAnswer(sending))
+        assertFalse(PersonalBaseline.answerIsSynced(sending, "1,3", other))
+        assertEquals(none, PersonalBaseline.overEverySpelling(none, listOf(3), listOf(1), state))
+        // A record of this version, one row alone, none.
+        val whole = PersonalBaseline.withAnswer(record, "1,3")
+        assertEquals(whole, PersonalBaseline.overEverySpelling(whole, listOf(3), listOf(1), state))
+        assertEquals(record, PersonalBaseline.overEverySpelling(record, listOf(2), emptyList(), state))
+        assertNull(PersonalBaseline.overEverySpelling(null, listOf(2), listOf(1), state))
     }
 }

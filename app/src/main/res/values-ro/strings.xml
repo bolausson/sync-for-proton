@@ -65,6 +65,7 @@
     <string name="label_send_email_invites">Trimitere invita\u021bii prin e-mail</string>
     <string name="label_send_email_updates">Trimitere actualizări prin e-mail</string>
     <string name="label_send_email_cancellations">Trimitere anulări prin e-mail</string>
+    <string name="label_send_email_replies">Trimiterea răspunsurilor mele către organizatori</string>
     <string name="label_invite_subject_include_title">Includere titlu eveniment în subiectul invitației</string>
     <string name="btn_sync_calendar">Sincronizare calendar</string>
     <string name="btn_sync_all_now">Sincronizare total\u0103 acum</string>
@@ -376,6 +377,7 @@
     <string name="info_send_invites_body">Când adăugați participanți la un eveniment pe telefonul dumneavoastră, le trimite o invitație prin e-mail. Dezactivată implicit: activați doar dacă doriți ca aplicația să trimită e-mailuri participanților în numele dumneavoastră.</string>
     <string name="info_send_updates_body">Trimite e-mail participanților când modificați detaliile (ora, locația etc.) unui eveniment la care sunt invitați. Dezactivată implicit.</string>
     <string name="info_send_cancellations_body">Trimite e-mail participanților când ștergeți un eveniment la care sunt invitați, astfel încât și calendarele lor să îl elimine. Dezactivată implicit.</string>
+    <string name="info_send_replies_body">Când răspundeți la o invitație pe acest telefon sau ștergeți o întâlnire pe care o acceptaserăți, răspunsul este trimis prin e-mail organizatorului. Ștergerea unei singure date a unei întâlniri recurente nu trimite niciun e-mail, așa că anunțați dumneavoastră organizatorul. Organizatorii cu cont Proton îl văd fără e-mail. Activată implicit.</string>
     <string name="info_invite_subject_title_body">Când trimiteți e-mailuri de invitație, aplicația pune titlul evenimentului în linia de subiect a e-mailului, astfel încât destinatarii să-l recunoască dintr-o privire. Dezactivată implicit pentru confidențialitate: subiectele e-mailurilor nu sunt criptate în transportul standard de poștă, așa că titlul ar fi vizibil pentru serverele de e-mail de pe traseu.</string>
     <string name="info_background_sync_body">Android poate suspenda sincronizarea în fundal pentru a economisi bateria, ceea ce poate întârzia sau opri sincronizarea automată. Excluderea acestei aplicații din optimizarea bateriei menține sincronizările programate să ruleze fiabil. Folosiți butonul pentru a deschide setările de baterie ale sistemului pentru aplicație.</string>
     <string name="info_verbose_logging_body">Captează detalii suplimentare de diagnosticare (stare autentificare, deblocare chei, mecanismele interne ale sincronizării) în jurnal, util când raportați o problemă. Cât timp este activată, jurnalul conține și numele calendarelor dumneavoastră, precum și ale aplicațiilor care adaugă evenimente în ele. Aplicația înlocuiește adresele de e-mail din jurnal cu coduri scurte, dar acesta poate include nume de conturi și de calendare, așa că partajați jurnalele doar cu dezvoltatorul. Lăsați dezactivată pentru utilizare normală.</string>
@@ -605,8 +607,10 @@
     <string name="notification_events_rejected_date">Proton Calendar acceptă doar evenimente care încep între 1970 și 2037. Acesta rămâne neschimbat pe acest telefon; schimbați-i data de început pentru a-l sincroniza.</string>
     <string name="notification_events_rejected_guests_create">invitații pot fi adăugați doar în calendarele pe care le dețineți. Evenimentul a rămas doar pe acest telefon; eliminați invitații sau mutați-l într-unul dintre calendarele dvs. pentru a-l sincroniza.</string>
     <string name="notification_events_rejected_guests_update">doar proprietarul acestui calendar partajat poate modifica evenimentele cu invitați, așa că această modificare nu a fost salvată în Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton păstrează un singur răspuns pentru întreaga serie la care ați fost invitat, așa că modificarea unei singure date rămâne doar pe acest telefon.</string>
     <string name="notification_events_rejected_delete">acest cont nu îl poate șterge în Proton, așa că va reveni pe acest telefon la următoarea sincronizare.</string>
     <string name="notification_events_rejected_emails">evenimentul este salvat în Proton, dar un e-mail către invitații lui nu a putut fi trimis. Modificați din nou evenimentul pentru a reîncerca sau anunțați-i chiar dvs.</string>
+    <string name="notification_events_rejected_reply">răspunsul dvs. este salvat în Proton, dar e-mailul către organizator nu a putut fi trimis. Anunțați-l dvs.</string>
     <string name="notification_unsure_email_title">A fost trimis acest e-mail?</string>
     <string name="notification_unsure_email_body">Conexiunea s-a întrerupt în timp ce un e-mail despre „%1$s“ era trimis către %2$s, iar Proton nu mai poate spune dacă a plecat. Uitați-vă în dosarul de mesaje trimise din Proton Mail. Dacă e-mailul este acolo, închideți această notificare. Dacă nu, atingeți Trimiteți din nou.</string>
     <string name="notification_unsure_email_again">Trimiteți din nou</string>

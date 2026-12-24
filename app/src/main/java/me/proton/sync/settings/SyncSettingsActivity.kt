@@ -763,6 +763,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         bindInfo(c.infoSendInvites, R.string.label_send_email_invites, R.string.info_send_invites_body)
         bindInfo(c.infoSendUpdates, R.string.label_send_email_updates, R.string.info_send_updates_body)
         bindInfo(c.infoSendCancellations, R.string.label_send_email_cancellations, R.string.info_send_cancellations_body)
+        bindInfo(c.infoSendReplies, R.string.label_send_email_replies, R.string.info_send_replies_body)
         bindInfo(c.infoInviteSubjectTitle, R.string.label_invite_subject_include_title, R.string.info_invite_subject_title_body)
         // Action buttons on the card.
         bindInfo(c.infoBtnSyncContacts, R.string.btn_sync_contacts, R.string.info_btn_sync_contacts_body)
@@ -1230,7 +1231,7 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   interval (seconds = a picker value | manual) | watchdog |
      *                   range (mode = all | custom, past, future) | external (state = on | off) | sweep_reset |
      *                   card_switch (switch = contacts | calendar | poll_attendees | external | notify_progress |
-     *                   notify_contacts | notify_calendar | invites | updates | cancellations | invite_title,
+     *                   notify_contacts | notify_calendar | invites | updates | cancellations | replies | invite_title,
      *                   state = on | off) | card_button (section) | card_expand (actions) | card_reauth | contact_filters |
      *                   display_name (name) |
      *                   rule_editor (rule = new | edit | a name part, choices = the choices' names, comma-separated) |
@@ -1887,7 +1888,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                         "poll_attendees" to it.switchPollAttendeeStatus, "external" to it.switchExcludeExternal,
                         "notify_progress" to it.switchNotifyInProgress, "notify_contacts" to it.switchNotifyContacts,
                         "notify_calendar" to it.switchNotifyCalendar, "invites" to it.switchSendInvites,
-                        "updates" to it.switchSendUpdates, "cancellations" to it.switchSendCancellations,
+                        "updates" to it.switchSendUpdates, "cancellations" to it.switchSendCancellations, "replies" to it.switchSendReplies,
                         "invite_title" to it.switchInviteSubjectIncludeTitle,
                     )
                 }.orEmpty()
@@ -3349,6 +3350,12 @@ class SyncSettingsActivity : AppCompatActivity() {
             cardBinding.switchSendCancellations.isChecked = prefs.getBoolean(sendCancellationsKey, false)
             cardBinding.switchSendCancellations.setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean(sendCancellationsKey, checked).apply()
+            }
+
+            val sendRepliesKey = SyncPreferences.sendCalendarRepliesKey(account.name)
+            cardBinding.switchSendReplies.isChecked = prefs.getBoolean(sendRepliesKey, SyncPreferences.DEFAULT_SEND_CALENDAR_REPLIES)
+            cardBinding.switchSendReplies.setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(sendRepliesKey, checked).apply()
             }
 
             val inviteSubjectIncludeTitleKey = SyncPreferences.inviteSubjectIncludeTitleKey(account.name)

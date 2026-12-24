@@ -263,7 +263,7 @@ class InviteePersonalPartTest {
                 "provider = provider, androidEventId = androidEventId, calInfo = calInfo, protonCalendarId = protonCalendarId, " +
                 "protonEventId = protonEventId, existingEvent = existingEvent, parts = parts, mapping = existingMapping, row = row, " +
                 // Proton's clock at that read, for the answer's time (answerTime, round 11).
-                "serverSeconds = baseline.serverSeconds, syncResult = syncResult ) }"
+                "serverSeconds = baseline.serverSeconds, noEmails = suppressAttendeeEmails, syncResult = syncResult ) }"
         ))
     }
 
@@ -333,7 +333,7 @@ class InviteePersonalPartTest {
         // Only where an answer goes, only one encrypted to the address alone, and not a second time for the reminders.
         assertTrue(over > answer.indexOf("else if (!answerGoes("))
         // Nothing hangs on it: the answer follows whatever it gave, and it never throws.
-        assertTrue(answer.substring(over), Regex("^takenOver = takeOverForAnswer\\([^)]*\\) (//[^/]*?)*record = withoutAnswer\\(account, mapping\\) val statusResp = apiClient\\.updateAttendeeStatus\\(").containsMatchIn(answer.substring(over)))
+        assertTrue(answer.substring(over), Regex("^takenOver = takeOverForAnswer\\([^)]*\\) (//[^/]*?)*record = mapping\\.copy\\(personalBaseline = PersonalBaseline\\.underWay\\(mapping\\.personalBaseline\\)\\) \\.also \\{ recordPersonalBaseline\\(account, mapping, it\\.personalBaseline\\) \\} val replies = !noEmails && stored != null && prepareReply\\([^)]*\\) val statusResp = apiClient\\.updateAttendeeStatus\\(").containsMatchIn(answer.substring(over)))
         val takeOver = adapter.substringAfter("private suspend fun takeOver(").substringBefore("/**")
         assertTrue(takeOver, takeOver.contains("} catch (e: Exception) { SyncLog.w(TAG, \"Invitation \$protonEventId could not be taken over into its calendar: \${e.message}\") false }"))
         val before = adapter.substringAfter("private fun takeOverForAnswer(").substringBefore("/**")

@@ -62,6 +62,7 @@
     <string name="label_send_email_invites">Send e-post\u00ADin\u00ADvi\u00ADta\u00ADsjo\u00ADner</string>
     <string name="label_send_email_updates">Send e-post\u00ADopp\u00ADda\u00ADte\u00ADrin\u00ADger</string>
     <string name="label_send_email_cancellations">Send e-post om avlysninger</string>
+    <string name="label_send_email_replies">Send svarene mine til arrangører</string>
     <string name="label_invite_subject_include_title">Inkluder hendelsesnavn i invitasjonsemne</string>
     <string name="btn_sync_calendar">Synkroniser kalender</string>
     <string name="btn_sync_all_now">Synkroniser alt nå</string>
@@ -374,6 +375,7 @@
     <string name="info_send_invites_body">Når du legger til deltakere i en hendelse på telefonen din, send dem en invitasjon på e-post. Av som standard: slå bare på hvis du vil at appen skal sende e-post til deltakere på dine vegne.</string>
     <string name="info_send_updates_body">Send e-post til deltakere når du endrer detaljene (tid, sted osv.) for en hendelse de er invitert til. Av som standard.</string>
     <string name="info_send_cancellations_body">Send e-post til deltakere når du sletter en hendelse de er invitert til, slik at kalenderne deres også fjerner den. Av som standard.</string>
+    <string name="info_send_replies_body">Når du svarer på en invitasjon på denne telefonen, eller sletter et møte du hadde godtatt, sendes svaret ditt til arrangøren på e-post. Sletter du én enkelt dato i et gjentakende møte, sendes ingen e-post, så si fra til arrangøren selv. Arrangører med Proton-konto ser det uten e-post. På som standard.</string>
     <string name="info_invite_subject_title_body">Når invitasjons-e-poster sendes, sett hendelsens tittel i e-postens emnefelt slik at mottakerne kjenner den igjen med én gang. Av som standard av personvernhensyn: e-postemner er ikke kryptert i standard e-posttransport, så tittelen ville vært synlig for e-postservere langs ruten.</string>
     <string name="info_background_sync_body">Android kan sette bakgrunnssynkronisering på pause for å spare batteri, noe som kan forsinke eller stoppe automatisk synkronisering. Å ekskludere denne appen fra batterioptimalisering holder planlagte synkroniseringer i gang pålitelig. Bruk knappen for å åpne systemets batteriinnstillinger for appen.</string>
     <string name="info_verbose_logging_body">Fanger opp ekstra diagnostikkdetaljer (autentiseringsstatus, nøkkelopplåsing, synkroniseringens interne deler) i loggen, nyttig når du rapporterer et problem. Mens detaljert logging er slått på, nevner loggen også kalenderne dine og appene som legger til hendelser i dem. Appen erstatter e-postadresser i den med korte koder, men loggen kan inneholde konto- og kalendernavn, så del kun logger med utvikleren. La den stå av ved normal bruk.</string>
@@ -601,8 +603,10 @@
     <string name="notification_events_rejected_date">Proton Calendar tar bare imot hendelser som starter mellom 1970 og 2037. Denne blir liggende uendret på telefonen; endre startdatoen for å synkronisere den.</string>
     <string name="notification_events_rejected_guests_create">gjester kan bare inviteres i kalendere du eier. Hendelsen er bare lagret på denne telefonen; fjern gjestene eller flytt den til en av dine egne kalendere for å synkronisere den.</string>
     <string name="notification_events_rejected_guests_update">bare eieren av denne delte kalenderen kan endre hendelser med gjester, så endringen ble ikke lagret i Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton lagrer ett svar for hele serien du er invitert til, så en endring av én enkelt dato blir bare på denne telefonen.</string>
     <string name="notification_events_rejected_delete">denne kontoen kan ikke slette den i Proton, så den kommer tilbake på denne telefonen ved neste synkronisering.</string>
     <string name="notification_events_rejected_emails">hendelsen er lagret i Proton, men en e-post til gjestene kunne ikke sendes. Endre hendelsen igjen for å prøve på nytt, eller si fra til dem selv.</string>
+    <string name="notification_events_rejected_reply">svaret ditt er lagret i Proton, men e-posten til arrangøren kunne ikke sendes. Gi beskjed selv.</string>
     <string name="notification_unsure_email_title">Ble denne e-posten sendt?</string>
     <string name="notification_unsure_email_body">Forbindelsen ble brutt mens en e-post om «%1$s» ble sendt til %2$s, og Proton kan ikke lenger si om den gikk ut. Se i mappen med sendt e-post i Proton Mail. Er e-posten der, sveip bort denne meldingen. Hvis ikke, trykk på Send på nytt.</string>
     <string name="notification_unsure_email_again">Send på nytt</string>

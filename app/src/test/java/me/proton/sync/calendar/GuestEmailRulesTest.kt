@@ -238,7 +238,7 @@ class GuestEmailRulesTest {
         // Proton says whether it still is one; the phone's note counts only where Proton could not be read (second review).
         assertTrue(adapter.contains("val wasPersonal = (existingEvent?.isPersonalSingleEdit ?: server?.personalSingleEdit)?.let { DeletedSeries.organizersOwn(it) } ?: prefs.getBoolean(\"invite_personal_edit_\$protonEventId\", false)"))
         assertTrue(adapter.contains("personalSingleEdit = event.isPersonalSingleEdit"))
-        assertTrue(adapter.contains("personalEdit = personalEdit )"))
+        assertTrue(adapter.contains("personalEdit = personalEdit, alsoChanged = alsoChanged )"))
         assertTrue(planGuestStatuses(emptyList(), null, 0, InviteRecipients.NONE, breaking = false, personalEdit = true).personalEdit)
         assertFalse(planGuestStatuses(emptyList(), null, 0, InviteRecipients.NONE, breaking = false).personalEdit)
     }

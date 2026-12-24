@@ -237,7 +237,8 @@ object CalendarMapper {
             // Never over a pending personal edit, which may be a reminder (PendingPersonalPart, B-113, 2.2.10), nor into a row
             // deleted on this phone, whose reminders the provider took with the deletion (round 9).
             val keepReminders = PendingPersonalPart.keepsReminderRows(preserveDirty)
-            val keepAnswer = preserveDirty && keepsAnswer(selfStatus)
+            // Also of a row deleted on this phone: a "No" tapped before that, which no sync had sent yet, goes up with the deletion (2.2.13).
+            val keepAnswer = (preserveDirty || rowDeleted) && keepsAnswer(selfStatus)
             val reminderDataTrustworthy = !rowDeleted && !keepReminders && (protonNotifications.isNullOrEmpty() || reminderOps.isNotEmpty())
             if (keepReminders) {
                 me.proton.sync.SyncLog.d(
@@ -1061,7 +1062,7 @@ object CalendarMapper {
                 "NON-PARTICIPANT" -> CalendarContract.Attendees.TYPE_NONE
                 else -> CalendarContract.Attendees.TYPE_REQUIRED
             }
-            val isSelf = emailLower in userAddressEmails || (ownerLower != null && emailLower == ownerLower)
+            val isSelf = isOwnAddress(emailLower, userAddressEmails + listOfNotNull(ownerLower))
             result.add(MappedAttendee(email, name, androidStatus, relationship, type, isSelf))
         }
         return result

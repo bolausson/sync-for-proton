@@ -236,9 +236,9 @@ class CancelledSingleEditsTest {
         // the row's own change (ownSharedChange, below).
         val plan = body("private fun planUpdateGuests(")
         assertTrue(plan, plan.contains(
-            "sharedChanged = CancelledSingleEdits.exdatesTold( parts.newExdates, exdatesToldApart[androidEventId].orEmpty() + datesTold ) || " +
-                "ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) || "
+            "sharedChanged = CancelledSingleEdits.exdatesTold( parts.newExdates, exdatesToldApart[androidEventId].orEmpty() + datesTold ) || seriesChanged,"
         ))
+        assertTrue(plan, plan.contains("val seriesChanged = ownSharedChange(provider, androidEventId, row.asRead, baseline, datesTold) || "))
         assertFalse(plan, plan.contains("parts.hasExtraExdates"))
         val parts = body("private fun buildIcalParts(")
         assertTrue(parts, parts.contains(
@@ -246,9 +246,9 @@ class CancelledSingleEditsTest {
         ))
         assertTrue(parts, parts.contains("hasExtraExdates = newExdates.isNotEmpty(), newExdates = newExdates,"))
         // The map is set and dropped only around that update, by series row, and read only by the guests' plan and the
-        // row's own change.
+        // row's own change; since 2.2.13 also for the dates the update's email names, whether it goes for them alone, and which of them are owed an email.
         val all = squash(code(adapter))
-        assertEquals(all.split("exdatesToldApart[").size - 1, 3)
+        assertEquals(all.split("exdatesToldApart[").size - 1, 6)
         assertEquals(all.split("exdatesToldApart.remove(").size - 1, 1)
         assertTrue(body("private fun ownSharedChange(").contains("val apart = exdatesToldApart[id]"))
         assertFalse(adapter.contains("suspend fun exdatesToldApartOf(") || adapter.contains("suspend fun deletionCancellationGoes("))
@@ -584,7 +584,7 @@ class CancelledSingleEditsTest {
         // not read, it waits; gone from Proton, the plain deletion finds it gone.
         val deleted = body("private suspend fun uploadDeletedRow(")
         val learned = deleted.indexOf(
-            "val mapping = deletedRowMapping(account, provider, stored, row, suppressAttendeeEmails, syncResult) ?: return"
+            "val read = deletedRowMapping(account, provider, stored, row, suppressAttendeeEmails, syncResult) ?: return"
         )
         assertTrue(deleted, learned >= 0 && learned < deleted.indexOf("GuestExclusions.isGuestSingleEdit(mapping.cachedIsOrganizer, isSingleEdit(row, mapping))"))
         val edit = body("private fun deletedRowMapping(")

@@ -2,8 +2,12 @@ package me.proton.sync.contacts
 
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Nickname
+import android.provider.ContactsContract.CommonDataKinds.Note
+import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Relation
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import me.proton.sync.contacts.FakePhone.Companion.NAMELESS
 import me.proton.sync.contacts.FakePhone.Companion.addNote
 import org.junit.Assert.assertEquals
@@ -138,6 +142,106 @@ class NameLayoutTest {
                 }
             }
         }
+    }
+
+    /** What only the phone has of a contact, as typed under 2.2.9, which never sent it: clean, and not on Proton. */
+    private fun FakePhone.unsent() {
+        edit(StructuredPostal.CONTENT_ITEM_TYPE, StructuredPostal.POBOX to "PO Box 9")
+        add(Organization.CONTENT_ITEM_TYPE, Organization.COMPANY to "First Firm", Organization.TITLE to "Engineer")
+        add(Relation.CONTENT_ITEM_TYPE, Relation.NAME to "Kin Person", Relation.TYPE to Relation.TYPE_CUSTOM, Relation.LABEL to "Mentor")
+        dirty = false
+    }
+
+    private val nameKinds = setOf(StructuredName.CONTENT_ITEM_TYPE, Nickname.CONTENT_ITEM_TYPE)
+    private fun FakePhone.nameRows() = rows.filter { it.mimeType in nameKinds }.map { row -> row.mimeType to row.columns.filterValues { !it.isNullOrEmpty() } }
+
+    @Test
+    fun `a new name mode writes the name alone, and what only the phone has of the contact stays (B-125)`() {
+        for (before in ContactNameMode.entries) for (after in ContactNameMode.entries) for (old in listOf(true, false)) for (phonetic in listOf(true, false)) {
+            val case = "$before, now $after, rows of 2.2.9 $old, phonetic $phonetic"
+            val copy = ProtonCopy.of(*listOfNotNull("ADR;TYPE=home:;;Way 5;City;;;", "ORG:Second Firm", "NOTE:Kept", "X-PHONETIC-FIRST-NAME:Pro-ton".takeIf { phonetic }).toTypedArray(), fn = name)
+            val phone = downloaded(before, copy, old).apply { unsent() }
+            val others = phone.rows.filter { it.mimeType !in nameKinds }
+            phone.mode = after
+            phone.takeName(copy)
+            // The name as a download under that mode writes it, and every other row the very same.
+            assertEquals(case, FakePhone(after).apply { download(copy) }.nameRows(), phone.nameRows())
+            assertEquals(case, others, phone.rows.filter { it.mimeType !in nameKinds })
+            assertFalse(case, phone.dirty)
+            // The next edit sends the name as Proton has it, whichever mode is chosen by then, and what only the phone had.
+            phone.mode = before
+            phone.modeOwed = true
+            phone.addNote()
+            val sent = phone.upload(copy)
+            assertEquals(case, listOf("FN:$name") to emptyList<String>(), sent.lines("FN") to sent.lines("NICKNAME"))
+            assertEquals(case, setOf("ORG:First Firm", "ORG:Second Firm"), sent.lines("ORG").toSet())
+            assertTrue(case, sent.lines("ADR").single().contains("PO Box 9") && sent.lines("RELATED").single().contains("Mentor"))
+        }
+    }
+
+    @Test
+    fun `the name mode takes no nickname the user has, and no name a contact rule keeps from Proton (B-125)`() {
+        for (before in ContactNameMode.entries) for (after in ContactNameMode.entries) for (old in listOf(true, false)) {
+            val case = "$before, now $after, rows of 2.2.9 $old"
+            // One Proton has, also where it is the display name; and one beside the name that never went up.
+            for (copy in listOf(ProtonCopy.of("NICKNAME:Al", fn = name), ProtonCopy.of("NICKNAME:$name", fn = name), ProtonCopy.of("NOTE:Kept", fn = name))) {
+                val phone = downloaded(before, copy, old)
+                phone.add(Nickname.CONTENT_ITEM_TYPE, Nickname.NAME to "Buddy")
+                val typed = copy.card.nickname?.values.orEmpty() + "Buddy"
+                phone.mode = after
+                phone.takeName(copy)
+                val borrowed = listOfNotNull(name.takeIf { after == ContactNameMode.NICKNAME && copy.card.nickname == null })
+                assertEquals(case, (typed + borrowed).sorted(), phone.nicknames().map { it!! }.sorted())
+                // And the name on Proton stays when the contact goes up later, for whatever other edit: the nickname row found first was sent for it.
+                phone.addNote()
+                assertEquals(case, listOf("FN:$name"), phone.upload(copy).lines("FN"))
+            }
+            // Typed on the phone and held back by a rule, which leaves the contact clean: Proton has no first and last name.
+            val copy = proton(email = true)
+            val held = downloaded(before, copy, old)
+            if (before == ContactNameMode.NICKNAME) {
+                if (old) continue // no record of 2.2.9 says that this row held the name
+                held.edit(Nickname.CONTENT_ITEM_TYPE, Nickname.NAME to "Jane Doe")
+            } else held.edit(StructuredName.CONTENT_ITEM_TYPE, StructuredName.GIVEN_NAME to "Jane", StructuredName.FAMILY_NAME to "Doe", StructuredName.DISPLAY_NAME to "Jane Doe")
+            val shown = held.nameRows()
+            held.mode = after
+            held.takeName(copy)
+            assertEquals(case, shown, held.nameRows())
+        }
+    }
+
+    @Test
+    fun `a name the repair took off on Proton goes from the phone alone too (B-125)`() {
+        for (mode in ContactNameMode.entries) for (old in listOf(true, false)) {
+            fun copy(vararg name: String) = ProtonCopy.of(*name, "ADR;TYPE=home:;;Way 5;City;;;", "ORG:Second Firm", fn = "app@example.test")
+            val phone = downloaded(mode, copy("N:test;app@example;;;"), old).apply { unsent() }
+            assertEquals(listOf<String?>("test"), phone.column(StructuredName.CONTENT_ITEM_TYPE, StructuredName.FAMILY_NAME))
+            val repaired = copy()
+            phone.mapping = ContactNameRepair.recordAfterRepair(phone.mapping.copy(androidRawContactId = 1, lastModified = 1), "app@example.test", before = 1, after = 2)
+            assertEquals(ContactNameRepair.STALE_NAME, phone.mapping.serverLabels)
+            val others = phone.rows.filter { it.mimeType !in nameKinds }
+            phone.takeName(repaired)
+            assertEquals("$mode $old", FakePhone(mode).apply { download(repaired) }.nameRows(), phone.nameRows())
+            assertEquals("$mode $old", others, phone.rows.filter { it.mimeType !in nameKinds })
+        }
+    }
+
+    @Test
+    fun `an edit saved while the name is written is no part of it`() {
+        val copy = proton(email = true)
+        val phone = downloaded(ContactNameMode.NICKNAME, copy, old = false)
+        val before = phone.rows.toList()
+        val name = PhoneFields.nameRewrite(before, copy.card, ContactNameMode.GIVEN, phone.record, phone.mapping)!!
+        phone.mode = ContactNameMode.GIVEN
+        phone.takeName(copy)
+        assertTrue(name.isAllOf(before, phone.rows))
+        assertFalse(name.isAllOf(before, phone.rows + DataRow(99, Phone.CONTENT_ITEM_TYPE, mapOf(Phone.NUMBER to "+12025550100"))))
+        assertFalse(name.isAllOf(before, phone.rows.filter { it.mimeType != Note.CONTENT_ITEM_TYPE }))
+        // In one step while no edit waits, with the record of where the name is, which goes for the rows written after it.
+        val store = File("src/main/java/me/proton/sync/contacts/PhoneCopy.kt").readText().substringAfter("fun writeName(").substringBefore("private fun settleWrite(").replace(Regex("\\s+"), " ")
+        assertTrue(store, store.contains("val ops = arrayListOf(ContactsMapper.stillClean(rawContactId, account))"))
+        assertTrue(store, store.contains("put(RawContacts.SYNC3, name.recordWith(phone.record))"))
+        assertTrue(store, store.contains("write(rawContactId, ops, inserts, shown)"))
     }
 
     @Test

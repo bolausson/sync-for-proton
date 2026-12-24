@@ -67,6 +67,7 @@
     <string name="label_send_email_invites">E-mail\u00ADuit\u00ADno\u00ADdi\u00ADgin\u00ADgen verzenden</string>
     <string name="label_send_email_updates">E-mailupdates verzenden</string>
     <string name="label_send_email_cancellations">E-mail\u00ADan\u00ADnu\u00ADle\u00ADrin\u00ADgen verzenden</string>
+    <string name="label_send_email_replies">Mijn antwoorden naar organisatoren sturen</string>
     <string name="label_invite_subject_include_title">Eve\u00ADne\u00ADment\u00ADnaam opnemen in onderwerp van uitnodiging</string>
     <string name="btn_sync_calendar">Agenda syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
     <string name="btn_sync_all_now">Alles nu syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
@@ -378,6 +379,7 @@
     <string name="info_send_invites_body">Wanneer u deelnemers toevoegt aan een afspraak op uw telefoon, hun een uitnodiging e-mailen. Standaard uit: schakel alleen in als u wilt dat de app namens u e-mails naar deelnemers stuurt.</string>
     <string name="info_send_updates_body">Deelnemers e-mailen wanneer u de details (tijd, locatie, enz.) wijzigt van een afspraak waarvoor ze zijn uitgenodigd. Standaard uit.</string>
     <string name="info_send_cancellations_body">Deelnemers e-mailen wanneer u een afspraak verwijdert waarvoor ze zijn uitgenodigd, zodat hun agenda\'s deze ook verwijderen. Standaard uit.</string>
+    <string name="info_send_replies_body">Wanneer u op deze telefoon een uitnodiging beantwoordt of een geaccepteerde afspraak verwijdert, wordt uw antwoord per e-mail naar de organisator gestuurd. Als u één datum van een terugkerende afspraak verwijdert, wordt er geen e-mail gestuurd. Breng de organisator dan zelf op de hoogte. Organisatoren met een Proton-account zien het zonder e-mail. Standaard aan.</string>
     <string name="info_invite_subject_title_body">Bij het verzenden van uitnodigings-e-mails de titel van de afspraak in de onderwerpregel van de e-mail zetten zodat ontvangers hem in één oogopslag herkennen. Standaard uit vanwege privacy: e-mailonderwerpen worden niet versleuteld bij standaard e-mailtransport, dus de titel zou zichtbaar zijn voor de mailservers onderweg.</string>
     <string name="info_background_sync_body">Android kan achtergrondsynchronisatie pauzeren om batterij te besparen, wat automatische synchronisatie kan vertragen of stoppen. Door deze app uit te sluiten van batterijoptimalisatie blijven geplande synchronisaties betrouwbaar lopen. Gebruik de knop om de batterij-instellingen van het systeem voor de app te openen.</string>
     <string name="info_verbose_logging_body">Legt extra diagnostische details vast (authenticatiestatus, sleutelontgrendeling, interne synchronisatiegegevens) in het logboek, handig bij het melden van een probleem. Zolang uitgebreide logboekregistratie is ingeschakeld, vermeldt het logboek ook uw agenda\'s en de apps die er gebeurtenissen aan toevoegen. De app vervangt e-mailadressen in het logboek door korte codes, maar het kan account- en agendanamen bevatten, dus deel logboeken alleen met de ontwikkelaar. Laat uit voor normaal gebruik.</string>
@@ -602,8 +604,10 @@
     <string name="notification_events_rejected_date">Proton Calendar neemt alleen gebeurtenissen aan die tussen 1970 en 2037 beginnen. Deze blijft ongewijzigd op deze telefoon staan; wijzig de begindatum om hem te synchroniseren.</string>
     <string name="notification_events_rejected_guests_create">gasten kunt u alleen uitnodigen in agenda\'s die van u zijn. De gebeurtenis staat alleen op deze telefoon; verwijder de gasten of verplaats hem naar een van uw eigen agenda\'s om hem te synchroniseren.</string>
     <string name="notification_events_rejected_guests_update">alleen de eigenaar van deze gedeelde agenda kan gebeurtenissen met gasten wijzigen, dus deze wijziging is niet in Proton opgeslagen.</string>
+    <string name="notification_events_rejected_guests_date">Proton bewaart één antwoord voor de hele reeks waarvoor u bent uitgenodigd, dus een wijziging van één datum blijft alleen op deze telefoon.</string>
     <string name="notification_events_rejected_delete">dit account kan hem niet verwijderen in Proton, dus hij komt bij de volgende synchronisatie terug op deze telefoon.</string>
     <string name="notification_events_rejected_emails">de gebeurtenis is in Proton opgeslagen, maar een e-mail aan de gasten kon niet worden verzonden. Wijzig de gebeurtenis opnieuw om het nog eens te proberen, of laat het hun zelf weten.</string>
+    <string name="notification_events_rejected_reply">uw antwoord is opgeslagen in Proton, maar de e-mail aan de organisator kon niet worden verzonden. Laat het zelf weten.</string>
     <string name="notification_unsure_email_title">Is deze e-mail verzonden?</string>
     <string name="notification_unsure_email_body">De verbinding viel weg terwijl een e-mail over “%1$s” naar %2$s werd verzonden, en Proton kan niet meer zeggen of die is vertrokken. Kijk in de map met verzonden berichten in Proton Mail. Staat de e-mail daar, veeg deze melding dan weg. Zo niet, tik op Opnieuw verzenden.</string>
     <string name="notification_unsure_email_again">Opnieuw verzenden</string>

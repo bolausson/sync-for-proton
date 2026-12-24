@@ -41,12 +41,25 @@ internal class ContactsRunNotes(
     var nameLayout: Set<String> = emptySet()
 
     /**
-     * Whether contact [meta], fetched for this run and recorded as [mapping], needs no more than its groups written: Proton's copy
-     * is the one the phone took, its row is there, and neither the name mode nor the name repair owes it a name.
+     * Whether contact [meta], fetched for this run and recorded as [mapping], has a row on the phone with the copy Proton has: no
+     * more than its groups, and its name where that is owed to it ([owesName]), is to be written then. One recorded later than Proton
+     * has it ([recordedLater]) counts once its card settled that record.
      */
-    fun onlyGroupsChanged(meta: ContactMeta, mapping: ContactSyncEntity): Boolean =
-        mapping.androidRawContactId != null && mapping.lastModified == meta.modifyTime && meta.id !in nameLayout &&
-            mapping.serverLabels != ContactNameRepair.STALE_NAME && !recordedAhead(meta.id)
+    fun copyUnchanged(meta: ContactMeta, mapping: ContactSyncEntity): Boolean =
+        mapping.androidRawContactId != null && mapping.lastModified == meta.modifyTime
+
+    /** Whether the name mode or the name repair owes contact [meta], recorded as [mapping], its name on the phone. */
+    fun owesName(meta: ContactMeta, mapping: ContactSyncEntity): Boolean =
+        meta.id in nameLayout || mapping.serverLabels == ContactNameRepair.STALE_NAME
+
+    /**
+     * Whether contact [meta] is recorded ([mapping]) at a later time than Proton has it: by the phone's clock, as uploads up to 2.2.9
+     * did, mostly a second or two. By more than a minute it is [recordedAhead], and fetched for that; by less it is taken for current,
+     * but fetched for another reason its card settles the record too (ContactsSyncAdapter.lookAgain, 2.2.13, B-125): written anew as
+     * a whole, just the contacts edited under 2.2.9 lost what that version never sent of them.
+     */
+    fun recordedLater(meta: ContactMeta, mapping: ContactSyncEntity): Boolean =
+        recordedAhead(meta.id) || mapping.androidRawContactId != null && meta.modifyTime > 0 && mapping.lastModified > meta.modifyTime
 
     /** The phone's contact groups as this run read them at its start, null where it could not read them or Proton's. */
     var groupsRead: List<ContactGroupLinks.PhoneGroup>? = null

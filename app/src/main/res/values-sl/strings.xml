@@ -60,6 +60,7 @@
     <string name="label_send_email_invites">Pošiljanje e-poštnih vabil</string>
     <string name="label_send_email_updates">Pošlji posodobitve po e-pošti</string>
     <string name="label_send_email_cancellations">Pošlji odpovedi po e-pošti</string>
+    <string name="label_send_email_replies">Pošlji moje odgovore organizatorjem</string>
     <string name="label_invite_subject_include_title">Vključi ime dogodka v zadevo vabila</string>
     <string name="btn_sync_calendar">Sinhroniziraj koledar</string>
     <string name="btn_sync_all_now">Sinhroniziraj vse zdaj</string>
@@ -382,6 +383,7 @@
     <string name="info_send_invites_body">Ko v telefonu dodate udeležence na dogodek, jim po e-pošti pošljite vabilo. Privzeto izklopljeno: vklopite samo, če želite, da aplikacija pošilja e-pošto udeležencem v vašem imenu.</string>
     <string name="info_send_updates_body">Pošljite udeležencem e-pošto, ko spremenite podrobnosti (čas, lokacijo itd.) dogodka, na katerega so povabljeni. Privzeto izklopljeno.</string>
     <string name="info_send_cancellations_body">Pošljite udeležencem e-pošto, ko izbrišete dogodek, na katerega so povabljeni, da ga tudi njihovi koledarji odstranijo. Privzeto izklopljeno.</string>
+    <string name="info_send_replies_body">Ko v tem telefonu odgovorite na povabilo ali izbrišete sestanek, ki ste ga sprejeli, se vaš odgovor pošlje organizatorju po e-pošti. Ob izbrisu enega samega datuma ponavljajočega se sestanka se e-pošta ne pošlje, zato organizatorja obvestite sami. Organizatorji z računom Proton ga vidijo brez e-pošte. Privzeto vklopljeno.</string>
     <string name="info_invite_subject_title_body">Pri pošiljanju vabil po e-pošti vstavite ime dogodka v zadevo e-pošte, da ga prejemniki takoj prepoznajo. Privzeto izklopljeno zaradi zasebnosti: zadeve e-pošte v standardnem poštnem prenosu niso šifrirane, zato bi bil naslov viden poštnim strežnikom na poti.</string>
     <string name="info_background_sync_body">Android lahko zaustavi sinhronizacijo v ozadju za varčevanje z baterijo, kar lahko zakasni ali ustavi samodejno sinhronizacijo. Izključitev te aplikacije iz optimizacije baterije ohranja zanesljivo izvajanje načrtovanih sinhronizacij. Z gumbom odprite sistemske nastavitve baterije za aplikacijo.</string>
     <string name="info_verbose_logging_body">Zajame dodatne diagnostične podrobnosti (stanje overitve, odklepanje ključev, notranje delovanje sinhronizacije) v dnevnik, koristno pri prijavi težave. Ko je vklopljeno, dnevnik navaja tudi imena vaših koledarjev in aplikacij, ki vanje dodajajo dogodke. Aplikacija v njem e-poštne naslove nadomesti s kratkimi kodami, vendar lahko dnevnik vključuje imena računov in koledarjev, zato dnevnike delite samo z razvijalcem. Za običajno uporabo pustite izklopljeno.</string>
@@ -619,8 +621,10 @@
     <string name="notification_events_rejected_date">Proton Calendar sprejema samo dogodke, ki se začnejo med letoma 1970 in 2037. Ta dogodek ostane nespremenjen v tem telefonu; spremenite njegov datum začetka, da se sinhronizira.</string>
     <string name="notification_events_rejected_guests_create">goste lahko povabite samo v koledarjih, ki so vaši. Dogodek je ostal samo v tem telefonu; odstranite goste ali ga premaknite v enega od svojih koledarjev, da se sinhronizira.</string>
     <string name="notification_events_rejected_guests_update">dogodke z gosti lahko spreminja samo lastnik tega deljenega koledarja, zato ta sprememba ni bila shranjena v Proton.</string>
+    <string name="notification_events_rejected_guests_date">Proton hrani en odgovor za celotno serijo, na katero ste povabljeni, zato sprememba posameznega datuma ostane samo v tem telefonu.</string>
     <string name="notification_events_rejected_delete">ta račun ga v Protonu ne more izbrisati, zato se bo ob naslednji sinhronizaciji vrnil v ta telefon.</string>
     <string name="notification_events_rejected_emails">dogodek je shranjen v Proton, vendar e-pošte njegovim gostom ni bilo mogoče poslati. Znova spremenite dogodek, da poskusite še enkrat, ali jih obvestite sami.</string>
+    <string name="notification_events_rejected_reply">vaš odgovor je shranjen v Protonu, vendar e-pošte organizatorju ni bilo mogoče poslati. Obvestite ga sami.</string>
     <string name="notification_unsure_email_title">Ali je bilo to e-sporočilo poslano?</string>
     <string name="notification_unsure_email_body">Povezava se je prekinila med pošiljanjem e-sporočila o »%1$s« na %2$s in Proton ne more več povedati, ali je bilo poslano. Poglejte v mapo poslanih sporočil v Proton Mailu. Če je sporočilo tam, to obvestilo opustite. Če ga ni, tapnite Pošlji znova.</string>
     <string name="notification_unsure_email_again">Pošlji znova</string>

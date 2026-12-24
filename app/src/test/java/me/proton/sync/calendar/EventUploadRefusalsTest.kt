@@ -538,8 +538,8 @@ class EventUploadRefusalsTest {
         assertTrue(clear, clear.trimEnd().endsWith("forgetEventUploadRefusals(accountName, androidEventId)"))
         // Sent (the update's accepted operation, the create's), and an edit of an event Proton deleted that the deletion
         // rules keep on the phone (skipEditOfDeletedEvent), which drops the counts with no strike. And one given up for the date
-        // it starts on (giveUpForItsDate, ProtonDatesTest).
-        assertEquals(4, count(adapter, "clearUploadRejectionCounter(account.name, androidEventId)"))
+        // it starts on (giveUpForItsDate, ProtonDatesTest). Since 2.2.13 also one date of an invited series, which stays on the phone (keepGuestsDate).
+        assertEquals(5, count(adapter, "clearUploadRejectionCounter(account.name, androidEventId)"))
         assertTrue(body("private fun giveUpForItsDate(").contains("clearUploadRejectionCounter(account.name, androidEventId)"))
         // The give-ups that clear the dirty flag: the operation's third rejection, the guest-list refusal, a read-only calendar.
         val rejection = squash(code(body("private fun handleUploadOpRejection(")))

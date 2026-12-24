@@ -181,7 +181,8 @@ class AddressKeysMissingTest {
         // also from repairPendingOnSkip, which only applyRepairPendingOnSkip calls, which syncCalendarEvents alone calls:
         // the same prepared job's calendar. In applyFetchedEvents once more for the first sync after a start-over
         // (StartOverEvents.known, 2.2.10), which reads the copy beside the phone's row and writes nothing.
-        assertEquals(4, count(text, "decryptAndParseVEvent("))
+        // Since 2.2.13 also from guestsAddedInWeb, which reads the guests of an event about to go up and writes nothing.
+        assertEquals(5, count(text, "decryptAndParseVEvent("))
         val apply = squash(code(body(adapter, "private suspend fun applyFetchedEvents(")))
         assertEquals(apply, 2, count(apply, "decryptAndParseVEvent("))
         assertTrue(apply, apply.contains("userAddressEmails, calendarMemberEmail) { decryptAndParseVEvent(account, event, calKeys, calPassphrases, isExternalCalendar, calLogName).run { StartOverEvents.Copy(vEvent, times, proof) } }"))
@@ -192,7 +193,10 @@ class AddressKeysMissingTest {
         assertTrue(squash(code(body(adapter, "private suspend fun applyFetchedEvents("))).contains("stampsUnchangedReset("))
         // Since 2.2.12 also from bringMissingEdits, which uploadDeletedRow alone calls, with the calendar's upload context: there is
         // none where no key of the calendar was unlocked (prepareCalendarUploadContext).
-        assertEquals(4, count(text, "applyFetchedEvents("))
+        // Since 2.2.13 from bringNewerCopy too, which uploadDeletedRow and deleteCancelledSingleEdit call.
+        assertEquals(5, count(text, "applyFetchedEvents("))
+        assertTrue(squash(code(body(adapter, "private suspend fun bringNewerCopy("))).contains("applyFetchedEvents( account, provider, uploadContext.calInfo,"))
+        assertEquals(3, count(text, "bringNewerCopy("))
         assertTrue(squash(code(body(adapter, "private suspend fun bringMissingEdits("))).contains("applyFetchedEvents( account, provider, uploadContext.calInfo,"))
         assertEquals(2, count(text, "bringMissingEdits("))
         assertTrue(squash(code(body(adapter, "private suspend fun syncCalendarEvents("))).contains("applyFetchedEvents("))

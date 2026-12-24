@@ -59,6 +59,7 @@ class BackupSettingsTypeMapTest {
         SyncPreferences.sendCalendarInvitesKey(account) to BOOLEAN,
         SyncPreferences.sendCalendarUpdatesKey(account) to BOOLEAN,
         SyncPreferences.sendCalendarCancellationsKey(account) to BOOLEAN,
+        SyncPreferences.sendCalendarRepliesKey(account) to BOOLEAN,
         SyncPreferences.inviteSubjectIncludeTitleKey(account) to BOOLEAN,
         SyncPreferences.calendarSyncModeKey(account) to STRING,
         SyncPreferences.calendarPastDaysKey(account) to STRING,

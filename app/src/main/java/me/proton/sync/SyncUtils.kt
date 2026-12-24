@@ -75,6 +75,8 @@ object SyncUtils {
      * (the upload itself just succeeded against the same provider) and not worth
      * propagating up the call stack — the next sync will retry the upload, which is
      * idempotent at the Proton API level (matched on UID).
+     *
+     * Whether a row was cleared: none is where it is deleted ([onlyIfNotDeleted]), changed since ([version]), or the call failed.
      */
     fun clearContactDirtyFlag(
         provider: ContentProviderClient,
@@ -82,21 +84,28 @@ object SyncUtils {
         rawContactId: Long,
         tag: String,
         /** Leave a row the user deleted in the meantime alone, so its deletion is still uploaded. */
-        onlyIfNotDeleted: Boolean = false
-    ) {
+        onlyIfNotDeleted: Boolean = false,
+        /** Only while the row is still of this version (RawContacts.VERSION), which rises with every change of the contact (2.2.13). */
+        version: Long? = null
+    ): Boolean {
         val values = ContentValues().apply { put(ContactsContract.RawContacts.DIRTY, 0) }
-        try {
+        val only = listOfNotNull(
+            if (onlyIfNotDeleted) "${ContactsContract.RawContacts.DELETED} = 0" else null,
+            version?.let { "${ContactsContract.RawContacts.VERSION} = $it" }
+        )
+        return try {
             provider.update(
                 asCallerSyncAdapter(
                     ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, rawContactId),
                     account
                 ),
                 values,
-                if (onlyIfNotDeleted) "${ContactsContract.RawContacts.DELETED} = 0" else null,
+                if (only.isEmpty()) null else only.joinToString(" AND "),
                 null
-            )
+            ) > 0
         } catch (e: Exception) {
             SyncLog.w(tag, "Could not clear dirty flag for raw contact $rawContactId", e)
+            false
         }
     }
 

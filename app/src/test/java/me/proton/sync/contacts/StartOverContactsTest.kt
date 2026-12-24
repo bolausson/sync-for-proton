@@ -484,7 +484,10 @@ class StartOverContactsTest {
         // Written as the sync adapter, whole and in one go; an old contact whose rows could not be taken along stays.
         val carry1 = code.substringAfter("fun carry(old: Long, copy: Long, unsent: UnsentDetails.Details): Boolean = try {").substringBefore("private fun change(")
         assertTrue(carry1, carry1.contains("(toCarry(rows[old].orEmpty(), rows[copy].orEmpty()) + unsent.rows).mapTo(ArrayList()) { insert(it.id, copy) }"))
-        assertTrue(carry1, carry1.contains("unsent.changes.mapTo(ops) { (id, values) -> change(id, values) } if (ops.isNotEmpty()) provider.applyBatch(ops)") && carry1.endsWith("false } "))
+        assertTrue(carry1, carry1.contains("unsent.changes.mapTo(ops) { (id, values) -> change(id, values) } " +
+            "if (unsent.written.isNotEmpty()) shown(copy, unsent.written)?.let { ops += it } if (ops.isNotEmpty()) provider.applyBatch(ops)") && carry1.endsWith("false } "))
+        // With the record of what the phone shows, in the same batch (2.2.13).
+        assertTrue(code.contains(".withValue(RawContacts.SYNC3, record.withRows(written).text()).withExpectedCount(1).build()"))
         // No edit of the phone's: sent at once, contacts nobody had edited lost their groups on Proton where those could not be read.
         assertFalse(code, code.contains("DIRTY"))
         assertTrue(code.contains("newUpdate(SyncUtils.asCallerSyncAdapter(ContentUris.withAppendedId(Data.CONTENT_URI, id), account)) " +

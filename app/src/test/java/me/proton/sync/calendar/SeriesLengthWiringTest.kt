@@ -266,6 +266,8 @@ class SeriesLengthWiringTest {
                 "as stamped, which are converted ones",
             "calendar/GuestExclusions.kt" to "marks cancelled occurrences inside the upload, after the pass before it, which " +
                 "converts one saved with DURATION too",
+            "calendar/KeptDates.kt" to "marks a changed date of an invited series inside its upload, after the pass before it, which " +
+                "converts every row about to go up; and deletes such rows",
             "calendar/NewEventHolds.kt" to "reads, and takes stamps off rows still as stamped, which are converted ones",
             "calendar/RangeTrimPass.kt" to "deletes old rows",
             "calendar/ResyncFingerprint.kt" to "stamps: after the conversion of the preparation or of the sync; the unstamps " +
