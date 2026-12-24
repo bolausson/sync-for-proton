@@ -11,6 +11,7 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.CommonDataKinds.Website
 import ezvcard.VCard
+import ezvcard.property.DateOrTimeProperty
 import ezvcard.property.FormattedName
 import ezvcard.property.Photo
 import ezvcard.property.VCardProperty
@@ -376,16 +377,25 @@ internal object LegacyPhoneCopies {
     private fun hidesItsLabel(row: DataRow): Boolean = row.mimeType == Event.CONTENT_ITEM_TYPE &&
         row[Event.TYPE] == Event.TYPE_OTHER.toString() && !row[Event.LABEL].isNullOrBlank()
 
-    /** The rows those downloads did not write: Proton's SIP addresses after the first, and a date-time in UTC as a date. */
+    /** The rows those downloads did not write: Proton's SIP addresses after the first, and a date-time in UTC or a date without a year (ProtonFieldForms.droppedBefore221). */
     private fun missingRows(rows: List<DataRow>, server: VCard): List<PhoneFields.NewRow> {
         val sips = rows.filter { it.mimeType == PhoneFields.SIP_ROW }.mapNotNull { PhoneFields.sip(it) }
-        val dates = listOf(Event.TYPE_BIRTHDAY to server.birthday, Event.TYPE_ANNIVERSARY to server.anniversary).filter { (type, date) ->
-            ProtonFieldForms.droppedBefore221(date) &&
-                rows.none { it.mimeType == Event.CONTENT_ITEM_TYPE && it[Event.TYPE] == type.toString() }
-        }
         return ProtonFieldForms.sipsNotDownloaded(server, sips).map { PhoneFields.NewRow(PhoneFields.SIP_ROW, PhoneFields.sipColumns(it.value)) } +
-            dates.map { (type, date) -> PhoneFields.NewRow(Event.CONTENT_ITEM_TYPE, mapOf(Event.START_DATE to ContactsMapper.parseDateProperty(date), Event.TYPE to type)) }
+            missingDates(rows, server, ProtonFieldForms::droppedBefore221)
     }
+
+    /** Proton's birthday and anniversary as rows, each that is [missed] and of whose type [rows] hold none. */
+    private fun missingDates(rows: List<DataRow>, server: VCard, missed: (DateOrTimeProperty?) -> Boolean): List<PhoneFields.NewRow> =
+        listOf(Event.TYPE_BIRTHDAY to server.birthday, Event.TYPE_ANNIVERSARY to server.anniversary)
+            .filter { (type, date) -> missed(date) && rows.none { it.mimeType == Event.CONTENT_ITEM_TYPE && it[Event.TYPE] == type.toString() } }
+            .map { (type, date) -> PhoneFields.NewRow(Event.CONTENT_ITEM_TYPE, mapOf(Event.START_DATE to ContactsMapper.parseDateProperty(date), Event.TYPE to type)) }
+
+    /**
+     * What [rows] still lack that only the one-time look marked as whole (PhoneCopy.lookedOnly): Proton's dates without a year, which the look of
+     * 2.2.10 to 2.2.13 did not miss. Written with the contact's next upload, which kept them on Proton; null for none. (2.2.14, B-125)
+     */
+    fun yearlessDates(rows: List<DataRow>, server: VCard): Completion? = missingDates(rows, server, ProtonFieldForms::yearless).ifEmpty { null }
+        ?.let { Completion(rows, updates = emptyList(), inserts = it, short = true, shown = ShownFields.NONE) }
 
     private val GIVEN_OR_FAMILY = setOf(StructuredName.GIVEN_NAME, StructuredName.FAMILY_NAME)
 

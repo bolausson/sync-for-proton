@@ -372,4 +372,15 @@ class EventAsReadTest {
         val settle = body("private fun settleCancelledOccurrence(")
         assertTrue(settle, settle.contains("CancelledRowAction.CLEAR_DIRTY -> clearCancelledRow(provider, account, rowId)"))
     }
+
+    /** A guest deletes one date of a meeting while their answer to it goes up: the phone hid it, their Proton calendar kept it (B-126, 2.2.14). */
+    @Test
+    fun `a date deleted while its answer goes up is a change made since`() {
+        val at = EventConflictGuard.SHARED_COLUMNS.indexOf(android.provider.CalendarContract.Events.STATUS)
+        fun read(status: Int?) = EventAsRead(EventConflictGuard.SHARED_COLUMNS.indices.map { if (it == at) status?.toString() else null })
+        val cancelled = android.provider.CalendarContract.Events.STATUS_CANCELED
+        assertFalse(read(1).changedSince(read(cancelled), Sends.ANSWER, OWN).isEmpty())
+        assertTrue("cancelled before that too", read(cancelled).changedSince(read(cancelled), Sends.ANSWER, OWN).isEmpty())
+        assertTrue("any other status is no matter of the answer's", read(0).changedSince(read(1), Sends.ANSWER, OWN).isEmpty())
+    }
 }

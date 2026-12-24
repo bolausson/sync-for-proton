@@ -382,19 +382,19 @@ internal object PhoneFields {
      * anniversary) among its [rows] takes that place: one the user named "Birthday" is a date of its own. Where Proton's was deleted on the
      * phone, the first of the others becomes the contact's, or Proton would have none.
      */
-    fun keepDatesInPlace(card: VCard, proton: VCard, rows: List<DataRow>, current: Boolean) {
+    fun keepDatesInPlace(card: VCard, proton: VCard, rows: List<DataRow>, current: Boolean, lookedOnly: Boolean = false) {
         fun days(type: Int) = rows.filter { it.mimeType == Event.CONTENT_ITEM_TYPE && it.type(Event.TYPE) == type }.mapTo(HashSet()) { dayOf(it[Event.START_DATE]) }
-        keepInPlace(card, proton, card.birthday, proton.birthday, BIRTHDAY_LABEL, days(Event.TYPE_BIRTHDAY), current) { card.birthday = birthday(it) }
-        keepInPlace(card, proton, card.anniversary, proton.anniversary, ANNIVERSARY_LABEL, days(Event.TYPE_ANNIVERSARY), current) { card.anniversary = anniversary(it) }
+        keepInPlace(card, proton, card.birthday, proton.birthday, BIRTHDAY_LABEL, days(Event.TYPE_BIRTHDAY), current, lookedOnly) { card.birthday = birthday(it) }
+        keepInPlace(card, proton, card.anniversary, proton.anniversary, ANNIVERSARY_LABEL, days(Event.TYPE_ANNIVERSARY), current, lookedOnly) { card.anniversary = anniversary(it) }
     }
 
     private fun keepInPlace(
-        card: VCard, proton: VCard, mine: DateOrTimeProperty?, theirs: DateOrTimeProperty?, label: String, typed: Set<String>, current: Boolean, put: (String) -> Unit
+        card: VCard, proton: VCard, mine: DateOrTimeProperty?, theirs: DateOrTimeProperty?, label: String, typed: Set<String>, current: Boolean, lookedOnly: Boolean, put: (String) -> Unit
     ) {
         val wanted = ContactsMapper.parseDateProperty(theirs)
         if (mine == null && wanted != null) {
             // Not one the phone never got (ProtonFieldForms.carryNotDownloaded), which is no deletion.
-            if (!current && ProtonFieldForms.droppedBefore221(theirs)) return
+            if (ProtonFieldForms.neverDownloaded(theirs, current, lookedOnly)) return
             // Proton's was deleted on the phone, and a second one stays: one that is a day and nothing more.
             fun plain(text: String?) = text.orEmpty().filter { it.isLetterOrDigit() }
             val next = labelled(card, label).firstOrNull { plain(it.value).isNotEmpty() && plain(it.value) == plain(dayOf(it.value)) } ?: return

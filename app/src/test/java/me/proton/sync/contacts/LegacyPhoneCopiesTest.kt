@@ -423,6 +423,76 @@ class LegacyPhoneCopiesTest {
         assertEquals(copy.lines("ANNIVERSARY"), gone.lines("ANNIVERSARY"))
     }
 
+    /** Up to 1.6.22 no download wrote a date without a year, and the contact's next edit took it off Proton (B-125, 2.2.14). */
+    @Test
+    fun `a birthday without a year an old download left off the phone is no deletion`() {
+        for (date in listOf("BDAY:--0215", "ANNIVERSARY:--0704")) {
+            val copy = ProtonCopy.of(date, "NOTE:Kept")
+            fun old() = FakePhone().apply { downloadBy229(copy); delete(Event.CONTENT_ITEM_TYPE); dirty = false }
+            val phone = old().apply { addNote() }
+            val after = phone.upload(copy)
+            assertEquals(listOf(date), after.lines("BDAY", "ANNIVERSARY"))
+            // The phone has it from then on, and deleted there now it goes.
+            assertEquals(FakePhone().apply { download(copy) }.column(Event.CONTENT_ITEM_TYPE, Event.START_DATE), phone.column(Event.CONTENT_ITEM_TYPE, Event.START_DATE))
+            phone.delete(Event.CONTENT_ITEM_TYPE)
+            assertEquals(date, emptyList<String>(), phone.upload(after).lines("BDAY", "ANNIVERSARY"))
+            // The one-time look brings it too.
+            val looked = old()
+            assertNotNull(date, looked.look(copy))
+            assertEquals(1, looked.rows.count { it.mimeType == Event.CONTENT_ITEM_TYPE })
+        }
+        // One the look of 2.2.10 to 2.2.13 had marked as whole for something else, without knowing of the date (the review).
+        val folded = ProtonCopy.of("BDAY:--0215", "NOTE:Meet at the ", " station", "TITLE:Sampler", "TITLE:Tester")
+        val marked = FakePhone().apply { downloadBy229(folded); assertNotNull(look(folded)); mark = "4"; delete(Event.CONTENT_ITEM_TYPE); dirty = false }
+        val kept = marked.apply { addNote() }.upload(folded)
+        assertEquals(listOf("BDAY:--0215"), kept.lines("BDAY"))
+        assertEquals(listOf<String?>("--02-15"), marked.column(Event.CONTENT_ITEM_TYPE, Event.START_DATE))
+        assertFalse(marked.dirty)
+        assertTrue(ContactsMapper.lookKnewYearless(marked.mark))
+        // What this version's look brought, or a download of 2.2.10 to 2.2.13 wrote, and the user deleted, goes at once.
+        val now = FakePhone().apply { downloadBy229(folded); assertNotNull(look(folded)); delete(Event.CONTENT_ITEM_TYPE) }
+        assertEquals(emptyList<String>(), now.upload(folded).lines("BDAY"))
+        val written = FakePhone().apply { download(folded); mark = "4"; delete(Event.CONTENT_ITEM_TYPE) }
+        assertEquals(emptyList<String>(), written.upload(folded).lines("BDAY"))
+        marked.delete(Event.CONTENT_ITEM_TYPE)
+        assertEquals(emptyList<String>(), marked.upload(kept).lines("BDAY"))
+        // A date in UTC that look did bring, deleted since, goes at once.
+        val utc = ProtonCopy.of("BDAY:19900215T000000Z", "NOTE:Kept")
+        val brought = FakePhone().apply { downloadBy229(utc); assertNotNull(look(utc)); delete(Event.CONTENT_ITEM_TYPE) }
+        assertEquals(emptyList<String>(), brought.upload(utc).lines("BDAY"))
+        // One this version wrote and the user deleted goes, and a date with no day is no row.
+        val copy = ProtonCopy.of("BDAY:--0215", "NOTE:Kept")
+        val phone = FakePhone().apply { download(copy); delete(Event.CONTENT_ITEM_TYPE) }
+        assertEquals(emptyList<String>(), phone.upload(copy).lines("BDAY"))
+        val month = ProtonCopy.of("BDAY:1990-02", "NOTE:Meet at the ", " station")
+        val short = FakePhone().apply { downloadBy229(month); addNote() }
+        assertEquals(month.lines("BDAY"), short.upload(month).lines("BDAY"))
+        assertEquals(0, short.rows.count { it.mimeType == Event.CONTENT_ITEM_TYPE })
+    }
+
+    /** Such a contact stays known as one only the old look marked until the date is on the phone (the second look at B-125). */
+    @Test
+    fun `a birthday without a year outlives a lost answer and rows that could not be written`() {
+        val copy = ProtonCopy.of("BDAY:--0215", "NOTE:Meet at the ", " station", "TITLE:Sampler", "TITLE:Tester")
+        fun marked() = FakePhone().apply { downloadBy229(copy); assertNotNull(look(copy)); mark = "4"; delete(Event.CONTENT_ITEM_TYPE); addNote() }
+        // The answer is lost: the next sync takes the noted record (PhoneCopyStore.showing), and the edit goes up again.
+        val lost = marked()
+        val (taken, sent) = lost.send(copy)
+        lost.record = ShownFields.read(sent.after?.text())
+        assertEquals(listOf("BDAY:--0215"), lost.upload(taken).lines("BDAY"))
+        assertEquals(1, lost.rows.count { it.mimeType == Event.CONTENT_ITEM_TYPE })
+        // The step after the upload fails with the row and goes through without it (PhoneCopyStore.settle).
+        val failed = marked()
+        val (after, phone) = failed.send(copy)
+        phone.server = null
+        failed.settle(phone)
+        failed.addNote()
+        assertEquals(listOf("BDAY:--0215"), failed.upload(after).lines("BDAY"))
+        // Once it is there, the word is back and a deletion holds.
+        failed.delete(Event.CONTENT_ITEM_TYPE)
+        assertEquals(emptyList<String>(), failed.upload(after).lines("BDAY"))
+    }
+
     @Test
     fun `an edit made on the phone while its upload runs stays pending, and the rows are made whole all the same`() {
         val phone = FakePhone().apply { downloadBy229(proton); addNote() }

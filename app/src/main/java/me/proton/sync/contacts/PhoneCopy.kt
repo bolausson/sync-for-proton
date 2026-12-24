@@ -59,7 +59,15 @@ internal class PhoneCopy(
     val current: Boolean,
     /** Which of Proton's listed fields and photos the phone showed; null for a contact without a record. */
     val record: ShownFields?,
+    /** Whether the mark is of 2.2.14 or later (ContactsMapper.lookKnewYearless). */
+    val lookKnewYearless: Boolean = true,
 ) {
+    /**
+     * Whether its rows are an older version's that only the one-time look marked as whole (LegacyPhoneCopies.repair), and no download or upload
+     * wrote since. The look of 2.2.10 to 2.2.13 did not know that a date without a year can be missing from such rows (2.2.14, B-125).
+     */
+    val lookedOnly: Boolean get() = current && !lookKnewYearless && record != null && !record.saysPortrait
+
     /** Its phone rows without a number (B-100, ContactsSyncAdapter.unreadNumbersToCarry). */
     val emptyNumbers: Int get() = rows.orEmpty().count { LegacyPhoneCopies.isEmptyNumber(it) }
 
@@ -124,7 +132,9 @@ internal class PhoneCopy(
      */
     fun settled(now: List<DataRow>?): Settled = Settled(
         unchanged = now == null || rows == null || digestOf(now) == digestOf(rows),
-        completion = server?.takeIf { !current && !now.isNullOrEmpty() }?.let { LegacyPhoneCopies.completion(now.orEmpty(), it, trimmed) },
+        completion = server?.takeIf { !now.isNullOrEmpty() }?.let {
+            if (!current) LegacyPhoneCopies.completion(now.orEmpty(), it, trimmed) else if (lookedOnly) LegacyPhoneCopies.yearlessDates(now.orEmpty(), it) else null
+        },
     )
 
     /** A contact's version (RawContacts.VERSION, null where it cannot be read), and its rows as they were at that version or a later one. */
@@ -183,7 +193,7 @@ internal class PhoneCopyStore(private val provider: ContentProviderClient, priva
      */
     fun read(rawContactId: Long): PhoneCopy {
         val marks = marks(rawContactId)
-        return PhoneCopy(rows(rawContactId), ContactsMapper.rowsCurrent(marks?.rows), ShownFields.read(marks?.shown))
+        return PhoneCopy(rows(rawContactId), ContactsMapper.rowsCurrent(marks?.rows), ShownFields.read(marks?.shown), ContactsMapper.lookKnewYearless(marks?.rows))
     }
 
     /**

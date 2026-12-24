@@ -85,6 +85,8 @@ internal class EventAsRead(
     fun changedSince(now: EventAsRead, sends: Sends, own: Set<String>): Set<Part> {
         val changed = LinkedHashSet<Part>()
         if (sends == Sends.EVENT && sharedChanged(now.shared)) changed += Part.DETAILS
+        // A guest's date deleted since: its row is cancelled, and none of what an answer sends says so.
+        if (sends == Sends.ANSWER && isCancelled(now.shared) && !isCancelled(shared)) changed += Part.DETAILS
         if (guests != null && now.guests != null) {
             if (sends == Sends.EVENT && guestRows(guests, own) != guestRows(now.guests, own)) changed += Part.GUESTS
             if (sends == Sends.ANSWER && answers(guests, own) != answers(now.guests, own)) changed += Part.ANSWER
@@ -108,6 +110,9 @@ internal class EventAsRead(
         if (since.isNotEmpty()) markDirty()
         return since
     }
+
+    private fun isCancelled(values: List<String?>): Boolean =
+        text(values, EventConflictGuard.SHARED_COLUMNS.indexOf(android.provider.CalendarContract.Events.STATUS)) == "${android.provider.CalendarContract.Events.STATUS_CANCELED}"
 
     private fun sharedChanged(now: List<String?>): Boolean {
         val series = text(shared, EventConflictGuard.COLUMN_RRULE).isNotEmpty() || text(shared, EventConflictGuard.COLUMN_RDATE).isNotEmpty()

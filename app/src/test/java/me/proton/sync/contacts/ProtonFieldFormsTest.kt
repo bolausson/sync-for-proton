@@ -381,7 +381,7 @@ class ProtonFieldFormsTest {
             "restoreTrimmed(vCard, serverCard, trimmed)",
             "ContactsSyncAdapter.applyDisplayNameOrder(vCard, serverCard.formattedNames, LegacyPhoneCopies.whole(recordedFn, serverCard, trimmed))",
             "keep(vCard, serverCard, phone.current)", "returnBorrowedNickname(", "ShownFields.Own(vCard)", "carryListed(", "ShownFields.ofUpload(",
-            "carryNotDownloaded(vCard, serverCard, phone.current)", "carryOddEmails(vCard, serverCard, phone.rows.orEmpty())",
+            "carryNotDownloaded(vCard, serverCard, phone.current, phone.lookedOnly)", "carryOddEmails(vCard, serverCard, phone.rows.orEmpty())",
         ).map { all.indexOf(it) }
         assertTrue("$steps in $all", steps.none { it < 0 } && steps == steps.sorted())
     }

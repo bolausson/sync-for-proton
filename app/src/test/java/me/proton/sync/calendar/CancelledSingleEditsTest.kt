@@ -301,9 +301,9 @@ class CancelledSingleEditsTest {
         val records = block("private fun singleEditMappings(")
         assertTrue(records, records.contains("runBlocking { calendarEventSyncDao.getByAndroidIds(account.name, chunk) }"))
         assertTrue(records, records.contains("SyncUtils.recordSwallowedFailure(\"calendar\", account.name, "))
-        assertTrue(plan, plan.contains("val live = exceptions.filter { it.deleted != 1 && (it.androidEventId in mappings || !it.syncId.isNullOrBlank()) }"))
+        assertTrue(plan, plan.contains("val live = standing.filter { it.androidEventId in mappings || !it.syncId.isNullOrBlank() }"))
         // Unreadable rows: every live exception of Proton's waits, none is settled with nothing sent.
-        assertTrue(plan, plan.contains("if (cancelled == null) live.mapTo(plan.out) { it.androidEventId }"))
+        assertTrue(plan, plan.contains("if (cancelled == null) standing.mapTo(plan.out) { it.androidEventId }"))
         // Each row's action and the mapping it goes on with, decided off the suspend function, one row's throw its own.
         assertTrue(plan, plan.contains(
             "planRow(account, row, plan, syncResult) { planCancelledEdit(account, provider, row, mappings[row.androidEventId], shared, " +
@@ -959,5 +959,26 @@ class CancelledSingleEditsTest {
         // A guest's cancelled single edit is a pending exception row: no RECURRENCE-ID asked of its mapping either.
         val edit = body("private fun guestEditCancelled(")
         assertFalse(edit, edit.contains("cachedRecurrenceId"))
+    }
+
+    /** Changed, then deleted while the sync that sends the change is running: the phone hid it, Proton and the guests kept it (B-126, 2.2.14). */
+    @Test
+    fun `an occurrence deleted while the sync runs waits for the next one`() {
+        // Asked before anything is sent or settled for the row, against the rows of this run alone.
+        val row = body("private suspend fun uploadModifiedRow(")
+        val asked = row.indexOf("if (cancelledSinceStart(account, row)) return")
+        assertTrue(row, asked > row.indexOf("CalendarContract.Events.STATUS_CANCELED) {") && asked < row.indexOf("uploadCancelledOccurrenceParent(") && asked < row.indexOf("settleCancelledOccurrence("))
+        assertTrue(body("private fun planCancelledSingleEdits(").contains("cancelledAtStart[account.name] = cancelled?.keys.orEmpty()"))
+        val send = body("private suspend fun sendCancelledSingleEdits(")
+        assertTrue(send, send.indexOf("cancelledAtStart[account.name] = emptySet()") in 0 until send.indexOf("planCancelledSingleEdits("))
+        val since = body("private fun cancelledSinceStart(")
+        assertTrue(since, since.contains("if (row.androidEventId in cancelledAtStart[account.name].orEmpty()) return false") && since.contains("runNotes?.edited(row.androidEventId)"))
+        // Plain occurrences are looked at with the others, and one whose state cannot be read waits.
+        val plan = body("private fun planCancelledSingleEdits(")
+        assertTrue(plan, plan.contains("cancelledSharedValues(account, provider, standing.map { it.androidEventId }, syncResult)") && plan.contains("if (cancelled == null) standing.mapTo(plan.out)"))
+        // Deleted between that question and the upload's own read of the event.
+        val upload = body("private suspend fun uploadModifiedEvent(")
+        val late = upload.indexOf("if (row.originalId != null && row.eventStatus == CalendarContract.Events.STATUS_CANCELED) { runNotes?.edited(androidEventId) return UploadOutcome.RETRY }")
+        assertTrue(upload, late in 0 until upload.indexOf("ProtonDates.hasStart("))
     }
 }

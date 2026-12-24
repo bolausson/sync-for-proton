@@ -9235,6 +9235,7 @@ class CalendarSyncAdapter(
         syncResult: SyncResult
     ): List<DirtyRow> {
         protonCopiesOfRun[account.name] = java.util.concurrent.ConcurrentHashMap()
+        cancelledAtStart[account.name] = emptySet()
         noteSeriesRecords(account, provider)
         val repaired = repairedRowsWaiting(account, provider)
         val rows = leaveEditsToSeries(account, provider, dirtyRows)
@@ -9454,9 +9455,12 @@ class CalendarSyncAdapter(
             exceptions.mapTo(plan.out) { it.androidEventId }
             return plan
         }
-        val live = exceptions.filter { it.deleted != 1 && (it.androidEventId in mappings || !it.syncId.isNullOrBlank()) }
-        val cancelled = if (live.isEmpty()) emptyMap() else cancelledSharedValues(account, provider, live.map { it.androidEventId }, syncResult)
-        if (cancelled == null) live.mapTo(plan.out) { it.androidEventId }
+        // Of plain occurrences too which are cancelled now: one deleted later in the run waits ([cancelledSinceStart]).
+        val standing = exceptions.filter { it.deleted != 1 }
+        val live = standing.filter { it.androidEventId in mappings || !it.syncId.isNullOrBlank() }
+        val cancelled = if (standing.isEmpty()) emptyMap() else cancelledSharedValues(account, provider, standing.map { it.androidEventId }, syncResult)
+        if (cancelled == null) standing.mapTo(plan.out) { it.androidEventId }
+        cancelledAtStart[account.name] = cancelled?.keys.orEmpty()
         for (row in live) {
             val shared = cancelled?.get(row.androidEventId) ?: continue
             planRow(account, row, plan, syncResult) {
@@ -10358,6 +10362,7 @@ class CalendarSyncAdapter(
             // construct EXDATE from the exception's ORIGINAL_INSTANCE_TIME and send
             // it to the server.
             val parentId = exceptionCheck.first!!
+            if (cancelledSinceStart(account, row)) return
             SyncLog.i(TAG, "Local event ${row.androidEventId} is a cancelled occurrence (parent=$parentId)")
             // This row is the only record of the deletion, so it stays pending until the
             // parent's update is settled: accepted by Proton, or given up for good and
@@ -11367,6 +11372,22 @@ class CalendarSyncAdapter(
     } catch (e: Exception) {
         SyncLog.w(TAG, "Could not read the current guests of a queued cancellation: ${e.message}")
         null
+    }
+
+    /** The exception rows that were cancelled on the phone when the run's upload began ([planCancelledSingleEdits]), by account name. */
+    private val cancelledAtStart = java.util.concurrent.ConcurrentHashMap<String, Set<Long>>()
+
+    /**
+     * Whether [row], a cancelled occurrence by now, was deleted by the user only after the run's upload had begun, with a change of it still to go up
+     * (2.2.14, B-126). It waits for the next sync then, its mark kept, which deletes it on Proton as every other: taken here for a plain
+     * occurrence, its date went into the series alone, or not at all where that had gone up already, and its mark was cleared, so that the phone
+     * hid it while Proton and the guests kept it. Noted as edited meanwhile, so that the run asks for that sync. Non-suspend.
+     */
+    private fun cancelledSinceStart(account: Account, row: DirtyRow): Boolean {
+        if (row.androidEventId in cancelledAtStart[account.name].orEmpty()) return false
+        SyncLog.i(TAG, "Changed occurrence ${row.androidEventId} was deleted on the phone while this sync was running; the next one deletes it on Proton")
+        runNotes?.edited(row.androidEventId)
+        return true
     }
 
     /**
@@ -14112,6 +14133,11 @@ class CalendarSyncAdapter(
         extraExdateTz: String? = null
     ): UploadOutcome {
         val row = readEventRow(provider, androidEventId) ?: return UploadOutcome.DONE
+        // Deleted since its turn began (uploadModifiedRow): the next sync deals with it as with every other.
+        if (row.originalId != null && row.eventStatus == CalendarContract.Events.STATUS_CANCELED) {
+            runNotes?.edited(androidEventId)
+            return UploadOutcome.RETRY
+        }
 
         // A start Proton's calendar has no date for (before 1970 or after 2037) never goes up: the event is given up and named.
         if (!ProtonDates.hasStart(row.dtStartMillis)) {

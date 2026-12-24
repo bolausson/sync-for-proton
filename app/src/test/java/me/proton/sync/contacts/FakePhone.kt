@@ -240,7 +240,7 @@ internal class FakePhone(var mode: ContactNameMode = ContactNameMode.ANDROID) : 
         photo?.let { addPhoto(ezvcard.property.Photo(it + 0, ezvcard.parameter.ImageType.JPEG)) }
     }
 
-    private fun copy() = PhoneCopy(all(), ContactsMapper.rowsCurrent(mark), record).also {
+    private fun copy() = PhoneCopy(all(), ContactsMapper.rowsCurrent(mark), record, ContactsMapper.lookKnewYearless(mark)).also {
         it.names = PhoneCopy.Names(mode == ContactNameMode.NICKNAME, modeOwed, mapping)
     }
 

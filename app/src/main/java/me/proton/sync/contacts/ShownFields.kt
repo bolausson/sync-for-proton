@@ -80,6 +80,12 @@ internal class ShownFields private constructor(
     /** Whether [row] is the phone's row of the photo of [kind] as the record names it, unchanged since. */
     fun isRow(kind: Kind, row: DataRow?): Boolean = photoRows[kind]?.let { row != null && row.id == it.id && row.version == it.version } == true
 
+    /** Whether it says if Samsung's portrait is on the phone, as every download and upload of this app writes it; the one-time look does not. */
+    val saysPortrait: Boolean get() = Kind.PORTRAIT in kinds
+
+    /** The record without that word ([saysPortrait]): the contact still counts as one only the look marked (PhoneCopy.lookedOnly). */
+    fun withoutPortrait(): ShownFields = ShownFields(kinds - Kind.PORTRAIT, photoRows, borrowed, sentRows, companySplit)
+
     /** Whether the record names the phone's row of its photo of [kind], which then says whether that changed ([unchangedPhoto]). */
     fun namesPhotoRow(kind: Kind): Boolean = kind in photoRows
 

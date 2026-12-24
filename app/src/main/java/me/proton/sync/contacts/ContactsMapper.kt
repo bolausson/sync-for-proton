@@ -148,15 +148,24 @@ object ContactsMapper {
      * have been written by one of those, so its upload keeps what they left out (ProtonFieldForms.keep, restoreTrimmed), and
      * LegacyPhoneCopies makes its rows whole and marks it. A contact made on the phone is marked too, before it is sent: its
      * rows are what Proton gets. No released version used SYNC2 before (test builds of 2.2.10 wrote 2, with the box alone,
-     * and 3, without web's lists), and an edit on the phone keeps it.
+     * and 3, without web's lists), and an edit on the phone keeps it. Since 2.2.14 5: the rows are the same, but the one-time look that marked
+     * them knew that a date without a year can be missing (B-125, [lookKnewYearless]).
      */
-    const val ROWS_VERSION = "4"
+    const val ROWS_VERSION = "5"
+
+    /** The first version of the rows that are whole: everything above stands since then. */
+    private const val WHOLE_SINCE = 4
+
+    private fun versionOf(mark: String?): Int = mark?.toIntOrNull() ?: 0
 
     /**
      * Whether the rows of a raw contact whose RawContacts.SYNC2 is [mark] are as this version's download writes them
      * ([ROWS_VERSION]).
      */
-    fun rowsCurrent(mark: String?): Boolean = (mark?.toIntOrNull() ?: 0) >= ROWS_VERSION.toInt()
+    fun rowsCurrent(mark: String?): Boolean = versionOf(mark) >= WHOLE_SINCE
+
+    /** Whether [mark] was set by 2.2.14 or later (PhoneCopy.lookedOnly). */
+    fun lookKnewYearless(mark: String?): Boolean = versionOf(mark) >= ROWS_VERSION.toInt()
 
     sealed class WriteOutcome {
         /** Stored in [calls] provider calls. */

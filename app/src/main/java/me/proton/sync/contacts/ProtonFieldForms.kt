@@ -83,7 +83,7 @@ internal object ProtonFieldForms {
     ): Kept {
         phone.server = serverCard
         phone.trimmed = trimmed
-        PhoneFields.keepDatesInPlace(vCard, serverCard, phone.rows.orEmpty(), phone.current)
+        PhoneFields.keepDatesInPlace(vCard, serverCard, phone.rows.orEmpty(), phone.current, phone.lookedOnly)
         val texts = if (trimmed == null || phone.current) 0 else restoreTrimmed(vCard, serverCard, trimmed)
         // After the cut texts, which name the whole list as the phone still has it.
         WebOrganization.readAsNow(vCard, serverCard, split = phone.record?.companySplit == true)
@@ -100,9 +100,13 @@ internal object ProtonFieldForms {
         val own = ShownFields.Own(vCard)
         val listed = carryListed(vCard, serverCard, phone.record) + carryPhotos(vCard, serverCard, phone.record, readable)
         phone.after = ShownFields.ofUpload(vCard, own, phone.record, borrowed, phone.photoRows)
+        // Known as rows only the look marked until the date they lack is in them: the answer or the step after the upload can fail.
+        if (phone.lookedOnly && LegacyPhoneCopies.yearlessDates(phone.rows.orEmpty(), serverCard) != null) {
+            phone.after = phone.after?.withoutPortrait()
+        }
         return Kept(
             texts, otherNames, forms, listed,
-            carryNotDownloaded(vCard, serverCard, phone.current) + carryOddEmails(vCard, serverCard, phone.rows.orEmpty())
+            carryNotDownloaded(vCard, serverCard, phone.current, phone.lookedOnly) + carryOddEmails(vCard, serverCard, phone.rows.orEmpty())
         )
     }
 
@@ -545,16 +549,16 @@ internal object ProtonFieldForms {
      * What an upload holds none of because no download wrote it to the phone, put on [vCard] from Proton's copy
      * [serverCard]: Proton's SIP addresses after the first, for rows a download up to 2.2.9 may have written ([current]
      * false), which wrote that one only (R8C-REV-9); a birthday and an anniversary the phone has no date for
-     * (ContactsMapper.parseDateProperty: a time or a year alone), and for such rows one [droppedBefore221]. A phone edit
+     * (ContactsMapper.parseDateProperty: a time or a year alone), and one [neverDownloaded]. A phone edit
      * deleted them on Proton. The number of properties put on the upload.
      */
-    fun carryNotDownloaded(vCard: VCard, serverCard: VCard, current: Boolean): Int {
+    fun carryNotDownloaded(vCard: VCard, serverCard: VCard, current: Boolean, lookedOnly: Boolean = false): Int {
         val sips = if (current) emptyList() else {
             sipsNotDownloaded(serverCard, vCard.getExtendedProperties(PhoneFields.SIP_PROPERTY).mapNotNull { it.value })
         }
         sips.forEach { vCard.addProperty(copyOf(it)) }
         fun missing(date: DateOrTimeProperty?) =
-            date != null && (ContactsMapper.parseDateProperty(date) == null || (!current && droppedBefore221(date)))
+            date != null && (ContactsMapper.parseDateProperty(date) == null || neverDownloaded(date, current, lookedOnly))
         var carried = sips.size
         if (vCard.birthday == null && missing(serverCard.birthday)) {
             vCard.birthday = copyOf(serverCard.birthday)
@@ -572,10 +576,25 @@ internal object ProtonFieldForms {
         serverCard.getExtendedProperties(PhoneFields.SIP_PROPERTY).drop(1).filter { !it.value.isNullOrBlank() && it.value !in onPhone }
 
     /**
-     * Whether [date] is a date-time in UTC (`BDAY:19900215T000000Z`), which no download before 2.2.1 wrote to the
-     * phone.
+     * Whether [date] is one a download before 2.2.1 did not write to the phone: a date-time in UTC (`BDAY:19900215T000000Z`), or one
+     * without a year ([yearless]).
      */
-    fun droppedBefore221(date: DateOrTimeProperty?): Boolean = date != null && date.text == null && date.date is Instant
+    fun droppedBefore221(date: DateOrTimeProperty?): Boolean = date != null && date.text == null && date.date is Instant || yearless(date)
+
+    /**
+     * Whether [date] is a day without a year (`BDAY:--0215`), which no download up to 1.6.22 wrote to the phone: the next edit of a contact last
+     * downloaded then read that as a birthday the user had deleted, and took it off Proton (2.2.14, B-125). Not one the phone cannot show at
+     * all, a month alone, say.
+     */
+    fun yearless(date: DateOrTimeProperty?): Boolean =
+        date != null && date.text == null && date.date == null && date.partialDate != null && ContactsMapper.parseDateProperty(date) != null
+
+    /**
+     * Whether Proton's [date], which the phone has no row for, is one it never got, so that its row missing is no deletion: by rows an older
+     * version wrote ([current] false), or ones only the one-time look marked since ([lookedOnly], PhoneCopy.lookedOnly).
+     */
+    fun neverDownloaded(date: DateOrTimeProperty?, current: Boolean, lookedOnly: Boolean): Boolean =
+        !current && droppedBefore221(date) || lookedOnly && yearless(date)
 
     /**
      * Takes the display name back out of [vCard]'s nicknames where the Nickname name mode put it into the nickname row
