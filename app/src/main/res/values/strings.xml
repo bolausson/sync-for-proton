@@ -38,13 +38,19 @@
     <string name="error_login_account_disabled">Proton reports that this account is disabled. Sign in at proton.me or contact Proton support to find out why.</string>
     <string name="error_login_session_limit">This Proton account has as many devices and sessions signed in as Proton allows (Proton\'s limit, not Sync for Proton\'s). In a browser, sign in at account.proton.me, open “Security and privacy” → “Session management” and revoke the sessions you no longer use. You can also change your Proton plan or ask your organisation\'s admin. Then sign in here again.</string>
     <string name="error_login_username_refused">Proton does not accept this name for signing in. Enter your Proton username or your main Proton address instead.</string>
+    <!-- error_app_version: Proton refuses every request of this version of the app (Code 5003): at the sign-in, and as a failed
+         sync's reason. error_login_proton_answer: Proton's own words, below error_login_account_refused. -->
+    <string name="error_app_version">Proton no longer accepts this version of Sync for Proton, so trying again will not help. Check for an app update, or send a report from the app\'s settings.</string>
+    <string name="error_login_account_refused">Proton does not let this account sign in here, so trying again will not help. In a browser, sign in at account.proton.me and finish setting up the account if Proton asks for it. If an organisation manages the account, ask its admin.</string>
+    <string name="error_login_proton_answer">Proton\'s answer: %1$s</string>
+    <string name="error_login_old_account">This Proton account still uses a very old sign-in method that Sync for Proton does not support, so trying again will not help. In a browser, sign in once at account.proton.me. Proton then updates the account. After that, sign in here again.</string>
     <string name="error_login_sso_unsupported">This account signs in through an organisation\'s single sign-on (SSO). Sync for Proton supports password sign-in only.</string>
     <string name="error_login_untrusted_server">Sign-in was stopped because this connection could not be confirmed as Proton\'s. Check your network (a public Wi-Fi login page or a filtering proxy can cause this) and try again.</string>
     <!-- The app appends the status and Proton's code in brackets, for example " (HTTP 422, code 2001)" -->
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.3.1</string>
+    <string name="version_label" translatable="false">v2.3.2</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -265,6 +271,10 @@
     <string name="notification_events_rejected_guests_date">Proton keeps one answer for the whole series you were invited to, so a change to a single date stays on this phone only.</string>
     <string name="notification_events_rejected_delete">this account cannot delete it on Proton, so it comes back to this phone with the next sync.</string>
     <string name="notification_events_rejected_emails">the event is saved to Proton, but an email to its guests could not be sent. Change the event again to retry, or tell them yourself.</string>
+    <!-- A reason in the same list as notification_events_rejected_emails. %1$s: one or more email addresses, separated by commas. "It" is the event. -->
+    <string name="notification_events_rejected_unreachable">no email about it could be sent to %1$s. Proton knows no such address, or has no valid encryption key for it. Check the address, or tell them yourself.</string>
+    <!-- The same list. %1$s: one or more email addresses, separated by commas: guests of an event the user deleted, or took them off. -->
+    <string name="notification_events_rejected_cancellation">the cancellation email could not be sent to %1$s. The event is still in their calendar, so please tell them yourself.</string>
     <string name="notification_events_rejected_reply">your answer is saved to Proton, but the email to the organiser could not be sent. Please tell them yourself.</string>
     <string name="notification_unsure_email_title">Was this email sent?</string>
     <string name="notification_unsure_email_body">The connection broke while an email about “%1$s” was being sent to %2$s, and Proton can no longer say whether it went out. Look in your Sent folder in Proton Mail. If the email is there, dismiss this message. If not, tap Send again.</string>
@@ -520,7 +530,7 @@
     <string name="info_fallback_full_sync_body">How often the app does a complete re-check instead of a fast incremental sync. It runs only while Android\'s automatic sync is on. A full sync catches anything an incremental pass might miss (e.g. changes made while offline) at the cost of more time and data. Leave at the default unless you suspect items aren\'t syncing.</string>
     <string name="info_notify_on_failure_body">Shows a notification if a sync fails (e.g. network error or expired session). Tap it for a plain-language reason and a link to the logs. Turn it off if you don\'t want to be alerted about transient failures.</string>
     <string name="info_sync_calendar_body">When on, your Proton calendars sync into Android\'s calendar, so events appear in Google Calendar, Samsung Calendar and any other calendar app. Two-way: edits you make on the phone upload back to Proton for every calendar you can edit, including calendars others share with you.</string>
-    <string name="info_include_external_calendars_body">Proton can hold subscribed calendars (e.g. an external ICS feed) and holiday calendars. These are read-only on Proton\'s side. When off, the app skips them and syncs only your own editable calendars. Turn on if you also want those read-only calendars mirrored to your phone.</string>
+    <string name="info_include_external_calendars_body">Proton can hold subscribed calendars (e.g. an external ICS feed) and holiday calendars. These are read-only on Proton\'s side. When off, holiday and subscribed calendars are not synced and are removed from this phone at the next calendar sync. They stay in your Proton account and come back when you turn this on again.</string>
     <string name="info_sync_mode_body">\"All events\" syncs your entire calendar history and all future events, best if you want everything on your phone (the first sync of a large calendar can take several minutes). \"Custom range\" keeps large calendars fast by syncing only a window of days around today: their events outside the window aren\'t downloaded, and events already on this phone stay unless \"Remove older events from this phone\" is on for their calendar. Small calendars always sync whole.</string>
     <string name="label_trim_old_events">Remove older events from this phone</string>
     <!-- Behind the info icon of label_trim_old_events. "At the next sync, and later ones once they are as old" as in
@@ -539,7 +549,7 @@
     <string name="trim_offer_keep">Keep them</string>
     <string name="trim_small_calendars_note">Small calendars sync whole and keep every event, so they are not listed.</string>
     <string name="trim_no_large_calendars">None of this account\'s calendars is large enough. Small calendars sync whole and keep every event.</string>
-    <string name="trim_external_off_note">Holiday and subscribed calendars are not synced while \"Include external calendars\" is off, so they are not listed and nothing is removed from them.</string>
+    <string name="trim_external_off_note">Holiday and subscribed calendars are not listed while \"Include external calendars\" is off: the next calendar sync removes them from this phone. They stay in your Proton account.</string>
     <plurals name="trim_value_on">
         <item quantity="one">On for %1$d calendar</item>
         <item quantity="other">On for %1$d calendars</item>
@@ -620,7 +630,7 @@
         <item quantity="other">%d more events waiting for your choice</item>
     </plurals>
     <string name="info_new_event_holds_body">When an app that is not a calendar app adds an event to a calendar someone shared with you, the event waits on this phone until you choose. Move puts it in your default calendar instead. Publish sends it to the shared calendar, where everyone who shares it can see it. Keep on phone never sends it to Proton: Proton Calendar, the web, your other devices and this app\'s backups will not have it, and it is lost if you remove this app or this account. Kept events stay listed on this account\'s card, where you can still move or publish them.</string>
-    <string name="info_sync_range_window_body">How many days before and after today to sync when \"Custom range\" is selected. Larger windows show more of your calendar but take longer to sync. Has no effect in \"All events\" mode.</string>
+    <string name="info_sync_range_window_body">How many days before and after today to sync when \"Custom range\" is selected. Larger windows show more of your calendar but take longer to sync. Has no effect in \"All events\" mode. Small calendars always sync whole.</string>
     <string name="info_poll_attendee_body">When on, the app periodically re-checks events that have attendees to detect accept/decline/tentative responses. Proton\'s change feed doesn\'t report RSVP changes, so this needs extra API calls, only worth enabling if you rely on seeing attendees\' responses on your phone.</string>
     <string name="info_send_invites_body">When you add attendees to an event on your phone, email them an invitation. Off by default: turn on only if you want the app to email participants on your behalf.</string>
     <string name="info_send_updates_body">Email attendees when you change the details (time, location, etc.) of an event they\'re invited to. Off by default.</string>
@@ -914,6 +924,7 @@
     <string name="backup_failure_no_passphrase">Encryption is on, but no password is set.</string>
     <string name="backup_failure_passphrase_unreadable">This phone can no longer read your backup password. Set it again.</string>
     <string name="backup_failure_write_failed">It could not be saved to the backup folder.</string>
+    <string name="backup_failure_phone_full">There is not enough free space on this phone.</string>
     <string name="backup_failure_timeout">It took too long.</string>
     <string name="backup_result_folder_lost">Backup folder is no longer accessible.</string>
     <string name="backup_notif_success_title">Backup complete</string>

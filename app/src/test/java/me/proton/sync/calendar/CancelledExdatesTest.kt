@@ -41,10 +41,11 @@ class CancelledExdatesTest {
         val (selection, args) = CancelledExdates.selection(42)
         assertEquals(
             "${CalendarContract.Events.ORIGINAL_ID} = ? AND ${CalendarContract.Events.STATUS} = ? AND " +
-                "${CalendarContract.Events.DELETED} = 0 AND TRIM(COALESCE(${CalendarContract.Events._SYNC_ID},'')) = ''",
+                "${CalendarContract.Events.DELETED} = 0 AND TRIM(COALESCE(${CalendarContract.Events._SYNC_ID},'')) = '' AND " +
+                "(${GuestExclusions.MARK_COLUMN} IS NULL OR ${GuestExclusions.MARK_COLUMN} != ?)",
             selection
         )
-        assertArrayEquals(arrayOf("42", CalendarContract.Events.STATUS_CANCELED.toString()), args)
+        assertArrayEquals(arrayOf("42", CalendarContract.Events.STATUS_CANCELED.toString(), CancelledExdates.OLD_FORM), args)
         assertEquals("one argument per placeholder", selection.count { it == '?' }, args.size)
         // Wherever the occurrence sits: a cancelled date in another calendar than its series is still one of its dates
         // (NewEventHoldRules counts on that). Pending or sent: a deletion sent earlier and a placeholder hold dates Proton
@@ -58,10 +59,10 @@ class CancelledExdatesTest {
         // The upload collects the set with this selection, and nothing else decides it.
         val collect = body("private fun collectCancelledExdates(")
         assertTrue(collect, collect.contains("val (selection, args) = CancelledExdates.selection(parentAndroidId)"))
-        assertTrue(collect, collect.contains("selection, args, null ) ?: return Pair(exdates, \"UTC\")"))
+        assertTrue(collect, collect.contains("selection, args, null ) ?: return exdates"))
         assertFalse(collect, collect.contains("${'$'}{CalendarContract.Events.ORIGINAL_ID} = ?"))
         // A row without an original instance time names no date (getLong read it as 0, an EXDATE of 1970).
-        assertTrue(collect, collect.indexOf("if (c.isNull(0)) continue") in 0 until collect.indexOf("exdates.add(exdateValueFor(c.getLong(0),"))
+        assertTrue(collect, collect.indexOf("if (c.isNull(0)) continue") in 0 until collect.indexOf("exdates.add(dates.value(c.getLong(0)))"))
         // The rows whose state decides the update's emails in a Local to Remote full re-sync are those it carries.
         val (series, seriesArgs) = FullResyncCalendar.seriesRowsQuery(42)
         assertTrue(series, series.endsWith(
@@ -78,7 +79,7 @@ class CancelledExdatesTest {
         // deletions: an empty set answered DONE and sent nothing, and the series' own row, a guest's answer or the
         // organiser's edit, then read that outcome as its own upload and waited a sync), and then once in the run.
         val parent = body("private suspend fun uploadCancelledOccurrenceParent(")
-        val collected = parent.indexOf("val (exdates, exdateTz) = collectCancelledExdates(provider, parentId)")
+        val collected = parent.indexOf("val exdates = collectCancelledExdates(provider, account, parentId)")
         val guarded = parent.indexOf(
             "val outcome = before ?: if (!parentUpdateGoes(provider, parentId, exdates.size, guest)) UploadOutcome.DONE else uploadModifiedEvent("
         )
@@ -106,11 +107,11 @@ class CancelledExdatesTest {
         // else it goes up as itself (goesUpAlone, EventUploadRefusalsTest).
         val own = body("private suspend fun uploadOwnRow(")
         assertTrue(own, own.contains(
-            "val (ownExdates, ownExdateTz) = collectCancelledExdates(provider, row.androidEventId) " +
-                "if (goesUpAlone(provider, row.androidEventId, ownExdates)) { uploadModifiedEvent("
+            "val ownExdates = collectCancelledExdates(provider, account, row.androidEventId) " +
+                "if (goesUpAlone(provider, row.androidEventId, ownExdates)) { dropDatesOfOldForm(provider, account, row.androidEventId, quiet) uploadModifiedEvent("
         ))
         // And a refused upload never deletes such an edit's row (settleCancelledOccurrence): its _SYNC_ID says so.
         val read = body("private fun cancelledRowExdates(")
-        assertTrue(read, read.contains("onProton = !c.isNull(2) && c.getString(2).isNotBlank()"))
+        assertTrue(read, read.contains("onProton = !c.isNull(1) && c.getString(1).isNotBlank()"))
     }
 }

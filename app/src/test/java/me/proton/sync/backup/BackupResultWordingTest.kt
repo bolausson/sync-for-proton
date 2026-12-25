@@ -47,6 +47,7 @@ class BackupResultWordingTest {
         Recorded.Failed(BackupFailure.NO_PASSPHRASE) to "failed|no_passphrase|",
         Recorded.Failed(BackupFailure.PASSPHRASE_UNREADABLE) to "failed|passphrase_unreadable|",
         Recorded.Failed(BackupFailure.WRITE_FAILED) to "failed|write_failed|",
+        Recorded.Failed(BackupFailure.PHONE_FULL) to "failed|phone_full|",
         Recorded.Failed(BackupFailure.TIMEOUT) to "failed|timeout|",
         Recorded.FailedWith("IOException: Connection reset") to "failed||IOException: Connection reset",
         // The detail comes last: a "|" or a colon in it changes nothing.
@@ -125,7 +126,7 @@ class BackupResultWordingTest {
         assertEquals(
             listOf(
                 "no_accounts", "nothing_selected", "nothing_read", "nothing_found", "nothing_to_back_up", "no_passphrase",
-                "passphrase_unreadable", "write_failed", "timeout",
+                "passphrase_unreadable", "write_failed", "phone_full", "timeout",
             ),
             BackupFailure.entries.map { it.code },
         )
@@ -494,7 +495,7 @@ class BackupResultWordingTest {
         val exporter = squash(code(source("java/me/proton/sync/backup/BackupDataExporter.kt")))
         assertTrue(exporter, exporter.contains("data class Failure(val reason: BackupFailure) : Result()"))
         assertFalse(exporter, Regex("Result\\.Failure\\(\\s*\"").containsMatchIn(exporter))
-        assertEquals(exporter, 7, Regex("Result\\.Failure\\(").findAll(exporter).count())
+        assertEquals(exporter, 8, Regex("Result\\.Failure\\(").findAll(exporter).count())
         for (reason in listOf("NO_ACCOUNTS", "NOTHING_SELECTED", "WRITE_FAILED")) {
             assertTrue(reason, exporter.contains("return Result.Failure(BackupFailure.$reason)"))
         }

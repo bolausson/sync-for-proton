@@ -278,7 +278,7 @@ class EventDownloadFailuresTest {
         ))
         // Every GET of an event goes through the one helper, which keeps why it failed.
         val all = squash(code(adapter))
-        assertEquals(all, 3, Regex(Regex.escape("getEventOrNote(account, calInfo, ")).findAll(all).count())
+        assertEquals(all, 4, Regex(Regex.escape("getEventOrNote(account, calInfo, ")).findAll(all).count())
         assertFalse(all, all.contains("failedGets.incrementAndGet()"))
         val get = squash(code(body("private suspend fun getEventOrNote(")))
         assertTrue(get, get.contains(
@@ -487,7 +487,7 @@ class EventDownloadFailuresTest {
     fun `the notice is settled once every calendar saved its counts, and names calendars, never in the log`() {
         val perform = squash(code(body("private suspend fun performCalendarSync(")))
         val settled = perform.indexOf(
-            "noticeUndownloadedEvents(account.name, calendars, includeExternal, jobs, existingCalMappings)"
+            "noticeUndownloadedEvents(account.name, shown, jobs, existingCalMappings)"
         )
         assertTrue(perform, settled > perform.indexOf("}.awaitAll() }"))
         assertTrue(perform, settled < perform.indexOf("applyConfirmedRemoteDeletions("))
@@ -495,7 +495,7 @@ class EventDownloadFailuresTest {
         val notice = squash(code(body("private fun noticeUndownloadedEvents(")))
         assertTrue(notice, notice.contains(
             "val prefs = PreferenceManager.getDefaultSharedPreferences(context) " +
-                "val synced = calendars.filter { includeExternal || it.type == 0 }.map { it.id } " +
+                "val synced = calendars.map { it.id } " +
                 "EventDownloadFailures.retainCalendars(prefs, accountName, synced.toSet()) " +
                 // With the series the bulk-deletion restore awaits in those calendars (AwaitedSeries, R7-CALDL-REV-1).
                 "AwaitedSeries.retainCalendars(prefs, accountName, synced.toSet()) " +

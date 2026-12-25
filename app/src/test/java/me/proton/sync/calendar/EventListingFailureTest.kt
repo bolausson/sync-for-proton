@@ -107,7 +107,9 @@ class EventListingFailureTest {
     @Test
     fun `every way the flat listing fails records its cause before it stops`() {
         val flat = squash(code(body("private suspend fun fetchEventsFlat(")))
-        assertEquals(flat, 2, Regex(Regex.escape("return null")).findAll(flat).count())
+        // The third: a list shorter than Proton's count, of which it cannot be told what it lacks (2.3.2).
+        assertEquals(flat, 3, Regex(Regex.escape("return null")).findAll(flat).count())
+        assertTrue(flat, flat.contains("?: run { recordEventListingFailed(account, calInfo, null, null) return null }"))
         assertTrue(flat, flat.contains(
             "} catch (e: Exception) { SyncLog.e(TAG, \"Failed to fetch event IDs for \$calLogName: \${e.message}, aborting sync\") " +
                 "recordEventListingFailed(account, calInfo, null, e) return null }"

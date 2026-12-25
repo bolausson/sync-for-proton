@@ -185,47 +185,6 @@ class GuestExclusionsTest {
         }
     }
 
-    @Test
-    fun `the write-back adds only what the column lacks, and says when there is nothing to write`() {
-        assertEquals("20261208T100000,20261215T100000", GuestExclusions.columnWith("20261208T100000", listOf("20261215T100000")))
-        assertEquals("20261215T100000", GuestExclusions.columnWith(null, listOf("20261215T100000", "20261215T100000", " ")))
-        assertNull(GuestExclusions.columnWith("20261208T100000, 20261215T100000", listOf("20261215T100000")))
-        assertNull(GuestExclusions.columnWith("", emptyList()))
-    }
-
-    @Test
-    fun `the download keeps the guest's own values with Proton's, also where Proton's copy excludes nothing`() {
-        // Proton's copy has exclusions of its own: both, Proton's first, each once.
-        assertEquals("20261208T100000,20261215T100000", GuestExclusions.merged("20261208T100000", listOf("20261215T100000", "20261208T100000")))
-        // Proton's copy proves none (the organiser's whole-series save dropped them): the guest's own stay.
-        assertEquals("20261215T100000", GuestExclusions.merged(null, listOf("20261215T100000")))
-        assertNull(GuestExclusions.merged(null, emptyList()))
-        assertEquals(listOf("a", "b"), GuestExclusions.values(" a,, b ,"))
-    }
-
-    @Test
-    fun `a stale exclusion's date leaves the column a copy missing a part does not write (review finding CAL-DL-3)`() {
-        // The guest's kept deletion of the 10:00 occurrence on 2026-12-15 (Berlin), and Proton's own exclusion a week later.
-        val stale = listOf(GuestExclusions.Kept(31L, NINE_UTC, false))
-        val column = "20261215T100000,20261222T100000"
-        assertEquals("20261222T100000", GuestExclusions.columnWithout(column, stale, "Europe/Berlin", false))
-        // A value written in UTC for the same instant names it too; one of another instant stays.
-        assertEquals("20261222T100000", GuestExclusions.columnWithout("20261215T090000Z,20261222T100000", stale, "Europe/Berlin", false))
-        // Nothing goes: the column itself, as read.
-        val untouched = "20261222T100000, 20261229T100000"
-        assertTrue(untouched === GuestExclusions.columnWithout(untouched, stale, "Europe/Berlin", false))
-        // None left: NULL.
-        assertNull(GuestExclusions.columnWithout("20261215T100000", stale, "Europe/Berlin", false))
-        // An all-day series: its date.
-        val day = listOf(GuestExclusions.Kept(32L, MIDNIGHT, true))
-        assertEquals("20261216", GuestExclusions.columnWithout("20261215,20261216", day, "UTC", true))
-        // No column, or nothing stale: as it is.
-        assertNull(GuestExclusions.columnWithout(null, stale, "Europe/Berlin", false))
-        assertEquals(column, GuestExclusions.columnWithout(column, emptyList(), "Europe/Berlin", false))
-        // The text the download writes for it in a zone java.time does not know (the UTC form) goes as well.
-        assertEquals("20261222T100000", GuestExclusions.columnWithout("20261215T090000Z,20261222T100000", stale, "Made/Up_Zone", false))
-    }
-
     // ---- A single edit, as Proton web deletes it ----
 
     private val sharedSigned = "BEGIN:VCALENDAR${CR}VERSION:2.0${CR}PRODID:-//Proton AG//WebCalendar//EN${CR}BEGIN:VEVENT${CR}" +
@@ -316,7 +275,7 @@ class GuestExclusionsTest {
     fun `a guest's series sends nothing for its deleted occurrences, and waits behind a collision prompt`() {
         val parent = body("private suspend fun uploadCancelledOccurrenceParent(")
         val before = parent.indexOf("val before = beforeParentUpload(account, provider, parentId, mappingBefore, syncResult)")
-        val set = parent.indexOf("val (exdates, exdateTz) = collectCancelledExdates(provider, parentId)")
+        val set = parent.indexOf("val exdates = collectCancelledExdates(provider, account, parentId)")
         val sent = parent.indexOf(
             "val outcome = before ?: if (!parentUpdateGoes(provider, parentId, exdates.size, guest)) UploadOutcome.DONE else uploadModifiedEvent("
         )
@@ -359,15 +318,15 @@ class GuestExclusionsTest {
     @Test
     fun `the deleted occurrences are kept on the phone, nobody is emailed and no answer goes`() {
         val keep = body("private fun keepGuestExclusions(")
-        assertTrue(keep, keep.contains("val held = GuestExclusions.instantsOf(row.column, zone, row.allDay)"))
-        val own = keep.indexOf("val own = GuestExclusions.ownOf(pending, held)")
+        assertTrue(keep, keep.contains("val held = GuestExclusions.instantsOf(row.column, row.zone, row.allDay)"))
+        val own = keep.indexOf("val own = GuestExclusions.ownOf(pending.filter { it.counts(row.allDay) }, held)")
         val mark = keep.indexOf("GuestExclusions.mark(provider, account, own.filter { !it.marked }.map { it.id })")
-        val write = keep.indexOf("writeGuestColumn(account, provider, parentId, row.column, added, suppressAttendeeEmails)")
+        val write = keep.indexOf("writeGuestColumn(account, provider, parentId, row, added, suppressAttendeeEmails)")
         assertTrue(keep, own > 0 && mark > own && write > mark)
         assertTrue(keep, keep.contains("if (row.deleted) return UploadOutcome.DONE"))
         assertTrue(keep, keep.contains("return UploadOutcome.DONE"))
         // Only what the column lacks is written; a single edit Proton took counts as excluded too.
-        assertTrue(keep, keep.contains("val added = excluded.filter { it.instance !in held }"))
+        assertTrue(keep, keep.contains("val added = excluded.filter { it.instance !in held && it.counts(row.allDay) }"))
         assertTrue(keep, keep.contains("if (guestEditCancelled(account, provider, uploadContext, series, edit, syncResult)) excluded.add(edit)"))
         // No path of a guest's deletion emails anybody, answers the invitation or uploads the series.
         for (fn in listOf(
@@ -382,11 +341,10 @@ class GuestExclusionsTest {
         }
         // The write-back is the app's own: the series' baseline follows it, and a prepared re-sync row stays the re-sync's.
         val column = body("private fun writeGuestColumn(")
-        assertTrue(column, column.contains("if (GuestExclusions.columnWith(column, added) == null) return false"))
+        assertTrue(column, column.contains("if (series.dates.missing(series.column, added).isEmpty()) return false"))
         // With the row's whole expansion set, as it reads it then and only while the row still holds it (EventExpansion).
         assertTrue(column, column.contains(
-            "val written = EventExpansion.update(provider, account, seriesId) { row -> " +
-                "GuestExclusions.columnWith(row[CalendarContract.Events.EXDATE], added)?.let { mapOf(CalendarContract.Events.EXDATE to it) } }"
+            "val written = EventExpansion.update(provider, account, seriesId) { row -> withDates(row, added) }"
         ))
         assertTrue(column, column.indexOf("if (written == 0) return false") > column.indexOf("val written = EventExpansion.update("))
         assertFalse(column, column.contains("provider.update("))
@@ -491,7 +449,7 @@ class GuestExclusionsTest {
     @Test
     fun `the download keeps the guest's own rows and values, and writes no placeholder next to them`() {
         val write = body("private fun writeFetchedEventRows(")
-        val kept = write.indexOf("val kept = keptGuestExclusions(provider, androidCalId, effectiveExistingId, event, vEvent, downloaded.times)")
+        val kept = write.indexOf("val kept = keptGuestExclusions(provider, androidCalId, effectiveExistingId, event, vEvent, downloaded.times, existing?.cachedDtStartLine)")
         assertTrue(write, kept > 0 && kept < write.indexOf("CalendarMapper.mapToAndroidOps("))
         assertTrue(write, write.contains("goneOnProton = proof, keptExdates = kept.values, rowExpansion = rowExpansion )"))
         assertTrue(write, write.contains("val purged = purgeExdatePlaceholders(provider, account, androidCalId, event.id, keepOwn = CalendarMapper.isSeries(vEvent))"))
@@ -510,7 +468,7 @@ class GuestExclusionsTest {
         val mapper = squash(code(File(MAPPER).readText()))
         assertTrue(mapper, mapper.contains(
             "if (keptExdates.isNotEmpty() && values.containsKey(CalendarContract.Events.EXDATE)) { values.put(CalendarContract.Events.EXDATE, " +
-                "GuestExclusions.merged(values.getAsString(CalendarContract.Events.EXDATE), keptExdates)) }"
+                "withKeptExdates(values, keptExdates)) }"
         ))
         // After the columns Proton's copy proves gone were emptied, so an emptied column takes them.
         assertTrue(mapper, mapper.indexOf("if (keptExdates.isNotEmpty()") > mapper.indexOf("val emptied = emptyGone(values, goneOnProton)"))
@@ -519,7 +477,7 @@ class GuestExclusionsTest {
             .substringBefore("addReminderOps(ops, vEvent, account, backReference = 0")
         assertTrue(insert, insert.contains(
             "if (keptExdates.isNotEmpty()) { values.put(CalendarContract.Events.EXDATE, " +
-                "GuestExclusions.merged(values.getAsString(CalendarContract.Events.EXDATE), keptExdates)) } ops.add("
+                "withKeptExdates(values, keptExdates)) } ops.add("
         ))
         assertTrue(mapper, mapper.contains("for (millis in instants) { if (millis in skip) continue"))
     }

@@ -74,13 +74,13 @@ class ContactEditRefusalsTest {
         // (through 2.2.9 it counted as the contact's refusal).
         assertFalse(ContactEditRefusals.isRefusal(422, 9001))
         assertTrue(ContactUploadRefusals.isTransient(422, 9001))
-        assertFalse(ContactUploadRefusals.isTransientHttp(422))
+        assertFalse(ContactUploadRefusals.isTransient(422, null))
         for (status in REFUSING) {
             assertTrue("$status", ContactEditRefusals.isRefusal(status, null))
             assertTrue("$status", ContactEditRefusals.isRefusal(status, 2001))
         }
-        // 9001 is the session's only with its 422.
-        assertTrue(ContactEditRefusals.isRefusal(400, 9001))
+        // Whatever its status since 2.3.2 (api.ProtonRefusal); through 2.3.1 only with its 422.
+        assertFalse(ContactEditRefusals.isRefusal(400, 9001))
     }
 
     @Test
@@ -290,7 +290,6 @@ class ContactEditRefusalsTest {
         // The success path: the flag goes (unless the contact was edited meanwhile, LegacyPhoneCopiesTest), then the failures.
         val cleared = modified.indexOf("settleUpload(provider, account, rawContactId, tally.phone) editReachedProton(parentAccountName, rawContactId, mapping.protonContactId)")
         assertTrue(modified, cleared >= 0 && cleared < modified.indexOf("settleUpdateFailure("))
-        assertFalse(modified, modified.contains("isTransientHttp("))
         val settle = squash(code(body("private fun settleUpdateFailure(")))
         assertTrue(settle, settle.contains("val error = me.proton.sync.api.ProtonApiError.parse(errorBody) val protonCode = error?.first"))
         assertTrue(settle, settle.contains(
@@ -488,7 +487,6 @@ class ContactEditRefusalsTest {
     fun `a human verification is the session's for a batch of new contacts and a group's new name too`() {
         val flush = squash(code(body("private suspend fun flushBatchCreate(")))
         assertTrue(flush, flush.contains("if (ContactUploadRefusals.isTransient(code, protonCode)) {"))
-        assertFalse(flush, flush.contains("isTransientHttp("))
         // Such a batch fails the run, so the verification is asked for; it is not sent one contact at a time.
         val transient = flush.substringAfter("if (ContactUploadRefusals.isTransient(code, protonCode)) {").substringBefore("if (creates.size > 1) {")
         assertTrue(transient, transient.contains("syncResult.stats.numIoExceptions++"))

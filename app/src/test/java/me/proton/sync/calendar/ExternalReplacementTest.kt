@@ -499,27 +499,25 @@ class ExternalReplacementTest {
     }
 
     @Test
-    fun `every calendar's type is noted before the skip of external calendars, for the removal dialog`() {
-        val sync = body("private suspend fun performCalendarSync(")
-        val note = sync.indexOf("RangeTrimRunner.noteCalendarType(prefs, account.name, calInfo.id, calInfo.type != 0)")
-        val skip = sync.indexOf("if (!includeExternal && calInfo.type != 0) {")
-        assertTrue(sync, note in 0 until skip)
-        assertTrue(sync, sync.substring(sync.lastIndexOf("for (calInfo in calendars) {", note), note).count { it == '{' } == 1)
+    fun `every calendar's type is noted, switched off or not, for the removal dialog`() {
+        val shown = body("private suspend fun calendarsOfThisPhone(")
+        val note = shown.indexOf("for (calendar in calendars) RangeTrimRunner.noteCalendarType(prefs, account.name, calendar.id, calendar.type != 0)")
+        assertTrue(shown, note in 0 until shown.indexOf("if (includeExternal) return calendars"))
     }
 
     @Test
     fun `a calendar's removal choice goes with its mapping, never while its events are only held`() {
         val gone = body("private suspend fun removeCalendarsGoneFromServer(")
-        val drops = Regex("calendarSyncDao\\.deleteByProtonId\\(account\\.name, protonId\\)").findAll(gone).count()
-        assertEquals(gone, 3, drops)
-        val followed = Regex("calendarSyncDao\\.deleteByProtonId\\(account\\.name, protonId\\)\\n\\s*forgetTrimChoice\\(\\)\\n").findAll(gone).count()
-        assertEquals(gone, drops, followed)
-        assertEquals(gone, 1 + drops, Regex("forgetTrimChoice\\(\\)").findAll(gone).count())
-        val hold = gone.substringAfter("if (step.ask.isNotEmpty()) {").substringBefore("continue")
-        assertTrue(hold, hold.contains("RemoteDeletionGuard.addPending(context, gType, account.name, step.ask)") && !hold.contains("forgetTrimChoice"))
-        // Nor while confirmed events of it wait to be removed (2.2.10): the calendar stays, mapped, until they are gone.
-        val waiting = gone.substringAfter("if (step.waiting.isNotEmpty()) {").substringBefore("continue")
-        assertTrue(waiting, !waiting.contains("forgetTrimChoice") && !waiting.contains("deleteByProtonId") && !waiting.contains("provider.delete"))
+        // Where a live calendar uses the row; every other way out is the one step, which drops both together.
+        assertEquals(gone, 1, Regex("calendarSyncDao\\.deleteByProtonId\\(account\\.name, protonId\\)\\n\\s*RangeTrimRunner\\.forgetCalendar\\(").findAll(gone).count())
+        assertEquals(gone, 1, Regex("calendarSyncDao\\.deleteByProtonId\\(").findAll(gone).count())
+        val off = body("private fun leavingRecords(")
+        assertTrue(off, off.contains("RangeTrimRunner.forgetCalendar("))
+        for (held in listOf("if (step.ask.isNotEmpty()) {", "if (step.waiting.isNotEmpty()) {")) {
+            val wait = gone.substringAfter(held).substringBefore("continue")
+            assertTrue(wait, !wait.contains("forgetCalendar") && !wait.contains("deleteByProtonId") && !wait.contains("takeCalendarOffPhone"))
+        }
+        assertTrue(gone, gone.indexOf("takeCalendarOffPhone(") > gone.indexOf("if (step.waiting.isNotEmpty()) {"))
     }
 
     @Test

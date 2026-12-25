@@ -52,8 +52,7 @@ internal object RemovedAccountSession {
     fun describe(outcome: SessionRevoker.Outcome): String = when (outcome) {
         SessionRevoker.Outcome.Ended -> "ended"
         SessionRevoker.Outcome.AlreadyGone -> "already gone"
-        is SessionRevoker.Outcome.Refused -> "refused by Proton"
-        is SessionRevoker.Outcome.Failed -> "not reached, tried again at the next start"
+        is SessionRevoker.Outcome.Failed -> "not ended, tried again at the next start"
     }
 
     /** True when [session] carries what ending it on Proton takes: its id, and an access or a refresh token. */

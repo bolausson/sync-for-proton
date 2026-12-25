@@ -394,6 +394,8 @@ class DeletedSeriesTest {
         // Nothing of an incomplete list.
         val list = body("private fun eventsOfSeries(")
         assertTrue(list, list.contains("if (!response.isSuccessful || received == null) {") && list.contains("return DeletedSeries.Listed(null, response.code(),"))
+        // Its error body is read once (2.3.2): a second read is empty, and the Code a deletion waits by was lost.
+        assertEquals(list, 1, Regex("errorBody\\(\\)|protonErrorSuffix\\(").findAll(list).count())
     }
 
     @Test

@@ -64,7 +64,6 @@ class RemovedAccountSessionTest {
     fun everyOutcomeIsDescribedInWords() {
         assertEquals("ended", RemovedAccountSession.describe(SessionRevoker.Outcome.Ended))
         assertEquals("already gone", RemovedAccountSession.describe(SessionRevoker.Outcome.AlreadyGone))
-        assertEquals("refused by Proton", RemovedAccountSession.describe(SessionRevoker.Outcome.Refused("HTTP 422")))
         assertTrue(RemovedAccountSession.describe(SessionRevoker.Outcome.Failed("UnknownHostException")).contains("next start"))
     }
 }

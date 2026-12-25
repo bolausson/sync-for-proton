@@ -4,6 +4,8 @@ import android.accounts.Account
 import android.content.Context
 import android.provider.CalendarContract
 import android.provider.ContactsContract
+import me.proton.sync.calendar.CalendarLeavesPhone
+import me.proton.sync.calendar.PhoneOnlyRows
 import me.proton.sync.db.SyncDatabase
 
 /**
@@ -55,6 +57,10 @@ object SyncedDataRemover {
         // the Proton copy is safe. This half of the file was left behind when the contacts half was
         // fixed, which is exactly the kind of asymmetry worth looking for.
         val fromProton = db.calendarEventSyncDao().androidEventIdsByAccount(account.name).toSet()
+        // The calendars' mappings before the rows (2.3.2): a sync that runs meanwhile, or the first one after the app ended in
+        // between, took the rows gone so far for events deleted here and deleted them on Proton. It looks for those only in a
+        // calendar with a mapping, and forgets the event mappings without a row in one that has none (WipedMappings).
+        db.calendarSyncDao().deleteAllByAccount(account.name)
         var events = 0
         var calendars = 0
         var sparedTotal = 0
@@ -68,57 +74,26 @@ object SyncedDataRemover {
                 null,
             )?.use { c -> while (c.moveToNext()) calIds.add(c.getLong(0)) }
 
-            for (calId in calIds) {
-                val inThisCalendar = mutableListOf<Long>()
-                var spared = 0
-                context.contentResolver.query(
-                    CalendarContract.Events.CONTENT_URI,
-                    arrayOf(
-                        CalendarContract.Events._ID,
-                        CalendarContract.Events._SYNC_ID,
-                        CalendarContract.Events.ORIGINAL_SYNC_ID,
-                    ),
-                    "${CalendarContract.Events.CALENDAR_ID} = ?",
-                    arrayOf(calId.toString()),
-                    null,
-                )?.use { c ->
-                    while (c.moveToNext()) {
-                        val id = c.getLong(0)
-                        // A mapping is not the only proof a row came from Proton. The adapter
-                        // writes one STATUS_CANCELED child per EXDATE and those "never get a Room
-                        // mapping" (CalendarSyncAdapter's own words), so counting every unmapped
-                        // row as phone-only meant ANY calendar holding a recurring event with a
-                        // deleted occurrence had spared > 0 and was never removed. The user
-                        // switched calendar sync off, accepted "remove these calendars", and was
-                        // left with exactly the empty calendar entries the whole feature exists to
-                        // clear. The _sync_id columns settle it: a row carrying either one came
-                        // from the server whatever the mapping table says.
-                        val fromServer = !c.getString(1).isNullOrEmpty() || !c.getString(2).isNullOrEmpty()
-                        when {
-                            id in fromProton -> inThisCalendar.add(id)
-                            fromServer -> inThisCalendar.add(id)
-                            else -> spared++
-                        }
+            // Which rows go (PhoneOnlyRows.isFromProton, the user having ordered it, not usersOwn): a mapped one, and one
+            // that carries a Proton id of its own or of its series. The cancelled placeholder of an excluded date never has a
+            // mapping, and counted as the phone's own it kept the calendar of every series with one. Removing a calendar takes
+            // its remaining events with it, so one that still holds something the phone has the only copy of stays: the user
+            // asked for Proton's data to go, not for their own unsent work to go with it.
+            val provider = context.contentResolver.acquireContentProviderClient(CalendarContract.AUTHORITY)
+                ?: throw IllegalStateException("no calendar provider")
+            provider.use {
+                for (calId in calIds) {
+                    val (goes, stays) = CalendarLeavesPhone.readRows(it, account, calId, context.packageName)
+                        .partition { row -> PhoneOnlyRows.isFromProton(row.id, row.syncId, row.originalSyncId, fromProton) }
+                    events += CalendarLeavesPhone.deleteRows(it, account, goes)
+                    val spared = stays.count { row -> !row.deleted }
+                    sparedTotal += spared
+                    if (spared == 0) {
+                        calendars += it.delete(
+                            SyncUtils.asCallerSyncAdapter(CalendarContract.Calendars.CONTENT_URI, account),
+                            "${CalendarContract.Calendars._ID} = ?", arrayOf(calId.toString())
+                        )
                     }
-                }
-                for (chunk in inThisCalendar.chunked(400)) {
-                    val placeholders = chunk.joinToString(",") { "?" }
-                    events += context.contentResolver.delete(
-                        SyncUtils.asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, account),
-                        "${CalendarContract.Events._ID} IN ($placeholders)",
-                        chunk.map { it.toString() }.toTypedArray(),
-                    )
-                }
-                sparedTotal += spared
-                // Removing the calendar would take its remaining events with it, so a calendar that
-                // still holds something the phone is the only copy of has to stay. The user asked
-                // for Proton's data to go, not for their own unsent work to go with it.
-                if (spared == 0) {
-                    calendars += context.contentResolver.delete(
-                        SyncUtils.asCallerSyncAdapter(CalendarContract.Calendars.CONTENT_URI, account),
-                        "${CalendarContract.Calendars._ID} = ?",
-                        arrayOf(calId.toString()),
-                    )
                 }
             }
             if (sparedTotal > 0) {
@@ -127,8 +102,8 @@ object SyncedDataRemover {
         } catch (e: Exception) {
             SyncLog.e(TAG, "Could not remove calendars for '${account.name}'", e)
         }
-        // After the rows, never before: if the delete throws halfway, mappings that still point at
-        // surviving events are worth more than a tidy table.
+        // The events' after the rows, never before: if the app ends halfway, mappings that still point at
+        // surviving events are worth more than a tidy table. The calendars' once more, as a running sync may have recorded one again.
         db.calendarEventSyncDao().deleteAllByAccount(account.name)
         db.calendarSyncDao().deleteAllByAccount(account.name)
         clearRangePrefs(context, account.name)

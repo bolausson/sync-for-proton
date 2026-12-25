@@ -183,19 +183,6 @@ class AccountNameTagTest {
     }
 
     @Test
-    fun `a synchronous call without a tag uses the ThreadLocal, and is tagged for the authenticator`() {
-        val client = OkHttpClient.Builder().addInterceptor(interceptor()).addInterceptor(wire).build()
-        AuthInterceptor.withAccount("Work") {
-            client.newCall(Request.Builder().url("https://mail-api.proton.me/calendar/v1").build()).execute().close()
-        }
-
-        val request = sent.single()
-        assertEquals("Bearer token-w", request.header("Authorization"))
-        assertEquals("Work", request.protonAccountName())
-        assertNull(request.header("X-Proton-Account-Name"))
-    }
-
-    @Test
     fun `on a real 401 the authenticator gets the account from the tag, and the retry keeps it`() = runBlocking<Unit> {
         Http401ThenOk().use { server ->
             val seenByAuthenticator = CopyOnWriteArrayList<String?>()

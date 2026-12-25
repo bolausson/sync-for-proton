@@ -877,7 +877,8 @@ class DeletionPassRefusalsTest {
         // on the upload's list. Not an event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest).
         // Nor the events an older version gave up for theirs, all in one line (nameEventsGivenUpBefore).
         // Since 2.2.13 one date of an invited series that stays on the phone (keepGuestsDate).
-        assertEquals(4, count(squash(code(adapter)), "once = true"))
+        // Since 2.3.2 the guests nothing can go to (nameUnreachable).
+        assertEquals(5, count(squash(code(adapter)), "once = true"))
         assertTrue(squash(code(body("private fun restoreCancelledEdit("))).contains("RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         // The row is gone with its title, and its id may name another event by now: nothing is read from the provider.
         assertFalse(after, after.contains("localEventTitle(") || after.contains("provider"))
@@ -997,7 +998,7 @@ class DeletionPassRefusalsTest {
                 "if (existing != null && event.changeTime > 0 && existing.lastModified >= event.changeTime && " +
                 "!isRetimeDue(existing, ctx, provider) ) {"
         ))
-        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId( provider, androidCalId, event.id, single = !extractEventCacheFields(event).recurrenceId.isNullOrBlank() ) else null"))
+        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId( provider, androidCalId, event.id, single = SingleEditLinks.isSingleEdit(event) ) else null"))
         assertTrue(apply, apply.contains("val effectiveExistingId = existing?.androidEventId ?: reclaimedId"))
         assertTrue(apply, apply.indexOf("calendarEventSyncDao.upsert( buildFetchedMapping(") > apply.indexOf("val androidEventId = writeFetchedEventRows("))
         val collision = squash(code(body("private fun classifyLocalCollision(")))
@@ -1030,9 +1031,13 @@ class DeletionPassRefusalsTest {
         ))
         val plan = squash(code(body("private fun planPassDeletions(")))
         assertTrue(plan, plan.contains(
-            "val present = BulkDeletionGuard.mappedRowsPresent(eventMappings.mapNotNull { it.androidEventId }, existingAndroidIds) " +
-                "val plan = bulk.plan(calMapping.protonCalendarId, deletedMappings.map { it.protonEventId }, present, eventMappings.size)"
+            "val (present, total) = BulkDeletionGuard.shareOf(rows, missing.toSet(), runNotes?.mappedBefore, existingAndroidIds) " +
+                "val plan = bulk.plan(calMapping.protonCalendarId, missing, present, total)"
         ))
+        // What was mapped is noted after the restore and the re-keying, before any calendar downloads (2.3.2).
+        val sync = squash(code(body("private suspend fun performCalendarSync(")))
+        val noted = sync.indexOf("runNotes?.mappedBefore = calendarEventSyncDao.mappedEventIdsByAccount(account.name).toHashSet()")
+        assertTrue(sync, noted > sync.indexOf("prepareCalendarJob(") && noted > sync.indexOf("applyBulkDeletionRestore(") && noted < sync.indexOf("syncCalendarEvents("))
         assertTrue(plan, plan.trimEnd().endsWith(
             "if (plan.send.isEmpty()) return null return deletedMappings.filter { it.protonEventId in plan.send }"
         ))

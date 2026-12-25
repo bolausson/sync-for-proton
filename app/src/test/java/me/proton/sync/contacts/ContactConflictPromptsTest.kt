@@ -586,7 +586,7 @@ class ContactConflictPromptsTest {
         assertFalse(gate, gate.contains("ConflictResolutionReceiver"))
         // In conflict: the two branches that leave the contact as it is on both sides, a Skip and a prompt just posted. An
         // answer this run applies ("Keep mine", "Use Proton's") ends the collision.
-        val route = body("private fun routeHeader(")
+        val route = body("internal fun routeHeader(")
         assertTrue(route, route.contains("when (answerTo(parentAccountName, contactMeta, existing.androidRawContactId, provider)) {"))
         // "Keep mine" stays stored here, spared by the sweep, until Proton took the phone's version (R10-REV-8).
         val mine = route.substringAfter("ConflictResolutionReceiver.DECISION_LOCAL -> {").substringBefore("ConflictResolutionReceiver.DECISION_REMOTE -> {")

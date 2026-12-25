@@ -116,64 +116,32 @@ class SyncOpVerdictsTest {
 
     @Test
     fun `a finished upload clears the row whatever the columns say`() {
-        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.DONE, rowExdate, null))
-        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.DONE, null, null))
-        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.DONE, rowExdate, "20261012T090000"))
+        for (held in listOf(false, true)) for (value in listOf(rowExdate, null)) {
+            assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.DONE, value, held))
+        }
     }
 
     @Test
     fun `a retry or an unknown outcome keeps the row pending`() {
-        assertEquals(CancelledRowAction.KEEP_PENDING, cancelledRowAction(UploadOutcome.RETRY, rowExdate, null))
-        assertEquals(CancelledRowAction.KEEP_PENDING, cancelledRowAction(UploadOutcome.RETRY, rowExdate, rowExdate))
-        assertEquals(CancelledRowAction.KEEP_PENDING, cancelledRowAction(null, rowExdate, null))
-        assertEquals(CancelledRowAction.KEEP_PENDING, cancelledRowAction(null, null, null))
+        for (held in listOf(false, true)) for (value in listOf(rowExdate, null)) for (outcome in listOf(UploadOutcome.RETRY, null)) {
+            assertEquals(CancelledRowAction.KEEP_PENDING, cancelledRowAction(outcome, value, held))
+        }
     }
 
     @Test
     fun `a given up upload restores the occurrence Proton still has`() {
-        assertEquals(CancelledRowAction.RESTORE, cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, null))
-        assertEquals(CancelledRowAction.RESTORE, cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, ""))
-        assertEquals(CancelledRowAction.RESTORE, cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, "20261012T090000,20261019T090000"))
-        // Only a whole value counts, not a date inside a longer one.
-        assertEquals(CancelledRowAction.RESTORE, cancelledRowAction(UploadOutcome.GAVE_UP, "20261005", "20261005T090000"))
+        assertEquals(CancelledRowAction.RESTORE, cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, false))
     }
 
     /** The download writes the parent's EXDATE column from Proton's EXDATEs: Proton excluded it too. */
     @Test
     fun `a given up upload clears the row when the parent already excludes it`() {
-        assertEquals(
-            CancelledRowAction.CLEAR_DIRTY,
-            cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, "20261001T090000, 20261005T090000 ,20261005T090000")
-        )
-        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, rowExdate))
+        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.GAVE_UP, rowExdate, true))
     }
 
     @Test
     fun `a given up upload leaves an unreadable row alone`() {
-        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.GAVE_UP, null, null))
-        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.GAVE_UP, null, "20261012T090000"))
-    }
-
-    // ---- exdateValueFor ----
-
-    private fun millis(iso: String) = Instant.parse(iso).toEpochMilli()
-
-    @Test
-    fun `an all-day series gets a date`() {
-        assertEquals("20261005", exdateValueFor(millis("2026-10-05T00:00:00Z"), true, "Europe/Berlin"))
-        assertEquals("20261005", exdateValueFor(millis("2026-10-05T00:00:00Z"), true, "UTC"))
-    }
-
-    @Test
-    fun `a series in a zone gets its local time without Z`() {
-        assertEquals("20261005T090000", exdateValueFor(millis("2026-10-05T07:00:00Z"), false, "Europe/Berlin"))
-        assertEquals("20261207T090000", exdateValueFor(millis("2026-12-07T08:00:00Z"), false, "Europe/Berlin"))
-        assertEquals("20261005T090000", exdateValueFor(millis("2026-10-05T13:00:00Z"), false, "America/New_York"))
-    }
-
-    @Test
-    fun `a UTC series gets a UTC time with Z`() {
-        assertEquals("20261005T070000Z", exdateValueFor(millis("2026-10-05T07:00:00Z"), false, "UTC"))
+        assertEquals(CancelledRowAction.CLEAR_DIRTY, cancelledRowAction(UploadOutcome.GAVE_UP, null, false))
     }
 
     // ---- an operation that failed without naming a code ----

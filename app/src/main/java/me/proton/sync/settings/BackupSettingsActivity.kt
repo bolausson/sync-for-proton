@@ -28,6 +28,7 @@ import me.proton.sync.backup.BackupDataExporter
 import me.proton.sync.backup.BackupFailure
 import me.proton.sync.backup.BackupResultLines
 import me.proton.sync.backup.BackupScheduleWorker
+import me.proton.sync.backup.BackupSpool
 import me.proton.sync.backup.SafBackupStorage
 import me.proton.sync.crypto.SecureStorage
 import me.proton.sync.databinding.ActivityBackupSettingsBinding
@@ -543,6 +544,9 @@ class BackupSettingsActivity : AppCompatActivity() {
             .show()
     }
 
+    /** The archive opened, and the backup folder did not take its files. */
+    private class NotSaved : Exception()
+
     private fun runDecrypt(uri: Uri, passphrase: String) {
         if (!SafBackupStorage.hasValidPermission(this)) { promptChooseFolderFirst(); return }
         val progress = buildProgressDialog(getString(R.string.backup_decrypting))
@@ -551,17 +555,28 @@ class BackupSettingsActivity : AppCompatActivity() {
             val outcome: Result<String> = withContext(Dispatchers.IO) {
                 try {
                     val pass = passphrase.toCharArray()
-                    val files = try {
-                        contentResolver.openInputStream(uri).use { input ->
-                            requireNotNull(input)
-                            BackupArchiveCrypto.decrypt(input, pass)
+                    BackupSpool(this@BackupSettingsActivity).use { spool ->
+                        val zip = spool.part()
+                        try {
+                            contentResolver.openInputStream(uri).use { input ->
+                                requireNotNull(input)
+                                BackupArchiveCrypto.decrypt(input, pass, zip)
+                            }
+                        } finally {
+                            java.util.Arrays.fill(pass, ' ') // zero the passphrase on every path
                         }
-                    } finally {
-                        java.util.Arrays.fill(pass, ' ') // zero the passphrase on every path
+                        val runName = "decrypted-" + SimpleDateFormat("yyyy-MM-dd'T'HHmmss", Locale.US).format(Date())
+                        var empty = false // not known before the folder was there to write into
+                        val written = SafBackupStorage.writeRun(this@BackupSettingsActivity, runName) { put ->
+                            empty = true
+                            BackupArchiveCrypto.unzip(zip) { path, content -> empty = false; put(path) { content.copyTo(it) } }
+                        }
+                        when {
+                            written -> Result.success(runName)
+                            empty -> Result.failure(IllegalStateException("no backup in it"))
+                            else -> Result.failure(NotSaved())
+                        }
                     }
-                    val runName = "decrypted-" + SimpleDateFormat("yyyy-MM-dd'T'HHmmss", Locale.US).format(Date())
-                    if (SafBackupStorage.writeRun(this@BackupSettingsActivity, runName, files)) Result.success(runName)
-                    else Result.failure(IllegalStateException("write_failed"))
                 } catch (e: BackupArchiveCrypto.WrongPassphraseException) {
                     Result.failure(e)
                 } catch (e: Exception) {
@@ -574,9 +589,12 @@ class BackupSettingsActivity : AppCompatActivity() {
             val msg = outcome.fold(
                 onSuccess = { getString(R.string.backup_decrypt_done, it) },
                 onFailure = {
-                    if (it is BackupArchiveCrypto.WrongPassphraseException)
-                        getString(R.string.backup_error_wrong_passphrase)
-                    else getString(R.string.backup_decrypt_failed)
+                    getString(when (it) {
+                        is BackupArchiveCrypto.WrongPassphraseException -> R.string.backup_error_wrong_passphrase
+                        is BackupSpool.Failed -> BackupFailure.PHONE_FULL.text
+                        is NotSaved -> BackupFailure.WRITE_FAILED.text
+                        else -> R.string.backup_decrypt_failed
+                    })
                 }
             )
             AppDialogBuilder(this@BackupSettingsActivity)

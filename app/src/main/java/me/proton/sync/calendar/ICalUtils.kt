@@ -12,30 +12,6 @@ package me.proton.sync.calendar
 object ICalUtils {
 
     /**
-     * The EXDATE line, with its line end, of the excluded occurrences [dates], sorted; empty for none. In zone [extraTimezone] of the occurrences just
-     * cancelled, else in the event's [timezone]. Dates alone, those of an [allDay] series, say so (VALUE=DATE; 2.2.13, B-137): the standard takes a
-     * value without it for a date and time (RFC 5545, 3.8.5.1), and the parser of Proton web throws on "20261224" there, so that it could not
-     * open the series at all.
-     */
-    internal fun exdateLine(dates: Set<String>, allDay: Boolean, timezone: String, extraTimezone: String?): String {
-        if (dates.isEmpty()) return ""
-        // A calendar app may keep the day of an all-day series as its midnight.
-        val days = if (!allDay) null else dates.map { value -> Regex("([0-9]{8})(T000000Z?)?").matchEntire(value)?.groupValues?.get(1) }.takeIf { null !in it }
-        if (days != null) return days.filterNotNull().distinct().sorted().joinToString(",", prefix = "EXDATE;VALUE=DATE:", postfix = "\r\n")
-        val param = when {
-            !extraTimezone.isNullOrEmpty() && extraTimezone != "UTC" -> ";TZID=$extraTimezone"
-            timezone != "UTC" && !allDay -> ";TZID=$timezone"
-            else -> ""
-        }
-        // A value in UTC takes no zone (RFC 5545, 3.2.19): under one, web compared it as the local time it is not, and showed the date again.
-        if (param.isNotEmpty()) {
-            val zone = param.substringAfter('=')
-            return dates.map { if (it.endsWith("Z")) utcToLocal(it, zone) ?: it else it }.distinct().sorted().joinToString(",", prefix = "EXDATE$param:", postfix = "\r\n")
-        }
-        return dates.sorted().joinToString(",", prefix = "EXDATE$param:", postfix = "\r\n")
-    }
-
-    /**
      * This app's PRODID (RFC 5545 3.7.3) on every iCalendar object it sends: the parts it uploads and the
      * invitation .ics, and on the merged download it keeps on the phone. It names this app, in the owner
      * field too, and its version. Backups use [me.proton.sync.backup.CalendarBackupBuilder.PRODID], the
@@ -153,13 +129,6 @@ object ICalUtils {
      * Returns the input unchanged (including null/empty) when no limit is exceeded.
      */
     /** The UTC value [value] ("yyyyMMdd'T'HHmmss'Z'") as local text of [zone]; null where either does not read. */
-    private fun utcToLocal(value: String, zone: String): String? = try {
-        val utc = java.time.LocalDateTime.parse(value.dropLast(1), UNTIL_TIME).atOffset(java.time.ZoneOffset.UTC)
-        utc.atZoneSameInstant(java.time.ZoneId.of(zone)).toLocalDateTime().format(UNTIL_TIME)
-    } catch (_: Exception) {
-        null
-    }
-
     private val UNTIL_TIME = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
 
     /**
@@ -519,6 +488,21 @@ object ICalUtils {
         if (x == y) return true
         val occurrence = occurrenceOf(x) ?: return false
         return occurrence == occurrenceOf(y)
+    }
+
+    /**
+     * The occurrence RECURRENCE-ID line [line] names as the download stores it (DownloadTimes.compute's ORIGINAL_INSTANCE_TIME and
+     * ORIGINAL_ALL_DAY): the phone's rules, a time without a zone in the phone's own. Null when that cannot be told.
+     */
+    internal fun occurrenceMillis(line: String): SingleEditLinks.Occurrence? = when (val value = IcalPropLine.parse(line)?.let { IcalTimeValues.single(it) }) {
+        is IcalTimeValue.Day -> SingleEditLinks.Occurrence(value.date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(), allDay = true)
+        is IcalTimeValue.Utc -> SingleEditLinks.Occurrence(value.instant.toEpochMilli(), allDay = false)
+        is IcalTimeValue.Zoned -> EventZones.resolve(value.tzid)?.let {
+            SingleEditLinks.Occurrence(LocalTimes.toInstant(value.local, it.zone.rules, providerExpands = true).toEpochMilli(), allDay = false)
+        }
+        is IcalTimeValue.Floating ->
+            SingleEditLinks.Occurrence(LocalTimes.toInstant(value.local, java.time.ZoneId.systemDefault().rules, providerExpands = true).toEpochMilli(), allDay = false)
+        null -> null
     }
 
     /** The occurrence RECURRENCE-ID line [line] names, a date or an instant, for [sameOccurrence]; null when that cannot be told. */

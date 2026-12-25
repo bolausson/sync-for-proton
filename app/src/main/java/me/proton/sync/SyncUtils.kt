@@ -20,6 +20,7 @@ import me.proton.sync.account.AccountSession
 import me.proton.sync.account.AccountSessionManager
 import me.proton.sync.api.HumanVerification
 import me.proton.sync.api.ProtonApiClient
+import me.proton.sync.api.ProtonRefusal
 import me.proton.sync.api.SessionRefusals
 import me.proton.sync.api.TokenRefresher
 import me.proton.sync.api.protonErrorSuffix
@@ -1016,7 +1017,9 @@ object SyncUtils {
                 if (unanswered != null) {
                     // Not refused, only not answered: the session may still be valid. A failed run, never "sign in again".
                     SyncLog.w(tag, "$syncTypeLabel sync stopped for ${parentAccount.name}: its access token could not be refreshed (${unanswered.detail}); not asking to sign in again")
-                    syncResult.stats.numIoExceptions++
+                    // For the app's version, a hard error, as savePostSyncResult ends such a run.
+                    if (unanswered.reason.contains(ProtonRefusal.APP_VERSION_REASON)) syncResult.stats.numAuthExceptions++
+                    else syncResult.stats.numIoExceptions++
                     recordPreflightFailure(context, parentAccount.name, syncTypeLabel, unanswered.reason, tag)
                     return PreflightResult.Abort
                 }
@@ -1175,6 +1178,17 @@ object SyncUtils {
         // a 401 of this run stands for (SessionRefusals.unansweredReasonFor): an IO error with that reason instead.
         val refreshUnanswered = if (verificationRequired || sessionRefused || !sessionStillCurrent) null
         else SessionRefusals.unansweredSince(parentAccountName, sinceMs = syncStartedMs)
+        // Always drain the swallowed-failure slot so a stale entry from a previous
+        // run can't bleed into a later success.
+        val swallowed = consumeSwallowedFailure(syncType, parentAccountName)
+        // The reason shown: the thrown error's, else the first one the run recorded. A thrown error's text carries its
+        // network cause as a recorded one does (NetworkCause.describe): its message alone ("Connection reset", "Failed to
+        // connect to ...") was read as an unexpected error.
+        val reason = NetworkCause.describe(err?.message, err) ?: swallowed
+        val failure = SessionRefusals.unansweredReasonFor(reason, refreshUnanswered) ?: reason
+        // Proton refused the run's list, or the refresh for it, for the app's version (Code 5003, 2.3.2; ProtonRefusal.reason).
+        val versionRefused = !verificationRequired && !sessionRefused && sessionStillCurrent && (err != null || syncResult.hasError()) &&
+            failure?.contains(ProtonRefusal.APP_VERSION_REASON) == true
         if (verificationRequired) {
             if (err != null) SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
             SyncLog.w(tag, "$syncTypeLabel: Proton asks for human verification for $parentAccountName; syncs pause until it signs in again")
@@ -1198,6 +1212,11 @@ object SyncUtils {
             }
         } else if (sessionRefused) {
             endAsRefusedSession(context, parentAccountName, syncTypeLabel, err, syncResult, tag, forcedResync)
+        } else if (versionRefused) {
+            if (err != null) SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
+            // A hard error only, as above: Android's retries would fail the same way and post the notice again each time.
+            if (forcedResync == null) syncResult.stats.numIoExceptions = 0
+            syncResult.stats.numAuthExceptions++
         } else if (err != null) {
             SyncLog.e(tag, "$syncTypeLabel sync failed for $parentAccountName", err)
             if (isAuthFailure(err) && !sessionStillCurrent) {
@@ -1223,19 +1242,12 @@ object SyncUtils {
         // Step 2-5: persist timestamps & notifications
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val now = System.currentTimeMillis()
-        // Always drain the swallowed-failure slot so a stale entry from a previous
-        // run can't bleed into a later success.
-        val swallowed = consumeSwallowedFailure(syncType, parentAccountName)
         // A run that worked with a session a re-authentication replaced meanwhile: its failure is the old session's, and
         // recording it would show "session expired, sign in again" right after the sign-in. Android's retry, or the sync
         // the re-authentication asked for, reports how the account really fares.
         val runFailed = err != null || syncResult.hasError()
         val replacedRun = runFailed && !sessionStillCurrent
         val syncFailed = runFailed && sessionStillCurrent
-        // The reason shown: the thrown error's, else the first one the run recorded. A thrown error's text carries its
-        // network cause as a recorded one does (NetworkCause.describe): its message alone ("Connection reset", "Failed to
-        // connect to ...") was read as an unexpected error.
-        val reason = NetworkCause.describe(err?.message, err) ?: swallowed
         if (replacedRun) {
             // Neither a failure nor a sync time: the account's own session has not been tried yet.
             SyncLog.i(tag, "$syncTypeLabel: a new sign-in replaced the session during this run; its failure is not recorded")
@@ -1248,7 +1260,7 @@ object SyncUtils {
             val errMsg = when {
                 verificationRequired -> HumanVerification.SYNC_FAILURE_REASON
                 sessionRefused -> SessionRefusals.SYNC_FAILURE_REASON
-                else -> SessionRefusals.unansweredReasonFor(reason, refreshUnanswered) ?: reason ?: "Sync incomplete"
+                else -> failure ?: "Sync incomplete"
             }
             prefs.edit()
                 .putLong(SyncPreferences.lastSyncFailedKey(parentAccountName, syncType), now)

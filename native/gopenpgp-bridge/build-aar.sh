@@ -201,7 +201,8 @@ done
 CURRENT="../../app/libs/$OUT"
 if [ -f "$CURRENT" ] && command -v javap >/dev/null; then
     unzip -o -q "$CURRENT" -d "$TMPD/current"
-    bound_api() { javap -cp "$1/classes.jar" bridge.Bridge bridge.KeyRing bridge.SessionKey bridge.EncryptedMessage; }
+    # Every class of the package gobind made public, by each AAR's own list: a new one or one that is gone shows too.
+    bound_api() { unzip -Z1 "$1/classes.jar" 'bridge/*.class' | grep -v '\$' | sort | sed 's/\.class$//; s,/,.,g' | xargs javap -cp "$1/classes.jar"; }
     if diff <(bound_api "$TMPD/current") <(bound_api "$TMPD/new") >"$TMPD/api.diff"; then
         echo "  Java API as in app/libs/$OUT"
     else

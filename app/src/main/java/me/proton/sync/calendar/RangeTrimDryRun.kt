@@ -33,7 +33,7 @@ internal object RangeTrimDryRun {
         val lastDateNull: Map<String, Int>,
         /** Series whose LAST_DATE and own end fall on different sides of the cutoff, or one of them missing. */
         val endDisagreements: Int,
-        /** False while the sync skips the calendar ([RangeTrimRunner.skippedBySync]): nothing is removed from it then. */
+        /** False once the next sync takes the whole calendar off the phone ([RangeTrimRunner.skippedBySync]). */
         val synced: Boolean = true,
     ) {
         /** Too large to sync whole: by Proton's count, as the sync decides, or the phone's while that is not known yet. */
@@ -89,7 +89,7 @@ internal object RangeTrimDryRun {
 
     /**
      * The calendars the dialog lists: the large ones, and any removal is on for, so it can always be switched off again;
-     * never one the sync skips, which loses nothing (its choice waits, unlisted, until it syncs again).
+     * never one the next sync takes off the phone whole.
      */
     fun listed(estimates: List<Estimate>, choices: Set<RangeTrimRunner.Choice>): List<Estimate> =
         estimates.filter { it.synced && (it.large || it.choice in choices) }
@@ -97,7 +97,7 @@ internal object RangeTrimDryRun {
     /** Whether narrowing the range offers the removal: a listed large calendar would lose an event. */
     fun offerWanted(listed: List<Estimate>): Boolean = listed.any { it.large && it.events > 0 }
 
-    /** Why calendars are not listed, for the dialog's note: small ones sync whole, and one the sync skips is not synced. */
+    /** Why calendars are not listed, for the dialog's note: small ones sync whole, and one switched off leaves the phone. */
     enum class LeftOut { SMALL, NOT_SYNCED }
 
     fun leftOut(estimates: List<Estimate>, choices: Set<RangeTrimRunner.Choice>): List<LeftOut> = listOfNotNull(

@@ -539,20 +539,17 @@ class HumanVerificationWiringTest {
         // The session the failure names: the one the unlock read under its lock (2.2.10, B-120 review F2).
         assertTrue(preflight.indexOf("if (sessionManager.clearKeyMaterial(parentAccount.name, e.sessionUid ?: session.uid)) {") in 0 until preflight.indexOf("pauseSyncAfterAuthFailure("))
         // Sessions of attempts a process that ended left behind are ended at the next start, never one an account stores,
-        // a record kept until its end is settled and tried at most a few starts, dropped at once on disk.
+        // a record kept until its end is settled or its age is reached (PendingSessionEndsTest).
         assertTrue(source("ProtonSyncApp.kt").contains("me.proton.sync.account.PendingSessionEnds.endLeftovers(this, deps.apiClient(), storedUids)"))
         val ends = source("account/PendingSessionEnds.kt")
-        assertTrue(body(ends, "endLeftovers").indexOf("if (session.uid in storedUids) {") in 0 until body(ends, "endLeftovers").indexOf("end(context, api, id, session,"))
+        assertTrue(body(ends, "endLeftovers").contains("for (left in records(context).leftovers(storedUids)) {"))
         // A removed account's record (2.2.10, B-022) says so in the log; any other is a sign-in's.
-        assertTrue(body(ends, "endLeftovers").contains("end(context, api, id, session, if (record.removal) \"a removed account's session\" else \"a session a sign-in left behind\")"))
+        assertTrue(body(ends, "endLeftovers").contains("end(context, api, left.id, left.session, if (left.removal) \"a removed account's session\" else \"a session a sign-in left behind\")"))
         // A record takes the new tokens as soon as an end refreshes the session, and goes once the end is settled.
         val endBody = body(ends, "end")
-        assertTrue(endBody.contains("if (id != null) update(context, id, session.copy(accessToken = tokens.accessToken, refreshToken = tokens.refreshToken))"))
-        assertTrue(endBody.contains("if (id != null && outcome.settled) forget(context, id)"))
-        assertTrue(body(ends, "update").contains("val record = decode(stored) ?: return"))
-        assertTrue(body(ends, "update").contains("write(context, id, session, record.tries, record.removal)"))
+        assertTrue(endBody.contains("onRotated = { tokens -> if (id != null) records.update(id, tokens) },"))
+        assertTrue(endBody.contains("if (id != null && outcome.settled) records.forget(id)"))
         assertTrue(body(ends, "endRecorded").contains("end(context, api, remember(context, session, removal), session, why, onOutcome)"))
-        assertTrue(body(ends, "forget").contains(".commit()"))
         assertTrue(state.contains("revoke = { session, why, record -> PendingSessionEnds.end(appContext, api, record, session, why) },"))
         // The session a finished sign-in replaced is recorded before the final one is stored, and ended after it.
         assertTrue(body(source("account/SignInSessions.kt"), "finish").contains("revoke(previousOfFinal, \"the session this sign-in replaced\", previousRecord ?: remember(previousOfFinal))"))

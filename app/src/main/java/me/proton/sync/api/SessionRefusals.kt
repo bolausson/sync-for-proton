@@ -50,10 +50,13 @@ internal object SessionRefusals {
     /**
      * True when Proton's answer to POST auth/v4/refresh says the session is over: HTTP 400, 401 or 422 (WebClients'
      * SESSION_INVALID_REFRESH_STATUSES; go-proton-api de-authenticates on 400 and 422), or Code 10013 whatever the
-     * status. Anything else (409, 429, 5xx, no answer at all) says nothing about the session, which may still be valid.
+     * status. Not one that refuses the app's version (Code 5003, 2.3.2): the session is as good as before, and an update
+     * of the app goes on with it. Anything else (409, 429, 5xx, no answer at all) says nothing about the session, which may still be valid.
      */
     fun isRefusal(httpStatus: Int, protonCode: Int?): Boolean =
-        httpStatus == 400 || httpStatus == 401 || httpStatus == 422 || protonCode == ProtonApiError.CODE_REFRESH_TOKEN_INVALID
+        protonCode == ProtonApiError.CODE_REFRESH_TOKEN_INVALID ||
+            (httpStatus == 400 || httpStatus == 401 || httpStatus == 422) &&
+            ProtonRefusal.of(httpStatus, protonCode) != ProtonRefusal.APP_VERSION
 
     /** Proton refused [refreshToken], the refresh token of [accountName]'s session [uid], at [nowMs]. */
     fun mark(accountName: String, uid: String, refreshToken: String, nowMs: Long = System.currentTimeMillis()) {
@@ -94,10 +97,11 @@ internal object SessionRefusals {
      * What a failed run stores for a refresh that got no answer about the session ([httpStatus], Proton's status for it;
      * else [error], why no answer came), which the failure notification and the account card read
      * (SyncNotificationHelper.friendlyMessageRes): too many requests for a 429, a server error for a 5xx, and a network
-     * failure by the cause written after it (NetworkCause.describe). No word of it reads as an expired session.
+     * failure by the cause written after it (NetworkCause.describe). One refused for the app's version ([protonCode] 5003)
+     * says that ([ProtonRefusal.reason]). No word of it reads as an expired session.
      */
-    fun unansweredReason(httpStatus: Int?, error: Throwable?): String =
-        if (httpStatus != null) "$UNANSWERED_PREFIX: HTTP $httpStatus"
+    fun unansweredReason(httpStatus: Int?, error: Throwable?, protonCode: Int? = null): String =
+        if (httpStatus != null) "$UNANSWERED_PREFIX: ${ProtonRefusal.reason(httpStatus, protonCode)}"
         else NetworkCause.describe(UNANSWERED_PREFIX, error) ?: UNANSWERED_PREFIX
 
     /** A refresh of [accountName]'s session got no answer about the session at [nowMs], for [reason] ([unansweredReason]). */

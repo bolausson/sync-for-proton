@@ -13,12 +13,16 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
 /** Whether a backup says that something is missing (2.2.12): the real builder over the real API client, with made-up answers and no key that opens the event asked about. */
 class BackupCompletenessTest {
+
+    @get:Rule val folder = TemporaryFolder()
 
     private val account = "user@example.test"
 
@@ -69,7 +73,7 @@ class BackupCompletenessTest {
 
     /** How many events the real builder counts as not read: 0 is a backup that calls itself complete. */
     private fun failed(members: String, event: String, keysIncomplete: Boolean = false): Int = runBlocking {
-        val result = CalendarBackupBuilder(api(members, event), decryptor(), { true }, { setOf(account) }, { _, _ -> false }, { keysIncomplete }, BackupPatience(now = { clock }, pause = { clock += it })).buildAll(account)
+        val result = CalendarBackupBuilder(api(members, event), decryptor(), { true }, { setOf(account) }, { _, _ -> false }, { keysIncomplete }, BackupPatience(now = { clock }, pause = { clock += it })).buildAll(account, BackupSpool(folder.root))
         assertEquals("the event that opens is in the file", 1, result.calendars.sumOf { it.eventCount })
         assertEquals(0, result.skippedCalendars)
         assertFalse(result.fetchFailed)

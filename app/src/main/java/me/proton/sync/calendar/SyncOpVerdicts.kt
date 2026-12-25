@@ -100,31 +100,20 @@ internal enum class CancelledRowAction {
 /**
  * What to do with a cancelled occurrence row after its parent's EXDATE upload ended with [outcome].
  *
- * On [UploadOutcome.GAVE_UP] the occurrence is shown again, unless the parent's own EXDATE column
- * ([parentExdateColumn]) already excludes it: then Proton excluded it too (the download writes that
+ * On [UploadOutcome.GAVE_UP] the occurrence is shown again, unless the parent's own EXDATE column already
+ * excludes it ([inColumn], SeriesExdates): then Proton excluded it too (the download writes that
  * column from Proton's EXDATEs), and restoring would bring back an occurrence Proton deleted. An
  * unreadable row ([rowExdate] null) is left as it was.
  */
-internal fun cancelledRowAction(outcome: UploadOutcome?, rowExdate: String?, parentExdateColumn: String?): CancelledRowAction =
+internal fun cancelledRowAction(outcome: UploadOutcome?, rowExdate: String?, inColumn: Boolean): CancelledRowAction =
     when (outcome) {
         UploadOutcome.DONE -> CancelledRowAction.CLEAR_DIRTY
         UploadOutcome.RETRY, null -> CancelledRowAction.KEEP_PENDING
         UploadOutcome.GAVE_UP -> when {
-            rowExdate == null -> CancelledRowAction.CLEAR_DIRTY
-            parentExdateColumn.orEmpty().split(",").any { it.trim() == rowExdate } -> CancelledRowAction.CLEAR_DIRTY
+            rowExdate == null || inColumn -> CancelledRowAction.CLEAR_DIRTY
             else -> CancelledRowAction.RESTORE
         }
     }
-
-/**
- * The EXDATE value of an occurrence that started at [instanceTime]: a date for an all-day series, the
- * local time in the series' zone [parentTz], or UTC. The same form the download writes to the column.
- */
-internal fun exdateValueFor(instanceTime: Long, originalAllDay: Boolean, parentTz: String): String = when {
-    originalAllDay -> ICalUtils.formatDate(instanceTime)
-    parentTz != "UTC" -> ICalUtils.formatLocalTimestamp(instanceTime, parentTz)
-    else -> ICalUtils.formatTimestamp(instanceTime)
-}
 
 /**
  * Whether a Proton error body carries exactly this Code.

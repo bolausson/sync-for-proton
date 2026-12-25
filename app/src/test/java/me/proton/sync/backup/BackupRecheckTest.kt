@@ -17,7 +17,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,6 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Three rules of the patient backup (2.2.12, B-139) no other test notices when they go: the unlock's patience, a stop during the unlock, and whose 401 it is. */
 class BackupRecheckTest {
+
+    @get:Rule val folder = TemporaryFolder()
 
     private val account = "recheck@example.test"
     private var clock = 0L
@@ -58,7 +62,7 @@ class BackupRecheckTest {
         val refused = AtomicInteger()
         val r = builder { path, after ->
             if (path.endsWith("/events/ids") && after == "ev100" && refused.incrementAndGet() < 3) SessionRefusals.markUnanswered(account, "Session refresh failed: HTTP 503").let { 401 } else null
-        }.buildAll(account)
+        }.buildAll(account, BackupSpool(folder.root))
         assertEquals(3, refused.get())
         assertEquals(listOf(150, 0, false), listOf(r.calendars.sumOf { it.eventCount }, r.failedEvents, r.fetchFailed))
     }
@@ -70,7 +74,7 @@ class BackupRecheckTest {
         val asked = AtomicInteger()
         val run = builder({ stopped.get() }) { path, _ -> if (path.contains("/events/ev") && asked.incrementAndGet() == 40) stopped.set(true); null }
         try {
-            runBlocking { run.buildAll(account) }
+            runBlocking { run.buildAll(account, BackupSpool(folder.root)) }
             throw AssertionError("it went on")
         } catch (e: CancellationException) { }
         assertTrue("$asked", asked.get() < 60)

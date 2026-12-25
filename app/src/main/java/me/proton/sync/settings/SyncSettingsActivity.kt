@@ -1219,7 +1219,7 @@ class SyncSettingsActivity : AppCompatActivity() {
      *                   backup_export_cancel (probe = empty | kept, close = cancel | back | outside | destroy) |
      *                   message_probe (name, lang, toast, title, arg1 to arg4) |
      *                   log_redaction_probe | email_code (address) |
-     *                   backup_reminder (part = export) | backup_scheduled |
+     *                   backup_reminder (part = export) | backup_scheduled | backup_archive (mb, or file) |
      *                   srp_modulus (username) | signin_probe (username) |
      *                   license_fixture (status) | license_enter (text or text_file, offline) |
      *                   tz_updates (state = on | off) | tz_info |
@@ -1564,6 +1564,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                         .build()
                 )
                 SyncLog.i(tag, "backup_worker: handed to WorkManager")
+                return
+            }
+            // Fixture (2.3.2, B-047): an encrypted backup of made-up data made and opened, or one of files/debug/ opened; no account, no network.
+            "backup_archive" -> {
+                me.proton.sync.backup.BackupArchiveDebug.start(this, lifecycleScope, intent)
                 return
             }
             "backup_scheduled" -> {
@@ -1929,14 +1934,16 @@ class SyncSettingsActivity : AppCompatActivity() {
             // answers again, and the account's mark, its sync pause and that notification go. stop = Proton answers
             // again and its mark is dropped, as if it had aged out, while the pause, the notification and each type's
             // recorded failure stay: the next clean sync of each failed type the user starts takes them down, as when
-            // Proton stops asking by itself. Nothing is sent to Proton by any of them.
+            // Proton stops asking by itself. app-version (2.3.2, B-045) = the same requests get Proton's refusal of the app's
+            // version instead (HTTP 400, Code 5003), until off or stop. Nothing is sent to Proton by any of them.
             "verification_probe" -> {
                 val mode = intent.getStringExtra("mode")
                 intent.removeExtra("mode")
                 when (mode) {
-                    "on" -> {
+                    "on", "app-version" -> {
+                        AuthInterceptor.debugAnswerAppVersionRefused = mode == "app-version"
                         AuthInterceptor.debugAnswerVerificationRequiredFor = account.name
-                        SyncLog.i(tag, "verification_probe on: requests of '${account.name}' other than the sign-in get Code 9001")
+                        SyncLog.i(tag, "verification_probe $mode: requests of '${account.name}' other than the sign-in get Code ${if (mode == "on") 9001 else 5003}")
                     }
                     "off" -> {
                         if (AuthInterceptor.debugAnswerVerificationRequiredFor == account.name) {
@@ -1955,7 +1962,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                         HumanVerification.clear(account.name)
                         SyncLog.i(tag, "verification_probe stop: '${account.name}' answered by Proton again, mark aged out; pause and notification left to the next clean syncs")
                     }
-                    else -> SyncLog.w(tag, "verification_probe: mode must be on, off or stop, not '$mode'")
+                    else -> SyncLog.w(tag, "verification_probe: mode must be on, app-version, off or stop, not '$mode'")
                 }
             }
             // Test fixture (B-023, 2.2.10): on = the account's current session answers as one Proton ended (401, and its
@@ -2164,6 +2171,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             // logs the download counts or the row's columns (CalendarDownloadDebug). And read-only, event_instances: one
             // row's occurrences as the provider holds them (EventInstancesDebug, EventExpansion). Nothing goes to Proton.
             "window_fixture", "download_fault", "stale_fixture", "event_instances" -> debugCalendarDownloadFixture(command, account, intent, tag)
+            "single_edit_link" -> debugCalendarDownloadFixture(command, account, intent, tag)
             // Test fixture, not a user action: what this account's next calendar syncs take as Proton's calendar settings
             // (mode = fail, null for DefaultCalendarID null, name with calendar = a part of one calendar's name for its
             // Proton id) instead of asking, or real to ask Proton again. Nothing is sent to Proton and no sync is
@@ -2434,8 +2442,9 @@ class SyncSettingsActivity : AppCompatActivity() {
      * The window_fixture (B-013), download_fault (B-017) and stale_fixture (B-036) debug commands, 2.2.10, off the main
      * thread; see CalendarDownloadDebug. window_fixture takes the row (event_id) and the days; download_fault a mode (off,
      * show) or the row; stale_fixture the row and a mode (text, exclusion, rule, rdate, show). And the read-only
-     * event_instances (EventInstancesDebug, 2.2.10): the row and the days to look at (none: 45). None sends anything to
-     * Proton or asks for a sync.
+     * event_instances (EventInstancesDebug, 2.2.10): the row and the days to look at (none: 45). And single_edit_link
+     * (SingleEditLinkDebug, 2.3.2): the row that loses its link, or none for the read-only look. None sends anything to Proton or
+     * asks for a sync.
      */
     private fun debugCalendarDownloadFixture(command: String, account: Account, intent: Intent, tag: String) {
         val eventId = intent.getLongExtra("event_id", -1L).takeIf { it >= 0 }
@@ -2448,6 +2457,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
                 when {
+                    command == "single_edit_link" ->
+                        me.proton.sync.calendar.SingleEditLinkDebug.run(applicationContext, account, dao, eventId)
                     command != "download_fault" && eventId == null -> SyncLog.w(tag, "$command ignored: no row id")
                     command == "window_fixture" && eventId != null ->
                         CalendarDownloadDebug.windowFixture(applicationContext, account, dao, eventId, days)

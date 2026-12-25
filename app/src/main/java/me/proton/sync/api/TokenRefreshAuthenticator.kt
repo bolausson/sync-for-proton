@@ -189,8 +189,9 @@ class TokenRefreshAuthenticator @Inject constructor(
                     // nothing about the session (2.2.10): the run that meets it fails as an IO error with this reason,
                     // never as an expired session (SyncUtils.savePostSyncResult).
                     SyncLog.w(TAG, "Token refresh HTTP error: $status" + ProtonApiError.describe(body))
-                    if (SessionRefusals.isRefusal(status, ProtonApiError.parse(body)?.first)) noteRefusal(accountName, latestSession)
-                    else SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(status, null))
+                    val code = ProtonApiError.parse(body)?.first
+                    if (SessionRefusals.isRefusal(status, code)) noteRefusal(accountName, latestSession)
+                    else SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(status, null, code))
                 }
             } catch (e: Exception) {
                 SyncLog.e(TAG, "Token refresh failed", e)

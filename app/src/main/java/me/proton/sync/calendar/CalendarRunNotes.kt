@@ -54,6 +54,10 @@ internal class CalendarRunNotes(
         if (calendarId != null) setAside += calendarId
     }
 
+    /** The events mapped before this run's download, for the share of a calendar that vanished (BulkDeletionGuard.shareOf). */
+    @Volatile
+    var mappedBefore: Set<String>? = null
+
     /** A calendar's key was refused: the account's keys are read again at the next sync. */
     @Volatile
     var keysInDoubt = false

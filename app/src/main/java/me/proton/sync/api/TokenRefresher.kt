@@ -147,7 +147,7 @@ object TokenRefresher {
         val code = ProtonApiError.parse(respBody)?.first
         if (status !in 200..299) {
             return if (SessionRefusals.isRefusal(status, code)) Outcome.Refused(detail)
-            else Outcome.Failed(detail, SessionRefusals.unansweredReason(status, null))
+            else Outcome.Failed(detail, SessionRefusals.unansweredReason(status, null, code))
         }
         val tokens = runCatching { gson.fromJson(respBody, RefreshTokenResponse::class.java) }.getOrNull()
         // Read as nullable: Gson leaves a missing field null whatever the model declares.

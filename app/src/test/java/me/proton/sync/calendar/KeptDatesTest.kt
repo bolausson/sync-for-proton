@@ -87,7 +87,7 @@ class KeptDatesTest {
         assertTrue(decline, queued in 0 until decline.indexOf("apiClient.updateAttendeeStatus("))
         assertTrue(decline, decline.contains("InviteReply.afterLostAnswer(reply, mine?.status, mine?.updateTime)") && decline.contains("it.copy(taken = true)"))
         assertTrue(between("private fun givesCopyItsOwnUid(", " fun ").contains("it.isOrganizer != 0"))
-        for (call in listOf("ICalUtils.exdateLine(", "ICalUtils.untilOfItsKind(", "UploadTimes.endInItsOwnZone(", "guestsAddedInWeb(")) assertTrue(call, adapter.contains(call))
+        for (call in listOf("seriesExdates.line(", "ICalUtils.untilOfItsKind(", "UploadTimes.endInItsOwnZone(", "guestsAddedInWeb(")) assertTrue(call, adapter.contains(call))
         assertTrue(decline, decline.contains("isTransient(read.code(), code) || !DeletedSeries.waitsOnceMore("))
         for (call in listOf(
             "listOf(protonEventId), EventRetimePlanner.RETIME_TAG) resetCalendarCursor(account, protonCalendarId)",
@@ -120,8 +120,8 @@ class KeptDatesTest {
         assertEquals("whatever record the event has", 2, Regex("val invitedBefore = invitedBeforeRecords\\(").findAll(adapter).count())
         val emails = between("private fun sendUpdateInviteEmails(", "private fun invitedBeforeRecords(")
         assertEquals("no empty first record of an event this app made", 2, Regex("if \\(keepsSentRecord\\(").findAll(emails).count())
-        assertTrue(emails, emails.contains("result.failed intersect recipients.updatees)") && emails.contains("result.sent + invitedBefore") && emails.contains("alsoChanged = plan.alsoChanged"))
-        assertTrue(plan, plan.contains("alsoChanged = seriesChanged || prevFailed.isNotEmpty() || owed.updatees.isNotEmpty()"))
+        assertTrue(emails, emails.contains("result.notReached intersect recipients.updatees)") && emails.contains("result.sent + invitedBefore") && emails.contains("alsoChanged = plan.alsoChanged"))
+        assertTrue(plan, plan.contains("alsoChanged = seriesChanged || (prevFailed - prefs.getStringSet(\"invite_unreachable_\$protonEventId\", null).orEmpty()).isNotEmpty() || owed.updatees.isNotEmpty()"))
         assertTrue(decline, decline.contains(".ifEmpty { if (cancelled) emptyList() else listOfNotNull(declinedUnsent("))
         val unsent = between("private fun declinedUnsent(", "private fun queueDecline(")
         assertTrue(unsent, unsent.contains(") == false) return null") && unsent.contains("ATTENDEE_STATUS_DECLINED) return null") && unsent.contains("it.status == PROTON_STATUS_NEEDS_ACTION"))

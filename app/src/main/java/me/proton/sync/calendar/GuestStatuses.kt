@@ -758,12 +758,9 @@ internal fun undoesProtonsChange(
     isBreakingChange(currentDtStart, currentDtEnd, currentRrule, serverDtStart, serverDtEnd, serverRrule) ||
     (excludedDays(protonCards) - excludedDays(listOf(exdateLines))).isNotEmpty()
 
-/** The occurrences the EXDATE lines of [cards] exclude, each by its instant (GuestExclusions.instantsOf), a date by its UTC midnight. */
-private fun excludedDays(cards: List<String?>): Set<Long> = cards.filterNotNull().flatMap { it.replace(Regex("\r?\n[ \t]"), "").lines() }
-    .filter { it.startsWith("EXDATE") && ':' in it }.flatMapTo(HashSet()) { line ->
-        val zone = line.substringBefore(':').split(';').firstOrNull { it.startsWith("TZID=", ignoreCase = true) }?.substringAfter('=')?.trim('"')
-        GuestExclusions.instantsOf(line.substringAfter(':').trim(), zone ?: "UTC")
-    }
+/** The occurrences the EXDATE lines of [cards] exclude (SeriesExdates). */
+private fun excludedDays(cards: List<String?>): Set<Any> =
+    SeriesExdates.occurrencesOf(cards.filterNotNull().flatMap { it.replace(Regex("\r?\n[ \t]"), "").lines() })
 
 /** A parsed DTSTART/DTEND: whether it is a date, and its instant (dates as their UTC midnight). */
 internal data class IcalTime(val allDay: Boolean, val epochSecond: Long)
@@ -1035,6 +1032,9 @@ internal fun guestsTakenOff(series: Collection<String>, occurrence: Collection<S
 
 /** The most times an event's emails are tried before the user is told (CalendarSyncAdapter.invitesWait). */
 private const val INVITE_TRIES = 3
+
+/** Whether the next try of an event's emails is its last, after [counted] failures. */
+internal fun isLastInviteTry(counted: Int): Boolean = nextInviteStrike(counted, failed = true) == 0
 
 /**
  * The count of an event whose emails were just sent, of which one [failed] or none, after [counted] failures before: null when

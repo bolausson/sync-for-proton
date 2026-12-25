@@ -26,12 +26,13 @@ class SessionRevokerTest {
         canRefresh: Boolean,
         statuses: List<Int>,
         refresh: Refresh = Refresh.Token(Tokens("fresh", "fresh-refresh")),
+        code: Int = 2001,
     ) = runBlocking {
         val answers = ArrayDeque(statuses)
         SessionRevoker.revokeNow(
             accessToken = accessToken,
             canRefresh = canRefresh,
-            delete = { token -> deletes += token; answers.removeFirst() to " (Code 9001)" },
+            delete = { token -> deletes += token; answers.removeFirst() to """{"Code":$code}""" },
             refresh = { refreshes++; refresh },
             onRotated = { tokens -> rotations += tokens to deletes.size },
         )
@@ -66,10 +67,11 @@ class SessionRevokerTest {
     }
 
     @Test
-    fun anotherRefusalIsReportedWithProtonsCodeAndNotRetried() {
+    fun anotherRefusalIsReportedWithProtonsCodeAndLeftToALaterStart() {
+        // Neither ended nor gone (2.3.2): until then such an answer settled the end, and the session stayed valid.
         val outcome = run("old-access", canRefresh = true, statuses = listOf(422))
-        assertTrue(outcome is Outcome.Refused)
-        assertEquals("HTTP 422 (Code 9001)", outcome.detail)
+        assertTrue(outcome is Outcome.Failed && !outcome.settled)
+        assertEquals("HTTP 422 (Code 2001)", outcome.detail)
         assertEquals(listOf("old-access"), deletes)
         assertEquals(0, refreshes)
     }
@@ -81,7 +83,30 @@ class SessionRevokerTest {
             val outcome = run("old-access", canRefresh = true, statuses = listOf(status))
             assertTrue("$status", outcome is Outcome.Failed && !outcome.settled)
         }
-        assertTrue("ended, gone or refused for good: settled", Outcome.Ended.settled && Outcome.AlreadyGone.settled && Outcome.Refused("x").settled)
+        assertTrue("ended or gone: settled", Outcome.Ended.settled && Outcome.AlreadyGone.settled)
+    }
+
+    @Test
+    fun aRefusalOfTheAccountOrTheAppLeavesTheSessionToALaterTry() {
+        // A human verification (9001) or the app's version (5003) says nothing of the session: settled, it stayed valid.
+        for (code in listOf(9001, 5003)) for (statuses in listOf(listOf(422), listOf(400), listOf(401, 422))) {
+            val outcome = run("old-access", canRefresh = true, statuses = statuses, code = code)
+            assertTrue("$code $statuses", outcome is Outcome.Failed && !outcome.settled)
+        }
+    }
+
+    @Test
+    fun theRefreshSaysGoneOnlyWhereProtonRefusesTheTokenItself() {
+        fun refreshed(status: Int, body: String?) = SessionRevoker.refreshed(status, body)
+        for ((status, code) in listOf(422 to 10013, 400 to 10013, 400 to 2001, 401 to 401, 200 to 10013)) {
+            assertTrue("$status $code", refreshed(status, """{"Code":$code}""") is Refresh.Refused)
+        }
+        // The account's, the app's or the moment's: the session is still there.
+        for ((status, code) in listOf(422 to 9001, 400 to 9001, 422 to 5003, 400 to 5003, 429 to 2028, 503 to 0, 409 to 2500, 200 to 12087)) {
+            assertTrue("$status $code", refreshed(status, """{"Code":$code}""") is Refresh.Failed)
+        }
+        val tokens = refreshed(200, """{"Code":1000,"AccessToken":"a","RefreshToken":"r"}""") as Refresh.Token
+        assertEquals("a" to "r", tokens.tokens.accessToken to tokens.tokens.refreshToken)
     }
 
     @Test

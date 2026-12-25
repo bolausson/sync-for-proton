@@ -459,8 +459,8 @@ class EventUploadRefusalsTest {
         ))
         assertTrue(own, own.contains(
             "} ?: noEmails()?.let { quiet -> " +
-                "val (ownExdates, ownExdateTz) = collectCancelledExdates(provider, row.androidEventId) " +
-                "if (goesUpAlone(provider, row.androidEventId, ownExdates)) { uploadModifiedEvent("
+                "val ownExdates = collectCancelledExdates(provider, account, row.androidEventId) " +
+                "if (goesUpAlone(provider, row.androidEventId, ownExdates)) { dropDatesOfOldForm(provider, account, row.androidEventId, quiet) uploadModifiedEvent("
         ))
         // As itself only with an empty set and no cancelled occurrence of it waiting (2.2.10, the review of the merge of
         // B-119 with the guest's deletions): the set leaves Proton's own single edits out, and one of those that asked after
@@ -497,11 +497,9 @@ class EventUploadRefusalsTest {
         assertTrue(parent, written >= 0 && parent.indexOf("calendarEventSyncDao.upsert(") > written)
         assertFalse(parent, parent.contains("provider.update("))
         val back = squash(code(body("private fun writeParentExdates(")))
-        val held = back.indexOf("val all = CancelledExdates.merged(existing, exdates)")
-        val adds = back.indexOf(
-            "if (all.size > CancelledExdates.merged(existing, emptyList()).size) mapOf(CalendarContract.Events.EXDATE to all.joinToString(\",\")) else null"
-        )
-        assertTrue(back, held >= 0 && adds > held)
+        assertTrue(back, back.contains("withDates(row, exdates)?.also {"))
+        val adds = squash(code(body("private fun withDates(")))
+        assertTrue(adds, adds.contains("return if (dates.missing(column, exdates).isEmpty()) null else mapOf(CalendarContract.Events.EXDATE to dates.with(column, exdates))"))
         assertTrue(back, back.contains("val written = EventExpansion.update(provider, account, parentId) { row ->"))
     }
 

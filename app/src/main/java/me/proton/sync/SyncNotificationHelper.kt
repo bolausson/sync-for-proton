@@ -173,9 +173,10 @@ object SyncNotificationHelper {
      * sync-failure preference as [notifyFailure].
      *
      * @param events (title, reason) per skipped event.
+     * @return whether the user got to see it.
      */
-    fun notifyEventsRejected(context: Context, accountName: String, events: List<Pair<String, String>>) {
-        if (events.isEmpty()) return
+    fun notifyEventsRejected(context: Context, accountName: String, events: List<Pair<String, String>>): Boolean {
+        if (events.isEmpty()) return false
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         if (!prefs.getBoolean(SyncPreferences.notifySyncFailureKey("calendar", accountName), true)) {
             // Not a fault, but it is the difference between "we told them" and "they never knew".
@@ -186,7 +187,7 @@ object SyncNotificationHelper {
                 "Gave up on " + events.size + " event(s) for " + accountName + ", but failure " +
                     "notifications are switched off for this account, so nothing was shown."
             )
-            return
+            return false
         }
         ensureChannel(context)
 
@@ -242,7 +243,7 @@ object SyncNotificationHelper {
                 "Gave up on " + events.size + " event(s) for " + accountName +
                     ", but this device returned no NotificationManager, so nothing was shown."
             )
-            return
+            return false
         }
         try {
             nm.notify(nId, notification)
@@ -250,6 +251,8 @@ object SyncNotificationHelper {
                 TAG,
                 "Told " + accountName + " about " + events.size + " event(s) Proton refused."
             )
+            // Switched off in Android's settings, the app's notifications or this category alone, it goes nowhere and says nothing.
+            return showsPrompts(context)
         } catch (e: SecurityException) {
             SyncLog.w(
                 TAG,
@@ -257,6 +260,7 @@ object SyncNotificationHelper {
                     "; notification permission is not granted, so nothing was shown.",
                 e
             )
+            return false
         }
     }
 
@@ -1777,6 +1781,8 @@ object SyncNotificationHelper {
         // A sync that failed because Proton asks for a human verification (SyncUtils.savePostSyncResult): only signing
         // in again answers it, which neither the retry nor a tap on Sync does.
         if (rawError.contains(me.proton.sync.api.HumanVerification.SYNC_FAILURE_REASON)) return R.string.error_verification_required
+        // Proton refused the run's list, or its refresh, for the app's version (Code 5003, 2.3.2): only an update helps.
+        if (rawError.contains(me.proton.sync.api.ProtonRefusal.APP_VERSION_REASON)) return R.string.error_app_version
         if (rawError.contains(SyncPermissions.REASON)) return R.string.error_no_permission
         // A key only the user can put right (2.2.12): what to do about it.
         if (rawError.contains(KeyAttention.CALENDAR_KEY)) return R.string.error_calendar_key

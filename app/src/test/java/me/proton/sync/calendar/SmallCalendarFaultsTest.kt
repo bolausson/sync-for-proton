@@ -27,8 +27,7 @@ class SmallCalendarFaultsTest {
 
     @Test
     fun `an event listed without its content does not end its calendar's download`() {
-        val masters = body("private fun buildMasterIdByUid(")
-        assertTrue(masters, masters.indexOf("== null) continue") in 0 until masters.indexOf("event.sharedEvents.asSequence()"))
+        // The order of the download takes it too (SingleEditLinksTest).
         // The reclaim reads the event before the loop's own try (review of B-126).
         assertTrue(body("private fun extractEventCacheFields(").contains("(event.sharedEvents as List<EventPart>?).orEmpty()"))
         // And so does the question about one edited on the phone too, outside that try (second review).
@@ -49,7 +48,7 @@ class SmallCalendarFaultsTest {
     fun `a changed occurrence written but not recorded is found again, never as its series or as a cancelled one`() {
         val find = body("private fun findLocalEventBySyncId(")
         assertTrue(find, find.contains("if (isException && !single || single && c.getInt(3) == CalendarContract.Events.STATUS_CANCELED) continue"))
-        assertTrue(adapter.contains("single = !extractEventCacheFields(event).recurrenceId.isNullOrBlank()"))
+        assertTrue(adapter.contains("single = SingleEditLinks.isSingleEdit(event)"))
     }
 
     @Test

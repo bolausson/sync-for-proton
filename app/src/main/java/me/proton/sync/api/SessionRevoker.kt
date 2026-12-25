@@ -39,13 +39,12 @@ internal object SessionRevoker {
 
     /**
      * How an attempt to end a session went; [detail] is Proton's status and Code, or the exception, for the log.
-     * [settled]: nothing more to try (ended, no longer valid, or refused for good); a [Failed] one (no network, a rate
-     * limit, a server error) may be tried again later.
+     * [settled]: Proton ended the session, or no longer knows it. Anything else ([Failed]: no answer, or a refusal of any
+     * kind) leaves the session valid and its end to a later start (PendingSessionEnds).
      */
     sealed class Outcome(val detail: String = "", val settled: Boolean = true) {
         object Ended : Outcome()
         object AlreadyGone : Outcome()
-        class Refused(detail: String) : Outcome(detail)
         class Failed(detail: String) : Outcome(detail, settled = false)
     }
 
@@ -85,8 +84,7 @@ internal object SessionRevoker {
                     canRefresh = session.refreshToken.isNotEmpty(),
                     delete = { token ->
                         val response = api.revokeSession(session.accountName, "Bearer $token", session.uid)
-                        // Read before it is closed: Proton's Code and Error only, never the body.
-                        response.code() to response.protonErrorSuffix()
+                        response.code() to response.errorBody()?.string()
                     },
                     refresh = { refreshAccessToken(session.uid, session.refreshToken) },
                     onRotated = { tokens ->
@@ -103,10 +101,8 @@ internal object SessionRevoker {
             when (outcome) {
                 Outcome.Ended -> SyncLog.i(TAG, "Ended $why on Proton")
                 Outcome.AlreadyGone -> SyncLog.i(TAG, "Nothing to end for $why: Proton no longer accepts it")
-                is Outcome.Refused ->
-                    SyncLog.w(TAG, "Proton refused to end $why (${outcome.detail}); it stays valid until it expires")
                 is Outcome.Failed ->
-                    SyncLog.w(TAG, "Could not end $why on Proton (${outcome.detail}); it stays valid until it expires or a later try ends it")
+                    SyncLog.w(TAG, "Could not end $why on Proton (${outcome.detail}); it stays valid until it expires or a later start ends it")
             }
             try {
                 onDone(outcome)
@@ -116,26 +112,23 @@ internal object SessionRevoker {
         }
     }
 
-    /** A DELETE answered with this status may succeed later: a rate limit or a server error. */
-    private fun retryable(status: Int) = status == 429 || status >= 500
-
     /**
      * The steps, apart from the network so a JVM test runs them: DELETE with [accessToken]; on 401, one [refresh] of the
      * same session (when [canRefresh]), its new tokens handed to [onRotated] at once, and DELETE again with the new
-     * access token. [delete] answers the HTTP status and Proton's Code and Error (ProtonApiError's suffix) for the log.
+     * access token. [delete] answers the HTTP status and the error body, null for none. Only a 401 says that the session is gone (ProtonRefusal.SESSION, whatever the Code), and
+     * only once no refresh is left to try.
      */
     internal suspend fun revokeNow(
         accessToken: String,
         canRefresh: Boolean,
-        delete: suspend (String) -> Pair<Int, String>,
+        delete: suspend (String) -> Pair<Int, String?>,
         refresh: suspend () -> Refresh,
         onRotated: suspend (Tokens) -> Unit = {},
     ): Outcome {
         if (accessToken.isNotEmpty()) {
-            val (status, detail) = delete(accessToken)
+            val (status, body) = delete(accessToken)
             if (status in 200..299) return Outcome.Ended
-            if (retryable(status)) return Outcome.Failed("HTTP $status$detail")
-            if (status != 401) return Outcome.Refused("HTTP $status$detail")
+            if (status != 401) return Outcome.Failed("HTTP $status" + ProtonApiError.describe(body))
         }
         if (!canRefresh) return Outcome.AlreadyGone
         val fresh = when (val refreshed = refresh()) {
@@ -145,12 +138,11 @@ internal object SessionRevoker {
         }
         // Proton has retired the old refresh token: whoever keeps this session for a later try takes the new pair now.
         onRotated(fresh)
-        val (status, detail) = delete(fresh.accessToken)
-        return when {
-            status in 200..299 -> Outcome.Ended
-            status == 401 -> Outcome.AlreadyGone
-            retryable(status) -> Outcome.Failed("HTTP $status$detail")
-            else -> Outcome.Refused("HTTP $status$detail")
+        val (status, body) = delete(fresh.accessToken)
+        return when (status) {
+            in 200..299 -> Outcome.Ended
+            401 -> Outcome.AlreadyGone
+            else -> Outcome.Failed("HTTP $status" + ProtonApiError.describe(body))
         }
     }
 
@@ -185,9 +177,7 @@ internal object SessionRevoker {
 
     /**
      * New tokens for the session [uid], from its own [refreshToken] (POST auth/v4/refresh, as TokenRefreshAuthenticator
-     * sends it). Proton refusing the refresh token (HTTP 400, 401 or 422, or Code 10013: the session expired or was ended;
-     * SessionRefusals.isRefusal) is [Refresh.Refused]; anything else that fails ([Refresh.Failed]) leaves the session
-     * valid. The new tokens go to the DELETE that follows and to the caller's onRotated.
+     * sends it), as [refreshed] reads the answer. They go to the caller's onRotated and then to the DELETE.
      */
     private fun refreshAccessToken(uid: String, refreshToken: String): Refresh {
         val request = Request.Builder()
@@ -199,26 +189,30 @@ internal object SessionRevoker {
             .header("Accept", "application/vnd.protonmail.v1+json")
             .build()
         return try {
-            refreshClient.newCall(request).execute().use { response ->
-                val body = response.body?.string()
-                // Code and Error only, never the body: a refresh reply carries tokens.
-                val detail = "HTTP ${response.code}" + ProtonApiError.describe(body)
-                // The one rule for what a refused refresh is (SessionRefusals.isRefusal, 2.2.10): 400, 401, 422, or Code 10013.
-                val code = ProtonApiError.parse(body)?.first
-                if (!response.isSuccessful) {
-                    return if (SessionRefusals.isRefusal(response.code, code)) Refresh.Refused(detail) else Refresh.Failed(detail)
-                }
-                val tokens = runCatching { gson.fromJson(body, RefreshTokenResponse::class.java) }.getOrNull()?.takeIf { it.code == 1000 }
-                val access = tokens?.accessToken
-                val refresh = tokens?.refreshToken
-                if (access.isNullOrEmpty() || refresh.isNullOrEmpty()) {
-                    if (code == ProtonApiError.CODE_REFRESH_TOKEN_INVALID) Refresh.Refused(detail) else Refresh.Failed(detail)
-                } else {
-                    Refresh.Token(Tokens(access, refresh))
-                }
-            }
+            refreshClient.newCall(request).execute().use { refreshed(it.code, it.body?.string()) }
         } catch (e: Exception) {
             Refresh.Failed(e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * What Proton's answer to that refresh means for the session. The refresh token itself refused (SessionRefusals.isRefusal:
+     * HTTP 400, 401 or 422, or Code 10013) is [Refresh.Refused], the session is gone; not a human verification
+     * (ProtonRefusal), which a sync's own refresh takes as its call to sign in again, but which says nothing of this session.
+     * Anything else without new tokens is [Refresh.Failed].
+     */
+    internal fun refreshed(status: Int, body: String?): Refresh {
+        // Code and Error only, never the body: a refresh reply carries tokens.
+        val detail = "HTTP $status" + ProtonApiError.describe(body)
+        val code = ProtonApiError.parse(body)?.first
+        val tokens = if (status !in 200..299) null
+            else runCatching { gson.fromJson(body, RefreshTokenResponse::class.java) }.getOrNull()?.takeIf { it.code == 1000 }
+        val access: String? = tokens?.accessToken
+        val refresh: String? = tokens?.refreshToken
+        return when {
+            !access.isNullOrEmpty() && !refresh.isNullOrEmpty() -> Refresh.Token(Tokens(access, refresh))
+            SessionRefusals.isRefusal(status, code) && ProtonRefusal.of(status, code) != ProtonRefusal.HUMAN_VERIFICATION -> Refresh.Refused(detail)
+            else -> Refresh.Failed(detail)
         }
     }
 }

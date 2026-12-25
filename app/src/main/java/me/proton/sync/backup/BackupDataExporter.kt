@@ -36,6 +36,7 @@ import me.proton.sync.crypto.SecureStorage
  * Every run is its own timestamped unit, so a new (even partial) run never overwrites
  * a previous good one; retention pruning keeps the most recent N. Reads from Proton —
  * never the phone's providers — so a glitched local copy can't poison the backup.
+ * Until it is known what the run is called, its files wait in the app's cache ([BackupSpool]), not in memory.
  *
  * Runs regardless of subscription state: it's the user's data, never withheld.
  */
@@ -52,7 +53,7 @@ class BackupDataExporter(
             val accounts: Int, val calendars: Int, val events: Int, val contacts: Int,
             val encrypted: Boolean, val incomplete: Boolean, val missing: BackupMissing? = null
         ) : Result()
-        /** Not whole for a reason that passes ([BackupPatience.leftSomething]) while another try follows ([runBackup]): nothing was written. */
+        /** Not whole for a reason that passes ([BackupPatience.leftSomething], or a full phone: [BackupSpool.Failed]) while another try follows ([runBackup]): nothing was written. */
         object TryAgain : Result()
         /** Source came back empty while a prior run had data — kept the good backup, wrote nothing. */
         object SkippedEmptyGuard : Result()
@@ -99,9 +100,18 @@ class BackupDataExporter(
         // Serialize the whole run so a manual "Back up now" and a scheduled run can't race on
         // the same folder / prefs. The Mutex is a companion-object singleton, shared across the
         // per-call instances that BackupDataExporter.from() creates.
-        runMutex.withLock { runBackupLocked(runTimestampLabel, attempt, BackupPatience(endsAfterMs = patientForMs, stopped = stopped, lastTry = attempt >= QUIET_TRIES)) }
+        runMutex.withLock {
+            val patience = BackupPatience(endsAfterMs = patientForMs, stopped = stopped, lastTry = attempt >= QUIET_TRIES)
+            try {
+                BackupSpool(context).use { spool -> runBackupLocked(runTimestampLabel, attempt, patience, spool) }
+            } catch (e: BackupSpool.Failed) {
+                SyncLog.e(TAG, "The backup could not be put together in the app's own storage; no backup written", e)
+                // Space comes and goes, so the schedule tries again by itself, as after a failure of the network.
+                if (attempt >= QUIET_TRIES) Result.Failure(BackupFailure.PHONE_FULL) else Result.TryAgain
+            }
+        }
 
-    private suspend fun runBackupLocked(runTimestampLabel: String, attempt: Int, patience: BackupPatience): Result {
+    private suspend fun runBackupLocked(runTimestampLabel: String, attempt: Int, patience: BackupPatience, spool: BackupSpool): Result {
         patience.goOn() // stopped while it waited for another run
         if (!SafBackupStorage.hasValidPermission(context)) return Result.NoFolder
 
@@ -125,8 +135,8 @@ class BackupDataExporter(
         val calBuilder = CalendarBackupBuilder(apiClient, calendarDecryptor, keyManager::hasAddressKeys, keyManager::getAddressEmails, keyManager::calendarKeyRefused, SyncUtils::keysIncomplete, patience)
         val conBuilder = ContactsBackupBuilder(apiClient, contactDecryptor, patience)
 
-        // Relative path within the run ("<account>/<file>") → bytes.
-        val files = LinkedHashMap<String, ByteArray>()
+        // Relative path within the run ("<account>/<file>") → content, in the app's cache until the run is known to be written.
+        val files = LinkedHashMap<String, BackupPart>()
         var totalEvents = 0
         var totalContacts = 0
         var totalCalendars = 0
@@ -166,8 +176,10 @@ class BackupDataExporter(
             // run is flagged incomplete so nobody mistakes a partial for a whole one.
             if (includeCalendars) {
                 val calResult = try {
-                    calBuilder.buildAll(account.name)
+                    calBuilder.buildAll(account.name, spool)
                 } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: BackupSpool.Failed) {
                     throw e
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Backup INCOMPLETE: calendars failed for ${account.name}", e)
@@ -187,16 +199,19 @@ class BackupDataExporter(
                         var fn = c.fileBaseName
                         var i = 2
                         while (!usedNames.add(fn)) { fn = "${c.fileBaseName}-$i"; i++ }
-                        files["$acctDir/$fn.ics"] = c.ics.toByteArray(Charsets.UTF_8)
+                        files["$acctDir/$fn.ics"] = c.ics
                         totalEvents += c.eventCount
                         totalCalendars++
                     }
                 }
             }
             if (includeContacts) {
+                val part = spool.part()
                 val vcf = try {
-                    conBuilder.buildVcf(account.name)
+                    conBuilder.buildVcf(account.name, part)
                 } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: BackupSpool.Failed) {
                     throw e
                 } catch (e: Exception) {
                     SyncLog.e(TAG, "Backup INCOMPLETE: contacts failed for ${account.name}", e)
@@ -209,7 +224,7 @@ class BackupDataExporter(
                     if (vcf.fetchFailed) unknownMissing = true
                     missingContacts += (vcf.attempted - vcf.count).coerceAtLeast(0)
                     if (vcf.count > 0) {
-                        files["$acctDir/contacts.vcf"] = vcf.vcf.toByteArray(Charsets.UTF_8)
+                        files["$acctDir/contacts.vcf"] = part
                         totalContacts += vcf.count
                     }
                 }
@@ -250,18 +265,25 @@ class BackupDataExporter(
                 // it again because this device can no longer decrypt the one it stored.
                 if (hasStoredPassphrase) BackupFailure.PASSPHRASE_UNREADABLE else BackupFailure.NO_PASSPHRASE
             )
-            val archive = try {
-                BackupArchiveCrypto.encrypt(files, passphrase)
+            // Whole before the folder gets any of it, so a failed encryption leaves nothing there.
+            val archive = spool.part()
+            try {
+                BackupArchiveCrypto.encrypt(files, passphrase, archive)
             } finally {
                 passphrase.fill('\u0000')
             }
             prefs.edit().putString(SyncPreferences.KEY_BACKUP_WRITING, runName).commit()
             SafBackupStorage.writeRootFile(
-                context, "$runName.${BackupArchiveCrypto.EXTENSION}", SafBackupStorage.GPG_MIME, archive
+                context, "$runName.${BackupArchiveCrypto.EXTENSION}", SafBackupStorage.GPG_MIME, archive::copyTo
             )
         } else {
             prefs.edit().putString(SyncPreferences.KEY_BACKUP_WRITING, runName).commit()
-            SafBackupStorage.writeRun(context, runName, files)
+            SafBackupStorage.writeRun(context, runName) { put ->
+                for ((path, part) in files) {
+                    put(path, part::copyTo)
+                    part.delete() // the folder may be on this phone, which then holds each file once
+                }
+            }
         }
         prefs.edit().remove(SyncPreferences.KEY_BACKUP_WRITING).commit()
         if (!written) return Result.Failure(BackupFailure.WRITE_FAILED)
@@ -418,9 +440,8 @@ class BackupDataExporter(
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (e: Throwable) {
-                    // Throwable, not Exception: the encrypted path holds several full copies of the
-                    // archive at once, so a large account on a small phone can OutOfMemoryError, and
-                    // an Error caught nowhere leaves the screen showing a stale result forever.
+                    // Throwable, not Exception: an Error (a single item too large for the memory, a library
+                    // that does not load) caught nowhere leaves the screen showing a stale result forever.
                     SyncLog.e(TAG, "Backup failed", e)
                     Outcome.Threw(e)
                 }

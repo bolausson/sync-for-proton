@@ -51,6 +51,7 @@ class AccountKeyPrefixesTest {
         "lastSweepDayKey" to "built on lastSyncRangeKey",
         "replacementTrustedKey" to "built on lastSyncRangeKey",
         "serverTotalKey" to "built on lastSyncRangeKey",
+        "shortListKey" to "built on lastSyncRangeKey",
         "fetchedWholeKey" to "built on lastSyncRangeKey",
         "calendarExternalKey" to "built on lastSyncRangeKey",
     )
@@ -146,10 +147,10 @@ class AccountKeyPrefixesTest {
             SyncPreferences.lastSweepDayKey(account, "cal_1"),
             SyncPreferences.replacementTrustedKey(account, "cal_1"),
             SyncPreferences.serverTotalKey(account, "cal_1"),
+            SyncPreferences.shortListKey(account, "cal_1"),
             SyncPreferences.fetchedWholeKey(account, "cal_1"),
             SyncPreferences.calendarExternalKey(account, "cal_1"),
             "conflict_${account}_contact_1",
-            "modelevent_recheck_chain_${account}_cal_1",
         )
         assertEquals(keys.toSet(), SyncPreferences.idKeysOfRemovedAccounts(keys, setOf(other)))
         assertEquals(keys.toSet(), SyncPreferences.idKeysOfRemovedAccounts(keys, emptySet()))
@@ -225,7 +226,6 @@ class AccountKeyPrefixesTest {
     @Test
     fun `the calendar and contact keys are written in the shape the rule reads, and the removal drops them`() {
         fun source(path: String) = File("src/main/java/me/proton/sync/$path").readText()
-        assertTrue(source("calendar/CalendarSyncAdapter.kt").contains("\"modelevent_recheck_chain_\${account.name}_\${calInfo.id}\""))
         val receiver = source("contacts/ConflictResolutionReceiver.kt")
         // One builder since 2.2.10 (the answer's read, write and clears all go through it), in the shape the rule reads.
         assertEquals(1, Regex(Regex.escape("\"conflict_\${accountName}_\${protonContactId}\"")).findAll(receiver).count())
@@ -264,9 +264,9 @@ class AccountKeyPrefixesTest {
             put("lastSweepDayKey($cal)") { a: String -> SyncPreferences.lastSweepDayKey(a, cal) }
             put("replacementTrustedKey($cal)") { a: String -> SyncPreferences.replacementTrustedKey(a, cal) }
             put("serverTotalKey($cal)") { a: String -> SyncPreferences.serverTotalKey(a, cal) }
+            put("shortListKey($cal)") { a: String -> SyncPreferences.shortListKey(a, cal) }
             put("fetchedWholeKey($cal)") { a: String -> SyncPreferences.fetchedWholeKey(a, cal) }
             put("calendarExternalKey($cal)") { a: String -> SyncPreferences.calendarExternalKey(a, cal) }
-            put("modelevent_recheck_chain_($cal)") { a: String -> "modelevent_recheck_chain_${a}_$cal" }
         }
         put("conflict_(contact)") { a: String -> "conflict_${a}_madeUpContact_1" }
         put("ContactNameMode.key") { a: String -> ContactNameMode.key(a) }

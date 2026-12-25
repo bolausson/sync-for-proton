@@ -219,7 +219,7 @@ class AddressKeysMissingTest {
         assertTrue(builder, skip >= 0)
         assertTrue(builder, builder.substring(skip).contains("cannot be unlocked; skipping\") skipped++ continue }"))
         // Before the calendar's events are fetched and decrypted.
-        assertTrue(builder, skip < builder.indexOf("fetchAllEvents(accountName, cal.id)"))
+        assertTrue(builder, skip < builder.indexOf("forEachEvent(accountName, cal.id)"))
         assertTrue(builder, skip < builder.indexOf("calendarDecryptor.decryptEvent("))
         assertEquals(builder, 1, count(builder, "calendarDecryptor.decryptEvent("))
         // The exporter hands it KeyManager's answer, and a skipped calendar makes the run incomplete.

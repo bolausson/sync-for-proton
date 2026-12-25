@@ -21,7 +21,7 @@ import me.proton.sync.SyncUtils
  *    (HandleDeleteUseCase.handleDeleteAsAttendee: a recurring event goes as ALL_EVENTS). There is no request that excludes
  *    one occurrence from a guest's copy, so nothing goes up for it: the phone keeps the deletion itself. The cancelled row
  *    is marked as the guest's own ([MARK_COLUMN], a sync-adapter column calendar apps cannot write), the download keeps
- *    the marked rows and their dates in the series' EXDATE column ([merged]) while it still drops what the organiser's
+ *    the marked rows and their dates in the series' EXDATE column (SeriesExdates.with) while it still drops what the organiser's
  *    copy no longer excludes (the unmarked placeholders), and the series' answer is not sent again: a deletion is no answer.
  *  - A single edit (an occurrence the organiser changed, an event of its own) of a Proton-to-Proton invitation: Proton web
  *    deletes it with PUT calendar/v1/{calendarId}/events/{singleEditId}/attendee_delete_single_edit, whose body is the
@@ -105,10 +105,13 @@ internal object GuestExclusions {
 
     /**
      * One cancelled occurrence row of a series that waits for the upload (DIRTY): its row, the occurrence's start
-     * (ORIGINAL_INSTANCE_TIME), ORIGINAL_ALL_DAY, its _SYNC_ID (a single edit's Proton id, null for a plain occurrence) and
-     * whether it is marked already.
+     * (ORIGINAL_INSTANCE_TIME), ORIGINAL_ALL_DAY, its _SYNC_ID (a single edit's Proton id, null for a plain occurrence),
+     * and whether it is marked already.
      */
     data class Pending(val id: Long, val instance: Long, val allDay: Boolean, val syncId: String?, val marked: Boolean) {
+        /** Whether it excludes a date of its series as that is now ([seriesAllDay]; SeriesExdates.counts): not one from before the organiser changed its form. */
+        fun counts(seriesAllDay: Boolean): Boolean = SeriesExdates.counts(instance, allDay, seriesAllDay, switched = false)
+
         val onProton: Boolean get() = !syncId.isNullOrBlank()
     }
 
@@ -158,47 +161,6 @@ internal object GuestExclusions {
 
     private val LOCAL: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
 
-    /** [column] with each of [added] it lacks appended, in order, or null when it lacks none: nothing to write. */
-    fun columnWith(column: String?, added: Collection<String>): String? {
-        val out = LinkedHashSet(values(column))
-        val before = out.size
-        for (value in added) value.trim().takeIf { it.isNotEmpty() }?.let { out.add(it) }
-        return if (out.size > before) out.joinToString(",") else null
-    }
-
-    /**
-     * The EXDATE column a download writes over a guest's series that has exclusions of its own ([kept]): [written], what
-     * Proton's copy gives (null when it holds none, or proves none: ClearedFields emptied it), with the kept ones added.
-     * Null for no value at all.
-     */
-    fun merged(written: String?, kept: Collection<String>): String? =
-        LinkedHashSet(values(written) + kept.map { it.trim() }.filter { it.isNotEmpty() }).takeIf { it.isNotEmpty() }?.joinToString(",")
-
-    /**
-     * [column] (a series' EXDATE column as read) without its values that name one of [stale], marked rows that name no
-     * occurrence of the series as the download writes it any more (CalendarSyncAdapter.staleGuestExclusions; review finding
-     * CAL-DL-3): each value that reads as one of their starts in [zone] and [allDay] (the row's zone and flag as read, which
-     * an earlier download wrote them in; [instantsOf]), or that is the text the download writes for one in that zone
-     * (exdateValueFor, the UTC form for a zone java.time does not know), so the later wall time of a fall-back overlap goes
-     * too. Such a value names no occurrence of the series as written, whoever wrote it. [column] itself when none goes, null
-     * when none is left. Pure.
-     */
-    fun columnWithout(column: String?, stale: Collection<Kept>, zone: String, allDay: Boolean): String? {
-        if (column == null || stale.isEmpty()) return column
-        val instants = stale.mapTo(HashSet()) { it.instance }
-        val texts = stale.mapTo(HashSet()) { k ->
-            try {
-                exdateValueFor(k.instance, k.allDay, zone)
-            } catch (_: Exception) {
-                exdateValueFor(k.instance, k.allDay, "UTC")
-            }
-        }
-        val all = values(column)
-        val left = all.filter { v -> v !in texts && instantsOf(v, zone, allDay).none { it in instants } }
-        if (left.size == all.size) return column
-        return left.takeIf { it.isNotEmpty() }?.joinToString(",")
-    }
-
     // ---- The deletion of a single edit, as Proton web sends it ----
 
     /**
@@ -217,8 +179,7 @@ internal object GuestExclusions {
         fun pick(name: String): List<String> = calendar.filter { nameOf(it) == name }.ifEmpty { shared.filter { nameOf(it) == name } }
         val exdates = pick("EXDATE")
         val excluded = exdateLineFor(dtStart, instance)
-        val value = excluded.substringAfter(':')
-        val held = exdates.any { line -> line.substringAfter(':').split(',').any { it.trim() == value } }
+        val held = SeriesExdates.occurrencesOf(exdates).containsAll(SeriesExdates.occurrencesOf(listOf(excluded)))
         val cr = "\r\n"
         return buildString {
             append("BEGIN:VCALENDAR").append(cr).append(prodIdLine).append(cr).append("VERSION:2.0").append(cr)

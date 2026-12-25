@@ -161,10 +161,6 @@ object HumanVerification {
         pendings.clear()
     }
 
-    /** True for Proton's "human verification required" answer: HTTP 422 with Code 9001. */
-    fun isVerificationRequired(httpStatus: Int, errorBody: String?): Boolean =
-        httpStatus == 422 && ProtonApiError.parse(errorBody)?.first == ProtonApiError.CODE_HUMAN_VERIFICATION
-
     /**
      * True when a 9001 on a request of this path marks its account. Not an invite email (mail/v4: the message and its
      * attachment): a refused invite is that invite's failure, reported as one, and must not pause every sync of the

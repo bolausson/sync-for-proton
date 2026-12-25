@@ -71,7 +71,7 @@ class HumanVerificationTest {
 
     private fun request(path: String, account: String?, method: String = "GET"): Request =
         Request.Builder().url(BASE + path)
-            .apply { if (account != null) protonAccountName(account) }
+            .apply { if (account != null) tag(String::class.java, account) }
             .apply {
                 when (method) {
                     "GET" -> get()
@@ -287,15 +287,6 @@ class HumanVerificationTest {
         verifyPaths = setOf("contacts/v4/contacts")
         call(request("contacts/v4/contacts", A))
         assertTrue(HumanVerification.isRequired(A))
-    }
-
-    @Test
-    fun onlyA422WithCode9001IsAVerificationRequest() {
-        assertTrue(HumanVerification.isVerificationRequired(422, VERIFY))
-        assertFalse("a wrong password", HumanVerification.isVerificationRequired(422, """{"Code":8002,"Error":"x"}"""))
-        assertFalse("another status", HumanVerification.isVerificationRequired(400, VERIFY))
-        assertFalse(HumanVerification.isVerificationRequired(422, null))
-        assertFalse(HumanVerification.isVerificationRequired(422, "not json"))
     }
 
     @Test

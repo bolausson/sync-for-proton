@@ -83,6 +83,19 @@ object BulkDeletionGuard {
         mappedAndroidIds.toHashSet().count { it in existingAndroidIds }
 
     /**
+     * The mapped events of a calendar still on the phone and all of them, for [planCalendar]: only those mapped [before] this
+     * run's download (null: not known) and the [missing] ones. The pass comes after it, and through 2.3.1 one new event made a
+     * calendar whose nine others had vanished look like nine small deletions (2.3.2). Where all that is missing came down in this
+     * very run, every one counts, as before. [rows]: the calendar's mappings, event id to row id; [existing]: the rows there are. A
+     * row a new event has was handed out again, and is no longer the older one's.
+     */
+    fun shareOf(rows: Map<String, Long?>, missing: Set<String>, before: Set<String>?, existing: Set<Long>): Pair<Int, Int> {
+        val all = before == null || missing.none { it in before }
+        val (judged, new) = rows.entries.partition { all || it.key in before.orEmpty() || it.key in missing }
+        return mappedRowsPresent(judged.mapNotNull { it.value } - new.mapNotNullTo(HashSet()) { it.value }, existing) to judged.size
+    }
+
+    /**
      * What the deletion pass does with one calendar's mapped events whose rows are gone: [send] goes to Proton,
      * [hold] waits for the question, both in the order the pass found them; [confirmed] of [send] go under the user's
      * "Delete on Proton".
@@ -99,8 +112,15 @@ object BulkDeletionGuard {
      * look like a bulk deletion, the confirmed ones counted as gone already (the calendar the user kept has [total] less
      * those), else sent with them. Until 2.2.9 a confirmation reached every deletion of the next pass, also one that
      * vanished after the question, and none of the pass after it.
+     *
+     * [held]: what the question waiting names. It stays held until it is answered or its rows are back, whatever share of the
+     * calendar it is by now (2.3.2), as RemoteDeletionGuard.planRemovals keeps it in the other direction. Through 2.3.1 a calendar
+     * that grew before the answer (12 of 20 vanished, then five new events) no longer looked like a bulk deletion, and all of
+     * it was deleted on Proton unasked. What vanished since joins the question when all of it together looks like one.
      */
-    fun planCalendar(missing: List<String>, confirmed: Set<String>, approveAll: Boolean, present: Int, total: Int): CalendarPlan {
+    fun planCalendar(
+        missing: List<String>, confirmed: Set<String>, approveAll: Boolean, present: Int, total: Int, held: Set<String> = emptySet()
+    ): CalendarPlan {
         if (approveAll) return LinkedHashSet(missing).let { CalendarPlan(it, emptySet(), it.size) }
         val sure = missing.filterTo(LinkedHashSet()) { it in confirmed }
         val others = missing.filterTo(LinkedHashSet()) { it !in sure }
@@ -108,7 +128,8 @@ object BulkDeletionGuard {
         return if (isSuspicious(others.size, present, total - sure.size)) {
             CalendarPlan(sure, others, sure.size)
         } else {
-            CalendarPlan(LinkedHashSet(missing), emptySet(), sure.size)
+            val stillAsked = others.filterTo(LinkedHashSet()) { it in held }
+            CalendarPlan(missing.filterTo(LinkedHashSet()) { it !in stillAsked }, stillAsked, sure.size)
         }
     }
 
@@ -145,7 +166,7 @@ object BulkDeletionGuard {
         if (p.getBoolean(approvedKey(account), false)) stringSet(p, calsKey(account)).takeIf { it.isNotEmpty() } else null
 
     /** Whether "Keep on Proton" was answered and the next sync has not downloaded the calendars again yet. */
-    fun restoreRequested(context: Context, account: String): Boolean = prefs(context).getBoolean(restoreKey(account), false)
+    fun restoreRequested(context: Context, account: String): Boolean = restoreCalendars(prefs(context), account) != null
 
     /**
      * The user tapped "Delete on Proton" (BulkDeletionReceiver): the deletions the question showed ([heldIds]) are
@@ -184,23 +205,40 @@ object BulkDeletionGuard {
         p.edit().putBoolean(restoreKey(account), true).apply()
 
     /**
-     * One-shot: if a restore is pending, return the affected Proton calendar ids to re-download
-     * and clear the held state. Returns null when no restore is pending. The confirmed deletions stay: the restore
-     * keeps those of its calendars ([keptByRestore]).
+     * The Proton calendar ids a pending restore downloads again, null when none is pending. The request and its question stay until
+     * [restoreDone], so a sync cut short in the middle repeats the restore before its deletion pass (2.3.2): until then both
+     * were cleared first, and events whose rows had gone while their mappings had not were deleted on Proton, or a
+     * calendar the restore had not come to yet. The confirmed deletions stay: the restore keeps those of its calendars
+     * ([keptByRestore]).
      */
-    fun consumeRestore(context: Context, account: String): Set<String>? = consumeRestore(prefs(context), account)
+    fun restoreCalendars(context: Context, account: String): Set<String>? = restoreCalendars(prefs(context), account)
 
-    /** [consumeRestore] on [p] itself; since 2.2.10 the question's ids go with the rest of it. */
-    internal fun consumeRestore(p: SharedPreferences, account: String): Set<String>? = synchronized(lock) {
-        if (!p.getBoolean(restoreKey(account), false)) return null
-        val cals = stringSet(p, calsKey(account))
+    internal fun restoreCalendars(p: SharedPreferences, account: String): Set<String>? =
+        if (p.getBoolean(restoreKey(account), false)) stringSet(p, calsKey(account)) else null
+
+    /** Every calendar of the pending restore is ready to be downloaded again: the request goes, with its question. */
+    fun restoreDone(context: Context, account: String) = restoreDone(prefs(context), account)
+
+    internal fun restoreDone(p: SharedPreferences, account: String) = synchronized(lock) {
         p.edit()
             .remove(restoreKey(account))
             .remove(calsKey(account))
             .remove(countKey(account))
             .remove(heldKey(account))
             .apply()
-        return cals
+    }
+
+    /**
+     * The confirmations of [ids] end, on disk: their rows are back on the phone, and the restore is about to delete those and
+     * download them again. Repeated after a cut, it would take the missing rows for the confirmed deletions.
+     */
+    fun endConfirmations(context: Context, account: String, ids: Set<String>) = endConfirmations(prefs(context), account, ids)
+
+    internal fun endConfirmations(p: SharedPreferences, account: String, ids: Set<String>) {
+        synchronized(lock) {
+            val confirmed = confirmedIds(p, account)
+            if (confirmed.any { it in ids }) p.edit().putStringSet(confirmedKey(account), confirmed - ids).commit()
+        }
     }
 
     /**
@@ -236,7 +274,11 @@ object BulkDeletionGuard {
     fun startPass(context: Context, account: String): BulkDeletionPass = startPass(prefs(context), account)
 
     internal fun startPass(p: SharedPreferences, account: String): BulkDeletionPass = synchronized(lock) {
-        BulkDeletionPass(confirmedIds(p, account), legacyApproval(p, account), heldIds(p, account), stringSet(p, calsKey(account)))
+        val held = heldIds(p, account)
+        BulkDeletionPass(
+            confirmedIds(p, account), legacyApproval(p, account), held, stringSet(p, calsKey(account)),
+            askedWithoutIds = held.isEmpty() && p.getInt(countKey(account), 0) > 0
+        )
     }
 
     /**
@@ -294,13 +336,15 @@ object BulkDeletionGuard {
  * and Room, this decides.
  *
  * [confirmed]: the confirmed deletions not settled yet; [legacy]: an answer to a question asked without ids
- * ([BulkDeletionGuard.legacyApproval]); [heldBefore] and [calendarsBefore]: the question as the previous pass left it.
+ * ([BulkDeletionGuard.legacyApproval]); [heldBefore] and [calendarsBefore]: the question as the previous pass left it;
+ * [askedWithoutIds]: it is one 2.2.9 or older asked, about whatever is missing in its calendars.
  */
 class BulkDeletionPass internal constructor(
     private val confirmed: Set<String>,
     internal val legacy: Set<String>?,
     private val heldBefore: Set<String>,
     private val calendarsBefore: Set<String>,
+    private val askedWithoutIds: Boolean = false,
 ) {
     /** Held by this pass, for the question. */
     val held = LinkedHashSet<String>()
@@ -320,7 +364,8 @@ class BulkDeletionPass internal constructor(
      */
     fun plan(calendarId: String, missing: List<String>, present: Int, total: Int): BulkDeletionGuard.CalendarPlan {
         val approveAll = legacy != null && calendarId in legacy
-        val plan = BulkDeletionGuard.planCalendar(missing, confirmed, approveAll, present, total)
+        val asked = if (askedWithoutIds && calendarId in calendarsBefore) missing.toSet() else heldBefore
+        val plan = BulkDeletionGuard.planCalendar(missing, confirmed, approveAll, present, total, asked)
         if (plan.hold.isNotEmpty()) {
             held.addAll(plan.hold)
             heldCalendars.add(calendarId)

@@ -35,18 +35,13 @@ class AuthInterceptor internal constructor(
         // The account comes from the request's tag (Retrofit's @Tag, see AccountTag.kt), never from a
         // header: nothing that identifies the account by its local name is sent to Proton.
         val accountName = originalRequest.protonAccountName()
-            ?: currentAccount.get()
 
         val requestBuilder = originalRequest.newBuilder()
             .header("x-pm-appversion", ProtonSyncApp.APP_VERSION)
             .header("x-pm-apiversion", "3")
             .header("Accept", "application/vnd.protonmail.v1+json")
 
-        // Tag the request so TokenRefreshAuthenticator finds the account on a 401. newBuilder() already
-        // copied Retrofit's tag; this covers a name that came from the ThreadLocal. A tag, never sent.
-        if (accountName != null) {
-            requestBuilder.protonAccountName(accountName)
-        }
+        // newBuilder() copied Retrofit's tag, by which TokenRefreshAuthenticator finds the account on a 401.
         // And with the mark that tells an attempt without an answer, should OkHttp repeat this call by itself. A tag too.
         UnansweredAttempt.watch(requestBuilder, originalRequest)
 
@@ -126,10 +121,10 @@ class AuthInterceptor internal constructor(
      * the path is logged (no ids), and never the body: it carries a verification token.
      */
     private fun noteVerificationRequired(response: Response, exempt: Boolean, accountName: String?, method: String, path: String) {
-        if (response.code != 422 || exempt || accountName == null) return
+        if (response.isSuccessful || exempt || accountName == null) return
         if (!HumanVerification.marksAccount(path)) return
-        val body = try { response.peekBody(VERIFICATION_PEEK_BYTES).string() } catch (_: Exception) { return }
-        if (!HumanVerification.isVerificationRequired(response.code, body)) return
+        val body = try { response.peekBody(REFUSAL_PEEK_BYTES).string() } catch (_: Exception) { return }
+        if (ProtonRefusal.of(response.code, ProtonApiError.parse(body)?.first) != ProtonRefusal.HUMAN_VERIFICATION) return
         if (HumanVerification.markRequired(accountName)) {
             val area = path.split('/').filter { it.isNotEmpty() }.take(2).joinToString("/")
             warn("Proton asks for human verification (Code 9001) for $accountName ($method $area); the account has to sign in again")
@@ -152,12 +147,13 @@ class AuthInterceptor internal constructor(
         val fake = debugAnswerVerificationRequiredFor ?: return null
         if (isAuthEndpoint || accountName == null || accountName != fake) return null
         if (signInOwner != null) return null
+        val version = debugAnswerAppVersionRefused
         return Response.Builder()
             .request(request)
             .protocol(Protocol.HTTP_1_1)
-            .code(422)
-            .message("Unprocessable Entity")
-            .body(DEBUG_VERIFICATION_BODY.toResponseBody("application/json".toMediaType()))
+            .code(if (version) 400 else 422)
+            .message(if (version) "Bad Request" else "Unprocessable Entity")
+            .body((if (version) DEBUG_APP_VERSION_BODY else DEBUG_VERIFICATION_BODY).toResponseBody("application/json".toMediaType()))
             .build()
     }
 
@@ -270,20 +266,21 @@ class AuthInterceptor internal constructor(
             "signin-fixture answered ${request.method} ${request.url.encodedPath}: call $call, " +
                 "verification answer ${if (answered) "present" else "absent"}, type=$type"
         )
+        val plays = call == 1 || (script.twice && call == 2)
         return Response.Builder()
             .request(built)
             .protocol(Protocol.HTTP_1_1)
-            .code(422)
-            .message("Unprocessable Entity")
-            .body((if (call == 1 || (script.twice && call == 2)) script.first else DEBUG_REFUSED_VERIFICATION_BODY).toResponseBody("application/json".toMediaType()))
+            .code(if (plays) script.status else 422)
+            .message(if (plays && script.status == 200) "OK" else "Unprocessable Entity")
+            .body((if (plays) script.first else DEBUG_REFUSED_VERIFICATION_BODY).toResponseBody("application/json".toMediaType()))
             .build()
     }
 
     /**
-     * The signin-fixture's canned sign-in: [first] answers the first call (and the second too when [twice]: Proton asking
+     * The signin-fixture's canned sign-in: [first] answers the first call, with the HTTP status [status] (and the second too when [twice]: Proton asking
      * again on the retry); ends at [expiresAtMs] at the latest.
      */
-    class DebugSignInScript(val first: String, val expiresAtMs: Long, val twice: Boolean = false) {
+    class DebugSignInScript(val first: String, val expiresAtMs: Long, val twice: Boolean = false, val status: Int = 422) {
         internal val calls = java.util.concurrent.atomic.AtomicInteger()
     }
 
@@ -314,7 +311,7 @@ class AuthInterceptor internal constructor(
         private const val TAG = "AuthInterceptor"
 
         /** Enough for a Proton error body; a 9001 body is a few hundred bytes. */
-        private const val VERIFICATION_PEEK_BYTES = 16_384L
+        private const val REFUSAL_PEEK_BYTES = 16_384L
 
         /** What the verification-probe fixture answers: Proton's shape, with no token. */
         private const val DEBUG_VERIFICATION_BODY =
@@ -324,20 +321,21 @@ class AuthInterceptor internal constructor(
         /** Set only by the debug build's verification-probe fixture (an account name); see [debugVerificationRequired]. */
         @Volatile var debugAnswerVerificationRequiredFor: String? = null
 
+        /**
+         * With [debugAnswerVerificationRequiredFor], and set only by the same fixture: its account gets Proton's refusal of the
+         * app's version (HTTP 400, Code 5003, as go-proton-api's test server answers) instead of the 9001.
+         */
+        @Volatile var debugAnswerAppVersionRefused: Boolean = false
+
+        /** What the verification-probe fixture answers in its app-version mode. */
+        private const val DEBUG_APP_VERSION_BODY = "{\"Code\":5003,\"Error\":\"This version of the app is no longer supported (debug fixture)\"}"
+
         /** What the signin-fixture answers a sign-in call after its first: a refused verification. */
         private const val DEBUG_REFUSED_VERIFICATION_BODY =
             "{\"Code\":12087,\"Error\":\"Invalid verification token (debug fixture)\"}"
 
         /** Set only by the debug build's signin-fixture (SignInFixtureDebug); see [debugSignIn]. */
         @Volatile var debugSignInScript: DebugSignInScript? = null
-
-        /**
-         * Fallback account for a request without a tag. It is only seen by a call executed synchronously
-         * on the thread that set it. Retrofit's suspend calls run through Call.enqueue on OkHttp's
-         * dispatcher threads, where this is never set, so every [ProtonApiClient] call is routed by its
-         * own `@Tag accountName` alone, and a call without one goes out with no token.
-         */
-        val currentAccount = ThreadLocal<String?>()
 
         /**
          * Shared rate-limit deadline (epoch ms). When one request sees 429 it
@@ -348,15 +346,5 @@ class AuthInterceptor internal constructor(
         private val throttleUntilMs = AtomicLong(0)
 
         private const val MAX_429_RETRIES = 5
-
-        inline fun <T> withAccount(accountName: String, block: () -> T): T {
-            val previous = currentAccount.get()
-            currentAccount.set(accountName)
-            try {
-                return block()
-            } finally {
-                currentAccount.set(previous)
-            }
-        }
     }
 }

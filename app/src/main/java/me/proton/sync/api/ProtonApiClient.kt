@@ -173,14 +173,6 @@ interface ProtonApiClient {
         @Body body: LabelContactEmailsRequest
     ): Response<Map<String, Any>>
 
-    @GET("contacts/v4/contacts/emails")
-    suspend fun queryContactEmails(
-        @Tag accountName: String,
-        @Query("Email") email: String? = null,
-        @Query("Page") page: Int = 0,
-        @Query("PageSize") pageSize: Int = 100
-    ): Response<Map<String, Any>>
-
     // Calendar
     @GET("calendar/v1")
     suspend fun getCalendars(

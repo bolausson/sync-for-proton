@@ -238,7 +238,7 @@ class RefusalFixtureTest {
         // Its update too, in both modes: Proton answers a single update with an HTTP status, never a 200 with a verdict.
         val updated = runBlocking { api.updateContact(A, CONTACT, UpdateContactRequest(cards = listOf(card))) }
         assertEquals(422, updated.code())
-        assertFalse(ContactUploadRefusals.isTransientHttp(updated.code()))
+        assertFalse(ContactUploadRefusals.isTransient(updated.code(), null))
         // A refusal of the edit itself, which counts a strike (ContactEditRefusals, 2.2.10).
         assertTrue(ContactEditRefusals.isRefusal(updated.code(), protonErrorCode(updated.errorBody()!!.string())))
         arm(RefusalFixture.Kind.CONTACT, CONTACT, RefusalFixture.Mode.REJECT)

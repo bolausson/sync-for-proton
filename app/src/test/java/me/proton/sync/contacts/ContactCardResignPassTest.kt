@@ -290,8 +290,7 @@ class ContactCardResignPassTest {
         val resign = sync.indexOf("resignLegacyCards(account, parentAccountName, provider, syncResult, syncSessionUid)")
         assertTrue(sync, perform >= 0 && resign > perform)
         assertTrue(sync, resign < sync.indexOf("SyncUtils.savePostSyncResult("))
-        assertTrue(sync, sync.substring(sync.indexOf("val err = SyncUtils.runUninterruptible {"), resign)
-            .contains("AuthInterceptor.withAccount(parentAccountName) {"))
+        assertTrue(sync, sync.indexOf("val err = SyncUtils.runUninterruptible {") in 0 until perform)
         assertFalse(body(adapter, "private suspend fun performContactsSync(").contains("resignLegacyCards("))
         val glue = body(adapter, "private suspend fun resignLegacyCards(")
         assertTrue(glue, glue.contains(

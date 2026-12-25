@@ -725,15 +725,22 @@ class SentCreateTest {
         assertFalse("so a create leaves a full re-sync's row as prepared", SentCreate.COLUMN in EventConflictGuard.SHARED_COLUMNS)
     }
 
-    /** A calendar app's copy that kept the original's UID, which Proton refuses (2.2.13, B-126). */
+    /**
+     * A calendar app's copy that kept the original's UID, which Proton refuses (2.2.13, B-126). Since 2.3.2 (B-052) a series too, such as the new half
+     * of "this and following" where the calendar app clones the row: that half never reached Proton, while the old one ended there.
+     */
     @Test
-    fun `a refused copy of a one-off event gets a UID of its own, one of a series does not`() {
-        val none = listOf<String?>(null, null, null, null, null)
+    fun `a refused copy of an event or a series gets a UID of its own, an occurrence or a series with changed dates does not`() {
+        val none = listOf<String?>(null, null, null)
         assertTrue(SentCreate.takesUidOfItsOwn(none, 0))
-        assertTrue(SentCreate.takesUidOfItsOwn(listOf("", null, null, "", null), 0))
-        for (at in 0..4) assertFalse("$at", SentCreate.takesUidOfItsOwn(none.toMutableList().also { it[at] = "x" }, 0))
+        assertTrue(SentCreate.takesUidOfItsOwn(listOf("", null, ""), 0))
+        for (at in 0..2) assertFalse("$at", SentCreate.takesUidOfItsOwn(none.toMutableList().also { it[at] = "x" }, 0))
         assertFalse(SentCreate.takesUidOfItsOwn(none, 1))
         assertFalse(SentCreate.takesUidOfItsOwn(none, null))
+        // The rule of a row does not ask whether it repeats, nor for its deleted dates, which go up in its own EXDATE.
+        val own = squash(code(body("private fun givesCopyItsOwnUid(")))
+        assertTrue(own, own.contains("${'$'}{CalendarContract.Events.STATUS} IS NULL OR ${'$'}{CalendarContract.Events.STATUS} != ?)"))
+        assertTrue(own, own.contains("arrayOf(CalendarContract.Events.ORIGINAL_ID, CalendarContract.Events.ORIGINAL_SYNC_ID, CalendarContract.Events._SYNC_ID)"))
         val refused = squash(code(body("private fun createNotTaken(")))
         assertTrue(refused, refused.indexOf("linkCreated(account, provider, rowId, sent, events, ownOnly = true)") in 0 until refused.indexOf("if (givesCopyItsOwnUid(account, provider, rowId, events)) {"))
     }

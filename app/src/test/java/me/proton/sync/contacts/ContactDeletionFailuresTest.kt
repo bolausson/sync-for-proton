@@ -35,7 +35,7 @@ class ContactDeletionFailuresTest {
         const val ADAPTER = "src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt"
         val NO_HOST = UnknownHostException("Unable to resolve host \"api.example.test\": No address associated with hostname")
 
-        /** Answers about the connection or the session (ContactUploadRefusals.isTransientHttp), and refusals. */
+        /** Answers about the connection or the session (ContactUploadRefusals.isTransient), and refusals. */
         val PASSING = listOf(401, 408, 429, 500, 502, 503, 504)
         val REFUSING = listOf(400, 403, 404, 409, 422)
     }

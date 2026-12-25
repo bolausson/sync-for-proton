@@ -29,9 +29,9 @@ import kotlinx.coroutines.withContext
 import me.proton.sync.ProtonSyncApp
 import me.proton.sync.SyncNotificationHelper
 import me.proton.sync.account.AccountSessionManager
-import me.proton.sync.api.AuthInterceptor
 import me.proton.sync.api.ProtonApiClient
 import me.proton.sync.api.ProtonApiError
+import me.proton.sync.api.ProtonRefusal
 import me.proton.sync.api.UnauthorizedCodes
 import me.proton.sync.api.exportContacts
 import me.proton.sync.api.protonErrorSuffix
@@ -557,12 +557,10 @@ class ContactsSyncAdapter(
 
         // Run sync uninterruptibly — framework thread interrupts must not cancel API calls
         val err = SyncUtils.runUninterruptible {
-            AuthInterceptor.withAccount(parentAccountName) {
-                performContactsSync(account, parentAccountName, provider, syncResult)
-                // Once per account, after the whole sync and its upload: the encrypted cards versions up to 2.2.7 signed over
-                // another text (B-100). Here rather than in performContactsSync, which it would grow (the ART limits).
-                resignLegacyCards(account, parentAccountName, provider, syncResult, syncSessionUid)
-            }
+            performContactsSync(account, parentAccountName, provider, syncResult)
+            // Once per account, after the whole sync and its upload: the encrypted cards versions up to 2.2.7 signed over
+            // another text (B-100). Here rather than in performContactsSync, which it would grow (the ART limits).
+            resignLegacyCards(account, parentAccountName, provider, syncResult, syncSessionUid)
         }
         // The run's notes, Proton's contact list among them, go with it: the next one has none until its own header pass.
         val notes = runNotes
@@ -3161,7 +3159,7 @@ class ContactsSyncAdapter(
     }
 
     /** The counts the header pass reports, kept in one place so the per-contact helper can raise them. */
-    private class HeaderTally {
+    internal class HeaderTally {
         var skipped = 0
         var conflicts = 0
 
@@ -3351,7 +3349,7 @@ class ContactsSyncAdapter(
      * caller's own and are added to here; passing copies would drop everything this decides, including the
      * conflict ids the later phases depend on.
      */
-    private fun routeHeader(
+    internal fun routeHeader(
         parentAccountName: String,
         provider: ContentProviderClient,
         contactMeta: ContactMeta,
@@ -3529,14 +3527,14 @@ class ContactsSyncAdapter(
         PhoneCopy.digestOf(PhoneCopyStore(provider, Account(parentAccountName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)).rows(rawContactId))
 
     /** One fetched contact's cards: merged and parsed ([vCard]), and as the decryptor read them ([read]). */
-    private class FetchedCard(val vCard: VCard, val read: ContactDecryptor.ReadCards)
+    internal class FetchedCard(val vCard: VCard, val read: ContactDecryptor.ReadCards)
 
     /**
      * Decrypt and parse the cards of one fetched contact.
      *
      * @return null where the loop used to skip the contact: nothing decrypted, or no vCard in the result.
      */
-    private fun decodeFetchedCard(
+    internal fun decodeFetchedCard(
         parentAccountName: String,
         contactDetail: me.proton.sync.api.models.ContactDetail
     ): FetchedCard? {
@@ -6357,12 +6355,15 @@ class ContactsSyncAdapter(
             val response = apiClient.getContacts(accountName, page = page, pageSize = PAGE_SIZE)
             if (!response.isSuccessful) {
                 val code = response.code()
-                SyncLog.e(TAG, "Failed to fetch contacts page $page: HTTP $code${response.protonErrorSuffix()}")
-                if (code == 401 || code == 403) {
+                val errorBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
+                val protonCode = ProtonApiError.parse(errorBody)?.first
+                SyncLog.e(TAG, "Failed to fetch contacts page $page: HTTP $code${ProtonApiError.describe(errorBody)}")
+                // A 403 with a Code of its own (ProtonRefusal: a refused app version, a human verification) is not the session's.
+                if (code == 401 || code == 403 && ProtonRefusal.of(code, protonCode) == ProtonRefusal.REQUEST) {
                     throw Exception("Auth failed fetching contacts: HTTP $code")
                 }
                 // The status as the run's reason (B-019), ahead of the caller's general one (the first recorded wins).
-                SyncUtils.recordSwallowedFailure("contacts", accountName, "Failed to fetch contacts from server: HTTP $code")
+                SyncUtils.recordSwallowedFailure("contacts", accountName, "Failed to fetch contacts from server: " + ProtonRefusal.reason(code, protonCode))
                 return null
             }
 

@@ -17,8 +17,8 @@ internal class UnsureEmailSettle(
     private val deleteDraft: (String) -> Unit,
     /** Marks a row as edited, so this run's upload mails the guests its records say an email failed to. */
     private val markEdited: (Long) -> Unit,
-    /** Names the event of this title in the notice of emails that could not be sent. */
-    private val giveUp: (String) -> Unit,
+    /** Names the event of this email, which had its last try, in the notice of emails that could not be sent. */
+    private val giveUp: (UnsureEmail) -> Unit,
     private val log: (String) -> Unit
 ) {
 
@@ -82,7 +82,11 @@ internal class UnsureEmailSettle(
     /** Has [email] sent by the queue's next turn, or by this run's upload of its event's [row]; false when it had its last try. */
     private fun sendAgain(email: UnsureEmail, row: Long?): Boolean {
         if (email.kind == UnsureEmail.CANCELLATION) {
-            val entry = UnsureEmails.cancellationAgain(email, now(), byUser = email.again) ?: return false
+            val entry = UnsureEmails.cancellationAgain(email, now(), byUser = email.again)
+            if (entry == null) {
+                giveUp(email)
+                return false
+            }
             PendingCancellationStore.update(prefs, accountName) { PendingCancellations.enqueue(it, entry) }
             return true
         }
@@ -93,7 +97,7 @@ internal class UnsureEmailSettle(
         val strike = nextInviteStrike(before, failed = true) ?: 1
         UnsureEmailStore.write(prefs, event, UnsureEmails.notSent(UnsureEmailStore.records(prefs, event), email), settled = strike == 0)
         if (strike == 0) {
-            giveUp(email.title)
+            giveUp(email)
             return false
         }
         prefs.edit().putInt(tries(event), strike).commit()

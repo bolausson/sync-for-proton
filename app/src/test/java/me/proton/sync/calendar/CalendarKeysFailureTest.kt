@@ -44,7 +44,7 @@ class CalendarKeysFailureTest {
         )
 
         /**
-         * Proton's answers about the moment rather than the calendar (CalendarKeysFailure.isTransientStatus): a timeout,
+         * Proton's answers about the moment rather than the calendar (CalendarKeysFailure.isPassing): a timeout,
          * too many requests, a server error. No network cause, yet an external calendar is skipped for them too (owner,
          * 2026-11-23), where it used to sync on and rebuild its events from their unencrypted part.
          */
@@ -124,13 +124,19 @@ class CalendarKeysFailureTest {
         for (error in TRANSIENT) {
             // No network cause: the status alone decides.
             assertNull("$error", NetworkCause.of(error))
-            assertTrue("$error", CalendarKeysFailure.isTransientStatus(CalendarKeysFailure.refusedStatus(error)))
+            assertTrue("$error", CalendarKeysFailure.isPassing(error))
             assertTrue("$error", CalendarKeysFailure.skipsCalendar(external = true, error = error))
         }
         // Exactly 401, 408, 429 and 5xx: every other status, and no status at all, is about the calendar.
-        val transient = (100..599).filter { CalendarKeysFailure.isTransientStatus(it) }
+        val transient = (100..599).filter { CalendarKeysFailure.isPassing(CalendarKeysFailure.Refused(it, "keys fetch failed")) }
         assertEquals(listOf(401, 408, 429) + (500..599).toList(), transient)
-        assertFalse(CalendarKeysFailure.isTransientStatus(null))
+        assertFalse(CalendarKeysFailure.isPassing(null))
+        // By Proton's Code too (2.3.2): a human verification and a refused app version come with a 4xx, which read as a
+        // calendar without keys, and its events were rebuilt from their unencrypted part.
+        for (code in listOf(9001, 5003)) {
+            assertTrue("$code", CalendarKeysFailure.skipsCalendar(external = true, error = CalendarKeysFailure.Refused(422, "keys fetch failed", code)))
+        }
+        assertFalse(CalendarKeysFailure.skipsCalendar(external = true, error = CalendarKeysFailure.Refused(422, "keys fetch failed", 2501)))
         // A plain IOException carries no status whatever its words say, as before the status was carried.
         assertFalse(CalendarKeysFailure.skipsCalendar(external = true, error = IOException("keys fetch failed for calendar cal-ext1: HTTP 503")))
     }
@@ -192,11 +198,11 @@ class CalendarKeysFailureTest {
         val rule = squash(code(File("src/main/java/me/proton/sync/calendar/CalendarKeysFailure.kt").readText().replace("\r\n", "\n")))
         assertTrue(rule, rule.contains(
             "fun skipsCalendar(external: Boolean, error: Throwable): Boolean = " +
-                "!external || NetworkCause.of(error) != null || isTransientStatus(refusedStatus(error))"
+                "!external || NetworkCause.of(error) != null || isPassing(error)"
         ))
         assertTrue(rule, rule.contains(
-            "fun isTransientStatus(httpCode: Int?): Boolean = " +
-                "httpCode != null && (httpCode == 401 || httpCode == 408 || httpCode == 429 || httpCode >= 500)"
+            "fun isPassing(error: Throwable?): Boolean = " +
+                "error is Refused && ProtonRefusal.of(error.httpCode, error.protonCode) != ProtonRefusal.REQUEST"
         ))
     }
 
@@ -209,10 +215,6 @@ class CalendarKeysFailureTest {
             assertNull(NetworkCause.of(refused))
             assertTrue(fetch, CalendarKeysFailure.skipsCalendar(external = true, error = refused))
             assertTrue(fetch, CalendarKeysFailure.skipsCalendar(external = false, error = refused))
-        }
-        // The same statuses the contacts and the event deletions count as passing.
-        for (status in 100..599) {
-            assertEquals("$status", me.proton.sync.contacts.ContactUploadRefusals.isTransientHttp(status), CalendarKeysFailure.isTransientStatus(status))
         }
         // The expected answer of a calendar that has no keys, and every other status about the calendar, sync on from the
         // unencrypted part, as before: nothing else moved.
@@ -340,10 +342,10 @@ class CalendarKeysFailureTest {
             assertFalse(body, body.contains("IOException("))
         }
         assertTrue(squash(code(body("private suspend fun fetchCalendarKeys("))).contains(
-            "\"keys fetch failed for calendar \$calendarId: HTTP \${response.code()}\${response.protonErrorSuffix()}\" )"
+            "\"keys fetch failed for calendar \$calendarId: HTTP \${response.code()}\" + ProtonApiError.describe(errorBody), ProtonApiError.parse(errorBody)?.first )"
         ))
         assertTrue(squash(code(body("private suspend fun fetchCalendarPassphrases("))).contains(
-            "\"passphrase fetch failed for calendar \$calendarId: HTTP \${response.code()}\" + ProtonApiError.describe(errorBody) )"
+            "\"passphrase fetch failed for calendar \$calendarId: HTTP \${response.code()}\" + ProtonApiError.describe(errorBody), ProtonApiError.parse(errorBody)?.first )"
         ))
         // The status's reason ahead of "could not be opened" (NetworkCauseTest guards that one), which then adds nothing.
         val notOpened = squash(code(adapter.substringAfter("private fun recordCalendarNotOpened(").substringBefore("\n\n")))

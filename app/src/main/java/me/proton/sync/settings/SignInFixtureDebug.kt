@@ -29,6 +29,10 @@ import me.proton.sync.api.VerificationMethods
  *    sign-out link (it must not reach the log).
  *  - username-refused: the sign-in is refused with HTTP 422 Code 2001, "Invalid email address", as Proton refuses a
  *    name it does not let the account sign in with (B-046).
+ *  - account-refused: the sign-in is refused with HTTP 422 Code 2011, an account that cannot sign in here (B-045).
+ *  - app-version: refused with Code 5003, a version of the app Proton no longer takes (B-045).
+ *  - old-account: the auth info names auth version 0 and no salt, as for an account whose password was never upgraded; the
+ *    sign-in stops there by itself (B-045).
  *  - verify <methods> [<steps>]: Proton asks for a human verification (Code 9001) offering <methods>; the
  *    verification screen, if the sign-in screen opens it, plays <steps> as the page's messages
  *    (CaptchaActivity.debugPageScript, VerificationPageMessage.fixture) instead of loading Proton's page; the retry
@@ -74,6 +78,9 @@ internal object SignInFixtureDebug {
             }
             "session-limit" -> first = sessionLimitBody()
             "username-refused" -> first = """{"Code":2001,"Error":"Invalid email address"}"""
+            "account-refused" -> first = """{"Code":2011,"Error":"Account setup incomplete. Made-up text (signin-fixture)"}"""
+            "app-version" -> first = """{"Code":5003,"Error":"This version of the app is no longer supported (signin-fixture)"}"""
+            "old-account" -> first = """{"Code":1000,"Version":0,"Modulus":"x","ServerEphemeral":"x","SRPSession":"x"}"""
             "verify", "verify-twice", "page" -> {
                 if (methods == null || !METHODS.matches(methods)) {
                     SyncLog.w(TAG, "signin_fixture $mode ignored: methods must be a comma list of method names, not '$methods'")
@@ -96,12 +103,12 @@ internal object SignInFixtureDebug {
                 CaptchaActivity.debugPageScript = if (mode != "page") ArrayDeque(messages) else null
             }
             else -> {
-                SyncLog.w(TAG, "signin_fixture ignored: mode must be session-limit, username-refused, verify, verify-twice, page or off, not '$mode'")
+                SyncLog.w(TAG, "signin_fixture ignored: mode must be session-limit, username-refused, account-refused, app-version, old-account, verify, verify-twice, page or off, not '$mode'")
                 return
             }
         }
         current?.end("a new signin_fixture run started")
-        val script = AuthInterceptor.DebugSignInScript(first, System.currentTimeMillis() + SCRIPT_MS, twice = mode == "verify-twice")
+        val script = AuthInterceptor.DebugSignInScript(first, System.currentTimeMillis() + SCRIPT_MS, twice = mode == "verify-twice", status = if (mode == "old-account") 200 else 422)
         AuthInterceptor.debugSignInScript = script
         val label = "$mode${methods?.let { " $it" } ?: ""}${steps?.let { " $it" } ?: ""}"
         val watch = Watch(activity.application, label, script, CaptchaActivity.debugPageScript)

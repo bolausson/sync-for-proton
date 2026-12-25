@@ -472,15 +472,22 @@ class CalendarInviteSender(
                 "cancelWholeEvent=$cancelWholeEvent)"
     }
 
-    data class SendResult(val sent: Set<String>, val failed: Set<String>) {
-        /** How many were reached and how many not, never who (2.2.10, B-117): both are sets of guests' addresses. */
-        override fun toString(): String = "SendResult(sent=${sent.size}, failed=${failed.size})"
+    /**
+     * Whom an email reached ([sent]), whom it did not this time ([failed]: it is tried again), and to whom nothing can go
+     * ([unreachable], GuestKeyLookup.Guest.Unreachable): trying again changes nothing, so the user is told.
+     */
+    data class SendResult(val sent: Set<String>, val failed: Set<String>, val unreachable: Set<String> = emptySet()) {
+        /** Everybody who has not got it. */
+        val notReached: Set<String> get() = failed + unreachable
+
+        /** How many were reached and how many not, never who (2.2.10, B-117): all are sets of guests' addresses. */
+        override fun toString(): String = "SendResult(sent=${sent.size}, failed=${failed.size}, unreachable=${unreachable.size})"
     }
 
-    /** Each guest's key, asked of Proton as its web asks it (2.2.10, INV-6): see [getRecipientPublicKey]. */
+    /** Who each guest is, asked of Proton as its web asks it (2.2.10, INV-6). */
     private val guestKeys = GuestKeyLookup(apiClient, keyManager, accountName, TAG)
 
-    /** Recipient info with resolved public key (null = external). */
+    /** A guest the email goes to, with their public key; null only for one who is outside Proton for certain. */
     private data class ResolvedRecipient(
         val attendee: AttendeeInfo,
         val pubKeyArmored: String?
@@ -539,16 +546,17 @@ class CalendarInviteSender(
     suspend fun sendInvitationsAndUpdates(event: EventInfo, invitees: Set<String>, updatees: Set<String>): SendResult {
         val sent = mutableSetOf<String>()
         val failed = mutableSetOf<String>()
+        val unreachable = mutableSetOf<String>()
         if (invitees.isNotEmpty()) {
             val r = sendInvitations(event, onlyTo = invitees, isUpdate = false)
-            sent += r.sent; failed += r.failed
+            sent += r.sent; failed += r.failed; unreachable += r.unreachable
         }
         val updateOnly = updatees - invitees
         if (updateOnly.isNotEmpty()) {
             val r = sendInvitations(event, onlyTo = updateOnly, isUpdate = true)
-            sent += r.sent; failed += r.failed
+            sent += r.sent; failed += r.failed; unreachable += r.unreachable
         }
-        return SendResult(sent, failed)
+        return SendResult(sent, failed, unreachable)
     }
 
     /**
@@ -580,8 +588,11 @@ class CalendarInviteSender(
     /** Told the message of a reply before it is sent: the app may end before the answer. */
     private var noteDraft: (String) -> Unit = {}
 
-    /** What came of a reply ([sendReply]): sent; not sent; or not known, with the message ([draftId]) Proton can be asked about. */
-    internal class ReplyResult(val sent: Boolean, val draftId: String? = null)
+    /**
+     * What came of a reply ([sendReply]): sent; not sent, and never to be ([unreachable]: no email can go to that organiser); or not known, with
+     * the message ([draftId]) Proton can be asked about.
+     */
+    internal class ReplyResult(val sent: Boolean, val draftId: String? = null, val unreachable: Boolean = false)
 
     /**
      * Sends [reply], an answer to the organiser of an invitation (InviteReply), as Proton web sends it: one email from the invited address with the
@@ -597,7 +608,7 @@ class CalendarInviteSender(
         )
         return try {
             val result = sendToAllRecipients(event, listOf(AttendeeInfo(reply.to, reply.toName, "")), reply.subject, reply.body, reply.ics, "REPLY", UnsureEmail.REPLY)
-            ReplyResult(result.sent.isNotEmpty(), unansweredReply)
+            ReplyResult(result.sent.isNotEmpty(), unansweredReply, result.unreachable.isNotEmpty())
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -607,9 +618,16 @@ class CalendarInviteSender(
     }
 
     /**
-     * Send ONE email to ALL recipients with mixed encryption packages.
+     * Send ONE email to ALL recipients in one package ([InvitePackage]).
      * This matches the Proton WebCalendar behavior which sends a single email
      * to all attendees, enabling server-side calendar event auto-add.
+     *
+     * In three calls: the draft, its calendar file, the send. Proton's calendars send in one (mail/v4/messages/send/direct),
+     * and this app deliberately does not (B-048, decided for 2.3.2): that request has no id. The draft's id is what makes an email go
+     * out at most once and never get lost unseen: noted before the send, it can be sent again (Proton refuses the second time),
+     * and Proton can be asked at any later sync whether it went (DraftSending, UnsureEmails). After a single request whose
+     * answer is lost, sending again risks a second email to everybody, and nothing can say that the first did not go. Proton's own mail
+     * clients send in these three calls as well. The price is the wait before the send ([SEND_SETTLE_MS]).
      *
      * [kind] names the email in the log: "invitation", "update" or "cancellation".
      */
@@ -624,10 +642,27 @@ class CalendarInviteSender(
         kind: String,
         cancellation: PendingCancellation? = null
     ): SendResult {
-        // Resolve public keys for all recipients
-        val resolved = recipients.map { att ->
-            ResolvedRecipient(att, getRecipientPublicKey(att.email))
+        // Who each guest is, before anything is on Proton. One Proton could not be asked about fails the email, which goes again whole
+        // later: taken for an outside guest, they had it handed to Proton readable, for everybody (through 2.3.1). At its last try that guest
+        // is left out, as failed, and the others get theirs.
+        // Each address once: a guest listed twice gets one email, and Proton is asked about them once.
+        val asked = recipients.distinctBy { normalizeGuestEmail(it.email) }.map { it to guestKeys.forMail(it.email) }
+        val unknown = asked.filter { (_, who) -> who is GuestKeyLookup.Guest.Unknown }
+        if (unknown.isNotEmpty()) {
+            val why = "Proton could not be asked about ${unknown.size} of ${asked.size} address(es) (${unknown.first().second})"
+            if (!isLastTry(event, kind, cancellation)) throw RuntimeException(why)
+            SyncLog.w(TAG, "$why at the last try of this $kind: left out, the others get it")
         }
+        val failed = unknown.map { (guest, _) -> guest.email.lowercase() }.toSet()
+        // To whom nothing can go is left out, as in Proton's web, and the others get theirs.
+        val unreachable = asked.mapNotNullTo(LinkedHashSet()) { (guest, who) ->
+            (who as? GuestKeyLookup.Guest.Unreachable)?.let {
+                SyncLog.w(TAG, "No $kind can be sent to one of its guests: ${it.reason}")
+                guest.email.lowercase()
+            }
+        }
+        val resolved = asked.filter { (_, who) -> who is GuestKeyLookup.Guest.HasKey || who is GuestKeyLookup.Guest.Outside }.map { (guest, who) -> ResolvedRecipient(guest, who.key) }
+        if (resolved.isEmpty()) return SendResult(emptySet(), failed, unreachable)
         val internalRecipients = resolved.filter { it.pubKeyArmored != null }
         val externalRecipients = resolved.filter { it.pubKeyArmored == null }
 
@@ -662,170 +697,52 @@ class CalendarInviteSender(
         val draftMessage = draftResponse.body()?.get("Message") as? Map<String, Any>
         val draftId = draftMessage?.get("ID") as? String
             ?: throw RuntimeException("Draft creation returned no ID")
-        var sendPackages: List<Map<String, Any>> = emptyList()
 
         // Whatever fails while the email is being BUILT must not leave the draft behind in the sender's
         // mailbox: a retried send would otherwise leave one more each time. The send itself is deliberately
         // outside this: Proton can deliver the message and the answer still be lost, and deleting that id
         // would delete the sent mail from the user's mailbox. A draft left behind is the lesser harm.
-        try {
-            // Step 2: Upload ICS attachment (ONE upload for all recipients)
-            var attachmentId: String? = null
-            var recipientPkesks: Map<String, String>? = null  // email → base64 PKESK for internal
-            var attachmentSessionKeyBytes: ByteArray? = null   // raw session key for external
-
-            try {
-                val icsBytes = ics.toByteArray(Charsets.UTF_8)
-
-                // One AES-256 key for the sender's own copy (its key packet is what the upload stores) and every Proton
-                // guest; an all-external invitation is the same with no guest keys. Its key comes back with it, for the
-                // outside guests' package. Since 2.2.10 (B-113) the own copy goes to the address's v6 key on a
-                // post-quantum address, as Proton's web; signing stays with the v4 key. Before, an all-external send
-                // let the key's preferences pick the cipher and then told Proton "aes256" whatever it was, and both
-                // paths opened their own key packet again to learn the key.
-                val internalPubKeys = internalRecipients.map { it.pubKeyArmored!! }
-                val icsMessage = keyManager.encryptForAddressAndRecipients(accountName, event.organizer, ics, internalPubKeys)
-                val keyPackets = icsMessage.senderKeyPacket
-                val encryptedData = icsMessage.dataPacket
-                if (internalRecipients.isNotEmpty()) {
-                    // Map each recipient PKESK by email
-                    val pkeskMap = mutableMapOf<String, String>()
-                    for ((i, r) in internalRecipients.withIndex()) {
-                        pkeskMap[r.attendee.email.lowercase()] =
-                            android.util.Base64.encodeToString(icsMessage.recipientKeyPackets[i], android.util.Base64.NO_WRAP)
-                    }
-                    recipientPkesks = pkeskMap
-                }
-                if (externalRecipients.isNotEmpty()) attachmentSessionKeyBytes = icsMessage.sessionKey
-
-                val sigBytes = keyManager.createBinaryDetachedSignature(icsBytes, accountName, event.organizer)
-
-                val attResponse = apiClient.uploadAttachment(
-                    accountName,
-                    draftId.toRequestBody(TEXT_MEDIA),
-                    "invite.ics".toRequestBody(TEXT_MEDIA),
-                    "text/calendar; method=${method.lowercase()}; name=invite.ics".toRequestBody(TEXT_MEDIA),
-                    "".toRequestBody(TEXT_MEDIA),
-                    okhttp3.MultipartBody.Part.createFormData("KeyPackets", "KeyPackets", keyPackets.toRequestBody(OCTET_MEDIA)),
-                    okhttp3.MultipartBody.Part.createFormData("DataPacket", "DataPacket", encryptedData.toRequestBody(OCTET_MEDIA)),
-                    okhttp3.MultipartBody.Part.createFormData("Signature", "Signature", sigBytes.toRequestBody(OCTET_MEDIA))
-                )
-                if (attResponse.isSuccessful) {
-                    val attData = attResponse.body()?.get("Attachment") as? Map<String, Any>
-                    attachmentId = attData?.get("ID") as? String
-                    SyncLog.i(TAG, "Uploaded ICS attachment (id=$attachmentId)")
-                } else {
-                    val err = attResponse.errorBody()?.string() ?: "no body"
-                    SyncLog.w(TAG, "ICS attachment upload failed: HTTP ${attResponse.code()}" + ProtonApiError.describe(err))
-                    recipientPkesks = null
-                    attachmentSessionKeyBytes = null
-                }
-            } catch (e: Exception) {
-                SyncLog.w(TAG, "ICS attachment error: ${e.message}")
-                recipientPkesks = null
-                attachmentSessionKeyBytes = null
-            }
-
-            // The calendar file IS the message. Without it a cancellation cancels nothing in anyone's
-            // calendar, an invitation puts no event in anyone's calendar and offers no way to answer,
-            // and a reply tells the organiser nothing. Fail the send, so it goes again whole later
-            // (PendingCancellations, or the invite retry strikes), rather than report a success that is
-            // not: reporting success sent one text-only email and then never tried again, so the guest
-            // was told about an event they could not add and the organiser believed they had been asked.
-            // Past this point attachmentId is never null, and the `attachmentId != null` tests in the
-            // packaging below are NOT dead: they are what lets Kotlin smart-cast it, so `mapOf(attachmentId
-            // to ...)` is keyed by String rather than String?. Removing them would put a null key in the
-            // AttachmentKeyPackets Proton is sent.
-            if (attachmentId == null) {
-                throw RuntimeException("the ${method.lowercase()}'s calendar file could not be attached")
-            }
-
-            // Step 3: Build send packages — mixed Type=1 (internal) and Type=4 (external)
-            val packages = mutableListOf<Map<String, Any>>()
-
-            // For external recipients: encrypt body with random session key
-            val bodySessionKeyBytes = ByteArray(32)
-            java.security.SecureRandom().nextBytes(bodySessionKeyBytes)
-            val bodySessionKeyB64 = android.util.Base64.encodeToString(bodySessionKeyBytes, android.util.Base64.NO_WRAP)
-            val encryptedBodyBytes = keyManager.encryptAndSignWithSessionKey(
-                plainBody, 9, bodySessionKeyBytes, accountName, event.organizer
+        val sendPackage = try {
+            // Step 2: the calendar file, once for all. It IS the message: without it a cancellation cancels nothing in
+            // anyone's calendar, an invitation offers no event and no way to answer, and a reply tells the organiser
+            // nothing. So an upload that fails fails the send, which goes again whole later (PendingCancellations, or the
+            // invite retry strikes): reporting success sent one text-only email and never tried again.
+            //
+            // One AES-256 key for the sender's own copy (its key packet is what the upload stores) and every Proton
+            // guest; an all-external invitation is the same with no guest keys. Its key comes back with it, for the
+            // outside guests. Since 2.2.10 (B-113) the own copy goes to the address's v6 key on a post-quantum address,
+            // as Proton's web; signing stays with the v4 key.
+            val publicKeys = internalRecipients.map { it.pubKeyArmored!! }
+            val icsMessage = keyManager.encryptForAddressAndRecipients(accountName, event.organizer, ics, publicKeys)
+            val sigBytes = keyManager.createBinaryDetachedSignature(ics.toByteArray(Charsets.UTF_8), accountName, event.organizer)
+            val attResponse = apiClient.uploadAttachment(
+                accountName,
+                draftId.toRequestBody(TEXT_MEDIA),
+                "invite.ics".toRequestBody(TEXT_MEDIA),
+                // The type web's file has, a browser writing it in small letters. The name is the Filename's (through 2.3.1 here too).
+                "text/calendar; method=${method.lowercase()}".toRequestBody(TEXT_MEDIA),
+                "".toRequestBody(TEXT_MEDIA),
+                okhttp3.MultipartBody.Part.createFormData("KeyPackets", "KeyPackets", icsMessage.senderKeyPacket.toRequestBody(OCTET_MEDIA)),
+                okhttp3.MultipartBody.Part.createFormData("DataPacket", "DataPacket", icsMessage.dataPacket.toRequestBody(OCTET_MEDIA)),
+                okhttp3.MultipartBody.Part.createFormData("Signature", "Signature", sigBytes.toRequestBody(OCTET_MEDIA))
             )
-            val encryptedBodyB64 = android.util.Base64.encodeToString(encryptedBodyBytes, android.util.Base64.NO_WRAP)
-
-            // Internal package (Type=1): encrypt body to sender + all internal recipients
-            // in a single PGP message so all PKESKs share the same session key.
-            if (internalRecipients.isNotEmpty()) {
-                try {
-                    val internalPubKeys = internalRecipients.map { it.pubKeyArmored!! }
-                    // Signed with the address's v4 key, as Proton's web signs every package body and as the outside
-                    // guests' body already was (2.2.10, B-113): before, the Proton guests' body carried no signature.
-                    val bodyResult = keyManager.encryptForAddressAndRecipients(
-                        accountName, event.organizer, plainBody, internalPubKeys, signed = true
-                    )
-                    val internalBodyB64 = android.util.Base64.encodeToString(bodyResult.dataPacket, android.util.Base64.NO_WRAP)
-
-                    val internalAddresses = mutableMapOf<String, Any>()
-                    for ((i, r) in internalRecipients.withIndex()) {
-                        val addr = mutableMapOf<String, Any>(
-                            "Type" to 1,
-                            "BodyKeyPacket" to android.util.Base64.encodeToString(bodyResult.recipientKeyPackets[i], android.util.Base64.NO_WRAP),
-                            "Signature" to 1
-                        )
-                        val pkesk = recipientPkesks?.get(r.attendee.email.lowercase())
-                        if (attachmentId != null && pkesk != null) {
-                            addr["AttachmentKeyPackets"] = mapOf(attachmentId to pkesk)
-                        }
-                        internalAddresses[r.attendee.email] = addr
-                    }
-                    packages.add(mapOf(
-                        "Addresses" to internalAddresses,
-                        "Type" to 1,
-                        "Body" to internalBodyB64,
-                        "MIMEType" to "text/plain"
-                    ))
-                } catch (e: Exception) {
-                    SyncLog.w(TAG, "Internal body encrypt failed, falling back to ClearScheme: ${e.message}")
-                    // Fall back: add all internal as external
-                    val fallbackAddresses = mutableMapOf<String, Any>()
-                    for (r in internalRecipients) {
-                        fallbackAddresses[r.attendee.email] = mapOf("Type" to 4, "Signature" to 0)
-                    }
-                    val pkg = mutableMapOf<String, Any>(
-                        "Addresses" to fallbackAddresses,
-                        "Type" to 4,
-                        "Body" to encryptedBodyB64,
-                        "MIMEType" to "text/plain",
-                        "BodyKey" to mapOf("Key" to bodySessionKeyB64, "Algorithm" to "aes256")
-                    )
-                    if (attachmentId != null && attachmentSessionKeyBytes != null) {
-                        val attKeyB64 = android.util.Base64.encodeToString(attachmentSessionKeyBytes, android.util.Base64.NO_WRAP)
-                        pkg["AttachmentKeys"] = mapOf(attachmentId to mapOf("Key" to attKeyB64, "Algorithm" to "aes256"))
-                    }
-                    packages.add(pkg)
-                }
-            }
-
-            // External package (Type=4) with all external recipients
-            if (externalRecipients.isNotEmpty()) {
-                val externalAddresses = mutableMapOf<String, Any>()
-                for (r in externalRecipients) {
-                    externalAddresses[r.attendee.email] = mapOf("Type" to 4, "Signature" to 0)
-                }
-                val pkg = mutableMapOf<String, Any>(
-                    "Addresses" to externalAddresses,
-                    "Type" to 4,
-                    "Body" to encryptedBodyB64,
-                    "MIMEType" to "text/plain",
-                    "BodyKey" to mapOf("Key" to bodySessionKeyB64, "Algorithm" to "aes256")
+            val attachmentId = (attResponse.body()?.get("Attachment") as? Map<String, Any>)?.get("ID") as? String
+                ?: throw RuntimeException(
+                    "the ${method.lowercase()}'s calendar file could not be attached: HTTP ${attResponse.code()}" +
+                        ProtonApiError.describe(attResponse.errorBody()?.string() ?: "no body")
                 )
-                if (attachmentId != null && attachmentSessionKeyBytes != null) {
-                    val attKeyB64 = android.util.Base64.encodeToString(attachmentSessionKeyBytes, android.util.Base64.NO_WRAP)
-                    pkg["AttachmentKeys"] = mapOf(attachmentId to mapOf("Key" to attKeyB64, "Algorithm" to "aes256"))
-                }
-                packages.add(pkg)
-            }
+            SyncLog.i(TAG, "Uploaded ICS attachment (id=$attachmentId)")
 
-            sendPackages = packages
+            // Step 3: the one package for everybody (InvitePackage). The body is signed inside with the address's v4 key, as
+            // Proton's web signs every package body.
+            val body = keyManager.encryptForAddressAndRecipients(accountName, event.organizer, plainBody, publicKeys, signed = true)
+            InvitePackage.of(
+                proton = internalRecipients.mapIndexed { i, r ->
+                    InvitePackage.ProtonGuest(r.attendee.email, body.recipientKeyPackets[i], icsMessage.recipientKeyPackets[i])
+                },
+                outside = externalRecipients.map { it.attendee.email },
+                body = body.dataPacket, bodyKey = body.sessionKey, fileId = attachmentId, fileKey = icsMessage.sessionKey
+            )
         } catch (e: Exception) {
             deleteDraft(apiClient, accountName, draftId)
             throw e
@@ -833,9 +750,9 @@ class CalendarInviteSender(
 
         // Step 4: Send, once Proton has had a moment to store what we just wrote (see SEND_SETTLE_MS).
         kotlinx.coroutines.delay(SEND_SETTLE_MS)
-        val payload = Gson().toJson(mapOf("AutoSaveContacts" to 0, "Packages" to sendPackages))
+        val payload = Gson().toJson(mapOf("AutoSaveContacts" to 0, "Packages" to listOf(sendPackage)))
         // Noted before Proton is asked: should the answer, or the app, be gone by then, a later sync asks what became of it.
-        val guests = recipients.map { normalizeGuestEmail(it.email) }.toSet()
+        val guests = resolved.map { normalizeGuestEmail(it.attendee.email) }.toSet()
         // A reply is no email to guests: its own record waits for the answer (PendingReply.draftId), and nobody is asked about it.
         val isReply = kind == UnsureEmail.REPLY
         val note = UnsureEmail(
@@ -878,7 +795,7 @@ class CalendarInviteSender(
                 UnsureEmailStore.counted(prefs, accountName, draftId)
             }
             SyncLog.w(TAG, "Whether Proton sent this $kind is not known (HTTP ${result.answer?.code ?: "none"}); asked at a later sync")
-            return SendResult(recipients.map { it.email.lowercase() }.toSet(), emptySet())
+            return SendResult(resolved.map { it.attendee.email.lowercase() }.toSet(), failed, unreachable)
         }
         if (result.outcome == DraftSending.Outcome.REFUSED && event.eventId != null && kind != UnsureEmail.CANCELLATION && !isReply) {
             UnsureEmailStore.write(prefs, event.eventId, UnsureEmails.notSent(UnsureEmailStore.records(prefs, event.eventId), note), settled = false)
@@ -909,17 +826,17 @@ class CalendarInviteSender(
             }
         }
         SyncLog.i(TAG, "Sent $kind ($encLabel) to ${allEmails.joinToString(", ")} for event ${event.uid.take(12)}…")
-        return SendResult(allEmails, emptySet())
+        return SendResult(allEmails, failed, unreachable)
+    }
+
+    /** Whether an email that fails now is not tried again: the third try of an event's emails (CalendarSyncAdapter.invitesWait), a queued cancellation's last. */
+    private fun isLastTry(event: EventInfo, kind: String, cancellation: PendingCancellation?): Boolean = when {
+        kind == UnsureEmail.REPLY -> false
+        kind == UnsureEmail.CANCELLATION -> cancellation != null && cancellation.attempts > 0 &&
+            PendingCancellations.isExhausted(cancellation.copy(attempts = cancellation.attempts + 1), System.currentTimeMillis())
+        else -> event.eventId != null && isLastInviteTry(prefs.getInt("invite_retry_count_${event.eventId}", 0))
     }
 
     /** Whether Proton says that it has sent draft [draftId]; false for any other answer or none. */
     private suspend fun isSent(draftId: String): Boolean = askProton(apiClient, accountName, draftId) == UnsureEmails.Answer.SENT
-
-    /**
-     * The key [email]'s copy of the invitation is encrypted to: a Proton guest's key that takes email, a post-quantum
-     * guest's v6 key before their v4 one, as Proton's web chooses it (2.2.10, review finding INV-6; GuestKeyLookup reads
-     * keys/all, with the older route as its fallback). Null for anyone the invitation reaches unencrypted, as an
-     * outside guest. Up to 2.2.9 the first key of the older route, a post-quantum guest's v4 key.
-     */
-    private suspend fun getRecipientPublicKey(email: String): String? = guestKeys.forMail(email)
 }

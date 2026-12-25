@@ -2,6 +2,7 @@ package me.proton.sync.contacts
 
 import android.content.SharedPreferences
 import me.proton.sync.SyncPreferences
+import me.proton.sync.api.ProtonRefusal
 
 /**
  * Contacts created on the phone that could not be created on Proton.
@@ -33,19 +34,21 @@ internal object ContactUploadRefusals {
 
     const val MAX_ATTEMPTS = 3
 
-    /** HTTP statuses that describe the connection or the session, not the contact. */
-    fun isTransientHttp(code: Int): Boolean = code == 401 || code == 408 || code == 429 || code >= 500
-
     /**
-     * [isTransientHttp], or Proton's "human verification required" (HTTP 422 with Code 9001, [protonCode] the answer's
-     * Code): an answer about the session too, which Proton can give to any request of an account until it is verified
-     * (to every one, in a customer's log of 2026-12-05; api.HumanVerification), so it says nothing about the item either
-     * (2.2.10: the refused edits' and uploads' rule, ContactEditRefusals and calendar.EventUploadRefusals, and the refused
-     * deletions' since, ContactDeletionFailures; calendar.EventDownloadFailures reads it the same way).
+     * Whether Proton's answer (the status [httpCode], and [protonCode], its Code) says nothing about the item: it is about
+     * the connection, the session or the account (api.ProtonRefusal, the one rule since 2.3.2: 401, 408, 429, 5xx, and with
+     * any other status a human verification, Code 9001). Proton can ask for a verification on any request (on every one, in
+     * a customer's log of 2026-12-05; api.HumanVerification). A refusal for the app's version (Code 5003) is the item's: one
+     * that means the whole app fails the sync's first list, before any item. The rule of the refused edits and uploads
+     * (ContactEditRefusals, calendar.EventUploadRefusals), the refused deletions (ContactDeletionFailures), and the failed downloads (calendar.EventDownloadFailures, calendar.CalendarKeysFailure).
      */
     fun isTransient(httpCode: Int, protonCode: Int?): Boolean =
-        isTransientHttp(httpCode) ||
-            (httpCode == 422 && protonCode == me.proton.sync.api.ProtonApiError.CODE_HUMAN_VERIFICATION)
+        when (ProtonRefusal.of(httpCode, protonCode)) {
+            ProtonRefusal.REQUEST -> false
+            // The status says it then: a server error stays one, whatever Code it came with.
+            ProtonRefusal.APP_VERSION -> ProtonRefusal.of(httpCode, null) == ProtonRefusal.PASSING
+            else -> true
+        }
 
     /**
      * Whether an exception an upload threw ([e]) is about the connection or the device rather than the item it was

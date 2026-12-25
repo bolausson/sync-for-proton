@@ -137,7 +137,7 @@ class UnlinkedSingleEditTest {
         // none either, so it still says nothing for an occurrence the phone cannot name (mailDeletionCancellations).
         val modified = body("private suspend fun uploadModifiedEvent(")
         assertTrue(modified, modified.contains(
-            "val parts = buildIcalParts( row, reminders, uploadContext.calendarSettings, extraExdates, extraExdateTz, " +
+            "val parts = buildIcalParts( row, reminders, uploadContext.calendarSettings, extraExdates, " +
                 "existingMapping, timeEditsOf(row, existingMapping) )"
         ))
         assertTrue(modified, modified.indexOf("val existingMapping = calendarEventSyncDao.getByAndroidId(account.name, androidEventId)") <

@@ -72,17 +72,6 @@ object SyncConstants {
      */
     const val EXTRA_APP_REQUEST = "appRequest"
 
-    /**
-     * How many consecutive syncs of ONE calendar may re-check because the model-event counter
-     * advanced mid-run (see the absorption-race fix in CalendarSyncAdapter).
-     *
-     * Each re-check costs a full sweep on large calendars, and Proton's background indexing can
-     * keep bumping the counter for a while after a large import, so the recovery chain is capped:
-     * beyond this many consecutive advances we accept the current counter value. A genuine later
-     * change bumps the counter again and is detected normally.
-     */
-    const val CALENDAR_MODELEVENT_RECHECK_CHAIN_LIMIT = 3
-
     // ---- Proton iCal field length limits (the ones Proton's own clients apply before upload) ----
 
     /** Max length for SUMMARY (event title) before upload. */
@@ -195,7 +184,9 @@ object SyncConstants {
      * several thousand events). 10 ≈ ~5 min on the field-extrapolated ~3 events/s/permit. 429s are
      * handled (AuthInterceptor: Retry-After + global throttle), so this degrades to slower-but-safe.
      * MUST stay ≤ the OkHttp Dispatcher.maxRequestsPerHost set in NetworkModule, or the extra permits
-     * just queue inside OkHttp and the speedup never appears. UNPROVEN above 5 — field-test before raising.
+     * just queue inside OkHttp and the speedup never appears. Proven in the field: 8906 events of one calendar at 10
+     * without a 429 or a failed GET (1.6.16, 2026-06-30). That limit is meant (B-050): the calendars of a first sync
+     * share it, ten GETs of each waiting their turn, and more at once risks the 429s that 8 parallel uploads met.
      */
     const val CALENDAR_FULLFETCH_GET_PERMITS = 10
 

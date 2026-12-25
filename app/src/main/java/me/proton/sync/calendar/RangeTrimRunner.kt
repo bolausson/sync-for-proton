@@ -107,9 +107,9 @@ internal object RangeTrimRunner {
     }
 
     /**
-     * Whether the sync skips this calendar of [accountName] (a holiday or subscribed one while "Include external
-     * calendars" is off), so that no removal of older events ever runs for it: the dialog does not list it, and a choice
-     * of it waits until the calendar syncs again. A calendar not noted yet (no sync since 2.1.0) counts as synced.
+     * Whether this calendar of [accountName] is a holiday or subscribed one while "Include external calendars" is off: the next
+     * calendar sync takes it off the phone, a choice of it included (CalendarSyncAdapter.calendarsOfThisPhone, 2.3.2), and until
+     * then the dialog does not list it. A calendar not noted yet (no sync since 2.1.0) counts as synced.
      */
     fun skippedBySync(prefs: SharedPreferences, accountName: String, protonCalendarId: String): Boolean =
         !prefs.getBoolean(SyncPreferences.includeExternalCalendarsKey(accountName), false) &&

@@ -42,6 +42,9 @@ enum class BackupFailure(val code: String, @StringRes val text: Int) {
     NO_PASSPHRASE("no_passphrase", R.string.backup_failure_no_passphrase),
     PASSPHRASE_UNREADABLE("passphrase_unreadable", R.string.backup_failure_passphrase_unreadable),
     WRITE_FAILED("write_failed", R.string.backup_failure_write_failed),
+
+    /** The app's own storage did not hold the backup while it was made ([BackupSpool], 2.3.2); [WRITE_FAILED] is the user's folder. */
+    PHONE_FULL("phone_full", R.string.backup_failure_phone_full),
     TIMEOUT("timeout", R.string.backup_failure_timeout);
 
     companion object {

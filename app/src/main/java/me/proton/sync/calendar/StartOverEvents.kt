@@ -234,6 +234,10 @@ internal object StartOverEvents {
     fun knownUntilOf(tag: String?): Long? =
         tag?.takeIf { it.startsWith(TAG_PREFIX) }?.removePrefix(TAG_PREFIX)?.toLongOrNull()?.coerceAtLeast(0L)
 
+    /** Whether the rows of [androidCalId] still wait for their mappings after a start-over ([link]). */
+    fun awaitsLink(context: Context, accountName: String, androidCalId: Long): Boolean =
+        markOf(context, accountName)?.let { androidCalId !in it.linked } == true
+
     /**
      * Gives the rows of [androidCalId], Proton's calendar [protonCalendarId], their mappings back, once, while the mark is
      * there. [idsOnProton] lists the calendar's events on Proton, asked only when a row was changed on this phone. A changed

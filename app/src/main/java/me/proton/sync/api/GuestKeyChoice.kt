@@ -6,7 +6,7 @@ package me.proton.sync.api
  * device; calendar.GuestKeyLookup asks Proton and checks that the chosen key can be encrypted to on this phone.
  *
  * Up to 2.2.9 the app asked the older `GET keys?Email=` route and took its first key whenever it said RecipientType 1
- * ([protonRecipientKey]), whatever that key's flags, and that route lists a post-quantum guest's v4 key first. Proton's
+ * ([readOlderAnswer]), whatever that key's flags, and that route lists a post-quantum guest's v4 key first. Proton's
  * web left that route in 2023 (WebClients 822e8c3925: "GET /keys has been deprecated, and the MX info is needed for
  * handling e2ee disabled addresses") and reads `keys/all` like this (getPublicKeysEmailHelperWithKT,
  * getContactPublicKeyModel, sortApiKeys, extractEncryptionPreferencesInternal):

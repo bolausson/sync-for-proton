@@ -244,10 +244,10 @@ class SeriesLengthWiringTest {
     fun `every file that builds a sync-adapter URI for event rows is accounted for`() {
         val covered = mapOf(
             "SyncUtils.kt" to "clearCalendarEventDirtyFlag: the upload's and the download's DIRTY = 0, inside a sync",
-            "SyncedDataRemover.kt" to "deletes the account's rows",
             "backup/ImportManager.kt" to "deletes rows before a restore",
             "calendar/CalendarDownloadDebug.kt" to "window_fixture converts first; stale_fixture refuses a row with an unsent edit or deletion, " +
                 "which a row at risk always has (a calendar app's write sets DIRTY)",
+            "calendar/CalendarLeavesPhone.kt" to "deletes the rows of a calendar that leaves the phone, or of the whole account",
             "calendar/CalendarMapper.kt" to "the download writes Proton's copy (a series with DURATION, B-016, another row with " +
                 "DTEND) and cancelled occurrences, whose length shows nowhere",
             "calendar/CalendarSyncAdapter.kt" to "inside a sync: converted as it starts, before the upload, and in readEventRow",

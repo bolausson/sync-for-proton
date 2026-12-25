@@ -7,18 +7,14 @@ import me.proton.sync.calendar.ICalZone
 import me.proton.sync.calendar.first
 import me.proton.sync.calendar.param
 import me.proton.sync.calendar.plainText
-import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.Calendar
-import net.fortuna.ical4j.model.ComponentList
 import net.fortuna.ical4j.model.Property
 import net.fortuna.ical4j.model.PropertyList
-import net.fortuna.ical4j.model.component.CalendarComponent
 import net.fortuna.ical4j.model.component.VEvent
 import net.fortuna.ical4j.model.component.VTimeZone
 import net.fortuna.ical4j.model.property.ProdId
 import net.fortuna.ical4j.model.property.XProperty
 import net.fortuna.ical4j.model.property.immutable.ImmutableVersion
-import java.io.StringWriter
 
 /**
  * Turns decrypted events back into a `.ics` file that other calendars will actually accept.
@@ -135,10 +131,10 @@ object IcsSerializer {
     }
 
     /**
-     * Serialises one calendar.
+     * Serialises one calendar whose events are all at hand, as [CalendarText] does for one whose events come one by one.
      *
      * @param zones definitions gathered from the source events. Each zone the events reference travels
-     *   with them; one missing here is left undefined rather than invented (see the body), and a zone
+     *   with them; one missing here is left undefined rather than invented ([CalendarText.head]), and a zone
      *   nothing references is dropped rather than carried as dead weight.
      */
     fun serialize(
@@ -147,10 +143,31 @@ object IcsSerializer {
         vevents: List<VEvent>,
         zones: Map<String, VTimeZone>,
     ): String {
-        val properties = listOfNotNull(ProdId(prodId), ImmutableVersion.VERSION_2_0, if (name.isNotBlank()) XProperty("X-WR-CALNAME", name) else null)
+        val calendar = CalendarText()
+        calendar.offer(zones)
+        val events = vevents.map(calendar::event)
+        return events.joinToString("", calendar.head(prodId, name), CalendarText.TAIL)
+    }
 
-        vevents.forEach(::dropRepeatedSingletons)
-        vevents.forEach(::sendsNothing)
+    /**
+     * A calendar's file, event by event (2.3.2, B-047): the text of each event ([event]), and what stands before them all
+     * ([head]), which is known once the last one is in. The objects ical4j reads an event into are many times its text, and
+     * all those of a calendar at once were what filled an app's memory first.
+     */
+    internal class CalendarText {
+        private val zones = LinkedHashMap<String, VTimeZone>()
+        private val referenced = LinkedHashSet<String>()
+
+        /** The definitions an event came with ([zonesOf]); the first one of a name counts. */
+        fun offer(more: Map<String, VTimeZone>) = more.forEach { (id, zone) -> zones.putIfAbsent(id, zone) }
+
+        /** [event] as it stands in the file. */
+        fun event(event: VEvent): String {
+            dropRepeatedSingletons(event)
+            sendsNothing(event)
+            return folded(event.toString()).also { referenced += referencedZoneIds(listOf(event)) }
+        }
+
         // A VTIMEZONE the SOURCE supplied travels with its events. One is never INVENTED.
         //
         // Three attempts were made at inventing one and all three shipped wrong rules. ical4j's
@@ -171,13 +188,21 @@ object IcsSerializer {
         // The zone NAME is still ours to preserve, and parseFaithfully does that: it stops ical4j
         // renaming the user's Europe/Amsterdam to Europe/Brussels on the way in. The name is ours;
         // the rules are not.
-        val components: List<CalendarComponent> = referencedZoneIds(vevents).mapNotNull { zones[it] } + vevents
+        /** What stands before the events: the calendar's own lines and the zones the events reference, as far as they came with them. */
+        fun head(prodId: String, name: String): String {
+            val properties = listOfNotNull(ProdId(prodId), ImmutableVersion.VERSION_2_0, if (name.isNotBlank()) XProperty("X-WR-CALNAME", name) else null)
+            return folded("BEGIN:VCALENDAR\r\n" + properties.joinToString("") + referenced.mapNotNull { zones[it] }.joinToString(""))
+        }
 
-        val out = StringWriter()
-        CalendarOutputter(false).output(Calendar(PropertyList(properties), ComponentList(components)), out) // validation OFF (see CalendarBackupBuilder)
-        // Folded again by octets and between characters (ICalUtils.foldLine, 2.2.13): ical4j folds by UTF-16 units, so an emoji on a fold was cut in
-        // half, and each half went into the file as "?". While the text is one string the two halves still stand side by side.
-        return out.toString().replace("\r\n ", "").split("\r\n").joinToString("\r\n") { ICalUtils.foldLine(it) }
+        companion object {
+            const val TAIL = "END:VCALENDAR\r\n"
+
+            /**
+             * Folded by octets and between characters (ICalUtils.foldLine, 2.2.13): ical4j folds by UTF-16 units, so an emoji on a fold was cut in
+             * half, and each half went into the file as "?". So never through its CalendarOutputter, which writes the same text and folds it.
+             */
+            private fun folded(text: String): String = text.replace("\r\n ", "").split("\r\n").joinToString("\r\n") { ICalUtils.foldLine(it) }
+        }
     }
 
     /**

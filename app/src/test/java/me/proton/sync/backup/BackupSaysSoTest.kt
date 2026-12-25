@@ -14,7 +14,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -22,6 +24,9 @@ import java.io.IOException
 
 /** What a backup could not read, it says (2.2.12, B-139): the real builders over the real API client, with made-up answers and no key. */
 class BackupSaysSoTest {
+
+    @get:Rule val folder = TemporaryFolder()
+    private val spool by lazy { BackupSpool(folder.root) }
 
     private val account = "user@example.test"
     private var clock = 0L
@@ -66,13 +71,13 @@ class BackupSaysSoTest {
 
     /** Events in the file, events counted as missing, calendars counted as missing, whether a list was not read. */
     private fun calendars(): List<Any> = runBlocking {
-        val r = CalendarBackupBuilder(api(), CalendarDecryptor(keys()), { true }, patience = patience()).buildAll(account)
+        val r = CalendarBackupBuilder(api(), CalendarDecryptor(keys()), { true }, patience = patience()).buildAll(account, spool)
         listOf(r.calendars.sumOf { it.eventCount }, r.failedEvents, r.skippedCalendars, r.fetchFailed)
     }
 
     /** Contacts in the file, contacts there should be, whether a list was not read. */
     private fun contacts(): List<Any> = runBlocking {
-        val r = ContactsBackupBuilder(api(), ContactDecryptor(keys()), patience()).buildVcf(account)
+        val r = ContactsBackupBuilder(api(), ContactDecryptor(keys()), patience()).buildVcf(account, spool.part())
         listOf(r.count, r.attempted, r.fetchFailed)
     }
 
@@ -99,7 +104,7 @@ class BackupSaysSoTest {
             path.endsWith("/bootstrap") -> 500 to ""
             else -> null
         } }
-        assertEquals(listOf("Family"), CalendarBackupBuilder(api(), CalendarDecryptor(keys()), { true }, patience = patience()).buildAll(account).calendars.map { it.displayName })
+        assertEquals(listOf("Family"), CalendarBackupBuilder(api(), CalendarDecryptor(keys()), { true }, patience = patience()).buildAll(account, spool).calendars.map { it.displayName })
     }
 
     @Test

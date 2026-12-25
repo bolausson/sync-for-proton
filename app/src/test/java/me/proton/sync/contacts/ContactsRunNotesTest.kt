@@ -408,7 +408,7 @@ class ContactsRunNotesTest {
         val hold = "if (existing?.androidRawContactId != null && existing.lastModified < contactMeta.modifyTime) activeConflictIds += contactMeta.id"
         assertTrue(plan, plan.indexOf(hold) in 0 until plan.indexOf("judgeHeaderFilter("))
         assertEquals(2, Regex(Regex.escape("activeConflictIds -= contactMeta.id")).findAll(code(adapter)).count())
-        val mine = body("private fun routeHeader(").substringAfter("ConflictResolutionReceiver.DECISION_LOCAL -> {").substringBefore("DECISION_REMOTE ->")
+        val mine = body("internal fun routeHeader(").substringAfter("ConflictResolutionReceiver.DECISION_LOCAL -> {").substringBefore("DECISION_REMOTE ->")
         assertTrue(mine, mine.contains("activeConflictIds -= contactMeta.id tally.answered += contactMeta.id"))
         assertTrue(body("private suspend fun applyFetchedContacts(").contains("written += contactMeta.id activeConflictIds -= contactMeta.id }"))
         // The upload comes after the download, and asks the gate before it sends anything, a deletion included.

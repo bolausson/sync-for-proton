@@ -33,6 +33,19 @@ internal object ProtonApiError {
      */
     const val CODE_INVALID_VALUE = 2001
 
+    /**
+     * NOT_ALLOWED: at the sign-in (POST auth/v4, HTTP 422) an account that cannot sign in here although its password was
+     * right, "Account setup incomplete" or "Use of this client requires permissions" (WebClients credentialsErrors.ts,
+     * AccountRefusedError): trying again changes nothing.
+     */
+    const val CODE_NOT_ALLOWED = 2011
+
+    /**
+     * APP_VERSION_BAD (go-proton-api AppVersionBadCode): Proton no longer takes requests with this x-pm-appversion, on any
+     * call ([ProtonRefusal.APP_VERSION]).
+     */
+    const val CODE_APP_VERSION_REFUSED = 5003
+
     /** INVALID_LOGIN (go-proton-api PasswordWrong): wrong password, or a wrong 2FA code at auth/v4/2fa. */
     const val CODE_INVALID_LOGIN = 8002
 
@@ -126,6 +139,13 @@ internal object ProtonApiError {
             else -> ""
         }
     }
+
+    /**
+     * Proton's own words for a refusal, for the screen ([clean]ed), or null when [body] has none or its Error is one that
+     * is never shown or logged ([ERROR_NEVER_LOGGED]).
+     */
+    fun text(body: String?): String? =
+        parse(body)?.let { (code, error) -> if (code != null && code in ERROR_NEVER_LOGGED) null else clean(error) }
 
     /**
      * Proton's `Error` made fit for a shared log, or null when nothing is left: markup dropped

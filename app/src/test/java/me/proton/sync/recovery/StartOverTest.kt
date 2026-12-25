@@ -104,12 +104,12 @@ class StartOverTest {
         val prefixes = SyncPreferences.ACCOUNT_SCOPED_PREFIXES + RemoteDeletionGuard.ACCOUNT_KEY_PREFIXES
         val keys = names.flatMap { n ->
             prefixes.map { it + n } + SyncPreferences.lastSyncRangeKey(n, "cal") + SyncPreferences.lastSweepDayKey(n, "cal") +
-                SyncPreferences.fetchedWholeKey(n, "cal") + "conflict_${n}_contact" + "modelevent_recheck_chain_${n}_cal"
+                SyncPreferences.fetchedWholeKey(n, "cal") + "conflict_${n}_contact"
         }.toSet() + SyncPreferences.DEVICE_WIDE_KEYS
         for (n in names) {
             val expected = goes.filterValues { it == "droppedKeys" }.keys.map { it + n } + setOf(
                 SyncPreferences.lastSyncRangeKey(n, "cal"), SyncPreferences.lastSweepDayKey(n, "cal"),
-                SyncPreferences.fetchedWholeKey(n, "cal"), "conflict_${n}_contact", "modelevent_recheck_chain_${n}_cal",
+                SyncPreferences.fetchedWholeKey(n, "cal"), "conflict_${n}_contact",
             )
             assertEquals(n, expected.toSet(), StartOver.droppedKeys(keys, n, names))
         }

@@ -13,7 +13,7 @@ import me.proton.sync.SyncPreferences
  *
  * A failure that says nothing about the deletion itself fails every run it happens in, as such a failure does anywhere
  * in the sync: a request the network broke (NetworkCause), which shows the network's text, and an answer about the
- * connection or the session (ContactUploadRefusals.isTransientHttp), which shows the text its status gives. A refusal
+ * connection or the session (ContactUploadRefusals.isTransient), which shows the text its status gives. A refusal
  * of the deletion itself (any other status) is not cured by trying again, so it counts a strike, and only the first
  * [MAX_REPORTED_REFUSALS] fail their run: a deletion Proton never takes cannot fail every sync. It is still sent again
  * at every sync, as before, and its strikes are forgotten once it reaches Proton or is no longer pending. The same

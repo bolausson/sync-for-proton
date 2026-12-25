@@ -21,7 +21,6 @@ import me.proton.sync.calendar.bootstrapNameAndColor
 import me.proton.sync.calendar.InviteePersonalPart
 import me.proton.sync.crypto.CalendarDecryptor
 import me.proton.sync.crypto.EventDecryptionIncomplete
-import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.component.VEvent
 
 /**
@@ -30,9 +29,9 @@ import net.fortuna.ical4j.model.component.VEvent
  * import-valid `.ics`. Touches neither CalendarContract nor any Room mapping — by
  * design, so a glitched/empty phone copy can never poison the backup.
  *
- * Reuses the proven decrypt path ([CalendarDecryptor.decryptEvent]); the only ical4j
- * addition over the sync flow is serialization via [CalendarOutputter]. Validation is
- * disabled on output because Proton VEVENTs are parsed under the relaxed flags set in
+ * Reuses the proven decrypt path ([CalendarDecryptor.decryptEvent]); the only
+ * addition over the sync flow is serialization ([IcsSerializer]). Nothing is validated
+ * on output because Proton VEVENTs are parsed under the relaxed flags set in
  * `ProtonSyncApp` — strict validation would reject permissively-parsed properties.
  *
  * Subscribed (Type 1) and holiday (Type 2) calendars are skipped: they are external,
@@ -57,23 +56,24 @@ class CalendarBackupBuilder internal constructor(
     private val keysIncomplete: (String) -> Boolean = { false },
     private val patience: BackupPatience = BackupPatience(),
 ) {
-    /** One serialized calendar. [eventCount] feeds the emptiness guard upstream. */
-    data class CalendarIcs(val displayName: String, val fileBaseName: String, val ics: String, val eventCount: Int) {
-        /** The count only, never the calendar's name, its file name or the ICS itself (2.2.10, B-117). */
+    /** One serialized calendar, its file in [ics]. [eventCount] feeds the emptiness guard upstream. */
+    internal data class CalendarIcs(val displayName: String, val fileBaseName: String, val ics: BackupPart, val eventCount: Int) {
+        /** The count only, never the calendar's name or its file name (2.2.10, B-117). */
         override fun toString(): String =
             "CalendarIcs(displayName=${SecretFields.shown(displayName)}, fileBaseName=${SecretFields.shown(fileBaseName)}, " +
-                "ics=${SecretFields.shown(ics)}, eventCount=$eventCount)"
+                "eventCount=$eventCount)"
     }
 
     /** Full calendar backup for one account, with failure counts for the incomplete guard. */
-    data class CalendarBackupResult(
+    internal data class CalendarBackupResult(
         val calendars: List<CalendarIcs>,
         val skippedCalendars: Int,  // couldn't fetch keys → whole calendar unreadable
         val failedEvents: Int,      // events that failed to fetch or decrypt
         val fetchFailed: Boolean,   // getCalendars itself failed
     )
 
-    suspend fun buildAll(accountName: String): CalendarBackupResult {
+    /** Each calendar goes into a part of [spool] as its events come, a hundred at a time (2.3.2, B-047): never all of them, or their text, in memory. */
+    internal suspend fun buildAll(accountName: String, spool: BackupSpool): CalendarBackupResult {
         patience.account = accountName
         val calResp = try {
             patience.ask { apiClient.getCalendars(accountName) }
@@ -116,38 +116,44 @@ class CalendarBackupBuilder internal constructor(
                 skipped++
                 continue
             }
-            val (events, fetchFailures, pagingFailed) = fetchAllEvents(accountName, cal.id)
-            failedEvents += fetchFailures
-            if (pagingFailed) fetchFailed = true
-            val vevents = ArrayList<VEvent>(events.size)
+            val part = spool.part()
             // The VTIMEZONE definitions travel with their events. Dropped, the file names zones it
             // never defines, which RFC 5545 forbids and importers reject, and ical4j quietly
             // rewrites an unresolved Europe/Amsterdam as Europe/Brussels on the way out.
-            val zones = LinkedHashMap<String, net.fortuna.ical4j.model.component.VTimeZone>()
-            for (ev in events) {
-                try {
-                    val ical = calendarDecryptor.decryptEvent(accountName, ev, keys, passphrases)
-                    val parsed = IcsSerializer.parseFaithfully(ical)
-                    IcsSerializer.zonesOf(parsed).forEach { (id, tz) -> zones.putIfAbsent(id, tz) }
-                    parsed.getComponents<VEvent>("VEVENT").forEach {
-                        IcsSerializer.addReminders(it, ev.notifications)
-                        vevents.add(it)
+            val text = IcsSerializer.CalendarText()
+            var written = 0
+            val (fetchFailures, pagingFailed) = part.write().use { file ->
+                forEachEvent(accountName, cal.id) { ev ->
+                    val texts = try {
+                        val parsed = IcsSerializer.parseFaithfully(calendarDecryptor.decryptEvent(accountName, ev, keys, passphrases))
+                        text.offer(IcsSerializer.zonesOf(parsed))
+                        parsed.getComponents<VEvent>("VEVENT").map {
+                            IcsSerializer.addReminders(it, ev.notifications)
+                            text.event(it)
+                        }
+                    } catch (e: Exception) {
+                        // Another member's invitation, which only they can read until they answer it (2.2.12): nothing of this account is left out, and the
+                        // notice "may be incomplete" came with every backup, with nothing the user could do. Never in a calendar of one's own: an invitation to
+                        // another address of the account lies there too. Proton web's export draws the same line (export.ts).
+                        if (e is EventDecryptionIncomplete && !keysIncomplete(accountName) && InviteePersonalPart.isAnotherMembers(ev, cal.members.orEmpty())) {
+                            SyncLog.i(TAG, "Backup: event ${ev.id} is an invitation to another member of the calendar, who alone can read it until they answer; left out")
+                        } else {
+                            failedEvents++
+                            SyncLog.d(TAG, "Skipping undecryptable event ${ev.id} in backup: ${e.javaClass.simpleName}")
+                        }
+                        emptyList()
                     }
-                } catch (e: Exception) {
-                    // Another member's invitation, which only they can read until they answer it (2.2.12): nothing of this account is left out, and the
-                    // notice "may be incomplete" came with every backup, with nothing the user could do. Never in a calendar of one's own: an invitation to
-                    // another address of the account lies there too. Proton web's export draws the same line (export.ts).
-                    if (e is EventDecryptionIncomplete && !keysIncomplete(accountName) && InviteePersonalPart.isAnotherMembers(ev, cal.members.orEmpty())) {
-                        SyncLog.i(TAG, "Backup: event ${ev.id} is an invitation to another member of the calendar, who alone can read it until they answer; left out")
-                        continue
-                    }
-                    failedEvents++
-                    SyncLog.d(TAG, "Skipping undecryptable event ${ev.id} in backup: ${e.javaClass.simpleName}")
+                    for (event in texts) file.write(event.toByteArray(Charsets.UTF_8))
+                    written += texts.size
                 }
             }
+            failedEvents += fetchFailures
+            if (pagingFailed) fetchFailed = true
             val name = resolveName(accountName, cal)
-            out.add(CalendarIcs(name, safeFileName(name), IcsSerializer.serialize(PRODID, name, vevents, zones), vevents.size))
-            SyncLog.i(TAG, "Backup: ${LogNames.calendarWithId(cal.id.take(8), name)} → ${vevents.size} event(s)")
+            part.head = text.head(PRODID, name)
+            part.tail = IcsSerializer.CalendarText.TAIL
+            out.add(CalendarIcs(name, safeFileName(name), part, written))
+            SyncLog.i(TAG, "Backup: ${LogNames.calendarWithId(cal.id.take(8), name)} → $written event(s)")
         }
         if (skipped > 0 || failedEvents > 0) {
             SyncLog.w(TAG, "Backup INCOMPLETE for $accountName: $skipped calendar(s) skipped, $failedEvents event(s) failed")
@@ -207,17 +213,18 @@ class CalendarBackupBuilder internal constructor(
     }
 
     /**
-     * Page all event IDs, then parallel-fetch each event's full (encrypted) detail.
+     * Page all event IDs, then parallel-fetch each event's full (encrypted) detail, a batch at a time, and hand
+     * each to [each] in the calendar's order; a batch is let go before the next one comes.
      *
-     * @return the events, the number of per-event GETs that failed, and whether the ID PAGING
-     *   itself failed. That third value used to not exist, and its absence was the most dangerous
+     * @return the number of per-event GETs that failed, and whether the ID PAGING
+     *   itself failed. That second value used to not exist, and its absence was the most dangerous
      *   thing in this file: a calendar pages at 100, and a dropped connection, a 5xx or a 429 on
      *   any page after the first simply `break`s the loop. The ids gathered so far were then
      *   treated as the whole calendar, every one of them fetched successfully, and the run was
      *   written and reported "Backup complete" while silently missing everything after the failed
      *   page. A truncated backup that announces itself as whole is worse than a failed one.
      */
-    private suspend fun fetchAllEvents(account: String, calId: String): Triple<List<CalendarEventDetail>, Int, Boolean> {
+    private suspend fun forEachEvent(account: String, calId: String, each: (CalendarEventDetail) -> Unit): Pair<Int, Boolean> {
         val ids = mutableListOf<String>()
         val known = HashSet<String>()
         var afterId: String? = null
@@ -250,10 +257,7 @@ class CalendarBackupBuilder internal constructor(
             if (!me.proton.sync.calendar.EventListPaging.moreIds(pageSize = 100, received = page.size, fresh = fresh.size, soFar = known.size, total = Int.MAX_VALUE)) break
             afterId = page.last()
         }
-        if (ids.isEmpty()) return Triple(emptyList(), 0, pagingFailed)
-
         val sem = Semaphore(EVENT_FETCH_CONCURRENCY)
-        val out = ArrayList<CalendarEventDetail>(ids.size)
         var failed = 0
         val gone = java.util.concurrent.atomic.AtomicInteger()
         // Chunk so we don't allocate one coroutine per event up-front on very large calendars.
@@ -279,9 +283,9 @@ class CalendarBackupBuilder internal constructor(
             }
             val nonNull = fetched.filterNotNull()
             failed += (batch.size - nonNull.size)
-            out.addAll(nonNull)
+            nonNull.forEach(each)
         }
-        return Triple(out, failed - gone.get(), pagingFailed)
+        return failed - gone.get() to pagingFailed
     }
 
     private fun safeFileName(s: String): String =

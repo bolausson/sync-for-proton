@@ -230,7 +230,7 @@ class KeyRingSignOutTest {
         val all = code(keys)
         assertFalse(all, all.contains("goAddressRings[accountName]"))
         assertFalse(all, all.contains("goAddressRings.containsKey(accountName)"))
-        assertEquals(all, 4, Regex(Regex.escape("goAddressRings[accountSlot(accountName)]")).findAll(all).count())
+        assertEquals(all, 3, Regex(Regex.escape("goAddressRings[accountSlot(accountName)]")).findAll(all).count())
         assertTrue(all, all.contains("fun hasAddressKeys(accountName: String): Boolean = goAddressRings.containsKey(accountSlot(accountName))"))
     }
 

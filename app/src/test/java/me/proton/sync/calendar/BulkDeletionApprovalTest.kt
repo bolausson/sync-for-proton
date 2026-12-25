@@ -59,6 +59,9 @@ class BulkDeletionApprovalTest {
             rows[it] = nextRow++
         }
 
+        /** What the next sync's download brings, event id to calendar: on the phone before that sync's deletion pass. */
+        val arriving = LinkedHashMap<String, String>()
+
         /** One sync's deletion pass; [answer] is Proton's: 200 taken, a status refused, null a request that threw. */
         fun sync(answer: (String) -> Int?) {
             for (id in comingBack) {
@@ -70,6 +73,9 @@ class BulkDeletionApprovalTest {
             // sweepStaleRetryCounters (pruneDeletionPassRefusals), after the restore and before the download: the
             // counts of events without a mapping go.
             DeletionPassRefusals.retain(prefs, accountName) { it in mapped }
+            val before = mapped.keys.toHashSet()
+            for ((id, calendar) in arriving) add(calendar, id)
+            arriving.clear()
             // The download maps the restored events again, each with a new row.
             for ((id, calendar) in wiped) {
                 mapped[id] = calendar
@@ -84,7 +90,9 @@ class BulkDeletionApprovalTest {
                 }
                 val missing = calendarIds.filter { it in gone }
                 if (missing.isEmpty()) continue
-                val plan = pass.plan(calendar, missing, calendarIds.size - missing.size, calendarIds.size)
+                val there = mapped.keys.filter { it !in gone }.mapTo(HashSet()) { rows.getValue(it) }
+                val (present, total) = BulkDeletionGuard.shareOf(calendarIds.associateWith { rows[it] }, missing.toSet(), before, there)
+                val plan = pass.plan(calendar, missing, present, total)
                 for (id in plan.send) {
                     sent += id
                     when (val code = answer(id)) {
@@ -120,8 +128,13 @@ class BulkDeletionApprovalTest {
          * (BulkDeletionGuard.keptByRestore), whose rows stay gone. Returns the wiped ones, event id to calendar, which
          * the download maps again (every event still on Proton).
          */
+        /** Cut short: the restore ends by an exception after this many of its steps (a row deleted, an event's mapping forgotten). */
+        var cutAfter = Int.MAX_VALUE
+
         private fun restore(): Map<String, String> {
-            val calendars = BulkDeletionGuard.consumeRestore(prefs, accountName) ?: return emptyMap()
+            var steps = 0
+            fun step() { if (++steps > cutAfter) throw IllegalStateException("cut short") }
+            val calendars = BulkDeletionGuard.restoreCalendars(prefs, accountName) ?: return emptyMap()
             val confirmed = BulkDeletionGuard.confirmedIds(prefs, accountName)
             val wiped = LinkedHashMap<String, String>()
             for (calendar in calendars) {
@@ -130,14 +143,18 @@ class BulkDeletionApprovalTest {
                 val kept = BulkDeletionGuard.keptByRestore(ids.associateWith { rows[it] }, confirmed) { asked ->
                     asked.filterTo(HashSet()) { it in live }
                 }
+                BulkDeletionGuard.endConfirmations(prefs, accountName, ids.filterTo(HashSet()) { it in confirmed && it !in kept })
+                for (id in ids) if (id !in kept && gone.add(id)) step() // the rows first, then the mappings
                 for (id in ids) {
                     if (id in kept) continue
+                    step()
                     mapped.remove(id)
                     gone.remove(id)
                     wiped[id] = calendar
                     restored += id
                 }
             }
+            BulkDeletionGuard.restoreDone(prefs, accountName)
             return wiped
         }
 
@@ -263,6 +280,144 @@ class BulkDeletionApprovalTest {
         assertEquals(listOf(12, 20, 2), phone.asked)
         assertEquals(setOf("x1", "x2"), phone.held())
         // In 2.2.9 the one flag approved the next pass's deletions in every calendar, x1 and x2 included.
+    }
+
+    @Test
+    fun `an unanswered question stays when the calendar grows, whatever share of it the question is by then`() {
+        // 12 of 20 vanish, five new events come before the answer: 12 of 25 is under half. And a calendar of three wiped, with one new event.
+        for ((synced, vanished, new) in listOf(Triple(20, 12, 5), Triple(3, 3, 1))) {
+            val phone = Phone(FakePrefs(), account)
+            phone.add(CAL, *(1..synced).map { "e$it" }.toTypedArray())
+            val lost = (1..vanished).map { "e$it" }
+            phone.gone.addAll(lost)
+            phone.sync { error("held") }
+            phone.add(CAL, *(1..new).map { "n$it" }.toTypedArray())
+            repeat(3) { phone.sync { 200 } }
+            assertEquals("nothing goes to Proton unasked", emptyList<String>(), phone.sent)
+            assertEquals(lost.toSet(), phone.held())
+            assertEquals(List(4) { vanished }, phone.asked)
+            // Answered, exactly those go.
+            BulkDeletionGuard.confirmHeld(phone.prefs, account)
+            phone.sync { 200 }
+            assertEquals(lost, phone.sent)
+            assertFalse(phone.promptShown)
+        }
+    }
+
+    @Test
+    fun `what comes down in the same sync does not dilute what vanished before it`() {
+        for ((synced, vanished, new) in listOf(Triple(9, 9, 1), Triple(20, 12, 5))) {
+            val phone = Phone(FakePrefs(), account)
+            phone.add(CAL, *(1..synced).map { "e$it" }.toTypedArray())
+            phone.gone.addAll((1..vanished).map { "e$it" })
+            (1..new).forEach { phone.arriving["n$it"] = CAL }
+            phone.sync { 200 }
+            assertEquals("$vanished of $synced", emptyList<String>(), phone.sent)
+            assertEquals("$vanished of $synced", listOf(vanished), phone.asked)
+        }
+        // Small deletions go as ever, also of an event that came down in this very sync.
+        val phone = Phone(FakePrefs(), account)
+        phone.add(CAL, *(1..20).map { "e$it" }.toTypedArray())
+        phone.gone.addAll(listOf("e1", "e2"))
+        phone.arriving["n1"] = CAL
+        phone.arriving["x1"] = OTHER_CAL
+        phone.arriving["x2"] = OTHER_CAL
+        phone.gone.add("x1")
+        phone.sync { 200 }
+        assertEquals(setOf("e1", "e2", "x1"), phone.sent.toSet())
+        assertEquals(emptyList<Int>(), phone.asked)
+        // A provider that starts again gives a new event the row id an old one had: that one is not there for it.
+        val rows = mapOf<String, Long?>("e1" to 1L, "e2" to 2L, "n1" to 1L)
+        assertEquals(0 to 2, BulkDeletionGuard.shareOf(rows, setOf("e2"), setOf("e1", "e2"), setOf(1L)))
+    }
+
+    @Test
+    fun `while a question waits, what else vanishes joins it or is judged on its own, and rows that are back leave it`() {
+        val phone = Phone(FakePrefs(), account)
+        phone.add(CAL, *(1..20).map { "e$it" }.toTypedArray())
+        phone.gone.addAll((1..12).map { "e$it" })
+        phone.sync { error("held") }
+        // Three more of a calendar that has not grown: they look like the same loss, and join.
+        phone.gone.addAll(listOf("e13", "e14", "e15"))
+        phone.sync { error("held") }
+        assertEquals(15, phone.held().size)
+        // Grown to 45, one event the user deletes is one deletion: it goes, the question stays as it was.
+        phone.add(CAL, *(1..25).map { "n$it" }.toTypedArray())
+        phone.gone.add("n1")
+        phone.sync { 200 }
+        assertEquals(listOf("n1"), phone.sent)
+        assertEquals(15, phone.held().size)
+        // Rows back on the phone leave it, down to one, which is still asked about.
+        phone.gone.removeAll((2..15).map { "e$it" }.toSet())
+        phone.sync { 200 }
+        assertEquals(setOf("e1"), phone.held())
+        // Proton no longer has it: nothing is left to ask, or to send.
+        phone.mapped.remove("e1")
+        phone.gone.remove("e1")
+        phone.sync { 200 }
+        assertFalse(phone.promptShown)
+        assertEquals(listOf("n1"), phone.sent)
+        assertEquals(listOf(12, 15, 15, 1), phone.asked)
+        // The calendar shrinking: the last events left vanish as well, and all of it is asked about.
+        val small = Phone(FakePrefs(), account)
+        small.add(CAL, *(1..12).map { "e$it" }.toTypedArray())
+        small.gone.addAll((1..10).map { "e$it" })
+        small.sync { error("held") }
+        small.mapped.remove("e12")
+        small.gone.add("e11")
+        small.sync { error("held") }
+        assertEquals(listOf(10, 11), small.asked)
+    }
+
+    @Test
+    fun `a question open at the update stays, with its ids or, asked by 2_2_9 without, for what is missing in its calendars`() {
+        for (ids in listOf(true, false)) {
+            val phone = Phone(FakePrefs(), account)
+            phone.add(CAL, *(1..25).map { "e$it" }.toTypedArray())
+            phone.add(OTHER_CAL, "x1", "x2", "x3")
+            val lost = (1..12).map { "e$it" }
+            phone.gone.addAll(lost)
+            phone.gone.add("x1")
+            // As the older version left it, the calendar grown since.
+            phone.prefs.edit().apply {
+                if (ids) putStringSet("bulk_del_held_$account", lost.toSet())
+                putInt("bulk_del_pending_count_$account", 12)
+                putStringSet("bulk_del_pending_cals_$account", setOf(CAL))
+            }.apply()
+            phone.sync { 200 }
+            assertEquals("ids $ids: another calendar's single deletion goes", listOf("x1"), phone.sent)
+            assertEquals("ids $ids", lost.toSet(), phone.held())
+            assertEquals("ids $ids", listOf(12), phone.asked)
+        }
+    }
+
+    @Test
+    fun `a restore cut short anywhere is done again before the next deletion pass, and nothing of it is deleted on Proton`() {
+        var cut = 0
+        while (true) {
+            val phone = Phone(FakePrefs(), account)
+            phone.add(CAL, *(1..12).map { "e$it" }.toTypedArray())
+            phone.add(OTHER_CAL, *(1..3).map { "x$it" }.toTypedArray())
+            // One deletion confirmed earlier whose row is back, one still to be sent.
+            phone.prefs.edit().putStringSet("bulk_del_confirmed_$account", setOf("e12", "e11")).apply()
+            phone.gone.addAll((1..11).map { "e$it" } + listOf("x1", "x2", "x3"))
+            phone.sync { null } // no network: e11 is tried and stays confirmed
+            phone.sent.clear()
+            phone.prefs.edit().putStringSet("bulk_del_confirmed_$account", setOf("e12", "e11")).apply()
+            BulkDeletionGuard.requestRestore(phone.prefs, account)
+            phone.cutAfter = cut
+            val wasCut = runCatching { phone.sync { 200 } }.isFailure
+            assertEquals("cut after $cut", emptyList<String>(), if (wasCut) phone.sent else emptyList())
+            assertEquals("cut after $cut", wasCut, (BulkDeletionGuard.restoreCalendars(phone.prefs, account) != null))
+            phone.cutAfter = Int.MAX_VALUE
+            phone.sync { 200 }
+            assertEquals("cut after $cut: only the deletion confirmed and still pending", listOf("e11"), phone.sent)
+            assertEquals("cut after $cut", emptySet<String>(), phone.held())
+            assertFalse("cut after $cut", (BulkDeletionGuard.restoreCalendars(phone.prefs, account) != null))
+            if (!wasCut) break
+            cut++
+        }
+        assertTrue("every step was cut: $cut", cut > 12)
     }
 
     @Test
@@ -393,10 +548,12 @@ class BulkDeletionApprovalTest {
         keep.gone.add("B")
         keep.sync { error("held") }
         assertEquals(setOf("A", "B"), keep.held())
-        assertNull(BulkDeletionGuard.consumeRestore(keep.prefs, account))
+        assertNull(BulkDeletionGuard.restoreCalendars(keep.prefs, account))
         keep.prefs.edit().putBoolean("bulk_del_restore_$account", true)
             .putStringSet("bulk_del_confirmed_$account", setOf("Z")).apply()
-        assertEquals(setOf(CAL), BulkDeletionGuard.consumeRestore(keep.prefs, account))
+        assertEquals(setOf(CAL), BulkDeletionGuard.restoreCalendars(keep.prefs, account))
+        assertEquals("until every calendar is done", setOf("A", "B"), keep.held())
+        BulkDeletionGuard.restoreDone(keep.prefs, account)
         assertTrue(keep.held().isEmpty())
         assertEquals(setOf("bulk_del_confirmed_$account"), keep.prefs.values.keys.filter { it.startsWith("bulk_del_") }.toSet())
     }
@@ -580,16 +737,21 @@ class BulkDeletionApprovalTest {
     @Test
     fun `Keep on Proton's restore keeps the mappings of the confirmed deletions in its calendars`() {
         val restore = squash(code(body(adapter, "private suspend fun applyBulkDeletionRestore(")))
-        val consume = restore.indexOf("val restoreCals = BulkDeletionGuard.consumeRestore(context, account.name)")
+        val consume = restore.indexOf("val restoreCals = BulkDeletionGuard.restoreCalendars(context, account.name) ?: return")
         val confirmed = restore.indexOf("val confirmed = BulkDeletionGuard.confirmedIds(context, account.name)")
         val kept = restore.indexOf(
             "val rowsById = mappings.associate { it.protonEventId to it.androidEventId } " +
-                "val kept = BulkDeletionGuard.keptByRestore(rowsById, confirmed) { existingEventRowIds(provider, account, it) }"
+                "val confirmedHere = BulkDeletionGuard.keptByRestore(rowsById, confirmed) { existingEventRowIds(provider, account, it) } " +
+                "val kept = HashSet(confirmedHere)"
         )
-        val rows = restore.indexOf("deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappedIds)")
+        val rows = restore.indexOf("deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappings, kept)")
         val forget = restore.indexOf("forgetRestoredMappings(account, protonCalId, mappings, kept)")
         val calendar = restore.indexOf("calendarSyncDao.deleteByProtonId(account.name, protonCalId)")
         assertTrue(restore, consume >= 0 && confirmed > consume && kept > confirmed && rows > kept && forget > rows && calendar > forget)
+        // The request goes last, and a failure to delete the rows counts as rows that stay.
+        assertTrue(restore, restore.trimEnd().endsWith("BulkDeletionGuard.restoreDone(context, account.name)"))
+        assertTrue(restore, restore.contains("rowsStay = if (done == null) 1 else done.second + done.third"))
+        assertTrue(restore, restore.indexOf("BulkDeletionGuard.endConfirmations(") in kept until rows)
         // No mapping of a restored calendar goes but through forgetRestoredMappings: all of them in one statement only
         // when none is kept, else by id, the kept ones left out.
         assertFalse(restore, restore.contains("deleteByCalendar("))

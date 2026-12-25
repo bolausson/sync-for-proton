@@ -180,7 +180,7 @@ class GuestBaselineTest {
         val external = check.indexOf("val external = SyncPreferences.calendarExternalKey(account.name, existing.protonCalendarId)")
         val skipped = check.indexOf("if (PreferenceManager.getDefaultSharedPreferences(context).getBoolean(external, false)) return false")
         assertTrue(check, external >= 0 && skipped > external)
-        assertTrue(squash(code(adapter)).contains("RangeTrimRunner.noteCalendarType(prefs, account.name, calInfo.id, calInfo.type != 0)"))
+        assertTrue(squash(code(adapter)).contains("RangeTrimRunner.noteCalendarType(prefs, account.name, calendar.id, calendar.type != 0)"))
         // An update without an answer may have brought a guest to Proton whom nobody has invited yet.
         assertTrue(check, check.indexOf("val same = existing.updateSent == null && try {") > skipped)
         assertTrue(check, check.contains("val phone = readAttendeeEmailsOrNull(provider, rowId)?.let { RepairHold.guests(it, own) }"))

@@ -71,7 +71,7 @@ class SrpAuthHandler @Inject constructor(
             // Check for CAPTCHA requirement
             checkForCaptcha(errorBody, authInfoResponse.raw().request)
             // Code and Error only, never the body (a 9001 body carries a verification token)
-            throw refused("Auth info failed", authInfoResponse.code(), errorBody, signInName = true)
+            throw refused("Auth info failed", authInfoResponse.code(), errorBody, signInCall = true)
         }
         val authInfo = authInfoResponse.body() ?: run {
             SyncLog.e(TAG, "Auth info failed: HTTP ${authInfoResponse.code()} with an empty body")
@@ -87,12 +87,18 @@ class SrpAuthHandler @Inject constructor(
             )
         }
 
+        // Before the salt is touched, which such an account has none of: until 2.3.2 the sign-in ended in a raw exception, or
+        // as a wrong password.
+        if (authInfo.version < SrpCrypto.OLDEST_AUTH_VERSION) {
+            SyncLog.w(TAG, "Sign-in stopped before any proof was sent: the account's auth version is ${authInfo.version}, below ${SrpCrypto.OLDEST_AUTH_VERSION}")
+            throw OldAuthVersionException(authInfo.version)
+        }
+
         // Step 2: Compute SRP proofs (after checking that Proton signed the modulus, and since 2.2.10 go-srp's checks
         // on the modulus and the server ephemeral)
         val proofs = try {
             SrpCrypto.generateSrpProofs(
                 password = password,
-                version = authInfo.version,
                 salt = authInfo.salt,
                 signedModulus = authInfo.modulus,
                 serverEphemeral = authInfo.serverEphemeral
@@ -127,7 +133,7 @@ class SrpAuthHandler @Inject constructor(
             checkForCaptcha(errorBody, authResponse.raw().request)
             // Code and Error only, never the body. A wrong password reads
             // "Authentication failed: HTTP 422 (Code 8002: ...)".
-            throw refused("Authentication failed", authResponse.code(), errorBody, signInName = true)
+            throw refused("Authentication failed", authResponse.code(), errorBody, signInCall = true)
         }
         val auth = authResponse.body() ?: run {
             SyncLog.e(TAG, "Authentication failed: HTTP ${authResponse.code()} with an empty body")
@@ -526,12 +532,21 @@ class SrpAuthHandler @Inject constructor(
         val protonCode: Int? = null,
         val untrustedServer: Boolean = false,
         /**
-         * True when Proton refused the name typed to sign in: HTTP 422 with Code 2001 (INVALID_VALUE) on auth info or
-         * the sign-in itself, "Invalid username" or "Invalid email address" (WebClients credentialsErrors.ts). The
-         * sign-in screen then says which names work (B-046).
+         * True for the sign-in's own calls (auth info, and POST auth/v4 with the password's proof). Two of Proton's Codes
+         * mean something of their own only there, with HTTP 422 (WebClients credentialsErrors.ts): 2001 (INVALID_VALUE),
+         * a name it does not accept for signing in, and 2011 (NOT_ALLOWED), an account that cannot sign in here.
          */
-        val usernameRefused: Boolean = false,
+        val signInCall: Boolean = false,
+        /** Proton's own words for the refusal, made fit to show (ProtonApiError.text), or null. */
+        val protonText: String? = null,
     ) : Exception(message, cause)
+
+    /**
+     * The account's password is still hashed the way of an auth version ([version]) older than this app has
+     * ([SrpCrypto.OLDEST_AUTH_VERSION]). No typed password can sign it in here until Proton upgraded it, which one
+     * sign-in at account.proton.me does (B-045).
+     */
+    class OldAuthVersionException(val version: Int) : Exception("The account's auth version $version is not supported")
 
     /**
      * Thrown when the account requires 2FA but only FIDO2 (security key / passkey) is
@@ -589,16 +604,15 @@ class SrpAuthHandler @Inject constructor(
      * Error, never the body (see [checkForCaptcha]: a 9001 body carries a bearer token). The Code
      * is what separates a wrong password (8002) from everything else a 422 can mean.
      */
-    private fun refused(what: String, httpStatus: Int, errorBody: String?, signInName: Boolean = false): AuthException {
+    private fun refused(what: String, httpStatus: Int, errorBody: String?, signInCall: Boolean = false): AuthException {
         val line = "$what: HTTP $httpStatus" + ProtonApiError.describe(errorBody).ifEmpty { " (no API error body)" }
         SyncLog.e(TAG, line)
-        val code = ProtonApiError.parse(errorBody)?.first
         return AuthException(
             line,
             httpStatus = httpStatus,
-            protonCode = code,
-            // [signInName]: a call whose only input from the user is the name (auth info, the sign-in itself).
-            usernameRefused = signInName && httpStatus == 422 && code == ProtonApiError.CODE_INVALID_VALUE,
+            protonCode = ProtonApiError.parse(errorBody)?.first,
+            signInCall = signInCall,
+            protonText = ProtonApiError.text(errorBody),
         )
     }
 

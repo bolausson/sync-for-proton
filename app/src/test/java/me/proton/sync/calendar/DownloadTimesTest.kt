@@ -476,17 +476,6 @@ class DownloadTimesTest {
         }
     }
 
-    @Test
-    fun `a master is an RRULE or an RDATE without a RECURRENCE-ID (B-016)`() {
-        assertTrue(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nUID:u\nRRULE:FREQ=WEEKLY\nEND:VEVENT"))
-        assertTrue(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRDATE:20261201T100000Z\nEND:VEVENT"))
-        assertTrue(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRDATE;VALUE=DATE:20261201\nEND:VEVENT"))
-        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRECURRENCE-ID:20261201T100000Z\nRRULE:FREQ=WEEKLY\nEND:VEVENT"))
-        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nRECURRENCE-ID;VALUE=DATE:20261201\nRDATE;VALUE=DATE:20261202\nEND:VEVENT"))
-        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nDTSTART:20261201T100000Z\nEND:VEVENT"))
-        assertFalse(DownloadTimes.isSeriesMaster("BEGIN:VEVENT\nX-RDATE-NOTE:1\nEND:VEVENT"))
-    }
-
     // ---- (c) gaps and overlaps no longer depend on the phone's own zone ----
 
     @Test

@@ -242,11 +242,14 @@ class EventExpansionTest {
     /** Writes that carry the whole set (EventExpansion.written, through EventExpansion.update or the download's completion). */
     private val carriesTheSet = mapOf(
         "SeriesLengths.kt#lengthWrite" to "the conversion and the restore of a length: EventExpansion.written",
-        "CalendarSyncAdapter.kt#writeParentExdates" to "the organiser's cancelled dates written back: EventExpansion.update",
-        "CalendarSyncAdapter.kt#writeGuestColumn" to "a guest's own exclusions written into the column: EventExpansion.update",
+        "CalendarSyncAdapter.kt#withDates" to "the organiser's cancelled dates and a guest's own exclusions written into the column " +
+            "(writeParentExdates, writeGuestColumn): EventExpansion.update",
+        "CalendarSyncAdapter.kt#dropDatesOfOldForm" to "the dates of a series' old form taken out of the column: EventExpansion.update",
         "CalendarSyncAdapter.kt#expansionToCarry" to "the row's set as read for the download's update, less stale exclusions",
         "CalendarDownloadDebug.kt#staleFixture" to "stale_fixture's update: EventExpansion.update (its placeholder: an insert)",
         "EventExpansion.kt#shifted" to "what window_fixture and retime_fixture write through EventExpansion.update",
+        "SingleEditLinks.kt#columns" to "a changed occurrence's link to its series: EventExpansion.update",
+        "SingleEditLinkDebug.kt#run" to "single_edit_link takes that link off: EventExpansion.update",
         "CalendarMapper.kt#mapToAndroidOps" to "a guest's kept dates in EXDATE: an update completed by carryExpansion, an insert; " +
             "taken out again for a deleted row (withoutExpansion)",
         "CalendarMapper.kt#buildEventValues" to "the download's values: an insert carries all, an update completed by carryExpansion; " +

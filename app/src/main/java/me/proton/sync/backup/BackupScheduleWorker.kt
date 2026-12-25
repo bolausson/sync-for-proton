@@ -146,9 +146,8 @@ class BackupScheduleWorker(context: Context, params: WorkerParameters) : Worker(
                 }
                 Run.RETRY
             } catch (e: Throwable) {
-                // Throwable, not Exception: the encrypted path holds several full copies of the archive
-                // at once, so a large account on a small phone can OutOfMemoryError. Caught nowhere,
-                // that recorded nothing at all and left the screen showing a stale result forever.
+                // Throwable, not Exception: an Error (a single item too large for the memory, a library that
+                // does not load) caught nowhere recorded nothing at all and left the screen showing a stale result forever.
                 SyncLog.e(TAG, "Backup run failed", e)
                 BackupDataExporter.record(
                     ctx, BackupResultLines.Recorded.FailedWith(BackupDataExporter.describe(e)), BackupDataExporter.Trigger.SCHEDULED

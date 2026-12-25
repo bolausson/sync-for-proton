@@ -153,6 +153,13 @@ object SyncPreferences {
         lastSyncRangeKey(accountName, calId) + "_total"
 
     /**
+     * How many events fewer Proton listed than it counted when that was last checked event by event (CalendarSyncAdapter
+     * .lackingInShortList, 2.3.2): a count that is too high for good. On [lastSyncRangeKey] like the ones above.
+     */
+    fun shortListKey(accountName: String, calId: String) =
+        lastSyncRangeKey(accountName, calId) + "_short"
+
+    /**
      * Whether the calendar's last complete custom-range run fetched it whole (the flat path), so the phone holds every
      * event it has: the daily sweep leaves such a calendar alone while nothing changes on Proton. A run that took the
      * window, because the calendar is large or because its event count failed, writes false. On [lastSyncRangeKey]
@@ -163,8 +170,8 @@ object SyncPreferences {
 
     /**
      * Whether the calendar is a holiday or subscribed one (a Proton type other than 0), noted by every sync, also one
-     * that skips it while "Include external calendars" is off: "Remove older events" leaves such a calendar out then,
-     * as no sync removes anything from it (calendar.RangeTrimRunner.skippedBySync). On [lastSyncRangeKey] like the ones
+     * that finds "Include external calendars" off: "Remove older events" leaves such a calendar out from the moment the
+     * switch goes off, as the next sync takes it off the phone whole (calendar.RangeTrimRunner.skippedBySync). On [lastSyncRangeKey] like the ones
      * above.
      */
     fun calendarExternalKey(accountName: String, calId: String) =
@@ -1256,11 +1263,10 @@ object SyncPreferences {
     /**
      * Key prefixes followed by the account name, an underscore and another id, which no prefix in
      * [ACCOUNT_SCOPED_PREFIXES] can take, as account names and Proton ids may both hold underscores:
-     * [lastSyncRangeKey] and the keys built on it (a calendar's), the contacts' collision answers
-     * conflict_<account>_<contact> (contacts.ConflictResolutionReceiver) and the calendar's re-sweep count
-     * modelevent_recheck_chain_<account>_<calendar> (CalendarSyncAdapter).
+     * [lastSyncRangeKey] and the keys built on it (a calendar's) and the contacts' collision answers
+     * conflict_<account>_<contact> (contacts.ConflictResolutionReceiver).
      */
-    val ACCOUNT_THEN_ID_PREFIXES: List<String> = listOf("last_sync_range_", "conflict_", "modelevent_recheck_chain_")
+    val ACCOUNT_THEN_ID_PREFIXES: List<String> = listOf("last_sync_range_", "conflict_")
 
     /**
      * The keys among [keys] under [ACCOUNT_THEN_ID_PREFIXES] that no account in [activeNames] can own: what follows the
@@ -1296,8 +1302,8 @@ object SyncPreferences {
 
     /**
      * The keys among [keys] under every one of [ACCOUNT_THEN_ID_PREFIXES] of [accountName], one of [accountNames] (this
-     * app's accounts on the phone): its calendars' ranges ([rangeKeysOf]), its answers to contact collisions and its
-     * calendars' re-sweep counts, which a start-over drops together (recovery.StartOver, 2.2.10). A key several names could
+     * app's accounts on the phone): its calendars' ranges ([rangeKeysOf]) and its answers to contact collisions, which a
+     * start-over drops together (recovery.StartOver, 2.2.10). A key several names could
      * own is the longest one's, as [renamedAccountKey] reads it; one that another rule reads as an account's
      * ([accountNamesOfKey]: conflict_held_<account>) is none of these.
      */

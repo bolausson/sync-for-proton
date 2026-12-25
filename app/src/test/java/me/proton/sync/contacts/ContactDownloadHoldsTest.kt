@@ -66,7 +66,7 @@ class ContactDownloadHoldsTest {
 
         // The header pass decides it by the record, ahead of the report on what is still held.
         val adapter = File("src/main/java/me/proton/sync/contacts/ContactsSyncAdapter.kt").readText().replace(Regex("\\s+"), " ")
-        val route = adapter.substringAfter("private fun routeHeader(").substringBefore("private fun decodeFetchedCard(")
+        val route = adapter.substringAfter("internal fun routeHeader(").substringBefore("internal fun decodeFetchedCard(")
         assertTrue(route.contains("if (ContactDownloadHolds.isOver(downloadHolds[contactMeta.id], serverUnchanged && !missingLocally)) { ContactDownloadHolds.release("))
         val perform = adapter.substringAfter("private suspend fun performContactsSync(").substringBefore("private suspend fun resignLegacyCards(")
         assertTrue(perform.indexOf("planHeaders(") in 0 until perform.indexOf("reportTooLargeContacts("))

@@ -80,7 +80,7 @@ class OwnCopyAndSessionKeyTest {
         assertTrue(ring, ring.contains("return goAddressEncryptionRings[emailKey]\n            ?: goAddressRings[emailKey]\n            ?: goAddressRings[accountSlot(accountName)]"))
         // Signing never reads the own-copy slot. (Up to the next blank line: two of these are expression bodies.)
         for (signer in listOf("private fun addressSigningRing(", "fun signWithAddressKey(accountName: String, addressEmail: String?, data: String)",
-            "fun encryptAndSignWithSessionKey(", "fun createBinaryDetachedSignature(")) {
+            "fun createBinaryDetachedSignature(")) {
             assertTrue(signer, keys.contains(signer))
             assertFalse(signer, keys.substringAfter(signer).substringBefore("\n\n").contains("goAddressEncryptionRings"))
         }
@@ -100,13 +100,12 @@ class OwnCopyAndSessionKeyTest {
         val sender = source("calendar/CalendarInviteSender.kt")
         assertFalse(sender.contains("decryptSessionKeyWithAddressKey"))
         assertFalse(sender.contains("keyManager.encryptForAddress("))
-        assertTrue(sender.contains("val icsMessage = keyManager.encryptForAddressAndRecipients(accountName, event.organizer, ics, internalPubKeys)"))
-        assertTrue(sender.contains("if (externalRecipients.isNotEmpty()) attachmentSessionKeyBytes = icsMessage.sessionKey"))
-        // That key is the AES-256 one the outside guests' package names.
-        assertTrue(sender.contains("pkg[\"AttachmentKeys\"] = mapOf(attachmentId to mapOf(\"Key\" to attKeyB64, \"Algorithm\" to \"aes256\"))"))
+        assertTrue(sender.contains("val icsMessage = keyManager.encryptForAddressAndRecipients(accountName, event.organizer, ics, publicKeys)"))
+        // Both keys the package hands Proton for outside guests are the AES-256 ones of the messages themselves.
+        assertTrue(sender.contains("body = body.dataPacket, bodyKey = body.sessionKey, fileId = attachmentId, fileKey = icsMessage.sessionKey"))
         assertTrue(source("crypto/KeyManager.kt").contains("val sessionKey = bridge.Bridge.generateSessionKey()\n        val seipd = if (signed) {"))
-        // The Proton guests' body is signed now, as Proton's web signs every package body.
-        assertTrue(sender.contains("accountName, event.organizer, plainBody, internalPubKeys, signed = true"))
+        // The body is signed for everybody, as Proton's web signs every package body.
+        assertTrue(sender.contains("keyManager.encryptForAddressAndRecipients(accountName, event.organizer, plainBody, publicKeys, signed = true)"))
     }
 
     @Test

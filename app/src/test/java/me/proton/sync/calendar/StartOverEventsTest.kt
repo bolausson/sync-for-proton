@@ -136,7 +136,7 @@ class StartOverEventsTest {
         // So the download gives the mapping Proton's copy as its baseline, guests too, before anything judges the row.
         val adapter = code("calendar/CalendarSyncAdapter.kt")
         assertTrue(adapter.contains(
-            "for (event in filteredEvents) { processedCount++ " +
+            "for (event in SingleEditLinks.seriesFirst(filteredEvents)) { processedCount++ " +
                 "val existing = StartOverEvents.known(provider, androidCalId, calInfo.type, event, existingEventMappings[event.id], " +
                 "locallyDirtyIds, userAddressEmails, calendarMemberEmail) { decryptAndParseVEvent(account, event, calKeys, calPassphrases, " +
                 "isExternalCalendar, calLogName).run { StartOverEvents.Copy(vEvent, times, proof) } } " +
@@ -314,6 +314,7 @@ class StartOverEventsTest {
         assertTrue(adapter.contains(
             "StartOverEvents.linkCalendars(context, account, provider, calendarSyncDao, calendars) " +
                 "{ fetchAllEventIds(account, it, \"calendar \${it.id.take(8)}\") } " +
+                "val shown = calendarsOfThisPhone(account, provider, calendars, includeExternal, syncResult) " +
                 "val existingCalMappings = calendarSyncDao.getAllByAccount(account.name) .associateBy { it.protonCalendarId }"
         ))
         // Nothing kept about an event is swept because the event has no mapping yet.
@@ -321,7 +322,7 @@ class StartOverEventsTest {
             "val marked = RemoteDeletionGuard.rekeyedIds(context, account.name) if (marked.isEmpty() || StartOverEvents.linking(context, account.name)) return"
         ))
         assertTrue(adapter.contains("val settled = StartOverEvents.settled(context, account.name, EventConflictGuard.settledLocalWins(marked, rowOf, "))
-        assertEquals("each a line of its own", 7, Regex("StartOverEvents\\.").findAll(adapter).count())
+        assertEquals("each a line of its own, two of them for a calendar switched off on this phone", 9, Regex("StartOverEvents\\.").findAll(adapter).count())
     }
 
     @Test

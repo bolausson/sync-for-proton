@@ -23,22 +23,37 @@ internal object RejectedEventNotices {
     private val pass = ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
     private val upload = ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
 
+    /** What is to be recorded once the waiting lines, and once the ones just taken, were shown ([addUpload], [take], [shown]). */
+    private val whenShown = ConcurrentHashMap<String, MutableList<() -> Unit>>()
+    private val taken = ConcurrentHashMap<String, List<() -> Unit>>()
+
     /** A deletion the deletion pass gave up, as (title, reason): a line of its own. */
     fun addPass(accountName: String, line: Pair<String, String>) {
         linesOf(pass, accountName).add(line)
     }
 
-    /** An event an upload gave up on, as (title, reason); with [once], not added again while the same line waits. */
-    fun addUpload(accountName: String, line: Pair<String, String>, once: Boolean = false) {
+    /**
+     * An event an upload gave up on, as (title, reason); with [once], not added again while the same line waits. [record] runs once the
+     * notice with the line was shown, and never when it was not.
+     */
+    fun addUpload(accountName: String, line: Pair<String, String>, once: Boolean = false, record: (() -> Unit)? = null) {
+        if (record != null) whenShown.computeIfAbsent(accountName) { java.util.Collections.synchronizedList(mutableListOf()) }.add(record)
         val list = linesOf(upload, accountName)
         synchronized(list) { if (!once || line !in list) list.add(line) }
     }
 
     /** Every line waiting for [accountName], the pass's first, taken out: the caller shows them. */
     fun take(accountName: String): List<Pair<String, String>> {
+        taken[accountName] = whenShown.remove(accountName)?.let { synchronized(it) { it.toList() } }.orEmpty()
         val fromPass = pass.remove(accountName)?.let { synchronized(it) { it.toList() } }.orEmpty()
         val fromUpload = upload.remove(accountName)?.let { synchronized(it) { it.toList() } }.orEmpty()
         return fromPass + fromUpload
+    }
+
+    /** The lines [take] gave last were shown to the user, or were not ([was]). */
+    fun shown(accountName: String, was: Boolean) {
+        val records = taken.remove(accountName).orEmpty()
+        if (was) records.forEach { it() }
     }
 
     /** The lines waiting for [accountName], left in place (for tests). */

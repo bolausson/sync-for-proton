@@ -45,8 +45,10 @@ import org.json.JSONObject
 internal object SentCreate {
 
     /**
-     * Whether a copy of an event that Proton refused for its UID gets one of its own (CalendarSyncAdapter.givesCopyItsOwnUid): a one-off event by
-     * its [row] (RRULE, RDATE, ORIGINAL_ID, ORIGINAL_SYNC_ID and _SYNC_ID, all empty), with no changed occurrences ([changedDates], null: not known).
+     * Whether a copy of an event that Proton refused for its UID gets one of its own (CalendarSyncAdapter.givesCopyItsOwnUid): an event of its own
+     * by its [row] (ORIGINAL_ID, ORIGINAL_SYNC_ID and _SYNC_ID, all empty), once or repeating, with no changed occurrences ([changedDates],
+     * null: not known; its deleted dates go up in its own EXDATE). Through 2.3.1 a one-off event alone: the new half of a series split on the phone, whose row a calendar app cloned with its
+     * UID, and a copied series never reached Proton (B-052).
      */
     fun takesUidOfItsOwn(row: List<String?>, changedDates: Int?): Boolean = row.all { it.isNullOrBlank() } && changedDates == 0
 

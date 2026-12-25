@@ -28,7 +28,7 @@ class UnsureEmailSettleTest {
 
         fun settle(mayMail: Boolean = true) {
             edited.clear(); deleted.clear(); named.clear()
-            asked = UnsureEmailSettle(prefs, "bob", { now }, { row }, { answers[it] }, { deleted += it }, { edited += it }, { named += it }, { }).run(mayMail).map { it.draftId }
+            asked = UnsureEmailSettle(prefs, "bob", { now }, { row }, { answers[it] }, { deleted += it }, { edited += it }, { named += it.title }, { }).run(mayMail).map { it.draftId }
         }
 
         fun note(email: UnsureEmail) {
@@ -150,6 +150,17 @@ class UnsureEmailSettleTest {
         later.settle()
         assertEquals(setOf(ann, ben), later.next().invitees)
         assertEquals("an update", setOf(ann, ben), phone(SENT, NOT_SENT).next().updatees)
+    }
+
+    /** Through 2.3.1 nobody but the log heard of it, while the guests still had the event (2.3.2, B-048). */
+    @Test
+    fun `a cancellation that had its last try names its event`() {
+        val phone = Phone()
+        phone.note(email("c", UnsureEmail.CANCELLATION).let { it.copy(cancellation = it.cancellation!!.copy(createdAt = sentAt, attempts = PendingCancellations.MAX_ATTEMPTS - 1)) })
+        phone.answers["c"] = UnsureEmails.Answer.NOT_SENT
+        phone.settle()
+        assertEquals(listOf("Lunch"), phone.named)
+        assertTrue(phone.queue.isEmpty() && phone.waiting.isEmpty())
     }
 
     @Test

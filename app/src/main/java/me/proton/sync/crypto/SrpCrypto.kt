@@ -57,7 +57,14 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
     internal class ClearSigned(val text: String, val armoredSignature: String)
 
     /**
-     * Main entry point: compute SRP proofs for authentication.
+     * The oldest auth version (auth info's Version) whose password hash this app has: 3 and 4 share it ([hashPasswordV4]).
+     * An account of an older one hashes its password another way until Proton upgrades it, which its web sign-in does
+     * (WebClients finalizeSignIn.ts). A sign-in stops before any proof for it (SrpAuthHandler.OldAuthVersionException).
+     */
+    const val OLDEST_AUTH_VERSION = 3
+
+    /**
+     * Main entry point: compute SRP proofs for authentication, of an account at [OLDEST_AUTH_VERSION] or later.
      *
      * @throws UnsignedModulusException when Proton's modulus key did not sign the modulus.
      * @throws SrpParameterCheck.RefusedException when the modulus or the server ephemeral fails go-srp's checks
@@ -65,7 +72,6 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
      */
     fun generateSrpProofs(
         password: String,
-        version: Int,
         salt: String,
         signedModulus: String,
         serverEphemeral: String
@@ -169,7 +175,7 @@ WO4BAMcm1u02t4VKw++ttECPt+HUgPUq5pqQWe5Q2cW4TMsE
      * Flow: bcrypt(password, salt+"proton") -> replace $2a$ with $2y$ ->
      *       expandHash(bcryptOutput || modulus)
      *
-     * This is Proton's password hash for auth version 3 and later; the app uses it for every account.
+     * This is Proton's password hash for auth version 3 and later, the only one the app has ([OLDEST_AUTH_VERSION]).
      */
     private fun hashPasswordV4(password: String, salt: String, modulusBytes: ByteArray): ByteArray {
         // Decode salt, append "proton", take first 16 bytes for bcrypt

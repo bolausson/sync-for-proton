@@ -102,7 +102,11 @@ internal data class EventTimeColumns(
     val originalInstanceTime: Long?,
     /** RECURRENCE-ID;VALUE=DATE: ORIGINAL_ALL_DAY. */
     val originalAllDay: Boolean,
-    /** Events.EXDATE: every EXDATE value as Proton wrote it, de-duplicated, in order, without a TZID. */
+    /**
+     * Events.EXDATE: every EXDATE value as Proton wrote it, without its TZID, each occurrence once, in order (SeriesExdates).
+     * One whose text names another time without its TZID (a line in another zone than the series', whose zone alone the row
+     * keeps) as its UTC time.
+     */
     val exdateColumn: String?,
     /**
      * Events.RDATE: every RDATE value as the provider reads it ([DownloadTimes.compute]), de-duplicated, in order, a series
@@ -239,23 +243,19 @@ internal object DownloadTimes {
         val rid = raw.recurrenceId?.let { single(it) }
         val originalInstanceTime = rid?.let { instantOf(it, false).toEpochMilli() }
 
+        val exdateRowTimezone = if (allDay || start == null) "UTC" else zoneColumn(start)
         val exdateInstants = LinkedHashSet<Long>()
+        val exdateTexts = ArrayList<String>()
         for (line in raw.exdates) {
             val values = IcalTimeValues.parse(line) ?: throw Unevaluable("unreadable EXDATE")
-            for (v in values) {
+            for ((v, text) in values.zip(GuestExclusions.values(line.value))) {
                 val instant = instantOf(v, false)
-                exdateInstants.add(if (allDay) utcMidnightOf(v) else instant.toEpochMilli())
+                val occurrence = if (allDay) utcMidnightOf(v) else instant.toEpochMilli()
+                exdateInstants.add(occurrence)
+                exdateTexts.add(if (occurrence in GuestExclusions.instantsOf(text, exdateRowTimezone, allDay)) text else ICalUtils.formatTimestamp(occurrence))
             }
         }
-        val exdateRowTimezone = if (allDay || start == null) "UTC" else zoneColumn(start)
-
-        val exdateColumn = raw.exdates
-            .flatMap { it.value.split(',') }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .takeIf { it.isNotEmpty() }
-            ?.joinToString(",")
+        val exdateColumn = SeriesExdates(exdateRowTimezone, allDay).with(null, exdateTexts)
 
         // Every RDATE line, each value as the provider reads it (2.2.10, B-016): see the KDoc. A series of RDATEs alone
         // lists its DTSTART first, without which the provider has no occurrence there (see the KDoc).
@@ -336,16 +336,6 @@ internal object DownloadTimes {
         val days = maxOf(1L, Math.floorDiv(length + DAY_SECONDS - 1, DAY_SECONDS))
         return days * DAY_SECONDS
     }
-
-    /**
-     * Whether an event's cleartext (CalendarSyncAdapter.buildMasterIdByUid: its signed and cleartext parts, unfolded) is
-     * a series master its single edits link to: an RRULE, or since 2.2.10 an RDATE (B-016), and no RECURRENCE-ID.
-     * Before, the single edits of a series of RDATEs alone found no master and were written unlinked, next to the
-     * occurrence they replace.
-     */
-    fun isSeriesMaster(cleartext: String): Boolean =
-        cleartext.lineSequence().any { it.startsWith("RRULE:") || it.startsWith("RDATE:") || it.startsWith("RDATE;") } &&
-            cleartext.lineSequence().none { it.startsWith("RECURRENCE-ID") }
 
     /**
      * [line] itself, or for a VALUE=PERIOD line the same line with each period's start alone (2.2.10, B-016): a period

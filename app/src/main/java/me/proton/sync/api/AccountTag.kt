@@ -16,6 +16,3 @@ import okhttp3.Request
 
 /** The account this request is for, or null when the call names none (sign-in, refresh). */
 internal fun Request.protonAccountName(): String? = tag(String::class.java)
-
-/** Name the account this request is for. A tag only: nothing is added to the request that is sent. */
-internal fun Request.Builder.protonAccountName(name: String): Request.Builder = tag(String::class.java, name)

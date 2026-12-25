@@ -273,7 +273,7 @@ class GroupDriftTest {
         assertEquals(GroupDrift.FETCH, groupDrift(labelKey(listOf("a", "b")), owed, edited = false))
         assertEquals(GroupDrift.FETCH, groupDrift(owed, ContactNameRepair.STALE_NAME, edited = false))
         // Until then the drift is found at every sync and nothing is fetched: only a contact routed for it is counted.
-        val route = squash(src.substringAfter("private fun routeHeader(").substringBefore("\n    }\n"))
+        val route = squash(src.substringAfter("internal fun routeHeader(").substringBefore("\n    }\n"))
         assertTrue(route, route.contains("if (groupsDrifted) tally.regrouped++"))
         val drift = src.substringAfter("private suspend fun contactsWithGroupDrift(").substringBefore("\n    }\n")
         assertFalse(drift, drift.contains("contact(s) again"))

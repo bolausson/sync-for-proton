@@ -67,7 +67,7 @@ class InviteEmailRulesTest {
         assertTrue(waits, waits.contains("val strike = if (silent && prefs.contains(key) && !prefs.getStringSet(\"invite_failed_\$protonEventId\", null).isNullOrEmpty()) 0 else nextInviteStrike(prefs.getInt(key, 0), failed)"))
         // Sent, or given up: the count starts anew with the event's next change.
         assertTrue(waits, waits.contains("if (strike == null || strike == 0) prefs.edit().remove(key).apply()"))
-        assertTrue(waits, waits.contains("R.string.notification_events_rejected_emails"))
+        assertTrue(waits, waits.contains("tellEmailFailed("))
         // An update whose emails broke off before any was tried still knows whom it owed one.
         val update = body("private fun sendUpdateInviteEmails(")
         assertTrue(update, update.substringAfter("} catch (e: Exception) {").contains(".putStringSet(\"invite_failed_\$protonEventId\", failed + plan.recipients.invitees + plan.recipients.updatees)"))

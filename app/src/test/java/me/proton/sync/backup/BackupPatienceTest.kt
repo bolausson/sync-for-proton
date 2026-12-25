@@ -261,7 +261,7 @@ class BackupPatienceTest {
         // One that Android stops every time says so, once.
         val stop = worker.substringAfter("catch (e: kotlinx.coroutines.CancellationException) {").substringBefore("Run.RETRY")
         assertTrue(stop, stop.contains("if (attempt == BackupDataExporter.QUIET_TRIES && prefs.getBoolean(SyncPreferences.KEY_BACKUP_ENABLED, false)) {") && stop.contains("tellFailed(ctx, BackupFailure.NOTHING_READ) prefs.edit().putLong(SyncPreferences.KEY_BACKUP_FIRST_TRY_MS, 0L)"))
-        assertTrue(run.indexOf("patience: BackupPatience): Result { patience.goOn()") in 0 until run.indexOf("if (!hasNetwork()) {"))
+        assertTrue(run.indexOf("spool: BackupSpool): Result { patience.goOn()") in 0 until run.indexOf("if (!hasNetwork()) {"))
         assertTrue(run.contains("it.httpCode == 401 && me.proton.sync.api.SessionRefusals.unansweredSince(account.name, since) != null"))
         // Nothing is written by a run cut off or stopped, and the older ones are counted by whether this one is whole.
         val write = run.indexOf("SafBackupStorage.writeRun(")

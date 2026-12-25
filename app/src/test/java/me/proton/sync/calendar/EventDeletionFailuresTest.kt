@@ -30,7 +30,7 @@ class EventDeletionFailuresTest {
     private companion object {
         const val ADAPTER = "src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt"
 
-        /** Answers about the connection or the session (ContactUploadRefusals.isTransientHttp), and refusals. */
+        /** Answers about the connection or the session (ContactUploadRefusals.isTransient), and refusals. */
         val PASSING = listOf(401, 408, 429, 500, 502, 503, 504)
         val REFUSING = listOf(400, 403, 404, 409, 422)
     }

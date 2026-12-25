@@ -167,15 +167,15 @@ class AwaitedSeriesTest {
     @Test
     fun `the restore records the series before a row goes, and each run hands its listing's kind to the counts`() {
         val delete = body("private fun deleteProtonRowsOfCalendar(")
-        val read = delete.indexOf("PhoneOnlyRows.Restore.GUEST_EXCLUSION -> { keptOwn++ text(2)?.takeIf { it.isNotBlank() }?.let { awaited.add(it) } }")
+        val read = delete.indexOf("PhoneOnlyRows.Restore.GUEST_EXCLUSION -> { keptOwn++ row.originalSyncId?.takeIf { it.isNotBlank() }?.let { awaited.add(it) } }")
         val recorded = delete.indexOf(
             "if (awaited.isNotEmpty() && !AwaitedSeries.add(PreferenceManager.getDefaultSharedPreferences(context), account.name, " +
                 "protonCalId, awaited) ) { throw IllegalStateException("
         )
-        val deleted = delete.indexOf("removed += provider.delete(")
+        val deleted = delete.indexOf("CalendarLeavesPhone.deleteRows(provider, account, fromProton)")
         assertTrue(delete, read >= 0 && recorded > read && deleted > recorded)
         assertTrue(body("private suspend fun applyBulkDeletionRestore(").contains(
-            "deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappedIds)"
+            "deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappings, kept)"
         ))
         // The flat path's listing and the windowed path's all-time list are whole; the window alone is not.
         assertTrue(body("private suspend fun syncCalendarEvents(").contains("val downloadStrikes = downloadStrikesOf(prefs, account, calInfo, fetch)"))

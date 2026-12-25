@@ -134,10 +134,10 @@ Everything is pinned, and the script refuses to run if the pins drift:
 - The NDK version, `-androidapi`, and the ABI list are constants at the top of the script
 - gomobile and gobind must be built from the x/mobile in `go.mod`; the script reads their build info and refuses others
 - The build runs with `GOTOOLCHAIN=local`: the Go on PATH builds, never one a go.mod line would fetch
-- Each build prints the AAR's SHA-256. The AAR in app/libs is the 2.2.10 build (2026-12-19: B-113's post-quantum
-  key wipe, rebuilt the same day without the build machine's path), made on Linux with Go 1.27.4, NDK
-  27.3.13750724 and `-trimpath`, from `/dev/fd/9`; its SHA-256 is in app/libs/gopenpgpbridge.aar.sha256. A second
-  build from a copy of this folder elsewhere, with an empty Go build cache, gave the same bytes. A rebuild with
+- Each build prints the AAR's SHA-256. The AAR in app/libs is the 2.3.2 build (2026-12-25: B-047's password
+  archives as streams), made on Linux with Go 1.27.4, NDK
+  27.3.13750724 and `-trimpath`, from `/dev/fd/9`; its SHA-256 is in app/libs/gopenpgpbridge.aar.sha256. The same
+  machine built the bytes of the 2.2.10 AAR (2026-12-19) again from its unchanged source just before. A rebuild with
   another Go version or NDK does not, so compare the module versions instead: `go version -m` on an extracted
   `jni/<abi>/libgojni.so` lists every module and its hash, and the script checks each against go.sum
 
@@ -149,7 +149,8 @@ bump is not acceptable.
 ## Design
 
 gomobile can only bind a restricted subset of Go types, so every exported signature is flat:
-`string`, `[]byte`, `int`, `bool`, `error`, or a bound struct pointer.
+`string`, `[]byte`, `int`, `bool`, `error`, a bound struct pointer, or one of the two one-method interfaces of the
+password archives.
 
 The façade exposes **crypto primitives only**. All Proton-specific orchestration (which key
 belongs to which address, calendar key maps, caching, key-ring lifetime) stays in Kotlin's
@@ -165,6 +166,26 @@ swapping primitives rather than rewriting logic.
 | `KeyRing` | a handle to unlocked private keys or public keys; decrypt, encrypt, sign, verify |
 | `SessionKey` | the symmetric key that encrypts a body, shared across recipients |
 | `EncryptedMessage` | the two halves of a PGP message: `KeyPacket()` and `DataPacket()` |
+| `PasswordWriter`, `PasswordReader` | the local backup archives, encrypted and decrypted with a passphrase as a stream |
+| `ByteSink`, `ByteSource` | the archive's encrypted side, implemented in Kotlin |
+
+### Password archives are streams (2.3.2, B-047)
+
+`EncryptWithPassword` and `DecryptWithPassword` took and gave whole archives, up to four copies at once with the Java side's,
+and a large backup failed for want of memory. The writer and the reader hold one chunk. The format did not change:
+`password_stream_test.go` opens the archives of the old functions (kept there) with the new ones and the other way round, and
+both ways with gpg where it is installed. **A message is whole only when `Read` has returned none**: the integrity packet comes
+last, so a caller keeps what it reads aside until then.
+
+- A message that was never encrypted (`gpg --store`) is refused; the old functions opened it with any passphrase.
+- The passphrase is hashed over 65,011,712 octets, the most OpenPGP has, where ProtonV1 takes 65,536 (`passphraseCount`). The
+  count stands in the file, so the old functions and gpg open such archives.
+- Text in front of an armored archive, a mail's head say, is skipped however long it is.
+- **An object that implements `ByteSink` or `ByteSource` must not know the one that holds the `PasswordWriter` or
+  `PasswordReader`**: a cycle across the two garbage collectors is never collected, and keeps the session key.
+
+`desktop-jvm.sh` builds the bridge for the JVM of a Linux computer; the app's `BackupBridgeTest` then runs the Kotlin side of
+the archives over it, the way across included, without a phone. It is skipped where the script has not run.
 
 ### Session keys and Proton's split model
 

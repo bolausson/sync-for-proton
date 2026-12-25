@@ -122,7 +122,7 @@ class OlderGuestExclusionsTest {
     fun `the download marks them before it reads the kept ones, for a guest's series only, and writes nothing it could not read`() {
         val write = body("private fun writeFetchedEventRows(")
         val mark = write.indexOf("markOlderGuestExclusions(provider, account, androidCalId, effectiveExistingId, event, vEvent)")
-        assertTrue(write, mark >= 0 && mark < write.indexOf("val kept = keptGuestExclusions(provider, androidCalId, effectiveExistingId, event, vEvent, downloaded.times)"))
+        assertTrue(write, mark >= 0 && mark < write.indexOf("val kept = keptGuestExclusions(provider, androidCalId, effectiveExistingId, event, vEvent, downloaded.times, existing?.cachedDtStartLine)"))
         assertEquals(1, Regex(Regex.escape("markOlderGuestExclusions(")).findAll(adapter).count() - 1)
         val marking = body("private fun markOlderGuestExclusions(")
         assertTrue(marking, marking.contains("if (event.isOrganizer != 0 || !CalendarMapper.isSeries(vEvent)) return"))

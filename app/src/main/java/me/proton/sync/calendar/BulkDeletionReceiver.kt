@@ -37,7 +37,7 @@ class BulkDeletionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_KEEP -> {
                 SyncLog.i(TAG, "Bulk-deletion: user chose KEEP for $accountName - restoring affected calendars from Proton")
-                // Keep the held calendar ids and flag a restore; the next sync's consumeRestore
+                // Keep the held calendar ids and flag a restore; the next sync's restoreCalendars
                 // reads + clears them. (Do NOT forget() here: that would drop the ids the scoped
                 // restore needs.)
                 BulkDeletionGuard.requestRestore(context, accountName)

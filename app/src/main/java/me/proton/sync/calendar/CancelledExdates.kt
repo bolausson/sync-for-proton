@@ -40,18 +40,21 @@ internal object CancelledExdates {
     /** The rows of series [parentId] whose dates make its EXDATE set, as an Events selection and its arguments. */
     fun selection(parentId: Long): Pair<String, Array<String>> =
         "${CalendarContract.Events.ORIGINAL_ID} = ? AND ${CalendarContract.Events.STATUS} = ? AND " +
-            "${CalendarContract.Events.DELETED} = 0 AND $NO_PROTON_EVENT_SQL" to
-            arrayOf(parentId.toString(), CalendarContract.Events.STATUS_CANCELED.toString())
+            "${CalendarContract.Events.DELETED} = 0 AND $NO_PROTON_EVENT_SQL AND " +
+            "(${GuestExclusions.MARK_COLUMN} IS NULL OR ${GuestExclusions.MARK_COLUMN} != ?)" to
+            arrayOf(parentId.toString(), CalendarContract.Events.STATUS_CANCELED.toString(), OLD_FORM)
 
     /**
-     * A series' EXDATE column ([column], null or empty for none) with [exdates] added, in order and each once: what the
-     * upload writes into the row once Proton took those dates (CalendarSyncAdapter.writeParentExdates), and what the mapping
-     * then records both sides as having (EventAsRead.withExdates), so the two are the same text.
+     * The mark (in GuestExclusions.MARK_COLUMN) of a changed occurrence made before its series was switched between timed and all-day: deleted
+     * later, its row names no date of the series ([selection]), also where its start is a UTC midnight by chance.
      */
-    fun merged(column: String?, exdates: Collection<String>): LinkedHashSet<String> = LinkedHashSet<String>().apply {
-        if (!column.isNullOrEmpty()) addAll(column.split(","))
-        addAll(exdates)
-    }
+    const val OLD_FORM = "old_form"
+
+    /** The rows of series [parentId] that get it once the series [allDay] says is switched, and, with [marked], those that have it from an earlier switch. */
+    fun oldForm(parentId: Long, allDay: Boolean, marked: Boolean): Pair<String, Array<String>> =
+        if (marked) "${CalendarContract.Events.ORIGINAL_ID} = ? AND ${GuestExclusions.MARK_COLUMN} = ?" to arrayOf(parentId.toString(), OLD_FORM)
+        else "${CalendarContract.Events.ORIGINAL_ID} = ? AND ${CalendarContract.Events.DELETED} = 0 AND COALESCE(${CalendarContract.Events.ORIGINAL_ALL_DAY}, 0) != ${if (allDay) 1 else 0}" to
+            arrayOf(parentId.toString())
 
     /**
      * The log line of series [parentId]'s upload for a set of [dates] dates (CalendarSyncAdapter

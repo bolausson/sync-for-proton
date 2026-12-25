@@ -112,11 +112,11 @@ class SeriesInstantsTest {
         val adapter = File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace("\r\n", "\n")
         fun body(signature: String) = adapter.substringAfter(signature).substringBefore("\n    }\n").replace(Regex("\\s+"), " ")
         val kept = body("private fun keptGuestExclusions(")
-        assertTrue(kept, kept.contains("val stale = staleGuestExclusions(kept, vEvent, times)"))
+        assertTrue(kept, kept.contains("val stale = staleGuestExclusions(kept, vEvent, times, dtStartBefore)"))
         assertTrue(kept, kept.contains("val live = if (stale.isEmpty()) kept else kept.filter { it.id !in stale }"))
         // Its date leaves the column, and no placeholder is skipped for it.
         assertTrue(kept, kept.contains(
-            "return KeptExclusions(live.map { guestExdateValue(it.instance, it.allDay, zone) }, live.mapTo(HashSet()) { it.instance }, " +
+            "return KeptExclusions(live.map { dates.value(it.instance) }, live.mapTo(HashSet()) { it.instance }, " +
                 "kept.filter { it.id in stale })"
         ))
         val stale = body("private fun staleGuestExclusions(")
@@ -147,9 +147,7 @@ class SeriesInstantsTest {
         assertTrue(carry, carry.contains("EventExpansion.read(ResyncFingerprint.queryOf(provider), listOf(rowId))[rowId]"))
         assertTrue(carry, carry.contains("if (kept.stale.isEmpty()) return row"))
         assertTrue(carry, carry.contains(
-            "val column = GuestExclusions.columnWithout( exdate, kept.stale, " +
-                "ICalUtils.normalizeTimezone(row[CalendarContract.Events.EVENT_TIMEZONE] ?: \"UTC\"), " +
-                "(row[CalendarContract.Events.ALL_DAY]?.trim()?.toLongOrNull() ?: 0L) != 0L )"
+            "val dates = SeriesExdates.of(row) val column = dates.without(exdate, kept.stale.map { dates.value(it.instance) })"
         ))
         assertTrue(carry, carry.contains("return if (column == exdate) row else row + (CalendarContract.Events.EXDATE to column)"))
         val mapper = File("src/main/java/me/proton/sync/calendar/CalendarMapper.kt").readText().replace("\r\n", "\n")

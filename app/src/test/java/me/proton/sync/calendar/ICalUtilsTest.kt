@@ -378,26 +378,6 @@ class ICalUtilsTest {
         assertEquals(null, ICalUtils.clampRrule(null))
     }
 
-    /** Proton web's parser throws on "EXDATE:20261224", and with it on the whole series (2.2.13, B-137). */
-    @Test
-    fun `the deleted days of an all-day series are written as dates`() {
-        assertEquals("", ICalUtils.exdateLine(emptySet(), allDay = true, timezone = "UTC", extraTimezone = null))
-        assertEquals("EXDATE;VALUE=DATE:20261224,20261231\r\n", ICalUtils.exdateLine(setOf("20261231", "20261224"), allDay = true, timezone = "UTC", extraTimezone = null))
-        // Whatever zone the row or its cancelled occurrence names, and a calendar app's midnight for the day.
-        assertEquals("EXDATE;VALUE=DATE:20261224\r\n", ICalUtils.exdateLine(setOf("20261224", "20261224T000000Z"), allDay = true, timezone = "Europe/Berlin", extraTimezone = "Europe/Berlin"))
-        // Timed series as before.
-        assertEquals("EXDATE;TZID=Europe/Berlin:20261224T090000\r\n", ICalUtils.exdateLine(setOf("20261224T090000"), allDay = false, timezone = "Europe/Berlin", extraTimezone = null))
-        assertEquals("EXDATE;TZID=Asia/Tokyo:20261224T090000\r\n", ICalUtils.exdateLine(setOf("20261224T090000"), allDay = false, timezone = "Europe/Berlin", extraTimezone = "Asia/Tokyo"))
-        assertEquals("EXDATE:20261224T090000Z\r\n", ICalUtils.exdateLine(setOf("20261224T090000Z"), allDay = false, timezone = "UTC", extraTimezone = "UTC"))
-    }
-
-    @Test
-    fun `a deleted date given in UTC goes up in the series' own zone`() {
-        assertEquals("EXDATE;TZID=Europe/Berlin:20261224T090000,20270701T090000\r\n",
-            ICalUtils.exdateLine(setOf("20261224T080000Z", "20270701T070000Z", "20261224T090000"), allDay = false, timezone = "Europe/Berlin", extraTimezone = null))
-        assertEquals("EXDATE:20261224T080000Z\r\n", ICalUtils.exdateLine(setOf("20261224T080000Z"), allDay = false, timezone = "UTC", extraTimezone = null))
-    }
-
     /** 2.2.13, B-137: a timed series whose end is a lone date lost its last meetings, an all-day one had a time there. */
     @Test
     fun `the end of a series has the form of its start`() {

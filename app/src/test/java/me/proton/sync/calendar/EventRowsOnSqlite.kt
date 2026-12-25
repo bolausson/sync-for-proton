@@ -18,7 +18,7 @@ internal class EventRowsOnSqlite : AutoCloseable {
             "${Events._ID} INTEGER PRIMARY KEY", "${Events.CALENDAR_ID} INTEGER", "${Events._SYNC_ID} TEXT", "${Events.TITLE} TEXT",
             "${Events.STATUS} INTEGER", "${Events.DIRTY} INTEGER DEFAULT 0", "${Events.DELETED} INTEGER DEFAULT 0", "${Events.DTSTART} INTEGER",
             "${Events.RRULE} TEXT", "${Events.EXDATE} TEXT", "${Events.ORIGINAL_ID} INTEGER", "${Events.ORIGINAL_SYNC_ID} TEXT",
-            "${Events.ORIGINAL_INSTANCE_TIME} INTEGER", "${Events.ORIGINAL_ALL_DAY} INTEGER", "${GuestExclusions.MARK_COLUMN} TEXT"
+            "${Events.ORIGINAL_INSTANCE_TIME} INTEGER", "${Events.ORIGINAL_ALL_DAY} INTEGER", "${Events.ALL_DAY} INTEGER DEFAULT 0", "${Events.EVENT_TIMEZONE} TEXT", "${GuestExclusions.MARK_COLUMN} TEXT"
         )
         db.createStatement().use { it.execute("CREATE TABLE Events (${columns.joinToString()})") }
     }

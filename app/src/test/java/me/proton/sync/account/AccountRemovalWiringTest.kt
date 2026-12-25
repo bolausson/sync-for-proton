@@ -50,7 +50,7 @@ class AccountRemovalWiringTest {
         // The outcome reaches the caller after the record was dealt with.
         val ends = source("account/PendingSessionEnds.kt")
         val endBody = body(ends, "end")
-        assertTrue(endBody.indexOf("if (id != null && outcome.settled) forget(context, id)") in 0 until endBody.indexOf("onOutcome(outcome)"))
+        assertTrue(endBody.indexOf("if (id != null && outcome.settled) records.forget(id)") in 0 until endBody.indexOf("onOutcome(outcome)"))
         // The button still removes explicitly, which skips the authenticator: one end per removal.
         val remove = body(source("settings/SyncSettingsActivity.kt"), "removeAccount")
         assertTrue(remove.indexOf("revokeProtonSession(account.name)") in 0 until remove.indexOf("am.removeAccountExplicitly(account)"))
@@ -59,18 +59,9 @@ class AccountRemovalWiringTest {
     @Test
     fun aStartRunningDuringTheRemovalKeepsItsRecord() {
         // Android starts the app's process to ask the authenticator, and the start's own pass over the records runs while
-        // the account still stores the session: a removal's record is kept untried there, never dropped as a finished
-        // sign-in's, so an end that failed offline is tried once the account is gone.
+        // the account still stores the session: PendingSessionEndsTest has the rule (a record of this process, and a
+        // removal's while an account stores its session, is kept untried).
         val ends = source("account/PendingSessionEnds.kt")
-        val leftovers = body(ends, "endLeftovers")
-        val stored = leftovers.indexOf("if (session.uid in storedUids) {")
-        val kept = leftovers.indexOf("if (record.removal) {")
-        assertTrue(kept > stored && kept < leftovers.indexOf("forget(context, id)", stored))
-        assertTrue(leftovers.substring(kept, leftovers.indexOf("}", kept)).contains("continue"))
-        // The flag survives an end that rotated the tokens, and a try counted at a start.
-        assertTrue(body(ends, "update").contains("write(context, id, session, record.tries, record.removal)"))
-        assertTrue(leftovers.contains("write(context, id, session, record.tries + 1, record.removal)"))
-        assertTrue(body(ends, "remember").contains("write(context, id, session, tries = 0, removal = removal)"))
         // The comments no longer say every record left at a start belongs to a process that ended, which would make the
         // removal case look needless (2.2.10, found in B-022's review).
         for (text in listOf(ends, source("ProtonSyncApp.kt"))) {

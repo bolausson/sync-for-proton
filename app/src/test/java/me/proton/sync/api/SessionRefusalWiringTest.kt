@@ -38,7 +38,7 @@ class SessionRefusalWiringTest {
         val refresh = source("api/TokenRefreshAuthenticator.kt")
         // Proton's answer is read with the one rule (400, 401, 422, or Code 10013), and Code 10013 in an answer without
         // tokens counts too.
-        assertTrue(refresh.contains("if (SessionRefusals.isRefusal(status, ProtonApiError.parse(body)?.first)) noteRefusal(accountName, latestSession)"))
+        assertTrue(refresh.contains("if (SessionRefusals.isRefusal(status, code)) noteRefusal(accountName, latestSession)"))
         assertTrue(refresh.contains("if (newTokens?.code == ProtonApiError.CODE_REFRESH_TOKEN_INVALID) noteRefusal(accountName, latestSession)"))
         // Only when the account still holds the refused session id and refresh token: a sign-in or a restore stored others.
         val note = body(refresh, "noteRefusal")
@@ -70,8 +70,8 @@ class SessionRefusalWiringTest {
         // a run that threw it asked to sign in again and paused the account.
         val refresh = source("api/TokenRefreshAuthenticator.kt")
         assertTrue(refresh.contains(
-            "if (SessionRefusals.isRefusal(status, ProtonApiError.parse(body)?.first)) noteRefusal(accountName, latestSession)\n" +
-                "                    else SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(status, null))"
+            "if (SessionRefusals.isRefusal(status, code)) noteRefusal(accountName, latestSession)\n" +
+                "                    else SessionRefusals.markUnanswered(accountName, SessionRefusals.unansweredReason(status, null, code))"
         ))
         assertTrue(refresh.contains(
             "if (newTokens?.code == ProtonApiError.CODE_REFRESH_TOKEN_INVALID) noteRefusal(accountName, latestSession)\n" +
@@ -96,7 +96,8 @@ class SessionRefusalWiringTest {
         assertTrue(io.contains("syncResult.stats.numIoExceptions++"))
         assertFalse(io.contains("pauseSyncAfterAuthFailure") || io.contains("notifyReLoginRequired") || io.contains("numAuthExceptions"))
         // Thrown or recorded, the stored reason is the refresh's where the run's reason is that 401.
-        assertTrue(post.contains("else -> SessionRefusals.unansweredReasonFor(reason, refreshUnanswered) ?: reason ?: \"Sync incomplete\""))
+        assertTrue(post.contains("val failure = SessionRefusals.unansweredReasonFor(reason, refreshUnanswered) ?: reason"))
+        assertTrue(post.contains("else -> failure ?: \"Sync incomplete\""))
     }
 
     @Test
@@ -157,7 +158,10 @@ class SessionRefusalWiringTest {
         assertTrue(flight.contains("if (outcome is TokenRefresher.Outcome.Failed) refreshFailure = outcome"))
         val failed = between(flight, "if (unanswered != null) {", "return PreflightResult.Abort")
         assertTrue(failed.contains("syncResult.stats.numIoExceptions++"))
-        assertFalse(failed.contains("pauseSyncAfterAuthFailure") || failed.contains("notifyReLoginRequired") || failed.contains("numAuthExceptions"))
+        assertFalse(failed.contains("pauseSyncAfterAuthFailure") || failed.contains("notifyReLoginRequired"))
+        // A hard error only for a refused app version (2.3.2, B-045), which no retry of Android's gets past.
+        assertEquals(1, Regex("numAuthExceptions").findAll(failed).count())
+        assertTrue(failed.contains("if (unanswered.reason.contains(ProtonRefusal.APP_VERSION_REASON)) syncResult.stats.numAuthExceptions++"))
         // A failed run with the refresh's reason, recorded and notified: Android retries no sync the user started while its
         // automatic sync is off or the account on Manual only, and a log line alone said nothing (2.2.10).
         assertTrue(failed.contains("recordPreflightFailure(context, parentAccount.name, syncTypeLabel, unanswered.reason, tag)"))
@@ -199,7 +203,7 @@ class SessionRefusalWiringTest {
     @Test
     fun theRevokersRefreshReadsTheSameRule() {
         val revoker = source("api/SessionRevoker.kt")
-        assertTrue(revoker.contains("if (SessionRefusals.isRefusal(response.code, code)) Refresh.Refused(detail) else Refresh.Failed(detail)"))
+        assertTrue(revoker.contains("SessionRefusals.isRefusal(status, code) && ProtonRefusal.of(status, code) != ProtonRefusal.HUMAN_VERIFICATION -> Refresh.Refused(detail)"))
         assertFalse(revoker.contains("setOf(400, 401, 422)"))
     }
 

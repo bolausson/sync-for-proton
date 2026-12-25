@@ -61,11 +61,11 @@ internal class EventAsRead(
 
     /**
      * This read with [exdates], the dates of cancelled occurrences the update of a series carried besides, in its EXDATE
-     * column, as the upload writes them into the row once Proton took them (CancelledExdates.merged): what both sides have
+     * column, as the upload writes them into the row once Proton took them (SeriesExdates.with): what both sides have
      * then. Not the row as it is by that time, which may hold an edit made since.
      */
     fun withExdates(exdates: Collection<String>): EventAsRead {
-        val column = CancelledExdates.merged(shared.getOrNull(EventConflictGuard.COLUMN_EXDATE), exdates).joinToString(",")
+        val column = SeriesExdates.of(shared).with(shared.getOrNull(EventConflictGuard.COLUMN_EXDATE), exdates)
         return EventAsRead(shared.mapIndexed { i, v -> if (i == EventConflictGuard.COLUMN_EXDATE) column else v }, guests, personal)
     }
 

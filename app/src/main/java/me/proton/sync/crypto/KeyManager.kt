@@ -1057,34 +1057,6 @@ class KeyManager @javax.inject.Inject constructor(
     }
 
     /**
-     * Encrypt and SIGN plaintext using a session key, producing a raw binary SEIPD packet.
-     * Used for mail sending — the body must be signed inside the encrypted message.
-     *
-     * Structure: SEIPD { Compressed { OnePassSig + LiteralData + Signature } }
-     *
-     * @param plaintext  The text to encrypt and sign
-     * @param symAlg     Symmetric algorithm ID (9=AES-256)
-     * @param sessionKey The raw session key bytes
-     * @param accountName Account for signing key lookup
-     * @param senderEmail Sender's email for signing key lookup
-     * @return Raw binary SEIPD packet bytes (base64-encode before sending)
-     */
-    fun encryptAndSignWithSessionKey(
-        plaintext: String,
-        symAlg: Int,
-        sessionKey: ByteArray,
-        accountName: String,
-        senderEmail: String
-    ): ByteArray {
-        val signingRing = addressSigningRing(accountName, senderEmail)
-
-        val sk = bridge.Bridge.newSessionKeyFromBytes(sessionKey, symAlg.toLong())
-        val dataPacket = bridge.Bridge.encryptDataWithSessionKeyAndSign(sk, plaintext, signingRing)
-        SyncLog.d(TAG, "encryptAndSignWithSessionKey: produced ${dataPacket.size} byte signed data packet (algo=$symAlg)")
-        return dataPacket
-    }
-
-    /**
      * Wrap an EXISTING session key for each recipient public key: one key packet each, in order. An
      * update gives the guests it adds the event's key this way, as Proton's clients do; the event
      * keeps its key and its key packet. An AEAD key gets v6 key packets, as its data needs (2.2.10, B-113).
@@ -1216,33 +1188,6 @@ class KeyManager @javax.inject.Inject constructor(
         SyncLog.d(TAG, "encryptForAddressAndRecipients: senderPKESK=${senderPkesk.size}b, ${recipientPkesks.size} recipientPKESKs, " +
             "SEIPD=${seipd.size}b${if (signed) " (signed)" else ""}")
         return SharedMessage(senderPkesk, recipientPkesks, seipd, sessionKey.bytes())
-    }
-
-    /**
-     * Encrypt to a RECIPIENT's public key and sign with sender's address key.
-     * Returns Pair(keyPacketBytes, dataPacketBytes) — split PGP message.
-     * Used for internal Proton recipients in mail sending (Type=1).
-     */
-    fun encryptToRecipientAndSign(
-        accountName: String,
-        senderEmail: String,
-        plaintext: String,
-        recipientArmoredPubKey: String
-    ): Pair<ByteArray, ByteArray> {
-        val emailKey = "$accountName:${senderEmail.lowercase()}"
-        val signingRing = goAddressRings[emailKey]
-            ?: goAddressRings[accountSlot(accountName)]
-            ?: throw IllegalStateException("No address key for $senderEmail")
-        val recipientRing = bridge.Bridge.newPublicKeyRing(recipientArmoredPubKey)
-
-        val message = recipientRing.encryptAndSign(plaintext, signingRing)
-        val keyPacket = message.keyPacket()
-        val dataPacket = message.dataPacket()
-        if (keyPacket == null || keyPacket.isEmpty() || dataPacket == null || dataPacket.isEmpty()) {
-            throw CryptoException("encryptToRecipientAndSign produced no key/data packet split")
-        }
-        SyncLog.d(TAG, "encryptToRecipientAndSign: PKESK=${keyPacket.size}b, SEIPD=${dataPacket.size}b")
-        return Pair(keyPacket, dataPacket)
     }
 
     /**

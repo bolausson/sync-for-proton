@@ -321,7 +321,7 @@ class HoldsAllTest {
 
     @Test
     fun `the card settles the record before anything goes by it, and rows are written only for more than the record`() {
-        val route = body("private fun routeHeader(")
+        val route = body("internal fun routeHeader(")
         assertTrue(route, route.contains("if (recordAhead) tally.aheadOfProton[contactMeta.id] = !filterStale && !rewritten"))
         val one = body("private suspend fun applyFetchedContact(")
         val settled = one.indexOf("else lookAgain(account, parentAccountName, provider, contactMeta, card, existing, nameMode, filterSession, activeConflictIds)")

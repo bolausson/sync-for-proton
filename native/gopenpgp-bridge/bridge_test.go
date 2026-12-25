@@ -411,30 +411,3 @@ func TestRawDetachedSignature(t *testing.T) {
 		t.Error("SignDetachedRaw returned armored output")
 	}
 }
-
-func TestPasswordRoundTrip(t *testing.T) {
-	// Local backup archives: passphrase-encrypted, armored, binary payload (a ZIP).
-	payload := []byte{0x50, 0x4B, 0x03, 0x04, 0x00, 0xFF, 0x7F}
-	const pw = "backup passphrase"
-
-	armored, err := EncryptWithPassword(payload, pw)
-	if err != nil {
-		t.Fatalf("encrypt: %v", err)
-	}
-	if !bytes.HasPrefix([]byte(armored), []byte("-----BEGIN PGP MESSAGE")) {
-		t.Errorf("expected an armored PGP message, got %.40q", armored)
-	}
-
-	got, err := DecryptWithPassword([]byte(armored), pw)
-	if err != nil {
-		t.Fatalf("decrypt: %v", err)
-	}
-	if !bytes.Equal(got, payload) {
-		t.Errorf("payload changed: got %x want %x", got, payload)
-	}
-
-	// Wrong passphrase must fail rather than return garbage.
-	if _, err := DecryptWithPassword([]byte(armored), "wrong"); err == nil {
-		t.Error("decrypted with the wrong passphrase")
-	}
-}

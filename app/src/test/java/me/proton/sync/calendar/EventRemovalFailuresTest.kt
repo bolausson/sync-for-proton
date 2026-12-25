@@ -449,7 +449,7 @@ class EventRemovalFailuresTest {
         assertTrue(gone, gone.contains("val step = removedCalendarStep(nonKept, RemoteDeletionGuard.confirmedIds(context, gType, account.name))"))
         assertFalse(gone, gone.contains("CalendarContract.Events.CONTENT_URI"))
         assertFalse(gone, gone.contains("isApproved("))
-        assertFalse(gone, gone.contains("syncResult"))
+        assertFalse("no strike and no failure for them here", gone.contains("syncResult.") || gone.contains("reportEventRemovalFailed("))
         // Its question is posted as stored: an answer given since the step was read leaves no prompt for no event.
         assertTrue(gone, gone.contains(
             "RemoteDeletionGuard.addPending(context, gType, account.name, step.ask) RemoteDeletionGuard.promptStoredQuestion(context, gType, account.name)"

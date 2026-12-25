@@ -822,9 +822,20 @@ object SyncScheduling {
     /** The flag a calendar setting change set for the event loop's next run, per account; [requestSettingsSync] replaces it. */
     internal const val RETIRED_SETTINGS_DIRTY_PREFIX = "calendar_settings_dirty_"
 
-    /** The keys among [keys] that the event loop kept, of any account, gone or not. */
-    internal fun retiredKeys(keys: Iterable<String>): List<String> =
-        keys.filter { k -> k.startsWith(RETIRED_EVENT_ID_PREFIX) || k.startsWith(RETIRED_SETTINGS_DIRTY_PREFIX) }
+    /**
+     * Not the event loop's: how many runs in a row found a calendar's change counter moved, per account and calendar, which
+     * versions up to 2.3.1 counted (CalendarSyncAdapter.persistModelEventId needs no count).
+     */
+    internal const val RETIRED_RECHECK_PREFIX = "modelevent_recheck_chain_"
+
+    /** Nor this one: the subscribed calendars 1.6.21 to 2.3.1 had downloaded once to link changed occurrences (calendar.SingleEditLinks does). */
+    internal const val RETIRED_RELINK_KEY = "override_link_heal_1621_cals"
+
+    /** The keys among [keys] that the event loop, [RETIRED_RECHECK_PREFIX] and [RETIRED_RELINK_KEY] left, of any account, gone or not. */
+    internal fun retiredKeys(keys: Iterable<String>): List<String> = keys.filter { k ->
+        k.startsWith(RETIRED_EVENT_ID_PREFIX) || k.startsWith(RETIRED_SETTINGS_DIRTY_PREFIX) || k.startsWith(RETIRED_RECHECK_PREFIX) ||
+            k == RETIRED_RELINK_KEY
+    }
 
     /** The accounts among [accountNames] whose calendar setting change still waits for its sync in [all] (a true flag). */
     internal fun accountsWithPendingSettings(all: Map<String, *>, accountNames: Collection<String>): List<String> =
@@ -871,7 +882,7 @@ object SyncScheduling {
         }
         if (live != 0 || retired.isNotEmpty()) {
             val jobs = if (live < 0) "its" else "$live"
-            SyncLog.i(TAG, "The event loop is gone: cancelled $jobs scheduled job(s) and removed ${retired.size} setting(s) it kept")
+            SyncLog.i(TAG, "Left by older versions: cancelled $jobs scheduled job(s) of the event loop and removed ${retired.size} setting(s) nothing reads any more")
         }
     }
 

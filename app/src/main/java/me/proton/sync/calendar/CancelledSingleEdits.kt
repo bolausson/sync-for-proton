@@ -179,16 +179,12 @@ internal object CancelledSingleEdits {
     }
 
     /**
-     * Whether the series' update has to go up for the dates [rowExdates] (each row's EXDATE value as the series' set writes
-     * it, null when it could not be read) before their edits are deleted: one of them is not in the series' EXDATE column
-     * yet ([column], as read), or could not be read. The column holds Proton's EXDATEs and what an accepted update wrote
-     * back, so a date in it is on Proton already: an earlier run's update, or 2.2.9's, which sent such a date with every
-     * deleted occurrence.
+     * Whether the series' update has to go up for its single edits' dates before the edits are deleted: one of them is not in
+     * the series' EXDATE column yet, or could not be read ([inColumn], one per edit, SeriesExdates.missing). The column holds
+     * Proton's EXDATEs and what an accepted update wrote back, so a date in it is on Proton already: an earlier run's update,
+     * or 2.2.9's, which sent such a date with every deleted occurrence.
      */
-    fun seriesUpdateNeeded(rowExdates: List<String?>, column: String?): Boolean {
-        val held = column.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        return rowExdates.any { it == null || it !in held }
-    }
+    fun seriesUpdateNeeded(inColumn: List<Boolean>): Boolean = inColumn.any { !it }
 
     /**
      * Whether a series' update tells its guests of its new EXDATEs with its update email ([newExdates]: the ones its row's
@@ -207,28 +203,21 @@ internal object CancelledSingleEdits {
      * single edit is deleted with its own cancellation in this run, or by the one-time repair, whose date the update
      * tells nobody of either): its shared values [values] (EventConflictGuard.SHARED_COLUMNS, as read) differ from
      * [baseline], the fingerprint its last sync recorded, and still differ with those dates taken out of its EXDATE column
-     * ([withoutDates]; [zone], the row's zone, normalised).
+     * ([withoutDates]).
      * A calendar app that deletes a single edit's row and excludes its date writes it into that column, which made the
      * series' update mail its guests beside the occurrence's cancellation (2.2.10, review finding F2 of the merge of B-119).
      */
-    fun ownChange(values: List<String?>, baseline: String, toldApart: Set<String>, zone: String): Boolean =
-        guestsSeeAChange(values, baseline) && (toldApart.isEmpty() || guestsSeeAChange(withoutDates(values, toldApart, zone), baseline))
+    fun ownChange(values: List<String?>, baseline: String, toldApart: Set<String>): Boolean =
+        guestsSeeAChange(values, baseline) && (toldApart.isEmpty() || guestsSeeAChange(withoutDates(values, toldApart), baseline))
 
     /**
-     * [values] with each value of its EXDATE column that names an occurrence of [dates] taken out (the same text, or the
-     * same start read in [zone], GuestExclusions.instantsOf; a date for an all-day row), the others kept as written, in
-     * their order. As they are when the column holds none of them.
+     * [values] with each value of its EXDATE column that names an occurrence of [dates] taken out (SeriesExdates.without).
+     * As they are when the column holds none of them.
      */
-    fun withoutDates(values: List<String?>, dates: Set<String>, zone: String): List<String?> {
+    fun withoutDates(values: List<String?>, dates: Set<String>): List<String?> {
         val i = EventConflictGuard.COLUMN_EXDATE
         val column = values.getOrNull(i) ?: return values
-        val allDay = values.getOrNull(EventConflictGuard.COLUMN_ALL_DAY)?.trim() == "1"
-        val told = GuestExclusions.instantsOf(dates.joinToString(","), zone, allDay)
-        val kept = column.split(",").filter { value ->
-            val v = value.trim()
-            v.isNotEmpty() && v !in dates && GuestExclusions.instantsOf(v, zone, allDay).none { it in told }
-        }
-        return values.toMutableList().also { it[i] = kept.joinToString(",") }
+        return values.toMutableList().also { it[i] = SeriesExdates.of(values).without(column, dates) }
     }
 
     /** What the phone shows at the occurrence of a single edit whose row was deleted ([occurrenceOf]). */

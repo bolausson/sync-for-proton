@@ -3,7 +3,6 @@ package me.proton.sync.calendar
 import android.content.SharedPreferences
 import me.proton.sync.NetworkCause
 import me.proton.sync.SyncPreferences
-import me.proton.sync.api.ProtonApiError
 import me.proton.sync.contacts.ContactDeletionFailures
 import me.proton.sync.contacts.ContactUploadRefusals
 
@@ -84,14 +83,13 @@ internal object EventDownloadFailures {
      * app cannot read, say) keeps the calendar's cursor unsaved and fails each sync until it is gone, instead of giving
      * every event up after three runs. Only one that is the only GET of its fetch that threw, and has no network cause,
      * is counted like a refusal: one event whose answer never reads would otherwise fail every sync. Proton's "human
-     * verification required" (422 with Code 9001) is about the session, as the other passing statuses are.
+     * verification required" is about more than the event, as the passing statuses are (ContactUploadRefusals.isTransient).
      */
     fun classify(failure: FailedGet, thrown: Int): GetFailure = when {
         isGone(failure.httpCode, failure.protonCode) -> GetFailure.GONE
         failure.httpCode == null ->
             if (thrown == 1 && NetworkCause.of(failure.cause) == null) GetFailure.REFUSED else GetFailure.TRANSIENT
-        failure.httpCode == 422 && failure.protonCode == ProtonApiError.CODE_HUMAN_VERIFICATION -> GetFailure.TRANSIENT
-        ContactUploadRefusals.isTransientHttp(failure.httpCode) -> GetFailure.TRANSIENT
+        ContactUploadRefusals.isTransient(failure.httpCode, failure.protonCode) -> GetFailure.TRANSIENT
         else -> GetFailure.REFUSED
     }
 

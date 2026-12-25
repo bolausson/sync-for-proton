@@ -333,7 +333,7 @@ class ContactRecordTimesTest {
         assertTrue(run, run.indexOf("runNotes = null") < run.indexOf("SyncUtils.savePostSyncResult("))
         val plan = body("private suspend fun planHeaders(")
         assertTrue(plan, plan.indexOf("runNotes = ContactsRunNotes(allContacts, ") > plan.indexOf("routeHeader("))
-        val route = body("private fun routeHeader(")
+        val route = body("internal fun routeHeader(")
         assertTrue(route, route.contains(
             "val recordAhead = existing?.androidRawContactId != null && existing.androidRawContactId !in dirtyRawContactIds && " +
                 "ContactRecordTimes.aheadOfProton(existing.lastModified, contactMeta.modifyTime)"

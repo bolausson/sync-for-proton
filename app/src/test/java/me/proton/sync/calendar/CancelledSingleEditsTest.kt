@@ -180,14 +180,13 @@ class CancelledSingleEditsTest {
 
     @Test
     fun `the series' update goes up unless every date is in its EXDATE column already`() {
-        val column = "20261201T100000,20261208T100000"
-        assertFalse(CancelledSingleEdits.seriesUpdateNeeded(listOf("20261208T100000"), column))
-        assertFalse(CancelledSingleEdits.seriesUpdateNeeded(listOf("20261201T100000", "20261208T100000"), " 20261201T100000 , 20261208T100000"))
-        assertTrue(CancelledSingleEdits.seriesUpdateNeeded(listOf("20261208T100000", "20261215T100000"), column))
-        assertTrue(CancelledSingleEdits.seriesUpdateNeeded(listOf("20261215T100000"), null))
-        assertTrue(CancelledSingleEdits.seriesUpdateNeeded(listOf("20261215T100000"), ""))
-        // A date that could not be read never counts as sent.
-        assertTrue(CancelledSingleEdits.seriesUpdateNeeded(listOf(null), column))
+        assertFalse(CancelledSingleEdits.seriesUpdateNeeded(listOf(true)))
+        assertFalse(CancelledSingleEdits.seriesUpdateNeeded(listOf(true, true)))
+        assertTrue(CancelledSingleEdits.seriesUpdateNeeded(listOf(true, false)))
+        // Told by the occurrence, not by its text (SeriesExdates); a date that could not be read never counts as sent.
+        val row = block("private fun cancelledRowExdates(")
+        assertTrue(row, row.contains("CancelledRow(rowExdate, rowExdate != null && dates.missing(parent.column, listOf(rowExdate)).isEmpty(), onProton)"))
+        assertTrue(row, row.contains("CancelledRow(null, false, false)"))
     }
 
     @Test
@@ -242,7 +241,7 @@ class CancelledSingleEditsTest {
         assertFalse(plan, plan.contains("parts.hasExtraExdates"))
         val parts = body("private fun buildIcalParts(")
         assertTrue(parts, parts.contains(
-            "val newExdates = extraExdates.orEmpty().filter { ex -> row.exdate.isNullOrEmpty() || row.exdate.split(\",\").none { it.trim() == ex } }"
+            "val newExdates = seriesExdates.missing(held, extraExdates.orEmpty())"
         ))
         assertTrue(parts, parts.contains("hasExtraExdates = newExdates.isNotEmpty(), newExdates = newExdates,"))
         // The map is set and dropped only around that update, by series row, and read only by the guests' plan and the
@@ -402,7 +401,7 @@ class CancelledSingleEditsTest {
         assertTrue(edits, series >= 0 && byEdit > series)
         val update = body("private suspend fun updateSeriesOfEdits(")
         val ready = update.indexOf("val (ready, quiet) = readyForSeriesUpdate(provider, account, ofSeries, noEmails) ?: return null")
-        val seen = update.indexOf("val seen = ready.map { cancelledRowExdates(provider, it.row.androidEventId, parentId) }")
+        val seen = update.indexOf("val seen = ready.map { cancelledRowExdates(provider, account, it.row.androidEventId, parentId) }")
         val needed = update.indexOf("val outcome = if (!seriesUpdateGoes(provider, parentId, ready, seen)) { UploadOutcome.DONE }")
         val sent = update.indexOf(
             "uploadSeriesOfEdits(account, provider, parentId, ready.first(), quiet, exdatesToldApartOf(account, ready, seen, quiet), syncResult) " +
@@ -413,7 +412,7 @@ class CancelledSingleEditsTest {
         // (the calendar app wrote the date into its column): the series goes first.
         val goes = block("private fun seriesUpdateGoes(")
         assertTrue(goes, goes.contains(
-            "CancelledSingleEdits.seriesUpdateNeeded(seen.map { it.exdate }, seen.first().parentExdateColumn) || " +
+            "CancelledSingleEdits.seriesUpdateNeeded(seen.map { it.inColumn }) || " +
                 "(ready.any { it.tombstone } && isRowDirty(provider, parentId))"
         ))
         // Only once the update was taken; a refusal for good puts the edits back as Proton has them, their rows kept until
@@ -707,29 +706,29 @@ class CancelledSingleEditsTest {
         val baseline = EventConflictGuard.fingerprintOf(before)
         // A calendar app deleted the 8 Dec single edit's row and wrote its date into the column: nothing else changed.
         val after = seriesValues("20261201T100000,20261208T100000")
-        assertFalse(CancelledSingleEdits.ownChange(after, baseline, setOf("20261208T100000"), "Europe/Berlin"))
+        assertFalse(CancelledSingleEdits.ownChange(after, baseline, setOf("20261208T100000")))
         // The same start written in UTC by the app: told by its start.
-        assertFalse(CancelledSingleEdits.ownChange(seriesValues("20261201T100000,20261208T090000Z"), baseline, setOf("20261208T100000"), "Europe/Berlin"))
+        assertFalse(CancelledSingleEdits.ownChange(seriesValues("20261201T100000,20261208T090000Z"), baseline, setOf("20261208T100000")))
         // Another change of the series too, or another date the app wrote: a change of its own.
-        assertTrue(CancelledSingleEdits.ownChange(after.toMutableList().also { it[0] = "Made-up new title" }, baseline, setOf("20261208T100000"), "Europe/Berlin"))
-        assertTrue(CancelledSingleEdits.ownChange(seriesValues("20261201T100000,20261208T100000,20261215T100000"), baseline, setOf("20261208T100000"), "Europe/Berlin"))
+        assertTrue(CancelledSingleEdits.ownChange(after.toMutableList().also { it[0] = "Made-up new title" }, baseline, setOf("20261208T100000")))
+        assertTrue(CancelledSingleEdits.ownChange(seriesValues("20261201T100000,20261208T100000,20261215T100000"), baseline, setOf("20261208T100000")))
         // Nothing told apart: the row against its baseline, as for any update.
-        assertTrue(CancelledSingleEdits.ownChange(after, baseline, emptySet(), "Europe/Berlin"))
-        assertFalse(CancelledSingleEdits.ownChange(before, baseline, emptySet(), "Europe/Berlin"))
-        assertFalse(CancelledSingleEdits.ownChange(before, baseline, setOf("20261208T100000"), "Europe/Berlin"))
+        assertTrue(CancelledSingleEdits.ownChange(after, baseline, emptySet()))
+        assertFalse(CancelledSingleEdits.ownChange(before, baseline, emptySet()))
+        assertFalse(CancelledSingleEdits.ownChange(before, baseline, setOf("20261208T100000")))
         // A column that held nothing before (null and empty read the same).
         val none = EventConflictGuard.fingerprintOf(seriesValues(null))
-        assertFalse(CancelledSingleEdits.ownChange(seriesValues("20261208T100000"), none, setOf("20261208T100000"), "Europe/Berlin"))
+        assertFalse(CancelledSingleEdits.ownChange(seriesValues("20261208T100000"), none, setOf("20261208T100000")))
         // An all-day series: dates.
         val allDay = EventConflictGuard.fingerprintOf(seriesValues("20261201", "1", "UTC"))
-        assertFalse(CancelledSingleEdits.ownChange(seriesValues("20261201,20261208", "1", "UTC"), allDay, setOf("20261208"), "UTC"))
+        assertFalse(CancelledSingleEdits.ownChange(seriesValues("20261201,20261208", "1", "UTC"), allDay, setOf("20261208")))
         // The values kept as written, in their order; a column that holds none of them as it is.
         assertEquals(
             " 20261201T100000, 20261215T100000",
-            CancelledSingleEdits.withoutDates(seriesValues(" 20261201T100000, 20261208T100000, 20261215T100000"), setOf("20261208T100000"), "Europe/Berlin")[EventConflictGuard.COLUMN_EXDATE]
+            CancelledSingleEdits.withoutDates(seriesValues(" 20261201T100000, 20261208T100000, 20261215T100000"), setOf("20261208T100000"))[EventConflictGuard.COLUMN_EXDATE]
         )
-        assertEquals(before, CancelledSingleEdits.withoutDates(before, setOf("20261208T100000"), "Europe/Berlin"))
-        assertEquals(seriesValues(null), CancelledSingleEdits.withoutDates(seriesValues(null), setOf("20261208T100000"), "Europe/Berlin"))
+        assertEquals(before, CancelledSingleEdits.withoutDates(before, setOf("20261208T100000")))
+        assertEquals(seriesValues(null), CancelledSingleEdits.withoutDates(seriesValues(null), setOf("20261208T100000")))
     }
 
     @Test
@@ -743,9 +742,8 @@ class CancelledSingleEditsTest {
         val clean = own.indexOf("if (apart != null && !isRowDirty(provider, id)) return false")
         val unknown = own.indexOf("if (baseline == null) return true")
         // The row as the update sends it, never as it is by now (round 11): an edit saved since goes up, and is mailed, next.
-        val told = own.indexOf("return CancelledSingleEdits.ownChange(read.shared, baseline, apart.orEmpty() + datesTold, zone)")
+        val told = own.indexOf("return CancelledSingleEdits.ownChange(read.shared, baseline, apart.orEmpty() + datesTold)")
         assertTrue(own, plain >= 0 && clean > plain && unknown > clean && told > unknown)
-        assertTrue(own, own.contains("val zone = ICalUtils.normalizeTimezone(read.shared.getOrNull(EventConflictGuard.COLUMN_EVENT_TIMEZONE) ?: \"UTC\")"))
         assertFalse(own, own.contains("readSharedValues(") || own.contains("fingerprintLocalRow("))
     }
 

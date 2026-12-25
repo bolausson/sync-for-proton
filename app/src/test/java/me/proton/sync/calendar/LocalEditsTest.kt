@@ -143,7 +143,7 @@ class LocalEditsTest {
         val ops = squash(code(mapper.substringAfter("internal fun mapToAndroidOps(").substringBefore("\n    }\n")))
         val update = ops.substringAfter("if (existingEventId != null) {")
         val without = update.indexOf("if (rowDeleted) withoutExpansion(values) else if (rowExpansion != null) carryExpansion(values, rowExpansion)")
-        assertTrue(update, without > update.indexOf("values.put(CalendarContract.Events.EXDATE, GuestExclusions.merged("))
+        assertTrue(update, without > update.indexOf("values.put(CalendarContract.Events.EXDATE, withKeptExdates("))
         assertTrue(update, without < update.indexOf("ContentProviderOperation.newUpdate("))
         val strip = squash(code(mapper.substringAfter("private fun withoutExpansion(").substringBefore("\n    }\n")))
         assertTrue(strip, strip.contains("for (column in EventExpansion.COLUMNS) values.remove(column) values.remove(CalendarContract.Events.DIRTY)"))
@@ -227,7 +227,7 @@ class LocalEditsTest {
         val cursor = restore.indexOf("resetCalendarCursor(account, mapping.protonCalendarId)")
         assertTrue(restore, mapping >= 0 && row > mapping && cursor > row)
         val apply = body("private suspend fun applyFetchedEvents(")
-        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId( provider, androidCalId, event.id, single = !extractEventCacheFields(event).recurrenceId.isNullOrBlank() ) else null"))
+        assertTrue(apply, apply.contains("val reclaimedId = if (existing == null) findLocalEventBySyncId( provider, androidCalId, event.id, single = SingleEditLinks.isSingleEdit(event) ) else null"))
     }
 
     private companion object {

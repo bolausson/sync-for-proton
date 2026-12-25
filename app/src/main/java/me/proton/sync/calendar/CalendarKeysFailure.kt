@@ -1,6 +1,7 @@
 package me.proton.sync.calendar
 
 import me.proton.sync.NetworkCause
+import me.proton.sync.api.ProtonRefusal
 
 /**
  * What becomes of a calendar whose keys or passphrases could not be read this run (CalendarSyncAdapter.prepareCalendarJob).
@@ -18,37 +19,37 @@ import me.proton.sync.NetworkCause
  * failure's status. The note an external calendar without keys records is no failure (SyncUtils.recordSwallowedNote).
  *
  * Proton answering an external calendar's keys with a passing failure (a timeout, too many requests, a server error:
- * [isTransientStatus]) said no more about its keys than a network failure does, and the calendar still synced without
+ * [isPassing]) said no more about its keys than a network failure does, and the calendar still synced without
  * them and rebuilt its events from their unencrypted part. It is skipped for these statuses too (owner, 2026-11-23), and
  * for a 401 the token refresh did not cure, which says nothing about its keys either (owner, 2026-11-23): the
- * same statuses the contacts and the event deletions count as passing (ContactUploadRefusals.isTransientHttp).
+ * same statuses the contacts and the event deletions count as passing (ContactUploadRefusals.isTransient). Since 2.3.2 by
+ * Proton's Code too: a human verification or a refused app version, with its 4xx, read as a calendar without keys.
  */
 internal object CalendarKeysFailure {
 
     /**
      * Whether the calendar is skipped for this run, as a personal calendar whose keys could not be read always is: true
      * for a personal calendar ([external] false), and for an external one when the network is why [error] was thrown
-     * (NetworkCause) or Proton answered with a passing failure ([isTransientStatus] of [refusedStatus]). An external
+     * (NetworkCause) or Proton answered with a passing failure ([isPassing]). An external
      * calendar whose keys Proton did not give for another reason, typically because it has none, still syncs from the
      * unencrypted part of its events, as before.
      */
     fun skipsCalendar(external: Boolean, error: Throwable): Boolean =
-        !external || NetworkCause.of(error) != null || isTransientStatus(refusedStatus(error))
+        !external || NetworkCause.of(error) != null || isPassing(error)
 
     /**
-     * Whether Proton's status [httpCode], answering a calendar's keys or passphrases, is about the moment rather than the
-     * calendar: a session the token refresh did not renew (401), a request timeout (408), too many requests (429) or a
-     * server error (5xx), which a later sync, or signing in again, gets past. Any other status, the answer of a calendar
-     * that has no keys among them, or none at all, is not.
+     * Whether [error] is an answer of Proton's to a calendar's keys or passphrases ([Refused]) that is about the moment, the
+     * session, the account or the app rather than the calendar (api.ProtonRefusal), which a later sync, signing in again or
+     * an update gets past: it does not say that the calendar has no keys. Any other answer, that of a calendar that has no keys among them, is not.
      */
-    fun isTransientStatus(httpCode: Int?): Boolean =
-        httpCode != null && (httpCode == 401 || httpCode == 408 || httpCode == 429 || httpCode >= 500)
+    fun isPassing(error: Throwable?): Boolean =
+        error is Refused && ProtonRefusal.of(error.httpCode, error.protonCode) != ProtonRefusal.REQUEST
 
     /**
      * What fetchCalendarKeys and fetchCalendarPassphrases throw when Proton answered with a failure: its HTTP status
-     * [httpCode], with the same message as before. Still an IOException, so every catch treats it as before.
+     * [httpCode] and Code [protonCode], with the same message as before. Still an IOException, so every catch treats it as before.
      */
-    class Refused(val httpCode: Int, message: String) : java.io.IOException(message)
+    class Refused(val httpCode: Int, message: String, val protonCode: Int? = null) : java.io.IOException(message)
 
     /** Proton's HTTP status when [error] is its refusal of a calendar's keys or passphrases ([Refused]), else null. */
     fun refusedStatus(error: Throwable?): Int? = (error as? Refused)?.httpCode

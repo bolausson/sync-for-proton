@@ -4511,3 +4511,7 @@ reminders=[(12960, 2)]
 reminders=[(1440, 2)]
 ## text valarm 15
 reminders=[(10080, 1)]
+
+// 2.3.2, B-051, a change of the app's own: an occurrence excluded once in the series' zone and once in UTC is one value in the EXDATE column.
+## text dates twice
+times={dtstart=1781517600000, eventTimezone=Europe/Berlin, allDay=0, rrule=FREQ=DAILY, duration=P3600S, exdate=20260616T120000}

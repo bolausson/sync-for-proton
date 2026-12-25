@@ -119,16 +119,13 @@ class NewEventHoldWiringTest {
 
     @Test
     fun `a calendar removed on Proton loses only Proton's rows while rows of its own remain`() {
+        // By the one step a calendar leaves the phone by (CalendarLeavesPhoneTest plays it).
         val removed = squash(code(body(adapter, "private suspend fun removeCalendarsGoneFromServer(")))
-        val leftovers = removed.indexOf("deleteLeftoverProtonRows(provider, account, androidCalId)")
-        val counted = removed.indexOf("val phoneOnly = phoneOnlyRowCount(provider, account, androidCalId)")
-        val kept = removed.indexOf("val keepRow = PhoneOnlyRows.keepRemovedCalendarRow(phoneOnly)")
-        val guarded = removed.indexOf("if (!keepRow) {")
-        val deleted = removed.indexOf("SyncUtils.asCallerSyncAdapter(CalendarContract.Calendars.CONTENT_URI, account)")
-        assertTrue(removed, leftovers >= 0 && counted > leftovers && kept > counted && guarded > kept && deleted > guarded)
+        assertTrue(removed, removed.contains("waitingAgain.addAll(takeCalendarOffPhone(account, provider, protonId, "))
+        assertFalse(removed, removed.contains("provider.delete("))
         // The restore deletes by the same rule, never a whole calendar.
         val restore = squash(code(body(adapter, "private suspend fun applyBulkDeletionRestore(")))
-        assertTrue(restore, restore.contains("deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappedIds)"))
+        assertTrue(restore, restore.contains("deleteProtonRowsOfCalendar(provider, account, androidCalId, protonCalId, mappings, kept)"))
         assertFalse(restore, restore.contains("\"\${CalendarContract.Events.CALENDAR_ID} = ?\","))
     }
 
@@ -400,13 +397,11 @@ class NewEventHoldWiringTest {
 
     @Test
     fun `a calendar kept on the phone goes back only to its own Proton calendar`() {
-        val removed = squash(code(body(adapter, "private suspend fun removeCalendarsGoneFromServer(")))
-        val marks = Regex(Regex.escape("markKeptCalendarRow(provider, account, androidCalId, protonId)")).findAll(removed).map { it.range.first }.toList()
-        val drops = Regex(Regex.escape("calendarSyncDao.deleteByProtonId(account.name, protonId)")).findAll(removed).map { it.range.first }.toList()
-        // Both branches that keep the row mark it before its mapping goes; the branch whose row a live calendar uses does not.
-        assertEquals(removed, 2, marks.size)
-        assertEquals(removed, 3, drops.size)
-        assertTrue(removed, marks[0] in drops[0]..drops[1] && marks[1] in drops[1]..drops[2])
+        // Every calendar row that stays is marked by the step that keeps it, before its mapping goes (CalendarLeavesPhone.take).
+        val off = squash(code(body(adapter, "private suspend fun takeCalendarOffPhone(")))
+        assertTrue(off, off.contains("markKeptCalendarRow(provider, account, androidCalId, id)"))
+        val take = squash(code(source("java/me/proton/sync/calendar/CalendarLeavesPhone.kt"))).substringAfter("suspend fun take(")
+        assertTrue(take, take.indexOf("phone.mark(") in 0 until take.indexOf("records.forgetCalendar(protonCalendarId)"))
         // Listed under that calendar's own key, never its name, so the reuse by name cannot find it for another one.
         val read = squash(code(body(adapter, "private fun readAndDedupeLocalCalendars(")))
         // After the duplicate clean-up by name, which still sees it (an empty one goes as before).
@@ -427,18 +422,16 @@ class NewEventHoldWiringTest {
 
     @Test
     fun `a kept calendar goes once nothing keeps it, and what was published to it waits again`() {
-        val removed = squash(code(body(adapter, "private suspend fun removeCalendarsGoneFromServer(")))
-        // Both branches that keep a removed calendar send what the user published to it back to waiting, after the mark.
-        val marks = Regex(Regex.escape("markKeptCalendarRow(provider, account, androidCalId, protonId)")).findAll(removed).map { it.range.first }.toList()
-        val waits = Regex(Regex.escape("waitingAgain.addAll(unpublishUnmappedRow(account, androidCalId, ")).findAll(removed).map { it.range.first }.toList()
-        assertEquals(removed, 2, waits.size)
-        assertTrue(removed, marks.size == 2 && marks[0] < waits[0] && waits[0] < marks[1] && marks[1] < waits[1])
+        // The step that keeps a calendar's row sends what the user published to it back to waiting, after the mark.
+        val off = squash(code(body(adapter, "private suspend fun takeCalendarOffPhone(")))
+        assertTrue(off, off.indexOf("markKeptCalendarRow(") in 0 until off.indexOf("waitingAgain.addAll(unpublishUnmappedRow(account, androidCalId, "))
         // Then, after the loop, the kept rows are settled and those prompts posted, the first one alerting.
-        assertTrue(removed, removed.trimEnd().endsWith("settleKeptCalendarRows(account, provider, serverCalIds, askAgain = waitingAgain.firstOrNull())"))
+        val removed = squash(code(body(adapter, "private suspend fun removeCalendarsGoneFromServer(")))
+        assertTrue(removed, removed.trimEnd().endsWith("settleKeptCalendarRows(account, provider, shownCalIds, switchedOff = shownCalIds.size < listedCalIds.size, askAgain = waitingAgain.firstOrNull())"))
         val settle = squash(code(body(adapter, "private suspend fun settleKeptCalendarRows(")))
         assertTrue(settle, settle.contains("val kept = keptCalendarRows(provider, account)"))
         assertTrue(settle, settle.contains("val keptEvents = calendarEventSyncDao.getAllByCalendar(account.name, protonId).size"))
-        assertTrue(settle, settle.contains("removeKeptCalendarRowIfEmpty(provider, account, androidCalId, protonId, serverCalIds, androidCalId in mappedRows, keptEvents)"))
+        assertTrue(settle, settle.contains("removeKeptCalendarRowIfEmpty(provider, account, androidCalId, protonId, shownCalIds, androidCalId in mappedRows, keptEvents)"))
         assertTrue(settle, settle.contains(
             "if (askAgain != null) { val mappedEvents = calendarEventSyncDao.androidEventIdsByAccount(account.name).toHashSet() " +
                 "NewEventHolds.refreshPrompts(context, provider, account, mappedRows, mappedEvents, alertId = askAgain) }"
@@ -450,7 +443,7 @@ class NewEventHoldWiringTest {
         val remove = squash(code(body(adapter, "private fun removeKeptCalendarRowIfEmpty(")))
         val live = remove.indexOf("val live = calendarRowCount(provider, account, androidCalId)")
         val own = remove.indexOf("val phoneOnly = phoneOnlyRowCount(provider, account, androidCalId)")
-        val rule = remove.indexOf("if (!PhoneOnlyRows.removeKeptCalendarRow(protonId, serverCalIds, rowMapped, keptEventMappings, live, phoneOnly)) return")
+        val rule = remove.indexOf("if (!PhoneOnlyRows.removeKeptCalendarRow(protonId, shownCalIds, rowMapped, keptEventMappings, live, phoneOnly)) return")
         val gone = remove.indexOf("provider.delete(")
         assertTrue(remove, live >= 0 && own > live && rule > own && gone > rule)
         assertTrue(remove, remove.contains("ContentUris.withAppendedId(SyncUtils.asCallerSyncAdapter(CalendarContract.Calendars.CONTENT_URI, account), androidCalId)"))

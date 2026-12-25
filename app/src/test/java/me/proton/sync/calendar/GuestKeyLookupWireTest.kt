@@ -123,36 +123,36 @@ class GuestKeyLookupWireTest {
     @Test
     fun `a post-quantum guest's invitation goes to their v6 key, asked as Proton's web asks`() {
         val key = runBlocking { answers(200 to POST_QUANTUM).forMail(GUEST) }
-        assertEquals("V6-GUEST", key)
+        assertEquals("V6-GUEST", key.key)
         val request = sent.single()
         assertEquals("GET", request.method)
         assertEquals(ALL, request.url.encodedPath)
         assertEquals(GUEST, request.url.queryParameter("Email"))
         assertEquals("0", request.url.queryParameter("InternalOnly"))
         assertTrue(request.url.encodedQuery, request.url.encodedQuery!!.contains("Email=guest%40example.test"))
-        assertEquals(listOf("I The invitation for guest $GUEST goes to their v6 key (keys/all)"), lines)
+        assertEquals(listOf("I The invitation for a guest goes to their v6 key (keys/all)"), lines)
     }
 
     @Test
     fun `a post-quantum guest's copy of a shared event is wrapped to the same v6 key`() {
-        assertEquals("V6-GUEST", runBlocking { answers(200 to POST_QUANTUM).forSharedEvent(GUEST) })
+        assertEquals("V6-GUEST", runBlocking { answers(200 to POST_QUANTUM).forSharedEvent(GUEST).key })
         assertEquals(listOf("$ALL?InternalOnly=0"), paths())
-        assertEquals(listOf("I The event copy for guest $GUEST goes to their v6 key (keys/all)"), lines)
+        assertEquals(listOf("I The event copy for a guest goes to their v6 key (keys/all)"), lines)
     }
 
     @Test
     fun `when this phone cannot encrypt to the v6 key, the v4 key is used and the step is logged`() {
         refusing += "V6-GUEST"
-        assertEquals("V4-GUEST", runBlocking { answers(200 to POST_QUANTUM).forMail(GUEST) })
+        assertEquals("V4-GUEST", runBlocking { answers(200 to POST_QUANTUM).forMail(GUEST).key })
         assertEquals(1, lines.size)
-        assertTrue(lines[0], lines[0].startsWith("W The invitation for guest $GUEST goes to their v4 key: this phone cannot encrypt to their v6 key"))
+        assertTrue(lines[0], lines[0].startsWith("W The invitation for a guest goes to their v4 key: this phone cannot encrypt to their v6 key"))
         // Neither key: no key, as up to 2.2.9 for a guest whose lookup failed, and never the older route.
         refusing += "V4-GUEST"
         sent.clear()
         lines.clear()
-        assertNull(runBlocking { answers(200 to POST_QUANTUM).forMail(GUEST) })
+        assertTrue(runBlocking { answers(200 to POST_QUANTUM).forMail(GUEST) } is GuestKeyLookup.Guest.Unreachable)
         assertEquals(listOf("$ALL?InternalOnly=0"), paths())
-        assertTrue(lines.single(), lines.single().startsWith("W No key of Proton guest $GUEST can be used for the invitation (2 key(s), 2 "))
+        assertTrue(lines.toString(), lines.isEmpty()) // Whoever asked says what becomes of the guest.
     }
 
     @Test
@@ -160,63 +160,62 @@ class GuestKeyLookupWireTest {
         val rotated = """{"Address":{"Keys":[
             {"PublicKey":"V4-OLD","Flags":3,"Source":0,"Primary":0},
             {"PublicKey":"V4-MAIN","Flags":3,"Source":0,"Primary":1}]},"ProtonMX":true}"""
-        assertEquals("V4-MAIN", runBlocking { answers(200 to rotated).forMail(GUEST) })
+        assertEquals("V4-MAIN", runBlocking { answers(200 to rotated).forMail(GUEST).key })
         // Up to 2.2.9 the older route's first key was taken whatever its flags.
         val unusable = """{"Address":{"Keys":[
             {"PublicKey":"V4-COMPROMISED","Flags":2,"Source":0,"Primary":1},
             {"PublicKey":"V4-OBSOLETE","Flags":1,"Source":0,"Primary":0}]},"ProtonMX":true}"""
         sent.clear()
-        assertNull(runBlocking { answers(200 to unusable, older = 200 to OLDER_PROTON).forMail(GUEST) })
-        assertNull(runBlocking { answers(200 to unusable, older = 200 to OLDER_PROTON).forSharedEvent(GUEST) })
+        assertTrue(runBlocking { answers(200 to unusable, older = 200 to OLDER_PROTON).forMail(GUEST) } is GuestKeyLookup.Guest.Unreachable)
+        assertTrue(runBlocking { answers(200 to unusable, older = 200 to OLDER_PROTON).forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Unreachable)
         assertFalse("the older route is not asked when keys/all answered", paths().any { it.startsWith(OLDER) })
     }
 
     @Test
     fun `with end-to-end encryption off for mail the invitation goes unencrypted and the event copy to the v4 key of a second question`() {
         val lookup = answers(200 to MAIL_ENCRYPTION_OFF, internalOnly = 200 to MAIL_ENCRYPTION_OFF)
-        assertNull(runBlocking { lookup.forMail(GUEST) })
+        assertTrue(runBlocking { lookup.forMail(GUEST) } is GuestKeyLookup.Guest.Outside)
         assertEquals(listOf("$ALL?InternalOnly=0"), paths())
-        assertTrue(lines.single(), lines.single().startsWith("I Guest $GUEST is a Proton address with end-to-end encryption off for mail"))
+        assertTrue(lines.single(), lines.single().startsWith("I A guest is a Proton address with end-to-end encryption off for mail"))
         sent.clear()
         lines.clear()
         // The web's second question (intendedForEmail false): InternalOnly=1, every key of the address, v4 first.
-        assertEquals("V4-FWD", runBlocking { lookup.forSharedEvent(GUEST) })
+        assertEquals("V4-FWD", runBlocking { lookup.forSharedEvent(GUEST).key })
         assertEquals(listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=1"), paths())
-        assertEquals(listOf("I The event copy for guest $GUEST goes to their v4 key (keys/all)"), lines)
+        assertEquals(listOf("I The event copy for a guest goes to their v4 key (keys/all)"), lines)
         // A failed second question gives no copy, and does not ask the older route, which cannot tell such an address apart.
         sent.clear()
         lines.clear()
-        assertNull(runBlocking { answers(200 to MAIL_ENCRYPTION_OFF, older = 200 to OLDER_PROTON, internalOnly = 503 to null).forSharedEvent(GUEST) })
+        assertTrue(runBlocking { answers(200 to MAIL_ENCRYPTION_OFF, older = 200 to OLDER_PROTON, internalOnly = 503 to null).forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Unknown)
         assertEquals(listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=1"), paths())
-        assertTrue(lines.single(), lines.single().startsWith("W Key lookup for guest $GUEST, a Proton address with end-to-end encryption off for mail, failed (HTTP 503)"))
+        assertTrue(answers(200 to MAIL_ENCRYPTION_OFF, internalOnly = 503 to null).forSharedEvents(listOf(GUEST)).isEmpty())
+        assertTrue(lines.single(), lines.single().startsWith("W No copy of the event is made for a guest: Unknown(a Proton address with end-to-end encryption off for mail"))
     }
 
     @Test
     fun `an outside guest gets nothing, and a key they publish outside Proton is never read`() {
         val wkd = """{"Code":1000,"Address":{"Keys":[],"SignedKeyList":null},
             "Unverified":{"Keys":[{"PublicKey":"V4-WKD","Flags":3,"Source":1,"Primary":0}]},"ProtonMX":false}"""
-        assertNull(runBlocking { answers(200 to wkd, older = 200 to OLDER_PROTON).forMail(GUEST) })
-        assertNull(runBlocking { answers(200 to wkd, older = 200 to OLDER_PROTON).forSharedEvent(GUEST) })
+        assertTrue(runBlocking { answers(200 to wkd, older = 200 to OLDER_PROTON).forMail(GUEST) } is GuestKeyLookup.Guest.Outside)
+        assertTrue(runBlocking { answers(200 to wkd, older = 200 to OLDER_PROTON).forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Outside)
         assertEquals(listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=0"), paths())
         assertTrue(read.toString(), read.isEmpty())
         assertTrue(lines.toString(), lines.isEmpty())
     }
 
     @Test
-    fun `an answer about the address is final, never a reason for the older route, and only the unexpected ones warn`() {
+    fun `an answer about the address is final, never a reason for the older route, and only 33103 makes an outside guest`() {
         for (code in listOf(33102, 33103, 33101, 33104)) {
             sent.clear()
             lines.clear()
             val lookup = answers(422 to """{"Code":$code,"Error":"made up"}""", older = 200 to OLDER_PROTON)
-            assertNull("$code", runBlocking { lookup.forMail(GUEST) })
-            assertNull("$code", runBlocking { lookup.forSharedEvent(GUEST) })
+            assertEquals("$code", code == 33103, runBlocking { lookup.forMail(GUEST) } is GuestKeyLookup.Guest.Outside)
+            assertEquals("$code", code == 33103, runBlocking { lookup.forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Outside)
             assertEquals("$code", listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=0"), paths())
-            if (code == 33102 || code == 33103) {
-                assertTrue("$code: $lines", lines.isEmpty())
-            } else {
-                assertEquals("$code: $lines", 2, lines.size)
-                assertTrue(lines[0], lines[0].startsWith("W Key lookup for $GUEST refused (HTTP 422, Proton code $code)"))
-            }
+            assertTrue("$code: $lines", lines.isEmpty())
+            // Nobody else gets less for it; the log says whom the event has no copy for, and an outside guest is none to say it of.
+            assertTrue(lookup.forSharedEvents(listOf(GUEST)).isEmpty())
+            assertEquals("$code", if (code == 33103) emptyList() else listOf("W No copy of the event is made for a guest: Unreachable(HTTP 422, Proton code $code)"), lines)
         }
     }
 
@@ -235,36 +234,35 @@ class GuestKeyLookupWireTest {
         for (failure in failures) {
             sent.clear()
             lines.clear()
-            assertEquals("$failure", "V4-OLDER", runBlocking { answers(failure, older = 200 to OLDER_PROTON).forMail(GUEST) })
+            assertEquals("$failure", "V4-OLDER", runBlocking { answers(failure, older = 200 to OLDER_PROTON).forMail(GUEST).key })
             assertEquals("$failure", listOf("$ALL?InternalOnly=0", OLDER), paths())
             assertEquals("$failure", GUEST, sent.last().url.queryParameter("Email"))
-            assertTrue("$failure: $lines", lines.single().startsWith("W keys/all for $GUEST failed ("))
+            assertTrue("$failure: $lines", lines.single().startsWith("W keys/all for a guest failed ("))
             assertTrue("$failure: $lines", lines.single().endsWith("; asking the older key route instead"))
         }
         // The shared event's copy as well.
         sent.clear()
-        assertEquals("V4-OLDER", runBlocking { answers(404 to null, older = 200 to OLDER_PROTON).forSharedEvent(GUEST) })
+        assertEquals("V4-OLDER", runBlocking { answers(404 to null, older = 200 to OLDER_PROTON).forSharedEvent(GUEST).key })
         assertEquals(listOf("$ALL?InternalOnly=0", OLDER), paths())
         // The older route's own rules still hold: an outside address there is no Proton guest.
-        assertNull(runBlocking { answers(404 to null, older = 200 to """{"Code":1000,"RecipientType":2,"Keys":[]}""").forMail(GUEST) })
+        assertTrue(runBlocking { answers(404 to null, older = 200 to """{"Code":1000,"RecipientType":2,"Keys":[]}""").forMail(GUEST) } is GuestKeyLookup.Guest.Outside)
     }
 
     @Test
-    fun `no connection to the new route gets one try of the older route, and both failing means no key`() {
+    fun `no connection to the new route gets one try of the older route, and both failing leaves open who the guest is`() {
         var calls = 0
         val offline = lookup { r ->
             calls++
             if (r.url.encodedPath == ALL) throw IOException("made-up network failure")
             reply(r, 200, OLDER_PROTON)
         }
-        assertEquals("V4-OLDER", runBlocking { offline.forMail(GUEST) })
+        assertEquals("V4-OLDER", runBlocking { offline.forMail(GUEST).key })
         assertEquals(2, calls)
-        assertTrue(lines.toString(), lines.single().startsWith("W keys/all for $GUEST failed (made-up network failure)"))
+        assertTrue(lines.toString(), lines.single().startsWith("W keys/all for a guest failed (made-up network failure)"))
         lines.clear()
         val bothDown = answers(503 to null, older = 503 to null)
-        assertNull(runBlocking { bothDown.forMail(GUEST) })
-        assertEquals(2, lines.size)
-        assertTrue(lines[1], lines[1].startsWith("W Key lookup for $GUEST failed (HTTP 503); treating it as a non-Proton address"))
+        assertTrue(runBlocking { bothDown.forMail(GUEST) } is GuestKeyLookup.Guest.Unknown)
+        assertEquals(1, lines.size)
     }
 
     @Test
@@ -273,47 +271,30 @@ class GuestKeyLookupWireTest {
         // (its calendar file is encrypted to all of them at once), and on a create every guest's copy of the event.
         refusing += "V4-OLDER"
         val lookup = answers(503 to null, older = 200 to OLDER_PROTON)
-        assertNull(runBlocking { lookup.forMail(GUEST) })
-        assertNull(runBlocking { lookup.forSharedEvent(GUEST) })
+        assertTrue(runBlocking { lookup.forMail(GUEST) } is GuestKeyLookup.Guest.Unreachable)
+        assertTrue(runBlocking { lookup.forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Unreachable)
         assertEquals(listOf("$ALL?InternalOnly=0", OLDER, "$ALL?InternalOnly=0", OLDER), paths())
-        val refused = "W This phone cannot encrypt to the key the older key route gives for $GUEST; " +
-            "treating it as a non-Proton address, so nothing is end-to-end encrypted to it"
-        assertEquals(4, lines.size)
-        assertEquals(refused, lines[1])
-        assertEquals(refused, lines[3])
     }
 
     @Test
-    fun `a Proton address whose keys this phone cannot read is handled as an outside one, with a warning`() {
-        // Review finding CG-2: say a key of a kind the bridge cannot parse yet. Proton's web leaves out a key it cannot
-        // import too; the app now says so, where before the guest's invitation went unencrypted without a word.
+    fun `a Proton address whose keys this phone cannot read cannot be reached, and is no outside one`() {
+        // Say a key of a kind the bridge cannot parse yet (review finding CG-2). Through 2.3.1 the guest's invitation went unencrypted.
         val unreadable = """{"Code":1000,"Address":{"Keys":[
             {"PublicKey":"V7-FUTURE","Flags":3,"Source":0,"Primary":1}]},"ProtonMX":true}"""
-        val warning = "W 1 key(s) Proton lists for guest $GUEST cannot be read on this phone and were left out; " +
-            "without them it is handled as a non-Proton address, so nothing is end-to-end encrypted to it"
         val lookup = answers(200 to unreadable, older = 200 to OLDER_PROTON)
-        assertNull(runBlocking { lookup.forMail(GUEST) })
-        assertNull(runBlocking { lookup.forSharedEvent(GUEST) })
-        assertEquals(listOf(warning, warning), lines)
+        assertTrue(runBlocking { lookup.forMail(GUEST) } is GuestKeyLookup.Guest.Unreachable)
+        assertTrue(runBlocking { lookup.forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Unreachable)
         // Proton answered with the address's keys, and the older route would list the same ones: it is not asked.
         assertEquals(listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=0"), paths())
-        // End-to-end encryption off for mail, with a key besides that this phone cannot read: the invitation goes
-        // unencrypted as before, now with the warning, since the web might have encrypted to that key.
-        sent.clear()
-        lines.clear()
+        // End-to-end encryption off for mail, with a key besides that this phone cannot read: the web might encrypt to that one.
         val offAndUnreadable = """{"Code":1000,"Address":{"Keys":[
             {"PublicKey":"V4-FWD","Flags":7,"Source":0,"Primary":1},
             {"PublicKey":"V7-FUTURE","Flags":3,"Source":0,"Primary":1}]},"ProtonMX":true}"""
-        assertNull(runBlocking { answers(200 to offAndUnreadable).forMail(GUEST) })
-        assertEquals(2, lines.size)
-        assertTrue(lines[0], lines[0].startsWith("I Guest $GUEST is a Proton address with end-to-end encryption off for mail"))
-        assertEquals(warning, lines[1])
-        // The event copy's second question (InternalOnly=1) whose keys this phone cannot read: no copy, and the warning.
+        assertTrue(runBlocking { answers(200 to offAndUnreadable).forMail(GUEST) } is GuestKeyLookup.Guest.Unreachable)
+        // The event copy's second question (InternalOnly=1) whose keys this phone cannot read: no copy.
         sent.clear()
-        lines.clear()
-        assertNull(runBlocking { answers(200 to MAIL_ENCRYPTION_OFF, internalOnly = 200 to unreadable).forSharedEvent(GUEST) })
+        assertTrue(runBlocking { answers(200 to MAIL_ENCRYPTION_OFF, internalOnly = 200 to unreadable).forSharedEvent(GUEST) } is GuestKeyLookup.Guest.Unreachable)
         assertEquals(listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=1"), paths())
-        assertEquals(listOf(warning), lines)
     }
 
     @Test
@@ -346,8 +327,8 @@ class GuestKeyLookupWireTest {
         assertEquals(listOf(FIRST, GUEST), sent.map { it.url.queryParameter("Email") })
         assertEquals(listOf("$ALL?InternalOnly=0", "$ALL?InternalOnly=0"), paths())
         assertEquals(listOf(
-            "W Key lookup for guest $FIRST stopped (InterruptedException); no copy of the event is made for it",
-            "I The event copy for guest $GUEST goes to their v6 key (keys/all)"
+            "W Key lookup for a guest stopped (InterruptedException); no copy of the event is made for it",
+            "I The event copy for a guest goes to their v6 key (keys/all)"
         ), lines)
     }
 
@@ -360,7 +341,7 @@ class GuestKeyLookupWireTest {
         assertEquals(listOf(GUEST to "V6-GUEST", third to "V6-GUEST"), lookup.forSharedEvents(listOf(GUEST, FIRST, third)))
         assertEquals(listOf(GUEST, FIRST, third), sent.map { it.url.queryParameter("Email") })
         assertEquals(3, lines.size)
-        assertEquals("W Key lookup for guest $FIRST stopped (IllegalStateException: made-up bridge failure); " +
+        assertEquals("W Key lookup for a guest stopped (IllegalStateException: made-up bridge failure); " +
             "no copy of the event is made for it", lines[1])
         // Nobody to look up: nothing asked.
         sent.clear()
@@ -372,13 +353,97 @@ class GuestKeyLookupWireTest {
     fun `the debug report's older option fails keys-all alone and passes every other call on`() {
         val real = api { r -> if (r.url.encodedPath == ALL) reply(r, 200, POST_QUANTUM) else reply(r, 200, OLDER_PROTON) }
         val lookup = lookupOf(GuestKeyDebug.withoutKeysAll(real))
-        assertEquals("V4-OLDER", runBlocking { lookup.forMail(GUEST) })
-        assertEquals("V4-OLDER", runBlocking { lookup.forSharedEvent(GUEST) })
+        assertEquals("V4-OLDER", runBlocking { lookup.forMail(GUEST).key })
+        assertEquals("V4-OLDER", runBlocking { lookup.forSharedEvent(GUEST).key })
         // keys/all never reached the network; the older route went out through the real client, suspend call and all.
         assertEquals(listOf(OLDER, OLDER), paths())
         assertEquals(GUEST, sent.last().url.queryParameter("Email"))
         assertEquals(2, lines.size)
-        assertTrue(lines[0], lines[0].startsWith("W keys/all for $GUEST failed (keys/all made to fail by the guest-keys verb)"))
+        assertTrue(lines[0], lines[0].startsWith("W keys/all for a guest failed (keys/all made to fail by the guest-keys verb)"))
+    }
+
+
+    // ---- one guest without a key among Proton guests (2.3.2, B-048) ----
+
+    /** What Proton is handed for an email to a Proton guest and to [FIRST], about whom it answers [second]; null where the email does not go. */
+    private fun packageWith(second: (Request) -> Response): Map<String, Any>? = runBlocking {
+        val lookup = lookup { r -> if (r.url.queryParameter("Email") == GUEST) reply(r, 200, POST_QUANTUM) else second(r) }
+        val guests = listOf(GUEST, FIRST).associateWith { lookup.forMail(it) }
+        if (guests.values.any { it is GuestKeyLookup.Guest.Unknown }) return@runBlocking null
+        InvitePackage.of(
+            guests.filterValues { it.key != null }.keys.map { InvitePackage.ProtonGuest(it, byteArrayOf(1), byteArrayOf(2)) },
+            guests.filterValues { it is GuestKeyLookup.Guest.Outside }.keys.toList(), byteArrayOf(3), ByteArray(32), "file", ByteArray(32)
+        )
+    }
+
+    @Test
+    fun `only a guest Proton says is outside has the email's keys handed over in clear`() {
+        val badKey = """{"Address":{"Keys":[{"PublicKey":"V4-OLD","Flags":1,"Source":0,"Primary":1}]},"ProtonMX":true}"""
+        val left = mapOf<String, (Request) -> Response>(
+            "a mistyped or deleted Proton address" to { reply(it, 422, """{"Code":33102}""") },
+            "an address Proton does not take" to { reply(it, 422, """{"Code":33101}""") },
+            "key transparency" to { reply(it, 422, """{"Code":33104}""") },
+            "no usable key" to { reply(it, 200, badKey) },
+            "a key this phone cannot read" to { reply(it, 200, badKey.replace("V4-OLD", "V7-FUTURE")) },
+        )
+        for ((name, answer) in left) {
+            val all = packageWith(answer)!!
+            assertFalse(name, all.containsKey("BodyKey") || all.containsKey("AttachmentKeys"))
+            assertEquals(name, setOf(GUEST), (all["Addresses"] as Map<*, *>).keys)
+        }
+        assertNull("both routes answer 503", packageWith { reply(it, 503, null) })
+        assertNull("no connection", packageWith { throw IOException("made up") })
+        assertNull("an answer of another shape from both", packageWith { reply(it, 200, "{}") })
+        for ((name, answer) in mapOf<String, (Request) -> Response>(
+            "33103" to { reply(it, 422, """{"Code":33103}""") },
+            "no keys and no mail at Proton" to { reply(it, 200, """{"Address":{"Keys":[]},"ProtonMX":false}""") },
+            // A catch-all address with encryption off for mail; a missing address says 33102 (WebClients getPublicKeysEmailHelperWithKT).
+            "mail at Proton, no key listed" to { reply(it, 200, """{"Address":{"Keys":[]},"ProtonMX":true}""") },
+            "a catch-all whose keys refuse email" to { reply(it, 200, """{"Address":{"Keys":[]},"CatchAll":{"Keys":[{"PublicKey":"V4-ALL","Flags":7,"Source":0,"Primary":1}]},"ProtonMX":true}""") },
+            "encryption off for mail" to { reply(it, 200, MAIL_ENCRYPTION_OFF) },
+        )) {
+            val all = packageWith(answer)!!
+            assertTrue(name, all.containsKey("BodyKey") && all.containsKey("AttachmentKeys"))
+            assertEquals(name, setOf(GUEST, FIRST), (all["Addresses"] as Map<*, *>).keys)
+        }
+    }
+
+    @Test
+    fun `the older route's keys are read by their flags`() {
+        fun older(json: String, mail: Boolean = true) = runBlocking { answers(503 to null, older = 200 to json).let { if (mail) it.forMail(GUEST) else it.forSharedEvent(GUEST) } }
+        assertTrue(older("""{"RecipientType":1,"Keys":[{"Flags":2,"PublicKey":"V4-BAD"},{"Flags":1,"PublicKey":"V4-OLD"}]}""") is GuestKeyLookup.Guest.Unreachable)
+        assertEquals("V4-GOOD", older("""{"RecipientType":1,"Keys":[{"Flags":2,"PublicKey":"V4-BAD"},{"Flags":3,"PublicKey":"V4-GOOD"}]}""").key)
+        // Without flags as before; keys that refuse email say nothing certain here, but wrap a copy of the event.
+        assertEquals("V4-PLAIN", older("""{"RecipientType":1,"Keys":[{"PublicKey":"V4-PLAIN"}]}""").key)
+        val off = """{"RecipientType":1,"Keys":[{"Flags":7,"PublicKey":"V4-FWD"}]}"""
+        assertTrue(older(off) is GuestKeyLookup.Guest.Unknown)
+        assertEquals("V4-FWD", older(off, mail = false).key)
+        assertTrue(older("""{"RecipientType":1,"Keys":[]}""") is GuestKeyLookup.Guest.Unreachable)
+        assertTrue(older("""{"RecipientType":3,"Keys":[{"Flags":3,"PublicKey":"V4-X"}]}""") is GuestKeyLookup.Guest.Unknown)
+    }
+
+    @Test
+    fun `an email waits for an address Proton could not be asked about, and leaves out one nothing can go to`() {
+        val sender = source("calendar/CalendarInviteSender.kt").replace(Regex("\\s+"), " ")
+        val send = sender.substringAfter("private suspend fun sendToAllRecipients(")
+        val ask = send.indexOf("val asked = recipients.distinctBy { normalizeGuestEmail(it.email) }.map { it to guestKeys.forMail(it.email) }")
+        val waits = send.indexOf("if (!isLastTry(event, kind, cancellation)) throw RuntimeException(why)")
+        val nobody = send.indexOf("if (resolved.isEmpty()) return SendResult(emptySet(), failed, unreachable)")
+        assertTrue(ask >= 0 && waits > ask && nobody > waits && send.indexOf("apiClient.createDraft(") > nobody)
+        assertFalse("nobody below counts the guests it was asked for", send.substring(nobody).contains("recipients."))
+        val adapter = source("calendar/CalendarSyncAdapter.kt").replace(Regex("\\s+"), " ")
+        // The event waits for another try only for a failure that may pass, and each address is named once.
+        assertTrue(adapter.contains("hasFailedInvites = result.failed.isNotEmpty()"))
+        assertTrue(adapter.contains("val newFailed = result.failed // Not") || adapter.contains("val newFailed = result.failed tellUnreachable("))
+        assertTrue(adapter.contains(".putStringSet(failedKey, result.notReached)"))
+        val tell = adapter.substringAfter("private fun tellUnreachable(").substringBefore("/**")
+        assertTrue(tell, tell.contains("val tell = result.unreachable - prefs.getStringSet(toldKey, null).orEmpty()") && tell.contains("nameUnreachable(account, title, tell) { change(toldKey) { it + tell } }"))
+        assertEquals("an update and a create", 2, adapter.split("tellUnreachable(account, prefs, ").size - 1)
+        assertEquals("a cancellation and its later tries, always", 2, adapter.split("nameUnreachable(account, event.summary, it.unreachable)").size - 1)
+        assertTrue(adapter.contains("(prevFailed - prefs.getStringSet(\"invite_unreachable_\$protonEventId\", null).orEmpty()).isNotEmpty()"))
+        for (name in listOf("calendar/GuestKeyLookup.kt", "calendar/CalendarInviteSender.kt")) for (line in source(name).lines().filter { "log(" in it || "SyncLog.w(" in it })
+            assertFalse(line, "\$email" in line || ".email}" in line)
+        assertTrue(adapter.contains("val next = if (outcome.sent || outcome.unreachable) null else InviteReply.afterFailure("))
     }
 
     // ---- the wiring, which needs a device to run ----
@@ -389,8 +454,7 @@ class GuestKeyLookupWireTest {
     fun `the invitation and both AddressKeyPacket paths take their guests' keys from GuestKeyLookup`() {
         val sender = source("calendar/CalendarInviteSender.kt")
         assertTrue(sender.contains("private val guestKeys = GuestKeyLookup(apiClient, keyManager, accountName, TAG)"))
-        assertTrue(sender.contains("private suspend fun getRecipientPublicKey(email: String): String? = guestKeys.forMail(email)"))
-        assertTrue(sender.contains("ResolvedRecipient(att, getRecipientPublicKey(att.email))"))
+        assertTrue(sender.contains("val asked = recipients.distinctBy { normalizeGuestEmail(it.email) }.map { it to guestKeys.forMail(it.email) }"))
         val adapter = source("calendar/CalendarSyncAdapter.kt")
         val lookup = adapter.substringAfter("private fun lookupProtonRecipientKeys(").substringBefore("\n\n")
         // Every guest's lookup on its own (review finding CG-1): the loop is GuestKeyLookup.forSharedEvents, tested above,

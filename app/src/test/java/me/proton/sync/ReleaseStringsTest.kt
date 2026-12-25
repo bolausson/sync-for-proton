@@ -136,6 +136,7 @@ class ReleaseStringsTest {
         "backup_failure_no_passphrase",
         "backup_failure_passphrase_unreadable",
         "backup_failure_write_failed",
+        "backup_failure_phone_full",
         "backup_failure_timeout",
         // 2.2.10 (B-122): an interval in whole hours the picker does not offer, and the hint of the custom day count,
         // English in every language until then; the custom day count's message, one sentence of its own (it was
@@ -151,6 +152,11 @@ class ReleaseStringsTest {
         // 2.2.10: no colon in a new account's name, at the alias prompt or in the Display name rename (KeyManager keeps an
         // account's rings under "<name>:...", AccountIdentity.hasKeySeparator).
         "error_display_name_colon",
+        // 2.3.2 (B-045): refusals that trying again does not get past, and what does.
+        "error_app_version",
+        "error_login_account_refused",
+        "error_login_proton_answer",
+        "error_login_old_account",
     )
 
     private val directKeys = listOf(

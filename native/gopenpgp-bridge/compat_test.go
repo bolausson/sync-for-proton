@@ -40,7 +40,7 @@ func TestDecryptsArchiveWrittenByGpg(t *testing.T) {
 		t.Skipf("payload not present: %v", err)
 	}
 
-	got, err := DecryptWithPassword(armored, "backup passphrase")
+	got, err := decryptStream(&bytesSource{data: armored}, madeUpPassphrase, 1000)
 	if err != nil {
 		t.Fatalf("could not read a gpg-written archive: %v", err)
 	}
@@ -54,11 +54,8 @@ func TestOurArchiveIsReadableByGpg(t *testing.T) {
 	// Written here; after the test run, check that gpg decrypts it to the plaintext below:
 	//   gpg --batch --pinentry-mode loopback --passphrase 'backup passphrase' \
 	//     --decrypt "$GPG_COMPAT_DIR/ours.gpg.asc"
-	armored, err := EncryptWithPassword([]byte("round trip through gpg"), "backup passphrase")
-	if err != nil {
-		t.Fatalf("encrypt: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "ours.gpg.asc"), []byte(armored), 0o600); err != nil {
+	armored := encryptStream(t, []byte("round trip through gpg"), madeUpPassphrase, 1000)
+	if err := os.WriteFile(filepath.Join(dir, "ours.gpg.asc"), armored, 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 }

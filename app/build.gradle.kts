@@ -33,8 +33,8 @@ android {
         applicationId = "me.proton.sync"
         minSdk = 29
         targetSdk = 37
-        versionCode = 203001
-        versionName = "2.3.1"
+        versionCode = 203002
+        versionName = "2.3.2"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no
@@ -238,6 +238,14 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.layout.projectDirectory.file("native/gopenpgp-bridge/modulus_test.go"))
         .withPropertyName("bridgeModulusTest")
         .withPathSensitivity(PathSensitivity.NONE)
+    // BackupBridgeTest loads the bridge built for this computer (desktop-jvm.sh), where there is one, and opens an old archive.
+    inputs.files(
+        fileTree(rootProject.layout.projectDirectory.dir("native/gopenpgp-bridge/desktop")),
+        fileTree(rootProject.layout.projectDirectory.dir("native/gopenpgp-bridge/testdata")),
+        rootProject.layout.projectDirectory.file("native/gopenpgp-bridge/bridge.go"),
+    )
+        .withPropertyName("desktopBridge")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // ActiveStatusLineTest, TranslationRegisterTest and PluralFormsTest read every language's strings.xml, and a
     // changed text alone changes no compiled class.
     inputs.files(fileTree("src/main/res") { include("values*/strings.xml") })

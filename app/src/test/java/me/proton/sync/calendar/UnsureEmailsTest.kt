@@ -150,7 +150,7 @@ class UnsureEmailsTest {
         assertTrue(noted in 0 until sender.indexOf("val result = DraftSending.run("))
         val unknown = sender.substringAfter("if (result.outcome == DraftSending.Outcome.UNKNOWN) {").substringBefore("}  // Proton's")
         // Its guests count as reached: neither an invitation again nor a cancellation missed.
-        assertTrue(unknown, unknown.substringBefore("// Proton's answer is there").let { "return SendResult(recipients.map { it.email.lowercase() }.toSet(), emptySet())" in it && "deleteDraft(" !in it })
+        assertTrue(unknown, unknown.substringBefore("// Proton's answer is there").let { "return SendResult(resolved.map { it.attendee.email.lowercase() }.toSet(), failed, unreachable)" in it && "deleteDraft(" !in it })
         assertTrue(sender.contains("val others = all.filter { it.draftId != draftId }"))
         val adapter = source("calendar/CalendarSyncAdapter.kt")
         val upload = adapter.substringAfter("private suspend fun uploadDirtyEvents(")

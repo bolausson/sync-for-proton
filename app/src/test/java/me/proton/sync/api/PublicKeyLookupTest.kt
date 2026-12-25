@@ -1,7 +1,9 @@
 package me.proton.sync.api
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -22,72 +24,44 @@ class PublicKeyLookupTest {
     }
 
     @Test
-    fun `a Proton user yields their key`() {
-        assertEquals("PROTON-KEY", protonRecipientKey(keysResponse(1, "PROTON-KEY")))
-    }
-
-    /**
-     * The defect: an external domain that publishes WKD keys returns RecipientType 2 WITH keys, and
-     * "the first key wins" treated it as a Proton user.
-     */
-    @Test
-    fun `an external address with WKD keys is not a Proton user`() {
-        assertNull(protonRecipientKey(keysResponse(2, "WKD-KEY")))
+    fun `the older route's answer gives its type and its keys with their flags`() {
+        val answer = readOlderAnswer(keysResponse(1, "PROTON-KEY", "SECOND"))
+        assertEquals(RECIPIENT_TYPE_INTERNAL, answer.recipientType)
+        assertEquals(listOf("PROTON-KEY", "SECOND"), answer.keys.map { it.armored })
+        assertEquals(listOf(3, 3), answer.keys.map { it.flags })
+        // An external domain that publishes WKD keys returns RecipientType 2 WITH keys: the type decides, never the keys.
+        assertEquals(RECIPIENT_TYPE_EXTERNAL, readOlderAnswer(keysResponse(2, "WKD-KEY")).recipientType)
+        assertNull(readOlderAnswer(keysResponse(null, "SOME-KEY")).recipientType)
     }
 
     @Test
-    fun `an ordinary external address is not a Proton user`() {
-        assertNull(protonRecipientKey(keysResponse(2)))
-    }
-
-    /** Without RecipientType, keep the old rule rather than risk stripping encryption from Proton users. */
-    @Test
-    fun `a response without RecipientType keeps the old rule`() {
-        assertEquals("SOME-KEY", protonRecipientKey(keysResponse(null, "SOME-KEY")))
-        assertNull(protonRecipientKey(keysResponse(null)))
-    }
-
-    @Test
-    fun `a Proton user with no key is not treated as encryptable`() {
-        assertNull(protonRecipientKey(keysResponse(1)))
+    fun `a key counts by its flags, and one without flags as good`() {
+        assertTrue(OlderKey("K", 3).usable && OlderKey("K", null).usable && OlderKey("K", 7).usable)
+        assertFalse(OlderKey("K", 0).usable || OlderKey("K", 1).usable || OlderKey("K", 2).usable)
+        assertTrue(OlderKey("K", 3).takesEmail && OlderKey("K", null).takesEmail)
+        assertFalse(OlderKey("K", 7).takesEmail)
     }
 
     @Test
     fun `a missing or unreadable body yields nothing`() {
-        assertNull(protonRecipientKey(null))
-        assertNull(protonRecipientKey(mapOf("Keys" to "not a list", "RecipientType" to 1.0)))
+        for (body in listOf(null, mapOf("Keys" to "not a list"), mapOf("Keys" to listOf(null, "x", mapOf("PublicKey" to " "))))) {
+            assertTrue(readOlderAnswer(body).keys.isEmpty())
+            assertNull(readOlderAnswer(body).recipientType)
+        }
+    }
+
+    /** Proton's web reads only 33103 as outside; 33102 is an address Proton does not have, at a domain whose mail it gets. */
+    @Test
+    fun `one code alone means outside Proton`() {
+        assertEquals(33103, OUTSIDE_PROTON_CODE)
+        assertEquals(setOf(33101, 33102, 33104), ADDRESS_ERROR_CODES)
     }
 
     @Test
-    fun `missing address and external domain are not failures`() {
-        assertNull(unexpectedKeyLookupFailure(422, "{\"Code\":33102,\"Error\":\"Address does not exist\"}"))
-        assertNull(unexpectedKeyLookupFailure(422, "{\"Code\" : 33103}"))
-    }
-
-    /** Proton's web client surfaces these as recipient errors, not as "external": keep them visible. */
-    @Test
-    fun `invalid input and key transparency failures are reported`() {
-        assertEquals("HTTP 422, Proton code 33101", unexpectedKeyLookupFailure(422, "{\"Code\":33101}"))
-        assertEquals("HTTP 422, Proton code 33104", unexpectedKeyLookupFailure(422, "{\"Code\":33104}"))
-    }
-
-    @Test
-    fun `any other Proton code is reported with it`() {
-        assertEquals(
-            "HTTP 429, Proton code 2028",
-            unexpectedKeyLookupFailure(429, "{\"Code\":2028,\"Error\":\"Too many requests\"}")
-        )
-    }
-
-    @Test
-    fun `a failure with no parseable code is still reported`() {
-        assertEquals("HTTP 503", unexpectedKeyLookupFailure(503, null))
-        assertEquals("HTTP 502", unexpectedKeyLookupFailure(502, "<html>Bad gateway</html>"))
-    }
-
-    /** Whole-number matching: a longer code that merely starts with 33102 is not the quiet answer. */
-    @Test
-    fun `a longer code is not mistaken for a quiet one`() {
-        assertEquals("HTTP 422, Proton code 331020", unexpectedKeyLookupFailure(422, "{\"Code\":331020}"))
+    fun `a failure is described with Proton's code where there is one`() {
+        assertEquals("HTTP 422, Proton code 33102", keyLookupFailure(422, "{\"Code\" : 33102,\"Error\":\"Address does not exist\"}"))
+        assertEquals("HTTP 422, Proton code 331020", keyLookupFailure(422, "{\"Code\":331020}"))
+        assertEquals("HTTP 503", keyLookupFailure(503, null))
+        assertEquals("HTTP 502", keyLookupFailure(502, "<html>Bad gateway</html>"))
     }
 }

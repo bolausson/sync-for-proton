@@ -152,7 +152,7 @@ class FullResyncWiringTest {
         val ownLock = own.indexOf("parentExdateLocks.computeIfAbsent(row.androidEventId) { Mutex() }.withLock {")
         val reuse = own.indexOf("parentExdateOutcomes[row.androidEventId]?.also {", ownLock)
         val ownAsk = own.indexOf("} ?: noEmails()?.let { quiet ->", ownLock)
-        val exdates = own.indexOf("val (ownExdates, ownExdateTz) = collectCancelledExdates(provider, row.androidEventId)")
+        val exdates = own.indexOf("val ownExdates = collectCancelledExdates(provider, account, row.androidEventId)")
         val upload = own.indexOf("uploadModifiedEvent( account, provider, row.androidEventId, row.androidCalId, syncResult, uploadContext, quiet,")
         assertTrue(own, ownLock >= 0 && reuse > ownLock && ownAsk > reuse && exdates > ownAsk && upload > exdates)
         assertEquals(own, 1, Regex(Regex.escape("noEmails()")).findAll(own).count())
@@ -171,7 +171,7 @@ class FullResyncWiringTest {
         val after = parent.indexOf("if (resyncRestamp != null) restampOwnWrite(provider, account, parentId, resyncRestamp, \"its cancelled dates written back into it\")")
         assertTrue(parent, before >= 0 && write > before && after > write)
         val back = body(calendar, "private fun writeParentExdates(")
-        assertTrue(back, back.contains("mapOf(CalendarContract.Events.EXDATE to all.joinToString(\",\"))"))
+        assertTrue(back, back.contains("withDates(row, exdates)"))
         val again = body(calendar, "private fun restampOwnWrite(")
         assertTrue(again, again.contains("ResyncFingerprint.restamp(provider, account, rowId, recordId)"))
     }

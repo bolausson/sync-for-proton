@@ -197,7 +197,7 @@ object CalendarMapper {
             // A guest's own exclusions stay with Proton's, where this write sets the column (GuestExclusions, 2.2.10); one
             // that leaves it out (a copy missing a part) leaves the row's value, which holds them already.
             if (keptExdates.isNotEmpty() && values.containsKey(CalendarContract.Events.EXDATE)) {
-                values.put(CalendarContract.Events.EXDATE, GuestExclusions.merged(values.getAsString(CalendarContract.Events.EXDATE), keptExdates))
+                values.put(CalendarContract.Events.EXDATE, withKeptExdates(values, keptExdates))
             }
             // The rest of the row's expansion set as it holds it (EventExpansion, 2.2.10): the provider expands the row again
             // from this update's own values alone. Nothing of the set into a deleted row, which must get no instance (round 9).
@@ -296,7 +296,7 @@ object CalendarMapper {
             // A series written again over the exclusions this account kept for it (the bulk-deletion restore keeps them, review
             // finding CAL-DL-2): their dates join Proton's in its EXDATE column, as an update writes them.
             if (keptExdates.isNotEmpty()) {
-                values.put(CalendarContract.Events.EXDATE, GuestExclusions.merged(values.getAsString(CalendarContract.Events.EXDATE), keptExdates))
+                values.put(CalendarContract.Events.EXDATE, withKeptExdates(values, keptExdates))
             }
             ops.add(
                 ContentProviderOperation.newInsert(eventsUri)
@@ -767,6 +767,14 @@ object CalendarMapper {
     /** The zone ical4j gave the start of [vEvent], "UTC" for a date, a UTC or a floating time. */
     internal fun ical4jStartZone(vEvent: VEvent): String = vEvent.times("DTSTART")?.firstOrNull()?.zone?.id ?: "UTC"
 
+    /** Whether [vEvent] is all-day by ical4j's reading of its DTSTART. */
+    internal fun ical4jAllDay(vEvent: VEvent): Boolean = vEvent.times("DTSTART")?.firstOrNull()?.isDate == true
+
+    /** The EXDATE column a write of [values] gives a guest's series with the dates it keeps on the phone ([kept]) beside Proton's. */
+    private fun withKeptExdates(values: android.content.ContentValues, kept: List<String>): String? =
+        SeriesExdates.of(values.getAsString(CalendarContract.Events.EVENT_TIMEZONE), values.getAsString(CalendarContract.Events.ALL_DAY))
+            .with(values.getAsString(CalendarContract.Events.EXDATE), kept)
+
     /** ORIGINAL_INSTANCE_TIME and ORIGINAL_ALL_DAY by ical4j's reading of the RECURRENCE-ID of [vEvent], null without one. */
     internal fun ical4jOriginal(vEvent: VEvent): Pair<Long, Boolean>? {
         val original = vEvent.times("RECURRENCE-ID")?.first() ?: return null
@@ -861,12 +869,8 @@ object CalendarMapper {
             // parts list them.
             val exdates = vEvent.all("EXDATE")
             if (exdates.isNotEmpty()) {
-                val dates = exdates
-                    .flatMap { it.value.split(",") }
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                if (dates.isNotEmpty()) put(CalendarContract.Events.EXDATE, dates.joinToString(","))
+                SeriesExdates.of(get(CalendarContract.Events.EVENT_TIMEZONE) as? String, get(CalendarContract.Events.ALL_DAY)?.toString())
+                    .with(null, exdates.flatMap { GuestExclusions.values(it.value) })?.let { put(CalendarContract.Events.EXDATE, it) }
             }
 
             // Exception rule (EXRULE) — rare but supported

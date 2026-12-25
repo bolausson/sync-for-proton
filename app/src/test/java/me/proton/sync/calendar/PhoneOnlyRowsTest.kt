@@ -39,23 +39,17 @@ class PhoneOnlyRowsTest {
         // The restore reads the mark and decides by this rule alone.
         val adapter = java.io.File("src/main/java/me/proton/sync/calendar/CalendarSyncAdapter.kt").readText().replace("\r\n", "\n")
         val delete = adapter.substringAfter("private fun deleteProtonRowsOfCalendar(").substringBefore("\n    }\n").replace(Regex("\\s+"), " ")
-        assertTrue(delete, delete.contains("CalendarContract.Events.ORIGINAL_SYNC_ID, GuestExclusions.MARK_COLUMN ),"))
+        assertTrue(delete, delete.contains("CalendarLeavesPhone.readRows(provider, account, androidCalId, context.packageName)"))
         assertTrue(delete, delete.contains(
-            "when (PhoneOnlyRows.restoreOf(id, text(1), text(2), text(3), mappedIds)) { PhoneOnlyRows.Restore.DELETE -> fromProton.add(id) " +
+            "when (PhoneOnlyRows.restoreOf(row.id, row.syncId, row.originalSyncId, row.mark, mappedIds)) { " +
+                "PhoneOnlyRows.Restore.DELETE -> if (row.id in own) stayed++ else fromProton.add(row) " +
                 "PhoneOnlyRows.Restore.PHONE_ONLY -> stayed++ PhoneOnlyRows.Restore.GUEST_EXCLUSION -> { keptOwn++ " +
-                "text(2)?.takeIf { it.isNotBlank() }?.let { awaited.add(it) } } }"
+                "row.originalSyncId?.takeIf { it.isNotBlank() }?.let { awaited.add(it) } } }"
         ))
         assertTrue(delete, delete.contains("Triple(removed, stayed, keptOwn)"))
         val restore = adapter.substringAfter("private suspend fun applyBulkDeletionRestore(").substringBefore("\n    }\n")
-        assertTrue(restore, restore.contains("?.let { (removed, stayed, keptOwn) ->"))
+        assertTrue(restore, restore.contains("rowsStay = if (done == null) 1 else done.second + done.third"))
         assertTrue(restore, restore.contains("occurrence(s) this account deleted"))
-    }
-
-    @Test
-    fun `a removed calendar stays while it holds rows of its own, or their number is unknown`() {
-        assertFalse(PhoneOnlyRows.keepRemovedCalendarRow(0))
-        assertTrue(PhoneOnlyRows.keepRemovedCalendarRow(1))
-        assertTrue(PhoneOnlyRows.keepRemovedCalendarRow(null))
     }
 
     @Test
@@ -83,18 +77,7 @@ class PhoneOnlyRowsTest {
     }
 
     @Test
-    fun `the two selections name both Proton ids and are each other's complement`() {
-        for (sql in listOf(PhoneOnlyRows.FROM_PROTON_SQL, PhoneOnlyRows.PHONE_ONLY_SQL)) {
-            assertTrue(sql, sql.contains("COALESCE(_sync_id,'')"))
-            assertTrue(sql, sql.contains("COALESCE(original_sync_id,'')"))
-        }
-        assertEquals(
-            "(TRIM(COALESCE(_sync_id,'')) != '' OR TRIM(COALESCE(original_sync_id,'')) != '')",
-            PhoneOnlyRows.FROM_PROTON_SQL
-        )
-        assertEquals(
-            "TRIM(COALESCE(_sync_id,'')) = '' AND TRIM(COALESCE(original_sync_id,'')) = ''",
-            PhoneOnlyRows.PHONE_ONLY_SQL
-        )
+    fun `the selection of the phone's own rows names both Proton ids`() {
+        assertEquals("TRIM(COALESCE(_sync_id,'')) = '' AND TRIM(COALESCE(original_sync_id,'')) = ''", PhoneOnlyRows.PHONE_ONLY_SQL)
     }
 }

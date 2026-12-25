@@ -147,9 +147,9 @@ class GuestEmailRulesTest {
         assertTrue(guestsSeeAChange(changed(0, "Dinner"), baseline))
         assertTrue(guestsSeeAChange(changed(0, "Dinner").also { it[at] = "1" }, baseline))
         assertTrue(guestsSeeAChange(before, null))
-        assertFalse(CancelledSingleEdits.ownChange(changed(at, "1"), baseline, emptySet(), "UTC"))
-        assertFalse(CancelledSingleEdits.ownChange(changed(at, "1").also { it[EventConflictGuard.COLUMN_EXDATE] = "20261208T100000Z" }, baseline, setOf("20261208T100000Z"), "UTC"))
-        assertTrue(CancelledSingleEdits.ownChange(changed(0, "Dinner"), baseline, setOf("20261208T100000Z"), "UTC"))
+        assertFalse(CancelledSingleEdits.ownChange(changed(at, "1"), baseline, emptySet()))
+        assertFalse(CancelledSingleEdits.ownChange(changed(at, "1").also { it[EventConflictGuard.COLUMN_EXDATE] = "20261208T100000Z" }, baseline, setOf("20261208T100000Z")))
+        assertTrue(CancelledSingleEdits.ownChange(changed(0, "Dinner"), baseline, setOf("20261208T100000Z")))
         val adapter = source("CalendarSyncAdapter.kt")
         assertTrue(adapter.contains("if (apart == null && datesTold.isEmpty()) return guestsSeeAChange(read.shared, baseline)"))
         // An event from before the baseline gets one while it is unchanged, never from a row with an unsent edit.

@@ -205,7 +205,7 @@ class PersonalFieldsTest {
             attendee.toString(),
         )
         assertEquals(
-            "SendResult(sent=2, failed=1)",
+            "SendResult(sent=2, failed=1, unreachable=0)",
             CalendarInviteSender.SendResult(setOf("a-PERSONAL@example.test", "b-PERSONAL@example.test"), setOf("c-PERSONAL@example.test")).toString(),
         )
         val recipient = PendingRecipient("guest-PERSONAL@example.test", "Guest PERSONAL")
@@ -325,12 +325,12 @@ class PersonalFieldsTest {
     @Test
     fun `a backup's calendars and contacts, and a backup file, show counts only`() {
         assertEquals(
-            "CalendarIcs(displayName=<redacted>, fileBaseName=<redacted>, ics=<redacted>, eventCount=12)",
-            CalendarBackupBuilder.CalendarIcs("Calendar PERSONAL", "calendar-PERSONAL", "BEGIN:VCALENDAR PERSONAL", 12).toString(),
+            "CalendarIcs(displayName=<redacted>, fileBaseName=<redacted>, eventCount=12)",
+            CalendarBackupBuilder.CalendarIcs("Calendar PERSONAL", "calendar-PERSONAL", me.proton.sync.backup.BackupPart(java.io.File("made-up")), 12).toString(),
         )
         assertEquals(
-            "VcfResult(vcf=<redacted>, count=3, attempted=3, fetchFailed=false)",
-            ContactsBackupBuilder.VcfResult("BEGIN:VCARD\r\nFN:Name PERSONAL\r\nEND:VCARD", 3, 3, false).toString(),
+            "VcfResult(count=3, attempted=3, fetchFailed=false)",
+            ContactsBackupBuilder.VcfResult(3, 3, false).toString(),
         )
         val raw = JSONObject().put("settings", JSONObject().put("contact_filter_rules_me@example.test", "Rule PERSONAL"))
         val envelope = ImportManager.EnvelopeInfo("2026-12-19T00:00:00Z", "direct", 2210, false, raw)

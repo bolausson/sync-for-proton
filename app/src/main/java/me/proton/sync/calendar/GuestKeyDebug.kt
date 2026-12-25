@@ -61,15 +61,20 @@ internal object GuestKeyDebug {
         val mail = lookup.forMail(address)
         val event = lookup.forSharedEvent(address)
         SyncLog.i(TAG, "guest_keys: $address: invitation " +
-            (mail?.let { "end-to-end encrypted to their v${keyManager.keyVersion(it)} key" } ?: "unencrypted, as to an outside guest") +
-            "; copy of a shared event " +
-            (event?.let { "wrapped to their v${keyManager.keyVersion(it)} key" } ?: "none"))
+            when (mail) {
+                is GuestKeyLookup.Guest.HasKey -> "end-to-end encrypted to their v${keyManager.keyVersion(mail.armored)} key"
+                GuestKeyLookup.Guest.Outside -> "unencrypted, as to an outside guest"
+                is GuestKeyLookup.Guest.Unknown -> "waits, as Proton could not be asked (${mail.reason})"
+                is GuestKeyLookup.Guest.Unreachable -> "none, the guest cannot be reached (${mail.reason})"
+            } + "; copy of a shared event " +
+            (event.key?.let { "wrapped to their v${keyManager.keyVersion(it)} key" } ?: "none ($event)"))
     }
 
     /** One answer as GuestKeyChoice reads it, and who it makes the guest. */
     private fun describe(answer: GuestKeyLookup.Answer, internalOnly: Boolean): String = when (answer) {
         is GuestKeyLookup.Answer.Failed -> "failed (${answer.reason})"
-        GuestKeyLookup.Answer.NotProton -> "not a Proton address, or refused"
+        GuestKeyLookup.Answer.Outside -> "outside Proton"
+        is GuestKeyLookup.Answer.Refused -> "nothing can go to it (${answer.reason})"
         is GuestKeyLookup.Answer.Keys -> {
             val all = answer.all
             val guest = if (internalOnly) GuestKeyChoice.forSharedEvent(all) else GuestKeyChoice.forMail(all)

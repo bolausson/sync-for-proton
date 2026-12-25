@@ -81,6 +81,10 @@ interface CalendarSyncDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: CalendarSyncEntity)
 
+    /** The change counter of a calendar that is still recorded, and nothing else of it (2.3.2, B-039). */
+    @Query("UPDATE calendar_sync SET last_model_event_id = :modelEventId WHERE account_name = :accountName AND proton_calendar_id = :protonId")
+    suspend fun setModelEventId(accountName: String, protonId: String, modelEventId: String?): Int
+
     /** All of [entities] in one transaction (calendar.StartOverEvents.linkCalendars, 2.2.10). */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entities: List<CalendarSyncEntity>)
@@ -244,6 +248,10 @@ interface CalendarEventSyncDao {
     @Query("SELECT android_event_id FROM calendar_event_sync WHERE account_name = :accountName AND android_event_id IS NOT NULL")
     suspend fun androidEventIdsByAccount(accountName: String): List<Long>
 
+    /** The Proton ids of the events mapped to a local row (calendar.CalendarRunNotes.mappedBefore). */
+    @Query("SELECT proton_event_id FROM calendar_event_sync WHERE account_name = :accountName AND android_event_id IS NOT NULL")
+    suspend fun mappedEventIdsByAccount(accountName: String): List<String>
+
     /** The Proton calendars this account's event mappings with a local row name, each once. */
     @Query("SELECT DISTINCT proton_calendar_id FROM calendar_event_sync WHERE account_name = :accountName AND android_event_id IS NOT NULL")
     suspend fun mappedCalendarIdsByAccount(accountName: String): List<String>
@@ -260,6 +268,22 @@ interface CalendarEventSyncDao {
     )
     suspend fun mappedRows(accountName: String, protonIds: List<String>): List<MappedRow>
 
+    /** The events of calendar [calendarId] on the phone that no RECURRENCE-ID is recorded of: the series are among them. */
+    @Query(
+        "SELECT proton_event_id, proton_calendar_id, android_event_id, cached_uid, cached_recurrence_id, cached_rrule IS NOT NULL AS has_rule " +
+            "FROM calendar_event_sync WHERE account_name = :accountName AND proton_calendar_id = :calendarId " +
+            "AND android_event_id IS NOT NULL AND cached_uid != '' AND cached_recurrence_id IS NULL"
+    )
+    suspend fun seriesOfCalendar(accountName: String, calendarId: String): List<SeriesMapping>
+
+    /** The events on the phone of each UID a calendar has more than once, a series and its changed occurrences, for calendar.SingleEditLinks. */
+    @Query(
+        "SELECT proton_event_id, proton_calendar_id, android_event_id, cached_uid, cached_recurrence_id, cached_rrule IS NOT NULL AS has_rule " +
+            "FROM calendar_event_sync WHERE account_name = :accountName AND android_event_id IS NOT NULL AND cached_uid IN (SELECT cached_uid FROM " +
+            "calendar_event_sync WHERE account_name = :accountName AND cached_uid != '' GROUP BY proton_calendar_id, cached_uid HAVING COUNT(*) > 1)"
+    )
+    suspend fun seriesMappings(accountName: String): List<SeriesMapping>
+
     @Query("DELETE FROM calendar_event_sync WHERE account_name = :accountName")
     suspend fun deleteAllByAccount(accountName: String)
 
@@ -275,4 +299,15 @@ interface CalendarEventSyncDao {
 data class MappedRow(
     @ColumnInfo(name = "proton_event_id") val protonEventId: String,
     @ColumnInfo(name = "android_event_id") val androidEventId: Long
+)
+
+/** One event mapping of a series or of a changed occurrence of one (calendar.SingleEditLinks): its ids, its UID and its recorded RECURRENCE-ID. */
+data class SeriesMapping(
+    @ColumnInfo(name = "proton_event_id") val protonEventId: String,
+    @ColumnInfo(name = "proton_calendar_id") val protonCalendarId: String,
+    @ColumnInfo(name = "android_event_id") val androidEventId: Long,
+    @ColumnInfo(name = "cached_uid") val uid: String,
+    @ColumnInfo(name = "cached_recurrence_id") val recurrenceId: String?,
+    /** Whether an RRULE is recorded of it; a series of RDATEs alone has none. */
+    @ColumnInfo(name = "has_rule") val hasRule: Boolean = false
 )

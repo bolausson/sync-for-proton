@@ -349,7 +349,7 @@ class BackgroundSyncRuleTest {
     // ---- What the removed event loop left behind ----
 
     @Test
-    fun `the start-up clean-up removes the event loop's two settings and nothing else`() {
+    fun `the start-up clean-up removes the event loop's two settings, the change counter's count and nothing else`() {
         val kept = listOf(
             "event_loop_interval_$account",
             "fallback_calendar_interval_$account",
@@ -357,7 +357,8 @@ class BackgroundSyncRuleTest {
             "calendar_trim_past_$account",
             "contact_filter_dirty_$account",
         )
-        val retired = listOf("event_loop_id_$account", "calendar_settings_dirty_$account")
+        // The count of runs that found a calendar's counter moved (to 2.3.1), of every account and calendar, gone or not.
+        val retired = listOf("event_loop_id_$account", "calendar_settings_dirty_$account", "modelevent_recheck_chain_${account}_cal_1", "override_link_heal_1621_cals")
         assertEquals(retired, SyncScheduling.retiredKeys(kept + retired))
         assertEquals(emptyList<String>(), SyncScheduling.retiredKeys(kept))
         // The interval stays: it is the period of Android's periodic syncs, and every settings backup carries it.

@@ -92,7 +92,7 @@ class ContactUploadRefusalsTest {
 
     @Test
     fun `only failures about the connection or session are transient`() {
-        listOf(401, 408, 429, 500, 502, 503).forEach { assertTrue("$it", ContactUploadRefusals.isTransientHttp(it)) }
-        listOf(400, 403, 404, 409, 413, 422).forEach { assertFalse("$it", ContactUploadRefusals.isTransientHttp(it)) }
+        listOf(401, 408, 429, 500, 502, 503).forEach { assertTrue("$it", ContactUploadRefusals.isTransient(it, null)) }
+        listOf(400, 403, 404, 409, 413, 422).forEach { assertFalse("$it", ContactUploadRefusals.isTransient(it, null)) }
     }
 }

@@ -1,6 +1,7 @@
 package me.proton.sync.account
 
 import me.proton.sync.account.SignInErrors.Kind
+import me.proton.sync.api.SrpAuthHandler
 import me.proton.sync.api.SrpAuthHandler.AuthException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,9 +30,41 @@ class SignInErrorsTest {
     @Test
     fun `a refused name has its own kind on the sign-in calls only`() {
         val refusedName = AuthException("Authentication failed: HTTP 422 (Code 2001: Invalid email address)",
-            httpStatus = 422, protonCode = 2001, usernameRefused = true)
+            httpStatus = 422, protonCode = 2001, signInCall = true)
         assertEquals(Kind.USERNAME_REFUSED, SignInErrors.kindOf(refusedName))
         assertEquals("another call's invalid value is a generic refusal", Kind.PROTON_REFUSED, SignInErrors.kindOf(refused(422, 2001)))
+    }
+
+    /** Refusals for good (2.3.2, B-045): "try again in a moment" is never the answer to them. */
+    @Test
+    fun `an account that cannot sign in here has its own kind, with Proton's words, on the sign-in calls only`() {
+        val refused = AuthException("technical text", httpStatus = 422, protonCode = 2011, signInCall = true, protonText = "Account setup incomplete")
+        assertEquals(Kind.ACCOUNT_REFUSED, SignInErrors.kindOf(refused))
+        assertEquals("Account setup incomplete (HTTP 422, code 2011)", SignInErrors.protonAnswer(refused))
+        val silent = AuthException("technical text", httpStatus = 422, protonCode = 2011, signInCall = true)
+        assertEquals("HTTP 422, code 2011", SignInErrors.protonAnswer(silent))
+        // Proton's other answers with this Code are 400s (WebClients credentialsErrors.ts), and other calls' are not the account's.
+        assertEquals(Kind.PROTON_REFUSED, SignInErrors.kindOf(AuthException("technical text", httpStatus = 400, protonCode = 2011, signInCall = true)))
+        assertEquals(Kind.PROTON_REFUSED, SignInErrors.kindOf(refused(422, 2011)))
+    }
+
+    @Test
+    fun `a refused app version has its own kind at any step and status`() {
+        for (status in listOf(400, 422, 500, null)) assertEquals("$status", Kind.APP_VERSION_REFUSED, SignInErrors.kindOf(refused(status, 5003)))
+        assertEquals(Kind.UNTRUSTED_SERVER, SignInErrors.kindOf(refused(400, 5003, untrusted = true)))
+    }
+
+    @Test
+    fun `an account of an old auth version is told what helps, before its missing salt is read`() {
+        assertEquals(Kind.OLD_ACCOUNT, SignInErrors.kindOf(SrpAuthHandler.OldAuthVersionException(0)))
+        assertFalse(SignInErrors.isSessionExpired(SrpAuthHandler.OldAuthVersionException(2)))
+        // login() needs Proton, so its source is checked: the version decides ahead of the proofs, which take the salt.
+        val login = java.io.File("src/main/java/me/proton/sync/api/SrpAuthHandler.kt").readText().replace("\r\n", "\n")
+            .substringAfter("suspend fun login(").substringBefore("\n    }\n")
+        val check = login.indexOf("if (authInfo.version < SrpCrypto.OLDEST_AUTH_VERSION) {")
+        assertTrue(check in 0 until login.indexOf("authInfo.salt"))
+        assertTrue(login.indexOf("throw OldAuthVersionException(authInfo.version)") in check until login.indexOf("SrpCrypto.generateSrpProofs("))
+        assertEquals(3, me.proton.sync.crypto.SrpCrypto.OLDEST_AUTH_VERSION)
     }
 
     /** Proton's device limit (10406, 2026-11-26): its own message at any step and status. */

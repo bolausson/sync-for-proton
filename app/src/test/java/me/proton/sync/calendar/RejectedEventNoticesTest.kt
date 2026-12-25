@@ -117,14 +117,34 @@ class RejectedEventNoticesTest {
     }
 
     @Test
+    fun `what a line records waits until the notice was shown`() {
+        val account = "made-up-b048"
+        var told = 0
+        RejectedEventNotices.addUpload(account, "Made-up" to "x", once = true) { told++ }
+        RejectedEventNotices.take(account)
+        RejectedEventNotices.shown(account, false)
+        assertEquals("nobody saw it", 0, told)
+        RejectedEventNotices.addUpload(account, "Made-up" to "x", once = true) { told++ }
+        RejectedEventNotices.take(account)
+        // One that comes in between waits for its own notice.
+        RejectedEventNotices.addUpload(account, "Another" to "x") { told += 10 }
+        RejectedEventNotices.shown(account, true)
+        assertEquals(1, told)
+        RejectedEventNotices.take(account)
+        RejectedEventNotices.shown(account, true)
+        assertEquals(11, told)
+    }
+
+    @Test
     fun `every give-up adds its line to the store`() {
         val all = squash(code(adapter))
         // Since 2.2.10 also a cancelled single edit whose deletion Proton refused (restoreCancelledEdit, GuestExclusions), and an
         // event that starts on a date Proton does not have (giveUpForItsDate, ProtonDatesTest). Since 2.2.11 also the events an
         // older version gave up for their date (nameEventsGivenUpBefore) and guest emails that failed three times, also ones it took a later sync
         // to tell (settleUnsureEmail). Since 2.2.13 one date of an invited series changed on the phone (keepGuestsDate), and
-        // an answer whose email to the organiser failed for good (sendReplies).
-        assertEquals(all, 12, count(all, "RejectedEventNotices.addUpload("))
+        // an answer whose email to the organiser failed for good (sendReplies). Since 2.3.2 the guests nothing can go to
+        // (nameUnreachable) and those whose cancellation goes no more (tellNotCancelled).
+        assertEquals(all, 13, count(all, "RejectedEventNotices.addUpload("))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(title) to reason, once = true)"))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addUpload(account.name, rejectedEventTitle(localEventTitle(provider, rowId)) to reason, once = true)"))
         assertEquals(all, 1, count(all, "RejectedEventNotices.addPass("))

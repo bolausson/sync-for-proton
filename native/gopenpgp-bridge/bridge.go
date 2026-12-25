@@ -23,7 +23,8 @@
 // DESIGN
 //
 // gomobile can only bind a restricted subset of Go types, so every exported signature here is
-// flat: string, []byte, int, bool, error, or a bound struct pointer. This façade deliberately
+// flat: string, []byte, int, bool, error, a bound struct pointer, or one of the two one-method
+// interfaces of the password archives. This façade deliberately
 // exposes CRYPTO PRIMITIVES ONLY. All Proton-specific orchestration — which key belongs to which
 // address, calendar key maps, caching, key-ring lifetime — stays in Kotlin's KeyManager, which
 // already works and is well covered by field use. Keeping that split means this file stays small
@@ -42,11 +43,17 @@
 package bridge
 
 import (
+	"bufio"
+	"bytes"
+	gocrypto "crypto"
 	"errors"
+	"io"
 	"sync"
 
+	"github.com/ProtonMail/go-crypto/openpgp/s2k"
 	"github.com/ProtonMail/gopenpgp/v3/constants"
 	"github.com/ProtonMail/gopenpgp/v3/crypto"
+	"github.com/ProtonMail/gopenpgp/v3/profile"
 )
 
 // Version reports the GopenPGP version this AAR was built against, so a running app can log
@@ -596,37 +603,172 @@ func (k *KeyRing) encrypt(plaintext string, signer *crypto.KeyRing) (*EncryptedM
 // rather than with any Proton key. Output is a standard OpenPGP SKESK message, so the .gpg files
 // stay readable by gpg itself, and archives written by the previous BouncyCastle implementation
 // stay readable here.
+//
+// As a stream since 2.3.2 (B-047): the archive never lies in memory as a whole, neither here nor on
+// the Java side, whose heap is 256 MB on a small phone. The two interfaces are implemented in Kotlin
+// (backup/BackupArchiveCrypto.kt), so a chunk crosses JNI at a time; both sides are buffered here,
+// because the armor writer hands on every line of 64 characters by itself.
 // ---------------------------------------------------------------------------------------------
 
-// EncryptWithPassword encrypts bytes under a passphrase and returns an ASCII-armored message.
-func EncryptWithPassword(data []byte, password string) (string, error) {
-	handle, err := crypto.PGP().Encryption().Password([]byte(password)).New()
-	if err != nil {
-		return "", err
-	}
-	msg, err := handle.Encrypt(data)
-	if err != nil {
-		return "", err
-	}
-	return msg.Armor()
+// passwordChunk is how much crosses to the Java side at a time.
+const passwordChunk = 64 * 1024
+
+// ByteSink takes the encrypted bytes of a PasswordWriter, in order.
+type ByteSink interface {
+	Write(data []byte) error
 }
 
-// DecryptWithPassword decrypts a passphrase-encrypted message, accepting either armored or binary
-// input. Which one a given archive is depends on how it was written, and the caller should not
-// have to care.
-func DecryptWithPassword(data []byte, password string) ([]byte, error) {
-	handle, err := crypto.PGP().Decryption().Password([]byte(password)).New()
+// ByteSource gives the encrypted bytes a PasswordReader reads: at most max of them, none at the end.
+type ByteSource interface {
+	Read(max int) ([]byte, error)
+}
+
+type sinkWriter struct{ sink ByteSink }
+
+func (s sinkWriter) Write(p []byte) (int, error) {
+	if err := s.sink.Write(p); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+type sourceReader struct{ source ByteSource }
+
+func (s sourceReader) Read(p []byte) (int, error) {
+	data, err := s.source.Read(len(p))
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 0 {
+		return 0, io.EOF
+	}
+	if len(data) > len(p) {
+		return 0, errors.New("the source gave more than it was asked for")
+	}
+	return copy(p, data), nil
+}
+
+// PasswordWriter encrypts what is written to it under a passphrase, as one ASCII-armored message.
+type PasswordWriter struct {
+	message crypto.WriteCloser
+	out     *bufio.Writer
+	closed  bool
+}
+
+// passphraseCount is how many octets of the salted passphrase are hashed for the key: the most
+// OpenPGP can say, and what gpg takes on a fast computer. ProtonV1 has 65,536, meant for passphrases
+// that are keys themselves; this one a person chose, and the file may lie in a cloud folder, where
+// every guess should cost something. A fraction of a second here, once per archive. The count stands in
+// the file, so every version of the app and gpg read it.
+const passphraseCount = 65011712
+
+func archiveProfile() *profile.Custom {
+	p := profile.Default()
+	p.S2kEncryption = &s2k.Config{S2KMode: s2k.IteratedSaltedS2K, Hash: gocrypto.SHA256, S2KCount: passphraseCount}
+	return p
+}
+
+// NewPasswordWriter starts a message whose bytes go to sink. It is whole only once Close returned
+// without an error: Close writes the integrity packet and the end of the armor.
+func NewPasswordWriter(sink ByteSink, password string) (*PasswordWriter, error) {
+	handle, err := crypto.PGPWithProfile(archiveProfile()).Encryption().Password([]byte(password)).New()
 	if err != nil {
 		return nil, err
 	}
-	if result, err := handle.Decrypt(data, crypto.Armor); err == nil {
-		return result.Bytes(), nil
-	}
-	result, err := handle.Decrypt(data, crypto.Bytes)
+	out := bufio.NewWriterSize(sinkWriter{sink}, passwordChunk)
+	message, err := handle.EncryptingWriter(out, crypto.Armor)
 	if err != nil {
 		return nil, err
 	}
-	return result.Bytes(), nil
+	return &PasswordWriter{message: message, out: out}, nil
+}
+
+// Write encrypts data as the next bytes of the message.
+func (w *PasswordWriter) Write(data []byte) error {
+	if w.closed {
+		return errWriterClosed
+	}
+	_, err := w.message.Write(data)
+	return err
+}
+
+var errWriterClosed = errors.New("the archive has ended")
+
+// Close ends the message, once: the library would write its end a second time.
+func (w *PasswordWriter) Close() error {
+	if w.closed {
+		return errWriterClosed
+	}
+	w.closed = true
+	if err := w.message.Close(); err != nil {
+		return err
+	}
+	return w.out.Flush()
+}
+
+// PasswordReader decrypts a passphrase-encrypted message, armored or binary: which one a given
+// archive is depends on how it was written, and the caller should not have to care.
+type PasswordReader struct {
+	message io.Reader
+	ended   bool
+	failed  error
+}
+
+// NewPasswordReader reads the start of the message from source, and fails with the wrong passphrase,
+// or where the message was not encrypted at all (gpg --store makes such a one): the library hands
+// that out as it is, whatever the passphrase, and nobody would have vouched for what is in it.
+func NewPasswordReader(source ByteSource, password string) (*PasswordReader, error) {
+	handle, err := crypto.PGP().Decryption().Password([]byte(password)).RetrieveSessionKey().New()
+	if err != nil {
+		return nil, err
+	}
+	// Armored, whatever stands in front of it (the head of a mail, say), or binary, whose first byte has
+	// its highest bit set, as only text that begins with another letter than ASCII's has. crypto.Auto
+	// looks for the armor in the first 142 bytes alone.
+	in := bufio.NewReaderSize(sourceReader{source}, passwordChunk)
+	head, err := in.Peek(passwordChunk)
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	encoding := crypto.Armor
+	if len(head) > 0 && head[0]&0x80 != 0 && !bytes.Contains(head, []byte("-----BEGIN PGP")) {
+		encoding = crypto.Bytes
+	}
+	message, err := handle.DecryptingReader(in, encoding)
+	if err != nil {
+		return nil, err
+	}
+	if message.SessionKey() == nil {
+		return nil, errors.New("the message is not encrypted")
+	}
+	return &PasswordReader{message: message}, nil
+}
+
+// Read returns the next decrypted bytes, at most max, and none at the end of the message. ONLY THAT
+// END says that the message is whole and unaltered: OpenPGP's integrity packet (MDC) comes last, and a
+// message cut short or altered fails there, after its bytes were handed out. So nothing read before
+// may be used until Read has returned none.
+func (r *PasswordReader) Read(max int) ([]byte, error) {
+	if max <= 0 || max > passwordChunk {
+		max = passwordChunk
+	}
+	buf := make([]byte, max)
+	n := 0
+	// Not io.ReadFull: it calls a short last chunk io.ErrUnexpectedEOF, the library's own word for a
+	// message that was cut short.
+	for n < max && !r.ended && r.failed == nil {
+		more, err := r.message.Read(buf[n:])
+		n += more
+		if err == io.EOF {
+			r.ended = true
+		} else if err != nil {
+			r.failed = err
+		}
+	}
+	if r.failed != nil {
+		return nil, r.failed
+	}
+	return buf[:n], nil
 }
 
 // ---------------------------------------------------------------------------------------------

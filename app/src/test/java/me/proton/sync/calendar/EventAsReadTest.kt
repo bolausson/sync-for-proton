@@ -209,9 +209,9 @@ class EventAsReadTest {
         val sent = phone.read()
         phone.edit { shared = series(exdate = "20261222T100000").toMutableList().also { it[0] = "Made-up series, edited" } }
         // The upload writes the dates into the row once Proton took them (writeParentExdates), beside the edit.
-        val written = CancelledExdates.merged(phone.shared[EventConflictGuard.COLUMN_EXDATE], listOf("20261229T100000", "20261222T100000"))
-        assertEquals(linkedSetOf("20261222T100000", "20261229T100000"), written)
-        phone.shared = phone.shared.toMutableList().also { it[EventConflictGuard.COLUMN_EXDATE] = written.joinToString(",") }
+        val written = SeriesExdates.of(phone.shared).with(phone.shared[EventConflictGuard.COLUMN_EXDATE], listOf("20261229T100000", "20261222T100000"))
+        assertEquals("20261222T100000,20261229T100000", written)
+        phone.shared = phone.shared.toMutableList().also { it[EventConflictGuard.COLUMN_EXDATE] = written }
         val recorded = sent.withExdates(listOf("20261229T100000", "20261222T100000"))
         assertEquals("20261222T100000,20261229T100000", recorded.shared[EventConflictGuard.COLUMN_EXDATE])
         assertEquals(
@@ -221,10 +221,8 @@ class EventAsReadTest {
         // Without an edit the row is the record, so the next change of a reminder alone mails nobody.
         assertEquals(
             recorded.fingerprint,
-            EventAsRead(series(exdate = CancelledExdates.merged("20261222T100000", listOf("20261229T100000")).joinToString(","))).fingerprint
+            EventAsRead(series(exdate = SeriesExdates.of(series()).with("20261222T100000", listOf("20261229T100000")))).fingerprint
         )
-        assertEquals(linkedSetOf("20261229T100000"), CancelledExdates.merged(null, listOf("20261229T100000")))
-        assertEquals(emptySet<String>(), CancelledExdates.merged("", emptyList()))
     }
 
     /**
@@ -242,7 +240,7 @@ class EventAsReadTest {
         if (noted) notes.sent(7L, sent)
         assertEquals(emptySet<Part>(), phone.settle(sent))
         phone.shared = phone.shared.toMutableList().also {
-            it[EventConflictGuard.COLUMN_EXDATE] = CancelledExdates.merged(it[EventConflictGuard.COLUMN_EXDATE], dates).joinToString(",")
+            it[EventConflictGuard.COLUMN_EXDATE] = SeriesExdates.of(it).with(it[EventConflictGuard.COLUMN_EXDATE], dates)
         }
         notes.takeSent(7L)?.withExdates(dates)?.let { recorded = it.fingerprint }
         return phone to recorded
