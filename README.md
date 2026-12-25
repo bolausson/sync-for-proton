@@ -18,6 +18,21 @@ commit here with exactly the source that release was built from.
 
 **[⬇ Download the latest APK](https://github.com/bolausson/sync-for-proton/releases/latest/download/Sync-for-Proton.apk)**: a permanent link that always points to the newest release.
 
+## Screenshots
+
+<p>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-01-overview.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-01-overview.webp" width="200" alt="Every Proton account on one screen"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-02-native.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-02-native.webp" width="200" alt="Proton as a system account in Android"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-03-contacts.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-03-contacts.webp" width="200" alt="Proton contacts in Google Contacts"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-04-calendar.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-04-calendar.webp" width="200" alt="Proton events in Google Calendar"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-05-anyapp.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-05-anyapp.webp" width="200" alt="Proton events in Etar, another calendar app"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-06-control.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-06-control.webp" width="200" alt="Sync options for each account"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-07-signin.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-07-signin.webp" width="200" alt="Sign in with Proton"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-08-secure.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-08-secure.webp" width="200" alt="The password is never sent to Proton"></a>
+</p>
+
+Each picture shows the light theme on the left and the dark theme on the right, with sample data.
+
 ## Key features
 
 - **Two-way sync**: changes made on your phone sync back to Proton, and vice versa
