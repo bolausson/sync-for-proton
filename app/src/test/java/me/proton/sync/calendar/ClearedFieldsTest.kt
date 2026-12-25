@@ -4,7 +4,6 @@ import android.provider.CalendarContract
 import me.proton.sync.calendar.ClearedFields.PartList
 import me.proton.sync.crypto.CalendarDecryptor
 import net.fortuna.ical4j.data.CalendarBuilder
-import net.fortuna.ical4j.model.Property
 import net.fortuna.ical4j.model.component.VEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -238,14 +237,14 @@ class ClearedFieldsTest {
     /** The columns the mapper sets for [vEvent] among those this decides on, as CalendarMapper.buildEventValues sets them. */
     private fun written(vEvent: VEvent): Set<String> {
         val out = HashSet<String>()
-        if (vEvent.summary != null) out.add(title)
-        if (vEvent.description != null) out.add(description)
-        if (vEvent.location != null) out.add(location)
-        val series = vEvent.getProperty<Property>("RRULE") != null || vEvent.getProperty<Property>("RDATE") != null
-        if (vEvent.getProperty<Property>("RRULE") != null) out.add(rrule)
-        if (vEvent.getProperty<Property>("RDATE") != null) out.add(rdate)
-        if (!vEvent.getProperties<Property>("EXDATE").isNullOrEmpty()) out.add(exdate)
-        if (vEvent.getProperty<Property>("EXRULE") != null) out.add(exrule)
+        if (vEvent.first("SUMMARY") != null) out.add(title)
+        if (vEvent.first("DESCRIPTION") != null) out.add(description)
+        if (vEvent.first("LOCATION") != null) out.add(location)
+        val series = vEvent.first("RRULE") != null || vEvent.first("RDATE") != null
+        if (vEvent.first("RRULE") != null) out.add(rrule)
+        if (vEvent.first("RDATE") != null) out.add(rdate)
+        if (vEvent.all("EXDATE").isNotEmpty()) out.add(exdate)
+        if (vEvent.first("EXRULE") != null) out.add(exrule)
         out.add(if (series) duration else dtend)
         return out
     }
@@ -260,8 +259,8 @@ class ClearedFieldsTest {
     @Test
     fun `cleared on Proton web, emptied on the phone`() {
         val (vEvent, proof) = download(shared(2, signed), shared(3, encrypted))
-        assertEquals("Planning", vEvent.summary.value)
-        assertNull(vEvent.description)
+        assertEquals("Planning", vEvent.text("SUMMARY"))
+        assertNull(vEvent.first("DESCRIPTION"))
         val cleared = ClearedFields.toClear(written(vEvent), proof)
         assertTrue(cleared.toString(), cleared.containsAll(listOf(description, location)))
         assertFalse(cleared.toString(), title in cleared)
@@ -275,7 +274,7 @@ class ClearedFieldsTest {
         // The calendar has no keys (a subscribed one whose keys Proton did not give): its encrypted card is dropped, and
         // the merged copy parses without a title. The 2.2.9 rule throws only for a calendar with keys.
         val (vEvent, proof) = download(shared(2, signed), shared(3, null))
-        assertNull(vEvent.summary)
+        assertNull(vEvent.first("SUMMARY"))
         assertEquals(emptyList<String>(), ClearedFields.toClear(written(vEvent), proof))
         // The guests' card alone failing is enough: the copy is not Proton's whole one.
         val (guests, guestsProof) = download(shared(2, signed), shared(3, encrypted), Triple(PartList.ATTENDEES, 3, null))
@@ -469,7 +468,7 @@ class ClearedFieldsTest {
         // The external calendar's rebuild from its clear parts, and the API's times standing in for text that did not parse.
         assertTrue(parse, parse.contains("iCalString = buildExternalEventICal(event) sharedParts.clear() readout = null"))
         assertTrue(parse, parse.contains(
-            "proof = if (parsed.rebuilt || readout == null) ClearedFields.rebuilt(vEvent.summary?.value) else readout.proof()"
+            "proof = if (parsed.rebuilt || readout == null) ClearedFields.rebuilt(vEvent.plainText(\"SUMMARY\")) else readout.proof()"
         ))
         assertTrue(squash(body(adapter, "private fun buildExternalEventICal(")).contains(
             "if (!foundSummary) { sb.append(\"SUMMARY:\${ClearedFields.EXTERNAL_TITLE}\${cr}\") }"

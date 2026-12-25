@@ -1,7 +1,5 @@
 package me.proton.sync.calendar
 
-import net.fortuna.ical4j.model.DateTime
-import net.fortuna.ical4j.model.parameter.Value
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -68,14 +66,10 @@ internal object SeriesInstants {
         }
         return try {
             val stepped = ICalGuard.recur(rule.split(';').filterNot { it.trim().uppercase().startsWith("UNTIL=") }.joinToString(";"))
-            fun wallAsUtc(millis: Long): DateTime =
-                DateTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zoneId).toInstant(ZoneOffset.UTC).toEpochMilli()).apply { isUtc = true }
-            val seed = wallAsUtc(dtStart)
+            fun wallAsUtc(millis: Long): Long = LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zoneId).toInstant(ZoneOffset.UTC).toEpochMilli()
             val target = wallAsUtc(instant)
-            val from = DateTime(target.time - WINDOW_DAYS * DAY_MS).apply { isUtc = true }
-            val to = DateTime(target.time + WINDOW_DAYS * DAY_MS).apply { isUtc = true }
-            stepped.getDates(seed, from, to, Value.DATE_TIME).any { date ->
-                val wall = LocalDateTime.ofInstant(Instant.ofEpochMilli(date.time), ZoneOffset.UTC)
+            stepped.starts(wallAsUtc(dtStart), target - WINDOW_DAYS * DAY_MS, target + WINDOW_DAYS * DAY_MS).any { date ->
+                val wall = LocalDateTime.ofInstant(Instant.ofEpochMilli(date), ZoneOffset.UTC)
                 val at = if (allDay) wall.toLocalDate().atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
                     else LocalTimes.toInstant(wall, zoneId.rules, providerExpands = true).toEpochMilli()
                 at == instant

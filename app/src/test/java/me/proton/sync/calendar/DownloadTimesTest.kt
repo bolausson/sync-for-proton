@@ -1,7 +1,6 @@
 package me.proton.sync.calendar
 
 import me.proton.sync.crypto.CalendarDecryptor
-import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.model.component.VEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,7 +62,7 @@ class DownloadTimesTest {
             lines + listOf("END:VEVENT", "END:VCALENDAR")).joinToString("\r\n")
 
     private fun parsedEvent(ics: String): VEvent =
-        CalendarBuilder().build(StringReader(ics)).getComponents<VEvent>("VEVENT").first()
+        ICalGuard.parse(ics).getComponents<VEvent>("VEVENT").first()
 
     @Test
     fun `the text the decryptor merges is read whole - folded EXDATE, LF line ends, first DTSTART`() {
@@ -409,7 +408,7 @@ class DownloadTimesTest {
                 java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(device))
                 fun column(vararg lines: String): String? {
                     val v = parsedEvent(ics(*lines))
-                    return CalendarMapper.ical4jRdateColumn(v, v.startDate?.date !is net.fortuna.ical4j.model.DateTime)
+                    return CalendarMapper.ical4jRdateColumn(v, v.times("DTSTART")!!.first().isDate)
                 }
                 assertEquals(device, "20261115T100000Z,20261201T100000Z",
                     column("DTSTART:20261115T100000Z", "DTEND:20261115T110000Z", "RDATE:20261201T100000Z"))

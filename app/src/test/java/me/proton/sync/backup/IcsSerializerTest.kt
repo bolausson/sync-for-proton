@@ -1,5 +1,6 @@
 package me.proton.sync.backup
 
+import me.proton.sync.calendar.millis
 import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.model.component.VEvent
 import org.junit.Assert.assertEquals
@@ -144,7 +145,7 @@ class IcsSerializerTest {
             val out = parseWithZone(roundTrip(withZone)).getComponents<VEvent>("VEVENT").first()
             assertEquals(
                 "the instant must be identical (withZone=$withZone)",
-                source.startDate.date.time, out.startDate.date.time
+                source.millis("DTSTART"), out.millis("DTSTART")
             )
         }
     }

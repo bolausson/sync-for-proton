@@ -146,7 +146,7 @@ class IcalTimeTextTest {
     @Test
     fun `providerExpands equals Android's GregorianCalendar in every gap and overlap of every zone from 2026 on`() {
         var probes = 0
-        for (id in ZoneId.getAvailableZoneIds()) {
+        for (id in knownZoneIds()) {
             val rules = ZoneId.of(id).rules
             val raw = rules.getStandardOffset(Instant.parse("2037-06-01T00:00:00Z"))
             var t = Instant.parse("2026-01-01T00:00:00Z")

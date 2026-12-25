@@ -132,11 +132,12 @@ class IcalTimeZoneUpdatesTest {
     }
 
     @Test
-    fun `only the exact lowercase false turns the updater off, which is all disable ever writes`() {
-        System.setProperty(IcalTimeZoneUpdates.PROPERTY, "False")
-        assertTrue("\"False\" leaves updates on", TimeZoneUpdater().isEnabled)
+    fun `only true turns the updater on, which nothing ever writes`() {
+        // Through ical4j 3.2.14 everything but "false" did, no value at all too.
         System.clearProperty(IcalTimeZoneUpdates.PROPERTY)
-        assertTrue("no value at all means on, so the property must never be cleared", TimeZoneUpdater().isEnabled)
+        assertFalse("no value at all means off", TimeZoneUpdater().isEnabled)
+        System.setProperty(IcalTimeZoneUpdates.PROPERTY, "True")
+        assertTrue(TimeZoneUpdater().isEnabled)
         IcalTimeZoneUpdates.disable()
         assertFalse(TimeZoneUpdater().isEnabled)
     }
@@ -181,8 +182,7 @@ class IcalTimeZoneUpdatesTest {
     private fun parseStartZone(zone: String): String {
         val ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\nBEGIN:VEVENT\r\nUID:tz-switch-test\r\n" +
             "DTSTAMP:20261004T000000Z\r\nDTSTART;TZID=$zone:20261105T100000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-        val event = CalendarBuilder().build(StringReader(ics)).getComponents<VEvent>("VEVENT").first()
-        return event.startDate.timeZone.id
+        return ICalGuard.parse(ics).getComponents<VEvent>("VEVENT").first().times("DTSTART")!!.single().zone!!.id
     }
 
     /** Whether ical4j has already loaded [zone] in this JVM (its static, never-evicted zone cache). */

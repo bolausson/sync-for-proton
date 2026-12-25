@@ -227,7 +227,7 @@ class ICalUtilsTest {
         ).joinToString("\r\n", postfix = "\r\n")
         val event = net.fortuna.ical4j.data.CalendarBuilder().build(java.io.StringReader(ical))
             .getComponents<net.fortuna.ical4j.model.component.VEvent>("VEVENT").first()
-        assertEquals(text, event.description.value)
+        assertEquals(text, event.text("DESCRIPTION"))
     }
 
     @Test

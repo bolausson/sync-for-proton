@@ -10,8 +10,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import net.fortuna.ical4j.model.DateTime
-import net.fortuna.ical4j.model.parameter.Value
 
 /*
  * Pure rules for a guest's answer (PARTSTAT / Proton's Attendees[].Status) when the organiser's phone
@@ -927,6 +925,10 @@ internal fun isSingleOccurrence(rule: String?, dtStart: String?): Boolean {
     return if (expanded != null) expanded.size <= 1 else recurParts(rule)["COUNT"] == "1"
 }
 
+/** The occurrences [rule] has from [dtStart] on, on its wall clock ([occurrencesSameOrShortened]), for the tests; null when either cannot be read. */
+internal fun wallClockOccurrences(rule: String, dtStart: String): List<Long>? =
+    try { parseWallClockStart(dtStart)?.let { expandWallClock(rule, it) } } catch (_: Exception) { null }
+
 /** DTSTART on the wall clock: its local time as UTC millis, whether it is a date, and its zone (null: UTC or none). */
 private class WallClockStart(val millis: Long, val allDay: Boolean, val zone: ZoneId?)
 
@@ -953,10 +955,8 @@ private fun expandWallClock(rule: String, start: WallClockStart): List<Long>? {
     val untilMatch = Regex("UNTIL=([0-9]{8})(T[0-9]{6}Z?)?", RegexOption.IGNORE_CASE).find(text)
     val wallRule = if (untilMatch == null) text else text.replace(untilMatch.value, "UNTIL=" + wallClockUntil(untilMatch, start))
     val recur = ICalGuard.recur(wallRule)
-    val seed = DateTime(start.millis).apply { isUtc = true }
-    val end = DateTime(RECUR_HORIZON_MILLIS + 86_400_000L).apply { isUtc = true }
-    return recur.getDates(seed, seed, end, Value.DATE_TIME, RECUR_MAX_OCCURRENCES)
-        .map { it.time }.filter { it < RECUR_HORIZON_MILLIS + 86_400_000L }.sorted().take(RECUR_MAX_OCCURRENCES)
+    val end = RECUR_HORIZON_MILLIS + 86_400_000L
+    return recur.starts(start.millis, start.millis, end, RECUR_MAX_OCCURRENCES).filter { it < end }.take(RECUR_MAX_OCCURRENCES)
 }
 
 /** An UNTIL value on the same wall clock as the expansion, always as a UTC date-time, as the seed is one. */

@@ -2860,7 +2860,7 @@ class CalendarSyncAdapter(
         }
         if (kept.isEmpty()) return noKeptExclusions
         val zone = ICalUtils.normalizeTimezone(
-            times?.exdateRowTimezone ?: (vEvent.startDate?.date as? net.fortuna.ical4j.model.DateTime)?.timeZone?.id ?: "UTC"
+            times?.exdateRowTimezone ?: CalendarMapper.ical4jStartZone(vEvent)
         )
         val stale = staleGuestExclusions(kept, vEvent, times)
         val live = if (stale.isEmpty()) kept else kept.filter { it.id !in stale }
@@ -2904,7 +2904,7 @@ class CalendarSyncAdapter(
      */
     private fun staleGuestExclusions(kept: List<GuestExclusions.Kept>, vEvent: VEvent, times: EventTimeColumns?): Set<Long> {
         val start = times?.dtStart ?: return emptySet()
-        val rrule = vEvent.getProperty<net.fortuna.ical4j.model.property.RRule>("RRULE")?.value
+        val rrule = CalendarMapper.rruleText(vEvent)
         return kept.filterTo(ArrayList()) {
             SeriesInstants.occurs(it.instance, start, times.eventTimezone, times.allDay, rrule, times.rdateColumn) == false
         }.mapTo(LinkedHashSet()) { it.id }
@@ -3717,8 +3717,8 @@ class CalendarSyncAdapter(
                 // the master's Proton id (its _SYNC_ID). Matching by UID — NOT "the first other
                 // mapping" — is what makes the override attach to the right series instead of an
                 // arbitrary event.
-                val recurrenceId = vEvent.getProperty<net.fortuna.ical4j.model.property.RecurrenceId>("RECURRENCE-ID")
-                val eventUid = vEvent.uid?.value ?: event.uid
+                val recurrenceId = vEvent.first("RECURRENCE-ID")
+                val eventUid = vEvent.first("UID")?.value ?: event.uid
                 // Master from the cleartext pre-pass (covers every master in this fetch), else an
                 // earlier-synced master still in the DB (storedMasterOf). Matched by UID,
                 // never arbitrarily: this is what attaches the override to its own series.
@@ -4244,7 +4244,7 @@ class CalendarSyncAdapter(
 
         // The times are read again from the very text ical4j just parsed, never from ical4j's values.
         val raw = RawEventTimes.scan(parsed.text)
-        val hasRecurrenceId = vEvent.getProperty<net.fortuna.ical4j.model.property.RecurrenceId>("RECURRENCE-ID") != null
+        val hasRecurrenceId = vEvent.first("RECURRENCE-ID") != null
         return DownloadedEvent(
             vEvent = vEvent,
             times = downloadTimesFor(event, raw, vEvent),
@@ -4255,7 +4255,7 @@ class CalendarSyncAdapter(
             // Such a rebuilt copy proves nothing gone, nor do the API's times taking the place of text that did not parse (an
             // external calendar's, parseEventICal). Its made-up title, if it has one, is no title of the event's either
             // (ClearedFields.rebuilt).
-            proof = if (parsed.rebuilt || readout == null) ClearedFields.rebuilt(vEvent.summary?.value) else readout.proof()
+            proof = if (parsed.rebuilt || readout == null) ClearedFields.rebuilt(vEvent.plainText("SUMMARY")) else readout.proof()
         )
     }
 
@@ -4615,15 +4615,14 @@ class CalendarSyncAdapter(
         event: CalendarEventDetail,
         downloaded: DownloadedEvent,
         eventUid: String,
-        recurrenceId: net.fortuna.ical4j.model.property.RecurrenceId?,
+        recurrenceId: net.fortuna.ical4j.model.Property?,
         provider: ContentProviderClient,
         androidEventId: Long,
         existing: CalendarEventSyncEntity? = null
     ): CalendarEventSyncEntity {
         val vEvent = downloaded.vEvent
         // Extract SEQUENCE from iCal for smart increment on future uploads
-        val serverSequence = vEvent.getProperty<net.fortuna.ical4j.model.property.Sequence>("SEQUENCE")
-            ?.sequenceNo ?: 0
+        val serverSequence = CalendarMapper.sequenceOf(vEvent)
 
         // Cache the server fields uploadModifiedEvent normally re-fetches via
         // GET /calendar/events/{id}. With these populated we can skip that GET
@@ -4656,8 +4655,7 @@ class CalendarSyncAdapter(
             // subscribed/external masters (whose RRULE is NOT in cleartext type-2) are
             // cached correctly and resolve via the DB fallback on later syncs. cache.*
             // still feeds SEQUENCE / upload diffing for organizer-owned personal events.
-            cachedRrule = vEvent.getProperty<net.fortuna.ical4j.model.property.RRule>("RRULE")
-                ?.value?.replace("\r", "")?.trim() ?: cache.rrule,
+            cachedRrule = CalendarMapper.rruleText(vEvent)?.replace("\r", "")?.trim() ?: cache.rrule,
             cachedUid = eventUid.takeIf { it.isNotBlank() } ?: cache.uid,
             cachedIsOrganizer = cache.isOrganizer,
             // The whole line as Proton sent it (the shape the upload stores too), never ical4j's re-formatted
@@ -4961,7 +4959,7 @@ class CalendarSyncAdapter(
 
         // A series the repair reset: its row's fields before this write, which a new occurrence made from it copied (B-113).
         val seriesBefore = if (refillsOccurrences && effectiveExistingId != null &&
-            vEvent.getProperty<net.fortuna.ical4j.model.property.RRule>("RRULE") != null
+            vEvent.first("RRULE") != null
         ) readTextFields(provider, effectiveExistingId) else null
 
         // A dirty row still as a Local to Remote full re-sync stamped it, into which the collision check lets Proton's newer
@@ -5029,9 +5027,9 @@ class CalendarSyncAdapter(
         // gets none (round 9): it shows no occurrence, and they would stay behind once its row goes.
         val placeholders = CalendarMapper.placeholderWork(
             isSeries = CalendarMapper.isSeries(vEvent),
-            hasExdates = vEvent.getProperties<net.fortuna.ical4j.model.property.ExDate>("EXDATE")?.isNotEmpty() == true,
+            hasExdates = vEvent.all("EXDATE").isNotEmpty(),
             rowExisted = effectiveExistingId != null,
-            isOverride = vEvent.getProperty<net.fortuna.ical4j.model.property.RecurrenceId>("RECURRENCE-ID") != null,
+            isOverride = vEvent.first("RECURRENCE-ID") != null,
             rowDeleted = deletedRow,
             exclusionsGone = ClearedFields.exclusionsGone(proof)
         )
@@ -5194,7 +5192,7 @@ class CalendarSyncAdapter(
         val server = list.associate { it.token.lowercase() to it.status }
         if (complete || existingRowId == null) return server
         val local = readAttendeesOrNull(provider, existingRowId) ?: return server
-        return downloadStatusesByToken(server, complete, local.map { it.email to it.status }, listOfNotNull(vEvent.uid?.value, event.uid))
+        return downloadStatusesByToken(server, complete, local.map { it.email to it.status }, listOfNotNull(vEvent.first("UID")?.value, event.uid))
     }
 
     /** Outcome of one calendar's event fetch, whichever path produced it. */
@@ -5989,8 +5987,8 @@ class CalendarSyncAdapter(
             calInfo = calInfo,
             event = event,
             downloaded = downloaded,
-            eventUid = vEvent.uid?.value ?: event.uid,
-            recurrenceId = vEvent.getProperty<net.fortuna.ical4j.model.property.RecurrenceId>("RECURRENCE-ID"),
+            eventUid = vEvent.first("UID")?.value ?: event.uid,
+            recurrenceId = vEvent.first("RECURRENCE-ID"),
             provider = provider,
             androidEventId = rowId,
             existing = existing

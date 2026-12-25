@@ -34,9 +34,10 @@ class CalendarMapperAllDayTest {
 
     private fun normalizeIn(tzId: String): Long {
         TimeZone.setDefault(TimeZone.getTimeZone(tzId))
-        // Same parse path as a downloaded DTSTART;VALUE=DATE:20260315
-        val icalDate = net.fortuna.ical4j.model.Date("20260315")
-        return CalendarMapper.normalizeToUtcMidnight(icalDate)
+        // Same parse path as a downloaded DTSTART;VALUE=DATE:20260315 the text of which could not be read
+        val vEvent = ICalGuard.parse("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20260315\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+            .getComponents<net.fortuna.ical4j.model.component.VEvent>("VEVENT").first()
+        return CalendarMapper.ical4jTimeColumns(vEvent)[android.provider.CalendarContract.Events.DTSTART] as Long
     }
 
     @Test
@@ -105,19 +106,11 @@ class CalendarMapperAllDayTest {
                 "RDATE;TZID=America/New_York:20261201T230000", "RDATE:20261201T230000Z", "RDATE:20261201T000000",
                 "END:VEVENT", "END:VCALENDAR"
             ).joinToString("\r\n")
-            val vEvent = net.fortuna.ical4j.data.CalendarBuilder().build(java.io.StringReader(ics))
+            val vEvent = ICalGuard.parse(ics)
                 .getComponents<net.fortuna.ical4j.model.component.VEvent>("VEVENT").first()
-            val dates = vEvent.getProperties<net.fortuna.ical4j.model.property.RDate>("RDATE").flatMap { it.dates.toList() }
+            val dates = vEvent.all("RDATE").flatMap { (it as ICalDateProperty).times }
             assertEquals(tz, 5, dates.size)
-            for (d in dates) assertEquals("$tz $d", dec1, CalendarMapper.normalizeToUtcMidnight(d))
+            for (d in dates) assertEquals("$tz ${d.text}", dec1, d.day)
         }
-    }
-
-    @Test
-    fun fallback_plainJavaDate_readInUtc() {
-        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
-        // Defensive branch: a plain java.util.Date holding the UTC-midnight epoch
-        val plain = java.util.Date(expectedUtcMidnight)
-        assertEquals(expectedUtcMidnight, CalendarMapper.normalizeToUtcMidnight(plain))
     }
 }

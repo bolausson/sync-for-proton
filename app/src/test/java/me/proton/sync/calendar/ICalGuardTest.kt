@@ -65,7 +65,7 @@ class ICalGuardTest {
         )) {
             val read = ICalGuard.parse(text)
             assertEquals(CalendarBuilder().build(StringReader(text)).toString(), read.toString())
-            assertEquals("Lunch", read.getComponents<VEvent>("VEVENT").single().summary.value)
+            assertEquals("Lunch", read.getComponents<VEvent>("VEVENT").single().text("SUMMARY"))
         }
         assertThrows(ParserException::class.java) { ICalGuard.parse("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:never\r\n") }
         assertThrows(ParserException::class.java) { ICalGuard.parse("") }
@@ -82,6 +82,19 @@ class ICalGuardTest {
         assertNull(SeriesInstants.occurs(1_700_000_010_000L, 1_000_000_000_000L, "UTC", false, "FREQ=SECONDLY", null))
     }
 
+    /** ical4j 4 writes an attachment of a megabyte or more that is part of the event into a temporary file, as it is. The app writes no event to a file. */
+    @Test
+    fun `a large attachment inside the event goes into no file`() {
+        val files = File(System.getProperty("java.io.tmpdir"))
+        val before = System.currentTimeMillis() - 1000
+        val bytes = ByteArray(2_000_000) { (it % 251).toByte() }
+        val read = ICalGuard.parse(merged("ATTACH;VALUE=BINARY;ENCODING=BASE64:" + java.util.Base64.getEncoder().encodeToString(bytes)))
+        val attachment = read.getComponents<VEvent>("VEVENT").single().first("ATTACH") as net.fortuna.ical4j.model.property.Attach
+        assertTrue("on the heap, not a mapped file", attachment.binary!!.hasArray())
+        assertEquals(bytes.size, attachment.binary!!.remaining())
+        assertEquals(emptyList<File>(), files.listFiles { f -> f.name.startsWith("ical4j-attach") && f.lastModified() > before }.orEmpty().toList())
+    }
+
     /** The log's line about it says where, never a value. */
     @Test
     fun `what the log says of it`() {
@@ -91,18 +104,13 @@ class ICalGuardTest {
         assertFalse(said, said.contains("Lunch"))
     }
 
-    /** ical4j reads what comes from Proton, and rules, only through the guard; the app's own texts may go to it directly. */
+    /** ical4j reads texts and rules only through the guard, which reads the dates itself ([ICalDates]). */
     @Test
     fun `nothing goes round it`() {
         val own = setOf("ICalGuard.kt")
         val direct = File("src/main/java").walkTopDown().filter { it.extension == "kt" && it.name !in own }.flatMap { file ->
-            file.readLines().filter { line -> Regex("CalendarBuilder\\(.*\\)\\.build\\(|\\bRecur\\(").containsMatchIn(line) && !line.trim().startsWith("*") }.map { "${file.name}: ${it.trim()}" }
+            file.readLines().filter { line -> Regex("CalendarBuilder\\(|\\bRecur(<\\w+>)?\\(").containsMatchIn(line) && !line.trim().startsWith("*") }.map { "${file.name}: ${it.trim()}" }
         }.toList()
-        assertEquals(
-            listOf(
-                "IcsSerializer.kt: val alarm = CalendarBuilder().build(StringReader(text))",
-                "IcsSerializer.kt: CalendarBuilder().build(StringReader(text)).getComponents<VTimeZone>(VTIMEZONE).firstOrNull()"
-            ), direct.sorted().reversed()
-        )
+        assertEquals(emptyList<String>(), direct)
     }
 }

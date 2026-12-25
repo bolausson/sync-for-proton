@@ -393,10 +393,10 @@ internal object DownloadTimes {
      * instead of a wrong time.
      */
     fun agreesWithIcal4j(raw: RawEventTimes, vEvent: net.fortuna.ical4j.model.component.VEvent): Boolean {
-        fun has(name: String) = vEvent.getProperty<net.fortuna.ical4j.model.Property>(name) != null
-        val exdates = vEvent.getProperties<net.fortuna.ical4j.model.Property>("EXDATE")?.size ?: 0
+        fun has(name: String) = vEvent.first(name) != null
+        val exdates = vEvent.all("EXDATE").size
         // Every RDATE line is read since 2.2.10 (B-016), so they are counted as the EXDATE lines are.
-        val rdates = vEvent.getProperties<net.fortuna.ical4j.model.Property>("RDATE")?.size ?: 0
+        val rdates = vEvent.all("RDATE").size
         return (raw.dtStart != null) == has("DTSTART") &&
             (raw.dtEnd != null) == has("DTEND") &&
             (raw.duration != null) == has("DURATION") &&

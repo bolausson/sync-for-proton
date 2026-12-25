@@ -180,7 +180,7 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             }
         }.start()
 
-        // Enable relaxed iCal parsing for malformed calendar data
+        // Enable relaxed iCal parsing for malformed calendar data (ical4j; what it changes is pinned by IcalGoldenTest)
         System.setProperty("ical4j.parsing.relaxed", "true")
         System.setProperty("ical4j.unfolding.relaxed", "true")
         System.setProperty("ical4j.compatibility.outlook", "true")

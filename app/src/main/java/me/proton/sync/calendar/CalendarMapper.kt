@@ -6,11 +6,13 @@ import android.content.ContentUris
 import android.net.Uri
 import android.provider.CalendarContract
 import net.fortuna.ical4j.model.component.VEvent
-import net.fortuna.ical4j.model.property.*
+import net.fortuna.ical4j.model.property.Attendee
+import net.fortuna.ical4j.model.property.Organizer
+import net.fortuna.ical4j.model.property.Sequence
+import net.fortuna.ical4j.model.property.Trigger
 import me.proton.sync.SecretFields
 import me.proton.sync.SyncConstants
 import me.proton.sync.SyncUtils
-import java.util.TimeZone
 
 /**
  * Maps between ical4j VEvent objects and Android CalendarContract operations.
@@ -33,9 +35,9 @@ import java.util.TimeZone
  *
  * ## Where the times come from (1.11.5)
  * Every time column is computed with java.time from the iCal TEXT by [DownloadTimes] and handed in as
- * [EventTimeColumns]; this mapper only copies it. ical4j's own values (its VTIMEZONE arithmetic, bundled
- * tzdb 2022g, and misreads of current definitions) are used only when the text could not be read with
- * certainty and the caller passes no columns, which keeps that event exactly as before 1.11.5.
+ * [EventTimeColumns]; this mapper only copies it. ical4j's own values, as 3.2.14 read them ([ICalDates], since
+ * ical4j 4), are used only when the text could not be read with certainty and the caller passes no columns,
+ * which keeps that event as before 1.11.5.
  */
 object CalendarMapper {
 
@@ -379,34 +381,12 @@ object CalendarMapper {
         skip: Set<Long> = emptySet()
     ): ArrayList<ContentProviderOperation> {
         val ops = ArrayList<ContentProviderOperation>()
-        val exdates = vEvent.getProperties<ExDate>("EXDATE") ?: return ops
-        // A series of RDATEs alone too (2.2.10, B-016): Samsung's provider hides its excluded dates only this way as well.
-        if (!isSeries(vEvent)) return ops
+        val rows = exdateRows(vEvent, times) ?: return ops
         val eventsUri = SyncUtils.asCallerSyncAdapter(CalendarContract.Events.CONTENT_URI, account)
-
-        // Determine if parent is all-day
-        val isAllDay = times?.allDay
-            ?: vEvent.startDate?.let { it.date !is net.fortuna.ical4j.model.DateTime } ?: false
-        val timezone = times?.exdateRowTimezone ?: vEvent.startDate?.let {
-            if (it.date is net.fortuna.ical4j.model.DateTime) {
-                (it.date as net.fortuna.ical4j.model.DateTime).timeZone?.id ?: "UTC"
-            } else "UTC"
-        } ?: "UTC"
-
-        // Get duration from parent for the exception events
-        val duration = vEvent.duration?.duration?.let { "P${it.toString().removePrefix("PT").removePrefix("P")}" }
-            ?: vEvent.getProperty<net.fortuna.ical4j.model.property.Duration>("DURATION")?.value
-
-        // Every excluded occurrence's start, in order and de-duplicated: from the raw text when given,
-        // otherwise from ical4j as before.
-        val instants: List<Long> = times?.exdateInstants ?: run {
-            val seen = LinkedHashSet<Long>()
-            for (exdate in exdates) {
-                val dates = exdate.dates ?: continue
-                for (date in dates) seen.add(if (isAllDay) normalizeToUtcMidnight(date) else date.time)
-            }
-            seen.toList()
-        }
+        val isAllDay = rows.allDay
+        val timezone = rows.timezone
+        val duration = rows.duration
+        val instants = rows.instants
 
         for (millis in instants) {
             if (millis in skip) continue
@@ -435,6 +415,35 @@ object CalendarMapper {
             ops.add(ContentProviderOperation.newInsert(eventsUri).withValues(values).build())
         }
         return ops
+    }
+
+    /** What the cancelled rows of a series' EXDATEs hold ([exdateRows]). */
+    internal class ExdateRows(val allDay: Boolean, val timezone: String, val duration: String?, val instants: List<Long>)
+
+    /** The values [buildExdateExceptionOps] writes, null for an event that is no series. Plain values, so the JVM tests reach ical4j's too. */
+    internal fun exdateRows(vEvent: VEvent, times: EventTimeColumns?): ExdateRows? {
+        // A series of RDATEs alone too (2.2.10, B-016): Samsung's provider hides its excluded dates only this way as well.
+        if (!isSeries(vEvent)) return null
+
+        // Determine if parent is all-day
+        val isAllDay = times?.allDay
+            ?: vEvent.times("DTSTART")?.let { start -> start.firstOrNull()?.isDate ?: true } ?: false
+        val timezone = times?.exdateRowTimezone ?: ical4jStartZone(vEvent)
+
+        // Get duration from parent for the exception events
+        val duration = lengthOf(vEvent)?.let { "P${it.toString().removePrefix("PT").removePrefix("P")}" }
+            ?: vEvent.first("DURATION")?.value
+
+        // Every excluded occurrence's start, in order and de-duplicated: from the raw text when given,
+        // otherwise from ical4j as before.
+        val instants: List<Long> = times?.exdateInstants ?: run {
+            val seen = LinkedHashSet<Long>()
+            for (exdate in vEvent.all("EXDATE")) {
+                for (date in (exdate as ICalDateProperty).times) seen.add(if (isAllDay) date.day else date.millis)
+            }
+            seen.toList()
+        }
+        return ExdateRows(isAllDay, timezone, duration, instants)
     }
 
     /**
@@ -529,19 +538,17 @@ object CalendarMapper {
      * The record (SyncedTimes) of the time columns a download of [vEvent] gives a live row: [times], or ical4j's values where the
      * copy's text could not be read with certainty (null). For the mapping of a row deleted on this phone, which takes none of
      * them ([withoutExpansion]) and so still holds the ones from before Proton's change: the deletion's cancellation takes the
-     * event's length from that record (DeletedEventTimes; 2.2.10, review finding R9FIX-REV-1). Without [times] on the device
-     * only: ContentValues is Android's.
+     * event's length from that record (DeletedEventTimes; 2.2.10, review finding R9FIX-REV-1).
      */
     internal fun timesAsWritten(vEvent: VEvent, times: EventTimeColumns?): String {
         if (times != null) return SyncedTimes.of(times)
-        val values = android.content.ContentValues().also { putIcal4jTimeColumns(it, vEvent) }
-        return SyncedTimes.encode(EventConflictGuard.SHARED_COLUMNS.map { values.getAsString(it) })
+        val values = ical4jTimeColumns(vEvent)
+        return SyncedTimes.encode(EventConflictGuard.SHARED_COLUMNS.map { values[it]?.toString() })
     }
 
     /** The addresses of [vEvent]'s ATTENDEE lines as the download writes them (mapAttendees), for RepairHold.unchangedOnProton. */
     internal fun attendeeEmails(vEvent: VEvent): List<String> =
-        (vEvent.getProperties<Attendee>("ATTENDEE") ?: emptyList<Attendee>())
-            .mapNotNull { it.calAddress?.toString()?.removePrefix("mailto:") }
+        vEvent.all("ATTENDEE").mapNotNull { (it as Attendee).calAddress?.toString()?.removePrefix("mailto:") }
 
     private fun buildEventValues(
         vEvent: VEvent,
@@ -574,7 +581,7 @@ object CalendarMapper {
             }
 
             // RECURRENCE-ID: this event is an exception to a recurring series
-            val recurrenceId = vEvent.getProperty<net.fortuna.ical4j.model.property.RecurrenceId>("RECURRENCE-ID")
+            val recurrenceId = vEvent.first("RECURRENCE-ID")
             if (recurrenceId != null && parentSyncId != null) {
                 // Android uses ORIGINAL_SYNC_ID to link exception to parent recurring event
                 put(CalendarContract.Events.ORIGINAL_SYNC_ID, parentSyncId)
@@ -584,40 +591,21 @@ object CalendarMapper {
                     put(CalendarContract.Events.ORIGINAL_ALL_DAY, if (times.originalAllDay) 1 else 0)
                     put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, times.originalInstanceTime)
                 } else {
-                    val isOrigAllDay = recurrenceId.date != null && recurrenceId.date !is net.fortuna.ical4j.model.DateTime
+                    val (originalTime, isOrigAllDay) = ical4jOriginal(vEvent)!!
                     put(CalendarContract.Events.ORIGINAL_ALL_DAY, if (isOrigAllDay) 1 else 0)
-                    put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
-                        if (isOrigAllDay) normalizeToUtcMidnight(recurrenceId.date) else recurrenceId.date.time)
+                    put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, originalTime)
                 }
             } else if (recurrenceId != null) {
                 // parentSyncId unresolved: the override can't be linked to its series and will
                 // insert as a stray standalone the provider won't attach. Surface it for diagnosis.
-                me.proton.sync.SyncLog.d("CalendarMapper", "Event $protonEventId (uid=${vEvent.uid?.value}) has RECURRENCE-ID but no parentSyncId - inserting WITHOUT ORIGINAL_SYNC_ID link; override will not attach to its series")
+                me.proton.sync.SyncLog.d("CalendarMapper", "Event $protonEventId (uid=${vEvent.first("UID")?.value}) has RECURRENCE-ID but no parentSyncId - inserting WITHOUT ORIGINAL_SYNC_ID link; override will not attach to its series")
             }
 
-            // Title
-            vEvent.summary?.let { put(CalendarContract.Events.TITLE, it.value) }
-
-            // Description
-            vEvent.description?.let { put(CalendarContract.Events.DESCRIPTION, it.value) }
-
-            // Location
-            vEvent.location?.let { put(CalendarContract.Events.EVENT_LOCATION, it.value) }
+            // Title, description, location, status, availability and UID
+            putAll(this, textColumns(vEvent))
 
             // Start, end, all-day, recurrence and exclusions.
-            if (times != null) putTimeColumns(this, times, vEvent) else putIcal4jTimeColumns(this, vEvent)
-
-            // Status
-            val status = vEvent.status
-            if (status != null) {
-                val androidStatus = when (status) {
-                    Status.VEVENT_TENTATIVE -> CalendarContract.Events.STATUS_TENTATIVE
-                    Status.VEVENT_CONFIRMED -> CalendarContract.Events.STATUS_CONFIRMED
-                    Status.VEVENT_CANCELLED -> CalendarContract.Events.STATUS_CANCELED
-                    else -> CalendarContract.Events.STATUS_TENTATIVE
-                }
-                put(CalendarContract.Events.STATUS, androidStatus)
-            }
+            if (times != null) putTimeColumns(this, times, vEvent) else putAll(this, ical4jTimeColumns(vEvent))
 
             // Organizer — when the iCal has no ORGANIZER (Proton omits it on
             // events with no attendees), default to the calendar's owner email so
@@ -628,7 +616,7 @@ object CalendarMapper {
             // Calendar then either falls through to GUESTS_CAN_MODIFY (which it
             // ignores on calendars whose ACCOUNT_NAME ≠ OWNER_ACCOUNT) or treats
             // the non-email organizer as a third party and hides the edit UI.
-            val organizerEmail = vEvent.organizer?.calAddress?.toString()?.removePrefix("mailto:")
+            val organizerEmail = organizerEmail(vEvent)
             put(CalendarContract.Events.ORGANIZER, organizerEmail ?: calendarMemberEmail ?: accountName ?: "")
 
             // Decide whether the user is the organizer of this event. The user is
@@ -665,17 +653,6 @@ object CalendarMapper {
                 put(CalendarContract.Events.GUESTS_CAN_INVITE_OTHERS, 1)
             }
 
-            // Transparency/Availability — maps FREE/BUSY for calendar apps
-            val transp = vEvent.transparency
-            if (transp != null) {
-                val avail = if (transp.value?.uppercase() == "TRANSPARENT") {
-                    CalendarContract.Events.AVAILABILITY_FREE
-                } else {
-                    CalendarContract.Events.AVAILABILITY_BUSY
-                }
-                put(CalendarContract.Events.AVAILABILITY, avail)
-            }
-
             // Event colour. Proton carries this in the API field CalendarEventDetail.Color and
             // NOT inside the encrypted iCal, so the RFC 7986 COLOR property is effectively never
             // present on a Proton-authored event (it only appears on events imported from other
@@ -691,15 +668,12 @@ object CalendarMapper {
             // And never over a pending personal edit, which may be the colour itself (PendingPersonalPart, B-113, 2.2.10):
             // the upload then sent Proton's colour back and the user's choice was lost.
             val colorSource = protonEventColor?.takeIf { it.isNotBlank() }
-                ?: vEvent.getProperty<net.fortuna.ical4j.model.Property>("COLOR")?.value
+                ?: icalColor(vEvent)
             if (!colorSource.isNullOrBlank() && PendingPersonalPart.writesColor(preserveDirty)) {
                 try {
                     put(CalendarContract.Events.EVENT_COLOR, android.graphics.Color.parseColor(colorSource.trim()))
                 } catch (_: Exception) { /* ignore invalid colour values */ }
             }
-
-            // UID for dedup
-            vEvent.uid?.let { put(CalendarContract.Events.UID_2445, it.value) }
 
             // Attendee summary on the event row. HAS_ATTENDEE_DATA tells calendar apps the
             // guest list is complete; SELF_ATTENDEE_STATUS is the field Google/Samsung/Business
@@ -748,12 +722,63 @@ object CalendarMapper {
         }
     }
 
+    /** [columns] into [values]. */
+    private fun putAll(values: android.content.ContentValues, columns: Map<String, Any?>) {
+        for ((column, value) in columns) {
+            when (value) {
+                is Long -> values.put(column, value)
+                is Int -> values.put(column, value)
+                else -> values.put(column, value as String?)
+            }
+        }
+    }
+
+    /** The columns of the row that are [vEvent]'s own text: title, description, location, status, availability (FREE/BUSY) and UID (for dedup). */
+    internal fun textColumns(vEvent: VEvent): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
+        vEvent.plainText("SUMMARY")?.let { put(CalendarContract.Events.TITLE, it) }
+        vEvent.plainText("DESCRIPTION")?.let { put(CalendarContract.Events.DESCRIPTION, it) }
+        vEvent.plainText("LOCATION")?.let { put(CalendarContract.Events.EVENT_LOCATION, it) }
+        vEvent.first("STATUS")?.let {
+            put(CalendarContract.Events.STATUS, when (it.value) {
+                "CONFIRMED" -> CalendarContract.Events.STATUS_CONFIRMED
+                "CANCELLED" -> CalendarContract.Events.STATUS_CANCELED
+                else -> CalendarContract.Events.STATUS_TENTATIVE
+            })
+        }
+        vEvent.first("TRANSP")?.let {
+            put(CalendarContract.Events.AVAILABILITY,
+                if (it.value?.uppercase() == "TRANSPARENT") CalendarContract.Events.AVAILABILITY_FREE else CalendarContract.Events.AVAILABILITY_BUSY)
+        }
+        vEvent.first("UID")?.let { put(CalendarContract.Events.UID_2445, it.value) }
+    }
+
+    /** The organiser's address as [vEvent] has it, null without one. */
+    internal fun organizerEmail(vEvent: VEvent): String? = (vEvent.first("ORGANIZER") as Organizer?)?.calAddress?.toString()?.removePrefix("mailto:")
+
+    /** RFC 7986's COLOR of [vEvent], as written. */
+    internal fun icalColor(vEvent: VEvent): String? = vEvent.first("COLOR")?.value
+
+    /** The RRULE of [vEvent] as ical4j writes it (its parts reordered), null without one. */
+    internal fun rruleText(vEvent: VEvent): String? = vEvent.first("RRULE")?.value
+
+    /** The SEQUENCE of [vEvent], 0 without one. */
+    internal fun sequenceOf(vEvent: VEvent): Int = (vEvent.first("SEQUENCE") as Sequence?)?.sequenceNo ?: 0
+
+    /** The zone ical4j gave the start of [vEvent], "UTC" for a date, a UTC or a floating time. */
+    internal fun ical4jStartZone(vEvent: VEvent): String = vEvent.times("DTSTART")?.firstOrNull()?.zone?.id ?: "UTC"
+
+    /** ORIGINAL_INSTANCE_TIME and ORIGINAL_ALL_DAY by ical4j's reading of the RECURRENCE-ID of [vEvent], null without one. */
+    internal fun ical4jOriginal(vEvent: VEvent): Pair<Long, Boolean>? {
+        val original = vEvent.times("RECURRENCE-ID")?.first() ?: return null
+        return original.millis to original.isDate
+    }
+
     /**
      * Whether [vEvent] is a series in Android's sense, which the provider expands: an RRULE or an RDATE (2.2.10, B-016).
      * Before 2.2.10 only an RRULE made one here, so an RDATE-only series got neither its DURATION nor its cancelled dates.
      */
     internal fun isSeries(vEvent: VEvent): Boolean =
-        vEvent.getProperty<RRule>("RRULE") != null || vEvent.getProperty<RDate>("RDATE") != null
+        vEvent.first("RRULE") != null || vEvent.first("RDATE") != null
 
     /**
      * The time columns from [times]: java.time instants computed from the raw text ([DownloadTimes]). The
@@ -773,78 +798,52 @@ object CalendarMapper {
             }
             if (times.duration != null) put(CalendarContract.Events.DURATION, times.duration)
             put(CalendarContract.Events.ALL_DAY, if (times.allDay) 1 else 0)
-            vEvent.getProperty<RRule>("RRULE")?.let { put(CalendarContract.Events.RRULE, it.value) }
+            vEvent.first("RRULE")?.let { put(CalendarContract.Events.RRULE, it.value) }
             times.rdateColumn?.let { put(CalendarContract.Events.RDATE, it) }
             // Proton carries EXDATE in BOTH the shared signed and the calendar signed part, so each excluded
             // date arrives at least twice: DownloadTimes keeps the first of each, in the order the parts list them.
             times.exdateColumn?.let { put(CalendarContract.Events.EXDATE, it) }
-            vEvent.getProperty<ExRule>("EXRULE")?.let { put(CalendarContract.Events.EXRULE, it.value) }
+            vEvent.first("EXRULE")?.let { put(CalendarContract.Events.EXRULE, it.value) }
         }
     }
 
     /**
      * The time columns as every version before 1.11.5 wrote them, from ical4j's computed values. Kept only for
      * an event whose raw text could not be read with certainty (DownloadTimes.Unevaluable), so such an event
-     * behaves exactly as it always did.
+     * behaves exactly as it always did. Plain values, so the JVM tests reach them.
      */
-    private fun putIcal4jTimeColumns(values: android.content.ContentValues, vEvent: VEvent) {
-        with(values) {
+    internal fun ical4jTimeColumns(vEvent: VEvent): Map<String, Any?> =
+        LinkedHashMap<String, Any?>().apply {
             // Start time
-            val dtStart = vEvent.startDate
+            val start = vEvent.times("DTSTART")?.first()
 
-            // All-day event detection
-            val isAllDay = dtStart?.date != null && dtStart.date !is net.fortuna.ical4j.model.DateTime
-            if (dtStart != null) {
-                if (isAllDay) {
-                    // All-day: normalize to midnight UTC for the correct date.
-                    // ical4j Date stores epoch millis in JVM default timezone, but Android
-                    // needs midnight UTC. Without this, events shift ±1 day in non-UTC zones.
-                    put(CalendarContract.Events.DTSTART, normalizeToUtcMidnight(dtStart.date))
-                } else {
-                    put(CalendarContract.Events.DTSTART, dtStart.date.time)
-                }
-                if (isAllDay || dtStart.isUtc || dtStart.timeZone == null) {
-                    put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
-                } else {
-                    put(CalendarContract.Events.EVENT_TIMEZONE, dtStart.timeZone.id)
-                }
+            // An all-day event's days are stored as their UTC midnights, whatever the phone's zone.
+            val isAllDay = start?.isDate == true
+            if (start != null) {
+                put(CalendarContract.Events.DTSTART, start.millis)
+                put(CalendarContract.Events.EVENT_TIMEZONE, start.zone?.id ?: "UTC")
             }
 
-            // End time or duration
-            val dtEnd = vEvent.endDate
-            val duration = vEvent.duration
-            if (dtEnd != null) {
-                if (isAllDay) {
-                    put(CalendarContract.Events.DTEND, normalizeToUtcMidnight(dtEnd.date))
-                } else {
-                    put(CalendarContract.Events.DTEND, dtEnd.date.time)
-                }
-                if (isAllDay || dtEnd.isUtc || dtEnd.timeZone == null) {
-                    put(CalendarContract.Events.EVENT_END_TIMEZONE, "UTC")
-                } else {
-                    put(CalendarContract.Events.EVENT_END_TIMEZONE, dtEnd.timeZone.id)
-                }
-            } else if (duration != null) {
-                put(CalendarContract.Events.DURATION, duration.value)
-            }
-
-            if (isAllDay) {
-                put(CalendarContract.Events.ALL_DAY, 1)
+            // End time or duration: without a DTEND the start plus the DURATION
+            val end = vEvent.times("DTEND")?.first() ?: start?.let { ICalDates.after(it, lengthOf(vEvent)) }
+            if (end != null) {
+                put(CalendarContract.Events.DTEND, if (isAllDay) end.day else end.millis)
+                put(CalendarContract.Events.EVENT_END_TIMEZONE, if (isAllDay) "UTC" else end.zone?.id ?: "UTC")
             } else {
-                put(CalendarContract.Events.ALL_DAY, 0)
+                vEvent.first("DURATION")?.let { put(CalendarContract.Events.DURATION, it.value) }
             }
+
+            put(CalendarContract.Events.ALL_DAY, if (isAllDay) 1 else 0)
 
             // Recurrence rule
-            val rrule = vEvent.getProperty<RRule>("RRULE")
-            if (rrule != null) put(CalendarContract.Events.RRULE, rrule.value)
+            vEvent.first("RRULE")?.let { put(CalendarContract.Events.RRULE, it.value) }
             // Every series, an RDATE-only one and one written as DTSTART plus DURATION included, carries DURATION
             // instead of DTEND (2.2.10, B-016): Android's provider drops the DTEND of a recurring row a sync adapter
-            // writes, which left those two without any length. ical4j's endDate is DTSTART plus DURATION when there is
-            // no DTEND; an all-day series is measured between UTC midnights, never across the JVM zone's clock change.
-            if (isSeries(vEvent) && dtEnd != null && dtStart != null) {
-                val endMillis = if (isAllDay) normalizeToUtcMidnight(dtEnd.date) else dtEnd.date.time
-                val startMillis = if (isAllDay) normalizeToUtcMidnight(dtStart.date) else dtStart.date.time
-                put(CalendarContract.Events.DURATION, "P${DownloadTimes.seriesSeconds(isAllDay, startMillis, endMillis, null)}S")
+            // writes, which left those two without any length. An all-day series is measured between UTC midnights,
+            // never across a clock change.
+            if (isSeries(vEvent) && end != null && start != null) {
+                val endMillis = if (isAllDay) end.day else end.millis
+                put(CalendarContract.Events.DURATION, "P${DownloadTimes.seriesSeconds(isAllDay, start.millis, endMillis, null)}S")
                 remove(CalendarContract.Events.DTEND)
                 remove(CalendarContract.Events.EVENT_END_TIMEZONE)
             }
@@ -860,8 +859,8 @@ object CalendarMapper {
             // column; a phone that later uploaded that column sent the duplicates on, and the next
             // download doubled them again. Keep the first occurrence of each date, in the order the
             // parts list them.
-            val exdates = vEvent.getProperties<ExDate>("EXDATE")
-            if (exdates != null && exdates.isNotEmpty()) {
+            val exdates = vEvent.all("EXDATE")
+            if (exdates.isNotEmpty()) {
                 val dates = exdates
                     .flatMap { it.value.split(",") }
                     .map { it.trim() }
@@ -871,12 +870,8 @@ object CalendarMapper {
             }
 
             // Exception rule (EXRULE) — rare but supported
-            val exrule = vEvent.getProperty<ExRule>("EXRULE")
-            if (exrule != null) {
-                put(CalendarContract.Events.EXRULE, exrule.value)
-            }
+            vEvent.first("EXRULE")?.let { put(CalendarContract.Events.EXRULE, it.value) }
         }
-    }
 
     /**
      * The RDATE column from ical4j's own instants, for an event whose text could not be read with certainty (2.2.10,
@@ -884,29 +879,19 @@ object CalendarMapper {
      * all-day series, else a UTC instant), de-duplicated in order, and for a series of RDATEs alone its DTSTART first, as
      * DownloadTimes.compute writes it (the provider adds DTSTART only for an RRULE). The first line's local text, which
      * this wrote before, is read by the provider as UTC, and the other lines were dropped. Null without an RDATE; the
-     * first line's text, as before, when ical4j's values cannot be had. Internal for DownloadTimesTest.
+     * first line's text when no line has a value. Internal for DownloadTimesTest.
      */
     internal fun ical4jRdateColumn(vEvent: VEvent, isAllDay: Boolean): String? {
-        val lines = vEvent.getProperties<RDate>("RDATE")?.takeIf { it.isNotEmpty() } ?: return null
-        return try {
-            val out = LinkedHashSet<String>()
-            val start = vEvent.startDate?.date
-            if (vEvent.getProperty<RRule>("RRULE") == null && start != null) {
-                out.add(DownloadTimes.rdateText(if (isAllDay) normalizeToUtcMidnight(start) else start.time, isAllDay))
-            }
-            for (line in lines) {
-                val dates = line.dates?.toList().orEmpty()
-                val starts = dates.ifEmpty { line.periods?.map { it.start }.orEmpty() }
-                for (d in starts) {
-                    val millis = if (isAllDay) normalizeToUtcMidnight(d) else d.time
-                    out.add(DownloadTimes.rdateText(millis, isAllDay))
-                }
-            }
-            out.takeIf { it.isNotEmpty() }?.joinToString(",") ?: lines.first().value
-        } catch (e: Exception) {
-            lines.first().value
-        }
+        val lines = vEvent.all("RDATE").ifEmpty { return null }
+        val out = LinkedHashSet<String>()
+        val start = vEvent.times("DTSTART")?.firstOrNull()
+        val starts = if (vEvent.first("RRULE") == null && start != null) listOf(start) else emptyList()
+        for (time in starts + lines.flatMap { (it as ICalDateProperty).times }) out.add(DownloadTimes.rdateText(if (isAllDay) time.day else time.millis, isAllDay))
+        return if (out.isEmpty()) lines.first().value else out.joinToString(",")
     }
+
+    /** The DURATION of [vEvent] as ical4j read it. */
+    private fun lengthOf(vEvent: VEvent): java.time.temporal.TemporalAmount? = (vEvent.first("DURATION") as net.fortuna.ical4j.model.property.Duration?)?.duration
 
     /**
      * Reminder inserts for an event that already exists locally and is NOT being rewritten.
@@ -968,30 +953,7 @@ object CalendarMapper {
             return
         }
 
-        val alarms = vEvent.alarms ?: return
-        for (alarm in alarms) {
-            val trigger = alarm.trigger ?: continue
-            val dur = trigger.duration ?: continue
-
-            // Convert duration to minutes before event
-            // ical4j TemporalAmountAdapter — use java.time.Duration
-            val minutes = try {
-                val duration = java.time.Duration.from(dur)
-                Math.abs(duration.toMinutes()).toInt()
-            } catch (e: Exception) {
-                15 // Default fallback
-            }
-
-            // Map VALARM ACTION to CalendarContract.Reminders.METHOD, for iCal from other tools
-            // (Proton's own reminders come from the Notifications field above): ACTION=EMAIL maps
-            // to METHOD_EMAIL, AUDIO to METHOD_ALARM, and anything else (DISPLAY, PROCEDURE) to
-            // METHOD_ALERT.
-            val method = when (alarm.action?.value?.uppercase()) {
-                "EMAIL" -> CalendarContract.Reminders.METHOD_EMAIL
-                "AUDIO" -> CalendarContract.Reminders.METHOD_ALARM
-                else -> CalendarContract.Reminders.METHOD_ALERT
-            }
-
+        for ((minutes, method) in alarmReminders(vEvent)) {
             val op = ContentProviderOperation.newInsert(uri)
             if (eventId != null) {
                 op.withValue(CalendarContract.Reminders.EVENT_ID, eventId)
@@ -1004,8 +966,32 @@ object CalendarMapper {
         }
     }
 
+    /** MINUTES and METHOD of each VALARM of [vEvent] that has a TRIGGER relative to the event. */
+    internal fun alarmReminders(vEvent: VEvent): List<Pair<Int, Int>> {
+        val out = ArrayList<Pair<Int, Int>>()
+        for (alarm in vEvent.alarms) {
+            val trigger = alarm.first("TRIGGER") as? Trigger ?: continue
+            if (trigger.duration == null) continue
+
+            // Read as Proton's own reminders are. Until B-141 an alarm of whole days or weeks was 15 minutes before, and one after the start before it.
+            val minutes = ReminderTriggers.minutesBefore(trigger.value) ?: 15
+
+            // Map VALARM ACTION to CalendarContract.Reminders.METHOD, for iCal from other tools
+            // (Proton's own reminders come from the Notifications field above): ACTION=EMAIL maps
+            // to METHOD_EMAIL, AUDIO to METHOD_ALARM, and anything else (DISPLAY, PROCEDURE) to
+            // METHOD_ALERT.
+            val method = when (alarm.first("ACTION")?.value?.uppercase()) {
+                "EMAIL" -> CalendarContract.Reminders.METHOD_EMAIL
+                "AUDIO" -> CalendarContract.Reminders.METHOD_ALARM
+                else -> CalendarContract.Reminders.METHOD_ALERT
+            }
+            out.add(minutes to method)
+        }
+        return out
+    }
+
     /** Per-attendee write model, resolved once from the iCal + Proton's RSVP array. */
-    private data class MappedAttendee(
+    internal data class MappedAttendee(
         val email: String,
         val name: String?,
         val androidStatus: Int,
@@ -1030,29 +1016,29 @@ object CalendarMapper {
      * calendar app. When the token can't be matched (e.g. the array wasn't fetched) we fall
      * back to the iCal PARTSTAT.
      */
-    private fun mapAttendees(
+    internal fun mapAttendees(
         vEvent: VEvent,
         protonStatusByToken: Map<String, Int>,
         userAddressEmails: Set<String>,
         calendarMemberEmail: String?
     ): List<MappedAttendee> {
-        val attendees = vEvent.getProperties<Attendee>("ATTENDEE") ?: return emptyList()
-        val uid = vEvent.uid?.value
+        val attendees = vEvent.all("ATTENDEE")
+        val uid = vEvent.first("UID")?.value
         val ownerLower = calendarMemberEmail?.lowercase()?.trim()
         val result = ArrayList<MappedAttendee>(attendees.size)
         for (attendee in attendees) {
-            val email = attendee.calAddress?.toString()?.removePrefix("mailto:") ?: continue
+            val email = (attendee as Attendee).calAddress?.toString()?.removePrefix("mailto:") ?: continue
             val emailLower = email.lowercase().trim()
-            val name = attendee.getParameter<net.fortuna.ical4j.model.parameter.Cn>("CN")?.value
+            val name = attendee.param("CN")
 
             val protonStatus = resolveProtonStatus(attendee, emailLower, uid, protonStatusByToken)
             val androidStatus = if (protonStatus != null) {
                 protonStatusToAndroid(protonStatus)
             } else {
-                partStatToAndroid(attendee.getParameter<net.fortuna.ical4j.model.parameter.PartStat>("PARTSTAT"))
+                partStatToAndroid(attendee.param("PARTSTAT"))
             }
 
-            val role = attendee.getParameter<net.fortuna.ical4j.model.parameter.Role>("ROLE")?.value?.uppercase()
+            val role = attendee.param("ROLE")?.uppercase()
             val relationship = when (role) {
                 "CHAIR" -> CalendarContract.Attendees.RELATIONSHIP_ORGANIZER
                 else -> CalendarContract.Attendees.RELATIONSHIP_ATTENDEE
@@ -1082,9 +1068,7 @@ object CalendarMapper {
         protonStatusByToken: Map<String, Int>
     ): Int? {
         if (protonStatusByToken.isEmpty()) return null
-        val icsToken = try {
-            attendee.getParameter<net.fortuna.ical4j.model.parameter.XParameter>("X-PM-TOKEN")?.value?.lowercase()
-        } catch (_: Exception) { null }
+        val icsToken = attendee.param("X-PM-TOKEN")?.lowercase()
         if (icsToken != null) protonStatusByToken[icsToken]?.let { return it }
         if (uid != null) {
             protonStatusByToken[sha1Hex("$uid$emailLower")]?.let { return it }
@@ -1105,8 +1089,8 @@ object CalendarMapper {
         else -> CalendarContract.Attendees.ATTENDEE_STATUS_INVITED
     }
 
-    private fun partStatToAndroid(partStat: net.fortuna.ical4j.model.parameter.PartStat?): Int =
-        when (partStat?.value?.uppercase()) {
+    private fun partStatToAndroid(partStat: String?): Int =
+        when (partStat?.uppercase()) {
             "ACCEPTED" -> CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED
             "DECLINED" -> CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
             "TENTATIVE" -> CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE
@@ -1138,42 +1122,5 @@ object CalendarMapper {
             op.withValue(CalendarContract.Attendees.ATTENDEE_TYPE, att.type)
             ops.add(op.build())
         }
-    }
-
-    /**
-     * Normalize an iCal DATE (all-day) value to midnight UTC of the same calendar date,
-     * which is what Android `ALL_DAY` events require.
-     *
-     * ical4j parses VALUE=DATE as midnight **UTC** by default (`TimeZones.getDateTimeZone()`;
-     * the JVM-default-timezone behaviour applies only with the opt-in
-     * `net.fortuna.ical4j.timezone.date.floating=true`, which this app never sets). The
-     * previous implementation assumed JVM-default parsing and derived the calendar date by
-     * formatting the epoch in the DEVICE timezone — a no-op east of UTC (where it was
-     * written and tested) but a one-day-earlier shift for every remotely-authored all-day
-     * event on devices west of UTC (v1.6.3 fix).
-     *
-     * Reading the ical4j Date's own `toString()` sidesteps the assumption entirely: it
-     * formats with the same timezone it parsed with, so it always reproduces the literal
-     * `yyyyMMdd` from the ICS regardless of device timezone or the floating setting.
-     */
-    internal fun normalizeToUtcMidnight(date: java.util.Date): Long {
-        val dateStr = if (date is net.fortuna.ical4j.model.DateTime) {
-            // A DATE-TIME given where a date belongs (an all-day series' EXDATE, RDATE or DTEND): the date written in
-            // it, which ical4j's text gives in the value's own zone (UTC for a Z value, the phone's for a floating one),
-            // as DownloadTimes reads it since 2.2.10 (B-016). Its instant's UTC date was the day before for a local
-            // midnight east of UTC.
-            date.toString().take(8)
-        } else if (date is net.fortuna.ical4j.model.Date) {
-            date.toString()
-        } else {
-            // Defensive fallback — all-day call sites always pass an ical4j Date. Read the
-            // date in UTC, matching ical4j's default DATE parsing.
-            java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).apply {
-                timeZone = java.util.TimeZone.getTimeZone("UTC")
-            }.format(date)
-        }
-        val utcSdf = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
-        utcSdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
-        return utcSdf.parse(dateStr)!!.time
     }
 }

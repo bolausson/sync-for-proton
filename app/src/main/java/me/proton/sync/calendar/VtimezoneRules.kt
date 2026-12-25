@@ -14,7 +14,7 @@ import java.util.TreeSet
 
 /**
  * One tzurl.org VTIMEZONE text turned into java.time [ZoneRules] by our own code: no ical4j offset lookup and
- * no ical4j recurrence expansion, which is where every measured misread came from (ical4j 3.2.14 puts
+ * no ical4j recurrence expansion, which is where every measured misread came from (ical4j 3.2.14 put
  * America/Vancouver nine hours early from 2026-11-01 on tzurl's current file, Lord Howe 10.5 hours, Troll 9).
  *
  * The model is RFC 5545 3.6.5: each observance contributes onsets, its DTSTART plus its RRULE instances plus

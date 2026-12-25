@@ -86,9 +86,9 @@ class PlaceholderPurgeTest {
         val write = squash(body("private fun writeFetchedEventRows("))
         assertTrue(write, write.contains(
             "val placeholders = CalendarMapper.placeholderWork( isSeries = CalendarMapper.isSeries(vEvent), " +
-                "hasExdates = vEvent.getProperties<net.fortuna.ical4j.model.property.ExDate>(\"EXDATE\")?.isNotEmpty() == true, " +
+                "hasExdates = vEvent.all(\"EXDATE\").isNotEmpty(), " +
                 "rowExisted = effectiveExistingId != null, " +
-                "isOverride = vEvent.getProperty<net.fortuna.ical4j.model.property.RecurrenceId>(\"RECURRENCE-ID\") != null, " +
+                "isOverride = vEvent.first(\"RECURRENCE-ID\") != null, " +
                 "rowDeleted = deletedRow, exclusionsGone = ClearedFields.exclusionsGone(proof) )"
         ))
         assertTrue(write, write.contains(

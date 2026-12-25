@@ -252,7 +252,7 @@ class EventExpansionTest {
         "CalendarMapper.kt#buildEventValues" to "the download's values: an insert carries all, an update completed by carryExpansion; " +
             "taken out again for a deleted row (withoutExpansion)",
         "CalendarMapper.kt#putTimeColumns" to "the download's time columns (buildEventValues)",
-        "CalendarMapper.kt#putIcal4jTimeColumns" to "the download's time columns, ical4j's (buildEventValues)",
+        "CalendarMapper.kt#ical4jTimeColumns" to "the download's time columns, ical4j's (buildEventValues)",
     )
 
     /** Inserts: an insert carries every value the row has, and the provider expands it from them. */

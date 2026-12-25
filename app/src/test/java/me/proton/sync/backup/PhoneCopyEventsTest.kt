@@ -1,5 +1,13 @@
 package me.proton.sync.backup
 
+import me.proton.sync.calendar.endMillis
+import me.proton.sync.calendar.first
+import me.proton.sync.calendar.knownZoneIds
+import me.proton.sync.calendar.listedMillis
+import me.proton.sync.calendar.millis
+import me.proton.sync.calendar.param
+import me.proton.sync.calendar.text
+import me.proton.sync.calendar.tzid
 import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
@@ -9,12 +17,8 @@ import me.proton.sync.calendar.VtimezoneRules
 import me.proton.sync.contacts.PhoneFields
 import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.model.Calendar
-import net.fortuna.ical4j.model.Property
 import net.fortuna.ical4j.model.component.VEvent
 import net.fortuna.ical4j.model.component.VTimeZone
-import net.fortuna.ical4j.model.property.DateProperty
-import net.fortuna.ical4j.model.property.ExDate
-import net.fortuna.ical4j.model.property.RecurrenceId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -115,10 +119,10 @@ class PhoneCopyEventsTest {
             .filterNot { it.startsWith("UID:") || it.startsWith("DTSTAMP:") || it == "SUMMARY:Sample" || it == "STATUS:CONFIRMED" || it == "TRANSP:OPAQUE" }
     }
 
-    private fun VEvent.start(): Long = startDate.date.time
-    private fun VEvent.end(): Long = getEndDate(true).date.time
-    private fun VEvent.exdates(): List<Long> = getProperties<ExDate>("EXDATE").flatMap { e -> e.dates.map { it.time } }
-    private fun VEvent.occurrence(): Long = (getProperty<Property>("RECURRENCE-ID") as RecurrenceId).date.time
+    private fun VEvent.start(): Long = millis("DTSTART")
+    private fun VEvent.end(): Long = endMillis()
+    private fun VEvent.exdates(): List<Long> = listedMillis("EXDATE")
+    private fun VEvent.occurrence(): Long = millis("RECURRENCE-ID")
 
     // ---- The whole event --------------------------------------------------------------------------------------------
 
@@ -144,10 +148,10 @@ class PhoneCopyEventsTest {
         assertFalse("a file with a METHOD can be taken for an invitation", file.contains("METHOD"))
         assertFalse(file.contains("RSVP"))
         val event = events(file).single()
-        assertEquals("uid-5@example.test", event.uid.value)
-        assertEquals("Dinner, at last; with everybody 🍝", event.summary.value)
-        assertEquals(description, event.description.value)
-        assertEquals("Sample Street 1, Köln", event.location.value)
+        assertEquals("uid-5@example.test", event.text("UID"))
+        assertEquals("Dinner, at last; with everybody 🍝", event.text("SUMMARY"))
+        assertEquals(description, event.text("DESCRIPTION"))
+        assertEquals("Sample Street 1, Köln", event.text("LOCATION"))
         assertEquals(start, event.start())
         assertEquals(start + 2 * hour, event.end())
         assertEquals(
@@ -173,7 +177,7 @@ class PhoneCopyEventsTest {
             Regex("ACTION:(\\w+)\r\nTRIGGER:(\\S+)").findAll(file).map { "${it.groupValues[1]} ${it.groupValues[2]}" }.toList()
         )
         assertEquals(4, event.alarms.size)
-        assertTrue(event.alarms.all { it.description.value == event.summary.value })
+        assertTrue(event.alarms.all { it.text("DESCRIPTION") == event.text("SUMMARY") })
         assertTrue(file.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sync for Proton//Sync for Proton//EN\r\nCALSCALE:GREGORIAN\r\nBEGIN:VTIMEZONE\r\n"))
         assertTrue(file.endsWith("END:VEVENT\r\nEND:VCALENDAR\r\n"))
     }
@@ -225,9 +229,9 @@ class PhoneCopyEventsTest {
         val file = file(row(5, Events.DTSTART to seriesStart, Events.DTEND to seriesStart + hour, Events.ORGANIZER to "me@example.test"), calendar = calendar()) {
             details(guests = listOf(guest("bo@example.test"), guest("cy@example.test")))
         }
-        val people = events(file).single().properties.filter { it.name == "ORGANIZER" || it.name == "ATTENDEE" }
+        val people = events(file).single().propertyList.all.filter { it.name == "ORGANIZER" || it.name == "ATTENDEE" }
         assertEquals(3, people.size)
-        for (one in people) assertEquals(one.toString(), "NONE", one.getParameter<net.fortuna.ical4j.model.Parameter>("SCHEDULE-AGENT")?.value)
+        for (one in people) assertEquals(one.toString(), "NONE", one.param("SCHEDULE-AGENT"))
     }
 
     @Test
@@ -252,7 +256,7 @@ class PhoneCopyEventsTest {
         // A changed day of such a series is there by itself, as on the phone.
         val day = events(file(series(6, Events.STATUS to 2), edit(11, 6, week(2)))).single()
         assertEquals(week(2), day.start())
-        assertNotEquals("uid-6@example.test", day.uid.value)
+        assertNotEquals("uid-6@example.test", day.text("UID"))
     }
 
     // ---- Times ------------------------------------------------------------------------------------------------------
@@ -267,8 +271,8 @@ class PhoneCopyEventsTest {
         )
         val file = file(row(5, Events.ALL_DAY to 1, Events.EVENT_TIMEZONE to "UTC", Events.DTSTART to date("2026-10-24"), Events.DTEND to date("2026-10-27")))
         val event = events(file).single()
-        assertEquals("20261024", event.startDate.value)
-        assertEquals("20261027", event.endDate.value)
+        assertEquals("20261024", event.text("DTSTART"))
+        assertEquals("20261027", event.text("DTEND"))
         assertFalse(file.contains("VTIMEZONE"))
         // Never shorter than a day, and a part of a day is a day.
         for (end in listOf<Pair<String, Any?>>(Events.DTEND to date("2026-03-28"), Events.DTEND to null, Events.DURATION to "PT3600S", Events.DURATION to "P1D")) {
@@ -333,20 +337,20 @@ class PhoneCopyEventsTest {
         )
         // ical4j calls Amsterdam Brussels when it is left to itself.
         assertFalse(file.contains("Brussels"))
-        assertEquals(listOf("Asia/Kolkata", "Europe/Amsterdam"), read(file).getComponents<VTimeZone>("VTIMEZONE").map { it.timeZoneId.value })
+        assertEquals(listOf("Asia/Kolkata", "Europe/Amsterdam"), read(file).getComponents<VTimeZone>("VTIMEZONE").map { it.text("TZID") })
         val events = events(file)
         assertEquals(listOf(summer, winter, summer, summer), events.map { it.start() })
-        assertEquals(listOf("Europe/Amsterdam", "Europe/Amsterdam", null, "Asia/Kolkata"), events.map { it.startDate.timeZone?.id })
+        assertEquals(listOf("Europe/Amsterdam", "Europe/Amsterdam", null, "Asia/Kolkata"), events.map { it.tzid("DTSTART") })
         assertTrue(file.contains("DTSTART:20260821T180000Z\r\n"))
     }
 
     @Test
     fun `every zone of the phone gives its instants back`() {
         val instants = listOf("2026-01-15T11:00:00Z", "2026-07-15T11:00:00Z", "2027-03-28T00:30:00Z", "2026-11-15T23:59:00Z").map { Instant.parse(it).toEpochMilli() }
-        val zones = ZoneId.getAvailableZoneIds().filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }.sorted()
+        val zones = knownZoneIds().filter { '/' in it && !it.startsWith("Etc/") && !it.startsWith("SystemV/") }
         assertTrue("${zones.size} zones", zones.size > 400)
-        // Their definitions are right; ical4j 3.2.14 reads summer times of half an hour and of two hours wrong (DownloadTimes).
-        val misread = setOf("Antarctica/Troll", "Australia/LHI", "Australia/Lord_Howe")
+        // Their definitions are right; ical4j 4.5.2 makes a yearly rule of the latest change alone, and theirs move with Ramadan. (3.2.14 misread Troll and Lord Howe.)
+        val misread = setOf("Asia/Gaza", "Asia/Hebron")
         val wrong = ArrayList<String>()
         for (zone in zones) {
             val rows = instants.mapIndexed { i, t -> row(i + 1L, Events.DTSTART to t, Events.DTEND to t + hour, Events.EVENT_TIMEZONE to zone) }
@@ -424,13 +428,13 @@ class PhoneCopyEventsTest {
             lines(file)
         )
         val (master, edit) = events(file)
-        assertEquals("the series and its edit are one by their UID", "uid-5@example.test", master.uid.value)
-        assertEquals("uid-5@example.test", edit.uid.value)
+        assertEquals("the series and its edit are one by their UID", "uid-5@example.test", master.text("UID"))
+        assertEquals("uid-5@example.test", edit.text("UID"))
         assertEquals(listOf(week(1), week(5), week(13)), master.exdates())
         assertEquals(week(2), edit.occurrence())
         assertTrue(file.contains("RECURRENCE-ID;TZID=Europe/Berlin:20260817T090000\r\n"))
         assertEquals(moved, edit.start())
-        assertEquals("Moved", edit.summary.value)
+        assertEquals("Moved", edit.text("SUMMARY"))
         assertFalse("a cancelled day is no event of its own", file.contains("STATUS:CANCELLED"))
     }
 
@@ -478,14 +482,14 @@ class PhoneCopyEventsTest {
         val own = file.substringAfter("BEGIN:VEVENT")
         for (line in listOf("RDATE", "EXDATE", "RECURRENCE-ID", "RRULE")) assertFalse(line, own.contains("\r\n$line"))
         // Never the series' own UID: importing one day would write it over the series Proton still has.
-        assertEquals(3, days.map { it.uid.value }.toSet().size)
-        assertFalse(days.any { it.uid.value == "uid-5@example.test" })
-        assertEquals("the same in every copy", days.map { it.uid.value }, events(file(series(5, *alone))).map { it.uid.value })
+        assertEquals(3, days.map { it.text("UID") }.toSet().size)
+        assertFalse(days.any { it.text("UID") == "uid-5@example.test" })
+        assertEquals("the same in every copy", days.map { it.text("UID") }, events(file(series(5, *alone))).map { it.text("UID") })
         // Without the days that are cancelled, by a row or by the EXDATE column; a changed one is there as it is now.
         assertEquals(listOf(second), events(file(series(5, *alone, Events.EXDATE to "20260812T180000"), gone(12, 5, first))).map { it.start() })
         val moved = events(file(series(5, *alone), edit(11, 5, second, Events.DTSTART to second + 2 * hour, Events.DTEND to second + 3 * hour)))
         assertEquals(listOf(first, third, second + 2 * hour), moved.map { it.start() })
-        assertEquals(3, moved.map { it.uid.value }.toSet().size)
+        assertEquals(3, moved.map { it.text("UID") }.toSet().size)
         val nothing = PhoneCopyEvents.plan(listOf(series(5, *alone), gone(12, 5, first), gone(13, 5, second), gone(14, 5, third)))
         assertEquals("a series with no day left shows nowhere", 0, nothing.events.size + nothing.failed.size)
         // All-day ones are whole days.
@@ -533,15 +537,15 @@ class PhoneCopyEventsTest {
             val file = file(*rows.toTypedArray())
             val event = events(file).last()
             assertEquals(week(2), event.start())
-            assertNull(event.getProperty<Property>("RECURRENCE-ID"))
-            assertNotEquals("uid-5@example.test", event.uid.value)
-            assertTrue(event.uid.value.endsWith("@proton.me"))
+            assertNull(event.first("RECURRENCE-ID"))
+            assertNotEquals("uid-5@example.test", event.text("UID"))
+            assertTrue(event.text("UID").endsWith("@proton.me"))
         }
         // By the Proton id alone, as a download may leave it: the series is there.
         val linked = events(file(series(5), edit(11, 5, week(2), Events.ORIGINAL_ID to null)))
         assertEquals(week(2), linked.last().occurrence())
         // Not by that of another calendar.
-        assertNull(events(file(series(5), edit(11, 5, week(2), Events.ORIGINAL_ID to null, Events.CALENDAR_ID to 2))).last().getProperty<Property>("RECURRENCE-ID"))
+        assertNull(events(file(series(5), edit(11, 5, week(2), Events.ORIGINAL_ID to null, Events.CALENDAR_ID to 2))).last().first("RECURRENCE-ID"))
     }
 
     @Test
@@ -550,17 +554,17 @@ class PhoneCopyEventsTest {
         val (old, new) = events(file)
         assertEquals(listOf(week(2)), old.exdates())
         assertEquals(week(2), new.start())
-        assertNotEquals(old.uid.value, new.uid.value)
+        assertNotEquals(old.text("UID"), new.text("UID"))
     }
 
     @Test
     fun `an event without a UID gets one, the same in every copy, and its edits share it`() {
         val rows = arrayOf(series(5, Events.UID_2445 to null, Events._SYNC_ID to null), edit(11, 5, week(2), Events.UID_2445 to null, Events.ORIGINAL_SYNC_ID to null))
-        val (first, edit) = events(file(*rows)).map { it.uid.value }
+        val (first, edit) = events(file(*rows)).map { it.text("UID") }
         assertEquals(first, edit)
-        assertEquals(first, events(file(*rows)).first().uid.value)
+        assertEquals(first, events(file(*rows)).first().text("UID"))
         assertTrue(Regex("[0-9a-f-]{36}@proton\\.me").matches(first))
-        assertNotEquals(first, events(file(row(6, Events.DTSTART to seriesStart, Events.UID_2445 to null))).single().uid.value)
+        assertNotEquals(first, events(file(row(6, Events.DTSTART to seriesStart, Events.UID_2445 to null))).single().text("UID"))
     }
 
     @Test
@@ -570,13 +574,13 @@ class PhoneCopyEventsTest {
         // An edit the download could not link to its series (it has its UID and nothing else).
         val loose = row(3, Events.UID_2445 to "uid-5@example.test", Events.DTSTART to week(4))
         val events = events(file(loose, split, series(5), edit(11, 5, week(2)), edit(12, 9, week(10), Events.ORIGINAL_SYNC_ID to null)))
-        fun uidOf(start: Long) = events.single { it.start() == start }.uid.value
+        fun uidOf(start: Long) = events.single { it.start() == start }.text("UID")
         assertEquals("uid-5@example.test", uidOf(week(0)))
         assertEquals("uid-5@example.test", uidOf(week(2)))
         assertEquals(uidOf(week(8)), uidOf(week(10)))
-        assertEquals(3, events.map { it.uid.value }.distinct().size)
+        assertEquals(3, events.map { it.text("UID") }.distinct().size)
         // The same event in two calendars stays one: whoever imports the file wants it once.
-        assertEquals(1, events(file(series(5), series(6, Events.UID_2445 to "uid-5@example.test", Events.CALENDAR_ID to 2))).map { it.uid.value }.distinct().size)
+        assertEquals(1, events(file(series(5), series(6, Events.UID_2445 to "uid-5@example.test", Events.CALENDAR_ID to 2))).map { it.text("UID") }.distinct().size)
     }
 
     @Test

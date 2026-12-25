@@ -2,7 +2,6 @@ package me.proton.sync.calendar
 
 import me.proton.sync.crypto.CalendarDecryptor
 import net.fortuna.ical4j.data.CalendarBuilder
-import net.fortuna.ical4j.model.Property
 import net.fortuna.ical4j.model.component.VEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -226,9 +225,9 @@ class ProtonSharedPartTest {
         for (parts in listOf(listOf(shared), listOf(signedPart, shared))) {
             val label = "${case.label} (${parts.size} part(s))"
             val event = parse(CalendarDecryptor.mergeParts(parts, uid))
-            assertEquals(label, case.title, event.summary.value)
-            assertEquals(label, case.description, event.description?.value.orEmpty())
-            assertEquals(label, case.location, event.location?.value.orEmpty())
+            assertEquals(label, case.title, event.text("SUMMARY"))
+            assertEquals(label, case.description, event.first("DESCRIPTION")?.value.orEmpty())
+            assertEquals(label, case.location, event.first("LOCATION")?.value.orEmpty())
         }
     }
 
@@ -268,19 +267,19 @@ class ProtonSharedPartTest {
     }
 
     /**
-     * Known limitation, pinned. ical4j 3.2.14 decodes an escaped newline only when no backslash stands right
-     * before it (a lookbehind), so an escaped backslash followed by an escaped line break reads back as a
-     * backslash and a literal backslash n. Raw storage was worse: it lost the line break and a backslash.
+     * ical4j 3.2.14 decoded an escaped newline only when no backslash stood right before it (a lookbehind), so an
+     * escaped backslash followed by an escaped line break read back as a backslash and a literal backslash n. ical4j 4
+     * reads both (B-141). Raw storage was worse: it lost the line break and a backslash.
      */
     @Test
-    fun `a backslash right before a line break comes back as a literal backslash n`() {
+    fun `a backslash right before a line break comes back with the line break`() {
         val text = "C:\\temp\\" + "\n" + "end"
         assertEquals("C:\\\\temp\\\\\\nend", ICalUtils.escapeText(text))
         val event = download(part(title = text, description = text))
-        assertEquals("C:\\temp\\\\nend", event.summary.value)
-        assertEquals("C:\\temp\\\\nend", event.description.value)
+        assertEquals(text, event.text("SUMMARY"))
+        assertEquals(text, event.text("DESCRIPTION"))
         // The same title as 1.10.68 sent it.
-        assertEquals("C:\\temp\\nend", download(rawPart("SUMMARY:$text")).summary.value)
+        assertEquals("C:\\temp\\nend", download(rawPart("SUMMARY:$text")).text("SUMMARY"))
     }
 
     // ---- parts written before the fix ----
@@ -291,12 +290,12 @@ class ProtonSharedPartTest {
         val merged = CalendarDecryptor.mergeParts(listOf(legacy), uid)
         assertTrue(merged, merged.lines().contains("DESCRIPTION:line one\\nline two"))
         val event = parse(merged)
-        assertEquals("Title", event.summary.value)
-        assertEquals("line one\nline two", event.description.value)
+        assertEquals("Title", event.text("SUMMARY"))
+        assertEquals("line one\nline two", event.text("DESCRIPTION"))
         // What the stitching cannot save: a raw line that looks like a property became one.
         val lost = download(rawPart("SUMMARY:Title", "DESCRIPTION:intro", "NOTE: x"))
-        assertEquals("intro", lost.description.value)
-        assertNotNull(lost.getProperty<Property>("NOTE"))
+        assertEquals("intro", lost.text("DESCRIPTION"))
+        assertNotNull(lost.first("NOTE"))
     }
 
     // ---- Proton's length limits ----
@@ -336,7 +335,7 @@ class ProtonSharedPartTest {
         assertEquals(510, ICalUtils.escapeText(commas).length)
         val ics = part(title = commas)
         assertWellFolded(ics)
-        assertEquals(commas, download(ics).summary.value)
+        assertEquals(commas, download(ics).text("SUMMARY"))
     }
 
     /** The download keeps no part's PRODID, whoever wrote it (1.x, Proton web), and names this app once. */

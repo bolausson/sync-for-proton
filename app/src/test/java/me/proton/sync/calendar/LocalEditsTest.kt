@@ -208,8 +208,7 @@ class LocalEditsTest {
         val times = squash(code(mapper.substringAfter("internal fun timesAsWritten(").substringBefore("\n    }\n")))
         assertTrue(times, times.contains("if (times != null) return SyncedTimes.of(times)"))
         assertTrue(times, times.contains(
-            "val values = android.content.ContentValues().also { putIcal4jTimeColumns(it, vEvent) } " +
-                "return SyncedTimes.encode(EventConflictGuard.SHARED_COLUMNS.map { values.getAsString(it) })"
+            "val values = ical4jTimeColumns(vEvent) return SyncedTimes.encode(EventConflictGuard.SHARED_COLUMNS.map { values[it]?.toString() })"
         ))
     }
 

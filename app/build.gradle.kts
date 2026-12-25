@@ -1,5 +1,13 @@
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
 import java.io.FileInputStream
 import java.util.Properties
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 
 plugins {
     id("com.android.application")
@@ -25,8 +33,8 @@ android {
         applicationId = "me.proton.sync"
         minSdk = 29
         targetSdk = 37
-        versionCode = 203000
-        versionName = "2.3.0"
+        versionCode = 203001
+        versionName = "2.3.1"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no
@@ -128,6 +136,8 @@ android {
     packaging {
         resources {
             excludes += "META-INF/**"
+            // ical4j brings its time zones twice and reads only zoneinfo/.
+            excludes += "zoneinfo-global/**"
         }
     }
 
@@ -159,8 +169,39 @@ abstract class BundleThirdPartyNotices : DefaultTask() {
     }
 }
 
+/**
+ * ical4j 4 calls a few functions of Java that Android has only since 12 or 13, while the app runs from 10 on: in its classes they are replaced with the app's own
+ * (calendar.OlderAndroid, which says more). Nothing else is touched. To go when minSdk is 33.
+ */
+abstract class ForOlderAndroid : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className.startsWith("net.fortuna.ical4j.")
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor =
+        object : ClassVisitor(Opcodes.ASM9, nextClassVisitor) {
+            override fun visitMethod(access: Int, name: String?, descriptor: String?, signature: String?, exceptions: Array<out String>?): MethodVisitor =
+                object : MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                    override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
+                        val own = when {
+                            owner == "java/util/stream/Collectors" && name == "toUnmodifiableList" -> descriptor
+                            name == "toArray" && descriptor == "(Ljava/util/function/IntFunction;)[Ljava/lang/Object;" && owner in COLLECTIONS ->
+                                "(Ljava/util/Collection;Ljava/util/function/IntFunction;)[Ljava/lang/Object;"
+                            owner == "java/time/Duration" && name in setOf("toMinutesPart", "toSecondsPart") -> "(Ljava/time/Duration;)I"
+                            else -> null
+                        }
+                        if (own == null) super.visitMethodInsn(opcode, owner, name, descriptor, isInterface)
+                        else super.visitMethodInsn(Opcodes.INVOKESTATIC, "me/proton/sync/calendar/OlderAndroid", name, own, false)
+                    }
+                }
+        }
+
+    private companion object {
+        val COLLECTIONS = setOf("java/util/Collection", "java/util/List", "java/util/Set")
+    }
+}
+
 androidComponents {
     onVariants { variant ->
+        variant.instrumentation.transformClassesWith(ForOlderAndroid::class.java, InstrumentationScope.ALL) {}
         val bundle = tasks.register<BundleThirdPartyNotices>(
             "bundle${variant.name.replaceFirstChar { it.uppercase() }}ThirdPartyNotices"
         ) {
@@ -170,7 +211,7 @@ androidComponents {
     }
 }
 
-// ical4j reads these three as system properties, live, on every parse. ProtonSyncApp sets them before
+// ical4j reads these three as system properties, once, when its class loads. ProtonSyncApp sets them before
 // anything parses; the unit tests set them per class, and three test classes parse iCal without setting
 // them at all, so how strict the parser was depended on which class ran first. Setting them for the whole
 // test JVM removes that ordering. It is also the only lead on a VTimezoneBuilderTest failure that appeared
@@ -181,9 +222,9 @@ androidComponents {
 // (IcalTimeZoneUpdates.disable). It has nothing to do with "Update time zones online": that switch chooses the
 // app's rule source (TimeZoneRuleSource), fetched by TzurlClient, whose tests run against loopback servers. Never
 // set this to "true" to test the switch: that would only bring back ical4j's updater, which sent the phone's
-// http.agent to tzurl.org and which 1.11.5 removed. Without it ical4j's own default (on) applied in the tests,
-// and every test that parsed a TZID without a VTIMEZONE asked www.tzurl.org for that zone whenever the build
-// machine was online. IcalTimeZoneUpdatesTest proves the updater stays off, against a loopback server only.
+// http.agent to tzurl.org and which 1.11.5 removed. Through ical4j 3.2.14 its own default was on, and every test
+// that parsed a TZID without a VTIMEZONE asked www.tzurl.org for that zone whenever the build machine was
+// online. IcalTimeZoneUpdatesTest proves the updater stays off, against a loopback server only.
 tasks.withType<Test>().configureEach {
     systemProperty("ical4j.parsing.relaxed", "true")
     systemProperty("ical4j.unfolding.relaxed", "true")
@@ -347,7 +388,7 @@ dependencies {
     implementation("com.googlecode.ez-vcard:ez-vcard:0.12.1")
 
     // iCalendar parsing
-    implementation("org.mnode.ical4j:ical4j:3.2.14")
+    implementation("org.mnode.ical4j:ical4j:4.5.2")
     implementation("org.slf4j:slf4j-nop:2.0.20") // silence ical4j's SLF4J warnings
 
     // Google Play Billing (subscriptions) — play flavor only; must not leak into the

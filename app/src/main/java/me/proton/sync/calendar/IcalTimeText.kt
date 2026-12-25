@@ -11,11 +11,11 @@ import java.time.zone.ZoneRules
 /*
  * Event times read from the iCal TEXT, never from ical4j's computed values.
  *
- * Why: ical4j 3.2.14 binds every TZID to its own VTIMEZONE (Proton never sends one), from its bundled
- * tzdb 2022g, and misreads some current definitions outright (America/Vancouver from 2026-11-01 nine hours
+ * Why: ical4j 3.2.14 bound every TZID to its own VTIMEZONE (Proton never sends one), from its bundled
+ * tzdb 2022g, and misread some current definitions outright (America/Vancouver from 2026-11-01 nine hours
  * early, Lord Howe, Troll, Darwin, Fiji, Efate). Since 1.11.5 every instant the download stores comes from
  * java.time, computed from the property's own text: its TZID, its VALUE type and its local value. See
- * DownloadTimes for the per-column rules.
+ * DownloadTimes for the per-column rules. What the text does not say for sure is read as 3.2.14 read it (ICalDates).
  *
  * Everything in this file is pure (no Android types), so the JVM tests pin it exactly.
  */

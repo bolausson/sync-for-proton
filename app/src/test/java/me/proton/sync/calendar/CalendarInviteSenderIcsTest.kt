@@ -139,8 +139,8 @@ class CalendarInviteSenderIcsTest {
         val title = "Plan: A, B; C \\ D"
         val description = "first line\nsecond, with ; and \\"
         val parsed = parse(CalendarInviteSender.buildIcs(event(summary = title, description = description), "REQUEST"))
-        assertEquals(title, parsed.summary.value)
-        assertEquals(description, parsed.description.value)
+        assertEquals(title, parsed.text("SUMMARY"))
+        assertEquals(description, parsed.text("DESCRIPTION"))
     }
 
     @Test
@@ -238,7 +238,7 @@ class CalendarInviteSenderIcsTest {
     private fun parseCalendar(ics: String): Calendar = CalendarBuilder().build(StringReader(ics))
 
     private fun zonesOf(ics: String): List<String> =
-        parseCalendar(ics).getComponents<VTimeZone>(Component.VTIMEZONE).map { it.timeZoneId.value }
+        parseCalendar(ics).getComponents<VTimeZone>(Component.VTIMEZONE).map { it.text("TZID") }
 
     private fun attendeesOf(ics: String): List<String> =
         parse(ics).getProperties<Attendee>(Property.ATTENDEE).map { it.calAddress.toString() }
@@ -275,7 +275,7 @@ class CalendarInviteSenderIcsTest {
 
     /** The definition ical4j read gives the JVM's own offset for the zone, four days a month for three years. */
     private fun assertDefinesTheRealZone(vtz: VTimeZone) {
-        val id = vtz.timeZoneId.value
+        val id = vtz.text("TZID")
         val defined = IcalTimeZone(vtz)
         val real = TimeZone.getTimeZone(id)
         for (year in 2026..2028) for (month in 1..12) for (day in listOf(1, 8, 15, 22)) {
@@ -313,7 +313,7 @@ class CalendarInviteSenderIcsTest {
         assertTrue(ics, ics.contains("\r\nSTATUS:CANCELLED\r\n"))
         assertEquals(1, lines(ics).count { it.startsWith("STATUS") })
         val parsed = parse(ics)
-        assertEquals("CANCELLED", parsed.status.value)
+        assertEquals("CANCELLED", parsed.text("STATUS"))
         assertEquals(listOf("mailto:$guest"), attendeesOf(ics))
     }
 
@@ -327,7 +327,7 @@ class CalendarInviteSenderIcsTest {
         val parsed = parse(ics)
         assertNull(parsed.status)
         assertEquals(listOf("mailto:$other"), attendeesOf(ics))
-        assertEquals("shared-1", parsed.getProperty<Property>("X-PM-SHARED-EVENT-ID").value)
+        assertEquals("shared-1", parsed.text("X-PM-SHARED-EVENT-ID"))
         assertEquals("SFP E2E was canceled.", firstLine(cancel, "CANCEL"))
     }
 
@@ -343,9 +343,9 @@ class CalendarInviteSenderIcsTest {
         val parsed = parse(ics)
         assertNull(parsed.description)
         assertEquals(0, parsed.getProperties<Property>(Property.EXDATE).size)
-        assertNull(parsed.getProperty<Property>("X-PM-SESSION-KEY"))
-        assertEquals("shared-1", parsed.getProperty<Property>("X-PM-SHARED-EVENT-ID").value)
-        assertEquals("CANCELLED", parsed.status.value)
+        assertNull(parsed.first("X-PM-SESSION-KEY"))
+        assertEquals("shared-1", parsed.text("X-PM-SHARED-EVENT-ID"))
+        assertEquals("CANCELLED", parsed.text("STATUS"))
     }
 
     @Test
@@ -359,11 +359,11 @@ class CalendarInviteSenderIcsTest {
             assertTrue(ics.contains("\r\nX-PM-SHARED-EVENT-ID:shared-1\r\n"))
             assertTrue(ics.contains("\r\nX-PM-SESSION-KEY:c2Vzc2lvbi1rZXk=\r\n"))
             val parsed = parse(ics)
-            assertEquals("CONFIRMED", parsed.status.value)
-            assertEquals("Bring the slides", parsed.description.value)
+            assertEquals("CONFIRMED", parsed.text("STATUS"))
+            assertEquals("Bring the slides", parsed.text("DESCRIPTION"))
             assertEquals(1, parsed.getProperties<Property>(Property.EXDATE).size)
-            assertEquals("shared-1", parsed.getProperty<Property>("X-PM-SHARED-EVENT-ID").value)
-            assertEquals("c2Vzc2lvbi1rZXk=", parsed.getProperty<Property>("X-PM-SESSION-KEY").value)
+            assertEquals("shared-1", parsed.text("X-PM-SHARED-EVENT-ID"))
+            assertEquals("c2Vzc2lvbi1rZXk=", parsed.text("X-PM-SESSION-KEY"))
             assertEquals(listOf("mailto:$guest"), attendeesOf(ics))
         }
     }
@@ -379,7 +379,7 @@ class CalendarInviteSenderIcsTest {
         assertTrue(l.indexOf("END:VTIMEZONE") < l.indexOf("BEGIN:VEVENT"))
         assertTrue(ics.contains("\r\nDTSTART;TZID=Europe/Berlin:20260924T100000\r\n"))
         assertEquals(listOf("Europe/Berlin"), zonesOf(ics))
-        assertEquals(1_790_236_800_000L, parse(ics).startDate.date.time)
+        assertEquals(1_790_236_800_000L, parse(ics).millis("DTSTART"))
     }
 
     @Test
@@ -400,9 +400,9 @@ class CalendarInviteSenderIcsTest {
         assertTrue(ics, ics.contains("\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\n"))
         assertFalse(ics, ics.contains("-1SU"))
         assertTrue(ics.contains("\r\nDTSTART;TZID=America/New_York:20260924T040000\r\n"))
-        assertEquals(1_790_236_800_000L, parse(ics).startDate.date.time)
+        assertEquals(1_790_236_800_000L, parse(ics).millis("DTSTART"))
         val vtz = parseCalendar(ics).getComponents<VTimeZone>(Component.VTIMEZONE).single()
-        assertEquals("America/New_York", vtz.timeZoneId.value)
+        assertEquals("America/New_York", vtz.text("TZID"))
         assertDefinesTheRealZone(vtz)
         // 10 March 2026 is summer time in New York, still winter time under the EU dates.
         assertEquals(-4 * hour, IcalTimeZone(vtz).getOffset(utc(2026, 3, 10)).toLong())
@@ -420,8 +420,8 @@ class CalendarInviteSenderIcsTest {
         assertEquals(listOf("Europe/Berlin", "America/New_York", "Asia/Kolkata"), zonesOf(request))
         for (vtz in parseCalendar(request).getComponents<VTimeZone>(Component.VTIMEZONE)) assertDefinesTheRealZone(vtz)
         val parsed = parse(request)
-        assertEquals(1_790_236_800_000L, parsed.startDate.date.time)
-        assertEquals(1_790_236_800_000L, parsed.recurrenceId.date.time)
+        assertEquals(1_790_236_800_000L, parsed.millis("DTSTART"))
+        assertEquals(1_790_236_800_000L, parsed.millis("RECURRENCE-ID"))
 
         val cancel = CalendarInviteSender.buildIcs(ev, "CANCEL")
         assertEquals(listOf("Europe/Berlin", "Asia/Kolkata"), zonesOf(cancel))
@@ -448,13 +448,13 @@ class CalendarInviteSenderIcsTest {
         assertFalse(allDayIcs, allDayIcs.contains("VTIMEZONE"))
         assertTrue(allDayIcs.contains("\r\nDTSTART;VALUE=DATE:20260924\r\n"))
         assertEquals(emptyList<String>(), zonesOf(allDayIcs))
-        assertEquals("20260924", parse(allDayIcs).startDate.value)
+        assertEquals("20260924", parse(allDayIcs).text("DTSTART"))
 
         val utcIcs = CalendarInviteSender.buildIcs(event(exdateLines = "EXDATE:20260925T080000Z\r\n"), "REQUEST")
         assertFalse(utcIcs, utcIcs.contains("VTIMEZONE"))
         assertTrue(utcIcs.contains("\r\nDTSTART:20260924T080000Z\r\n"))
         assertEquals(emptyList<String>(), zonesOf(utcIcs))
-        assertEquals(1_790_236_800_000L, parse(utcIcs).startDate.date.time)
+        assertEquals(1_790_236_800_000L, parse(utcIcs).millis("DTSTART"))
     }
 
     @Test
@@ -464,8 +464,8 @@ class CalendarInviteSenderIcsTest {
         assertTrue(ics.contains("\r\nDTSTART;TZID=Europe/Berlin:20261024T220000\r\n"))
         assertTrue(ics.contains("\r\nDTEND;TZID=Europe/Berlin:20261025T100000\r\n"))
         val parsed = parse(ics)
-        assertEquals(ev.dtStart, parsed.startDate.date.time)
-        assertEquals(ev.dtEnd, parsed.endDate.date.time)
+        assertEquals(ev.dtStart, parsed.millis("DTSTART"))
+        assertEquals(ev.dtEnd, parsed.millis("DTEND"))
     }
 
     @Test
@@ -482,7 +482,7 @@ class CalendarInviteSenderIcsTest {
         assertTrue(ics, ics.contains("\r\nTZOFFSETFROM:+0630\r\nTZOFFSETTO:+0530\r\n"))
         assertTrue(ics.contains("\r\nDTSTART;TZID=Asia/Kolkata:20260924T133000\r\n"))
         assertEquals(listOf("Asia/Kolkata"), zonesOf(ics))
-        assertEquals(1_790_236_800_000L, parse(ics).startDate.date.time)
+        assertEquals(1_790_236_800_000L, parse(ics).millis("DTSTART"))
     }
 
     // ---- body wording and times ----
@@ -501,7 +501,7 @@ class CalendarInviteSenderIcsTest {
         // The .ics names the occurrence it cancels.
         val ics = CalendarInviteSender.buildIcs(occurrence, "CANCEL")
         assertTrue(ics.contains("\r\nRECURRENCE-ID:20260924T080000Z\r\n"))
-        assertEquals(1_790_236_800_000L, parse(ics).recurrenceId.date.time)
+        assertEquals(1_790_236_800_000L, parse(ics).millis("RECURRENCE-ID"))
     }
 
     @Test
@@ -523,7 +523,7 @@ class CalendarInviteSenderIcsTest {
         }
         assertTrue(ics.contains("\r\nDTSTART;VALUE=DATE:20260924\r\n"))
         assertTrue(ics.contains("\r\nDTEND;VALUE=DATE:20260927\r\n"))
-        assertEquals("20260924", parse(ics).startDate.value)
+        assertEquals("20260924", parse(ics).text("DTSTART"))
     }
 
     @Test

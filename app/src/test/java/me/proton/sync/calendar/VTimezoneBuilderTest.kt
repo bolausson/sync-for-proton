@@ -1,8 +1,9 @@
 package me.proton.sync.calendar
 
 import net.fortuna.ical4j.data.CalendarBuilder
-import net.fortuna.ical4j.model.DateTime
 import net.fortuna.ical4j.model.component.VTimeZone
+import net.fortuna.ical4j.model.property.TzOffsetFrom
+import net.fortuna.ical4j.model.property.TzOffsetTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -73,8 +74,8 @@ class VTimezoneBuilderTest {
     }
 
     /**
-     * Runs [block] with UTC as the JVM's default zone. ical4j 3.2.14 reads a block's floating DTSTART
-     * in the default zone first, and around that zone's own switch it moves the time by an hour (seen
+     * Runs [block] with UTC as the JVM's default zone. ical4j 3.2.14 read a block's floating DTSTART
+     * in the default zone first, and around that zone's own switch it moved the time by an hour (seen
      * with Europe/Berlin as the default: Athens, Sydney and Bishkek read an hour off at their change).
      * UTC never switches, so what is left is what the text says.
      */
@@ -90,8 +91,7 @@ class VTimezoneBuilderTest {
 
     /** Whether some block of [vtz] has begun by [at]. */
     private fun covers(vtz: VTimeZone, at: Instant): Boolean {
-        val date = DateTime(at.toEpochMilli())
-        return vtz.observances.any { it.getLatestOnset(date) != null }
+        return vtz.observances.any { it.getLatestOnset(at) != null }
     }
 
     /**
@@ -99,10 +99,9 @@ class VTimezoneBuilderTest {
      * TZOFFSETFROM, as libical reads it: RFC 5545 leaves that time open, and ical4j picks any block.
      */
     private fun ical4jOffset(vtz: VTimeZone, at: Instant): Int {
-        val date = DateTime(at.toEpochMilli())
-        val observance = vtz.getApplicableObservance(date)
-        if (observance != null && observance.getLatestOnset(date) != null) return observance.offsetTo.offset.totalSeconds
-        return vtz.observances.minByOrNull { it.startDate.date.time }!!.offsetFrom.offset.totalSeconds
+        val observance = vtz.getApplicableObservance(at)
+        if (observance != null && observance.getLatestOnset(at) != null) return (observance.first("TZOFFSETTO") as TzOffsetTo).offset.totalSeconds
+        return (vtz.observances.minByOrNull { it.millis("DTSTART") }!!.first("TZOFFSETFROM") as TzOffsetFrom).offset.totalSeconds
     }
 
     /** Every 13 days (and an hour later each time) from the year before the event to eight years after, plus each change. */
@@ -146,7 +145,7 @@ class VTimezoneBuilderTest {
         }
 
     private fun checkEveryZone(eventMillis: Long, mustCover: Boolean) {
-        val zones = ZoneId.getAvailableZoneIds().sorted()
+        val zones = knownZoneIds()
         assertTrue("the JVM knows only ${zones.size} zones", zones.size > 400)
         val missing = ArrayList<String>()
         val wrong = ArrayList<String>()
@@ -262,7 +261,7 @@ class VTimezoneBuilderTest {
                 "|BYMONTHDAY=-?\\d{1,2}(,-?\\d{1,2}){6};BYDAY=(MO|TU|WE|TH|FR|SA|SU))"
         )
         var seen = 0
-        for (id in ZoneId.getAvailableZoneIds().sorted()) {
+        for (id in knownZoneIds()) {
             val vtz = VTimezoneBuilder.build(id, eventMillis) ?: continue
             for (b in blocks(vtz)) {
                 val rrule = b.value("RRULE") ?: continue
@@ -313,7 +312,7 @@ class VTimezoneBuilderTest {
         val names = setOf("BEGIN", "END", "TZID", "X-LIC-LOCATION", "TZOFFSETFROM", "TZOFFSETTO", "DTSTART", "RDATE", "RRULE")
         val offsetForm = Regex("[+-]\\d{4}(\\d{2})?")
         val localStamp = Regex("\\d{8}T\\d{6}")
-        for (id in ZoneId.getAvailableZoneIds().sorted()) {
+        for (id in knownZoneIds()) {
             val vtz = VTimezoneBuilder.build(id, eventMillis) ?: continue
             assertTrue(id, vtz.startsWith("BEGIN:VTIMEZONE\r\nTZID:$id\r\nX-LIC-LOCATION:$id\r\n"))
             assertTrue(id, vtz.endsWith("\r\nEND:VTIMEZONE\r\n"))

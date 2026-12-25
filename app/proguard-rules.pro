@@ -88,14 +88,16 @@
 -keep class ezvcard.** { *; }
 -dontwarn ezvcard.**
 
-# ical4j
+# ical4j, whole: it makes its time-zone cache by name (Class.forName). Its Groovy, caffeine and jparsec classes are for
+# libraries the app does not have; nothing the app calls reaches them.
 -keep class net.fortuna.ical4j.** { *; }
 -dontwarn net.fortuna.ical4j.**
+# An annotation on ThreeTen-Extra, which ical4j brings.
+-dontwarn org.joda.convert.**
 
-# ical4j + groovy + freemarker pull in a large set of server-side / desktop-only
-# dependencies (FreeMarker, Groovy Grape, Apache Ivy, Jython, Xalan, Jaxen,
-# java.beans, java.rmi, javax.swing, JRebel, XStream) that are not present on
-# Android but are also never actually reached at runtime for our use case.
+# freemarker (with ez-vcard) and ical4j's Groovy classes name a large set of server-side / desktop-only
+# dependencies (Apache Ivy, Jython, Xalan, Jaxen, java.beans, java.rmi, javax.swing, JRebel, XStream)
+# that are not present on Android but are also never actually reached at runtime for our use case.
 # Silence R8's missing-class errors for all of them.
 -dontwarn freemarker.**
 -dontwarn org.codehaus.groovy.**

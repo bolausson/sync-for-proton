@@ -191,8 +191,7 @@ class OlderRecoveryFaultsTest {
                 "DTSTART:20261223T100000Z", "SUMMARY:Sample", "ORGANIZER;CN=Ann:mailto:ann@example.test",
                 "ATTENDEE;ROLE=REQ-PARTICIPANT;SCHEDULE-AGENT=SERVER:mailto:ben@example.test", "ATTENDEE:mailto:cat@example.test", "END:VEVENT", "END:VCALENDAR", ""
             ).joinToString("\r\n")
-        ).getComponent<VEvent>("VEVENT")
-        assertNotNull(event)
+        ).getComponents<VEvent>("VEVENT").single()
         val text = IcsSerializer.serialize("-//Test//EN", "", listOf(event), emptyMap()).replace("\r\n ", "")
         val lines = text.lines().filter { it.startsWith("ORGANIZER") || it.startsWith("ATTENDEE") }
         assertEquals(text, 3, lines.size)
