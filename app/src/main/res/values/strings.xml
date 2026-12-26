@@ -31,7 +31,7 @@
     <string name="btn_store_password">Store and sign in</string>
     <string name="error_store_password_unsafe">The app cannot store your password safely, because Android\'s secure storage is not responding. Restart your phone and sign in again, or change the password in the settings of your Proton account on the web.</string>
     <string name="error_unlock_failed">Could not unlock your Proton data. Please sign in again.</string>
-    <string name="error_pqc_keys_unsupported">This account has an encryption key this app cannot read. Your password is correct, so signing in again will not help. Check for an app update, or send a report from the app\'s settings.</string>
+    <string name="error_pqc_keys_unsupported">This account has an encryption key this app cannot read. Your password is correct, so signing in again will not help. Check for an app update, or send a report to the developer.</string>
     <string name="error_fido2_not_supported">Your account uses a hardware security key (FIDO2). Sync for Proton currently supports authenticator-app codes (TOTP) only. Please add a TOTP code in Proton\'s web settings as a backup, then sign in here.</string>
     <!-- Sign-in failures, chosen by Proton's error code (SignInErrors) -->
     <string name="error_login_verification_refused">Proton did not accept the verification. Please sign in again and complete the check once more.</string>
@@ -40,7 +40,7 @@
     <string name="error_login_username_refused">Proton does not accept this name for signing in. Enter your Proton username or your main Proton address instead.</string>
     <!-- error_app_version: Proton refuses every request of this version of the app (Code 5003): at the sign-in, and as a failed
          sync's reason. error_login_proton_answer: Proton's own words, below error_login_account_refused. -->
-    <string name="error_app_version">Proton no longer accepts this version of Sync for Proton, so trying again will not help. Check for an app update, or send a report from the app\'s settings.</string>
+    <string name="error_app_version">Proton no longer accepts this version of Sync for Proton, so trying again will not help. Check for an app update, or send a report to the developer.</string>
     <string name="error_login_account_refused">Proton does not let this account sign in here, so trying again will not help. In a browser, sign in at account.proton.me and finish setting up the account if Proton asks for it. If an organisation manages the account, ask its admin.</string>
     <string name="error_login_proton_answer">Proton\'s answer: %1$s</string>
     <string name="error_login_old_account">This Proton account still uses a very old sign-in method that Sync for Proton does not support, so trying again will not help. In a browser, sign in once at account.proton.me. Proton then updates the account. After that, sign in here again.</string>
@@ -50,7 +50,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.3.2</string>
+    <string name="version_label" translatable="false">v2.3.3</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -63,19 +63,15 @@
     <string name="url_terms_conditions" translatable="false">https://apps.olausson.de/terms-and-conditions.txt</string>
 
     <!-- Calm redesign: account-card group labels + new rows -->
-    <string name="sfp_group_account">Account</string>
     <string name="sfp_group_contacts">Contacts</string>
     <string name="sfp_group_calendar">Calendar</string>
     <!-- The grey line under "Sync interval" on each account card. Reworded in 2.2.0: the interval applies only while
          Android's own automatic sync switch ("Auto sync data" in Android's account settings) is on. May wrap to two
          short lines; plain, neutral register. -->
     <string name="sfp_event_loop_subtitle">How often to look for remote changes while Android\'s automatic sync is on</string>
-    <string name="sfp_show_advanced">Show email &amp; advanced options</string>
-    <string name="sfp_hide_advanced">Hide email &amp; advanced options</string>
     <string name="sfp_group_email_attendees">Email to attendees</string>
 
     <!-- Calm redesign: overview hero + quick-tools -->
-    <string name="sfp_section_accounts">Accounts</string>
     <string name="sfp_section_app">App &amp; data</string>
     <string name="sfp_hero_ok">Everything\'s synced</string>
     <string name="sfp_hero_warn">Sync needs attention</string>
@@ -90,8 +86,6 @@
     <string name="sfp_tile_logs">Sync log</string>
     <string name="sfp_tile_backup">Backup</string>
     <string name="sfp_tile_battery">Battery</string>
-    <string name="sfp_stat_contacts">contacts</string>
-    <string name="sfp_stat_events">events</string>
 
     <!-- Calm redesign: sign-in screen -->
     <string name="sfp_login_title">Sign in to Proton</string>
@@ -127,10 +121,6 @@
     <string name="exclude_external_calendars_summary">Skip subscribed/imported calendars (e.g. from Google)</string>
 
     <!-- Layout: settings_account_card.xml -->
-    <string name="label_expand">Expand</string>
-    <string name="label_collapse">Collapse</string>
-    <string name="label_state_expanded">Expanded</string>
-    <string name="label_state_collapsed">Collapsed</string>
     <string name="label_display_name">Display name</string>
     <string name="label_fallback_full_sync">Fallback full sync</string>
     <string name="label_notify_on_failure">Notify on failure</string>
@@ -143,9 +133,6 @@
     <string name="label_send_email_replies">Email my answers to organisers</string>
     <string name="label_invite_subject_include_title">Include event title in invite subject</string>
     <string name="btn_sync_calendar">Sync calendar</string>
-    <string name="btn_sync_all_now">Sync all now</string>
-    <string name="label_long_press_hint">Long press any sync button for forced full re-sync</string>
-    <string name="btn_reauthenticate">Re-authenticate</string>
     <string name="btn_remove">Remove</string>
 
     <!-- Layout: activity_settings.xml -->
@@ -186,8 +173,6 @@
     <!-- SyncSettingsActivity.kt -->
     <string name="btn_sign_in_with_proton">Sign in with Proton</string>
     <string name="label_authentication_required">Authentication required</string>
-    <string name="label_syncing_status">Syncing: %s</string>
-    <string name="label_sync_disabled">Sync disabled</string>
     <string name="label_never">Never</string>
     <string name="label_off">Off</string>
     <string name="label_manual_only">Manual only</string>
@@ -213,6 +198,7 @@
     <string name="dialog_title_remove_account">Remove account</string>
     <string name="dialog_message_remove_account">Remove %s?\n\nAll synced contacts and calendar events will be deleted from this device.</string>
     <string name="dialog_title_full_resync">Full re-sync (%s)</string>
+    <string name="label_full_resync">Full re-sync</string>
     <string name="dialog_message_full_resync">Choose sync direction:\n\nRemote → Local: Delete local %1$s and re-download from Proton.\n\nLocal → Remote: Upload all local %2$s to Proton (overwrites remote).</string>
     <string name="btn_remote_to_local">Remote → Local</string>
     <string name="btn_local_to_remote">Local → Remote</string>
@@ -229,6 +215,7 @@
     <string name="toast_resync_failed">Re-sync failed: %s</string>
     <string name="toast_preparing_resync">Preparing re-sync…</string>
     <string name="toast_resync_in_flight">Re-sync already running, please wait</string>
+    <string name="full_resync_sync_running">A sync is running. Start the full re-sync when it has finished.</string>
     <string name="label_contacts_lower">contacts</string>
     <string name="label_calendar_lower">calendar</string>
     <string name="label_all_data">all data</string>
@@ -477,7 +464,7 @@
     <string name="notification_auth_message">Session expired for %s. Tap to sign in again.</string>
     <string name="notification_verification_title">Sync for Proton: Verification required</string>
     <string name="notification_verification_message">Proton wants to verify %s, for example with a CAPTCHA. Tap to sign in again and complete it.</string>
-    <string name="error_verification_required">Proton wants to verify this account, for example with a CAPTCHA. Tap Re-authenticate on this account to sign in again and complete it.</string>
+    <string name="error_verification_required">Proton wants to verify this account, for example with a CAPTCHA. Tap \"Sign in again\" on this account and complete the verification.</string>
     <string name="info_2fa_after_captcha">Verification done. Enter the current 6-digit code from your authenticator app.</string>
     <string name="error_verification_session_approval">Proton wants this sign-in approved on another device where you are signed in to Proton. Sync for Proton cannot receive that approval, so the sign-in stopped. Ignore that request on the other device and try again later.</string>
     <!-- The app appends what stopped it in brackets: method names, in English, for example " (payment)" -->
@@ -629,7 +616,7 @@
         <item quantity="one">%d more event waiting for your choice</item>
         <item quantity="other">%d more events waiting for your choice</item>
     </plurals>
-    <string name="info_new_event_holds_body">When an app that is not a calendar app adds an event to a calendar someone shared with you, the event waits on this phone until you choose. Move puts it in your default calendar instead. Publish sends it to the shared calendar, where everyone who shares it can see it. Keep on phone never sends it to Proton: Proton Calendar, the web, your other devices and this app\'s backups will not have it, and it is lost if you remove this app or this account. Kept events stay listed on this account\'s card, where you can still move or publish them.</string>
+    <string name="info_new_event_holds_body">When an app that is not a calendar app adds an event to a calendar someone shared with you, the event waits on this phone until you choose. Move puts it in your default calendar instead. Publish sends it to the shared calendar, where everyone who shares it can see it. Keep on phone never sends it to Proton: Proton Calendar, the web, your other devices and this app\'s backups will not have it, and it is lost if you remove this app or this account. Kept events stay listed on this account\'s Calendar page, where you can still move or publish them.</string>
     <string name="info_sync_range_window_body">How many days before and after today to sync when \"Custom range\" is selected. Larger windows show more of your calendar but take longer to sync. Has no effect in \"All events\" mode. Small calendars always sync whole.</string>
     <string name="info_poll_attendee_body">When on, the app periodically re-checks events that have attendees to detect accept/decline/tentative responses. Proton\'s change feed doesn\'t report RSVP changes, so this needs extra API calls, only worth enabling if you rely on seeing attendees\' responses on your phone.</string>
     <string name="info_send_invites_body">When you add attendees to an event on your phone, email them an invitation. Off by default: turn on only if you want the app to email participants on your behalf.</string>
@@ -646,7 +633,7 @@
     <string name="info_timezone_updates_text">Event times depend on time zone rules, and countries change these rules from time to time. Android keeps them in the phone\'s time zone data, which arrives with system updates. A phone that no longer gets them, for example an older Android version or a phone without Google Play system updates, keeps the old rules, and events in places whose rules have changed since then can show at the wrong time.\n\nTime zone data on this phone: version %1$s\n\nWhen off (the default), the app uses the phone\'s own time zone data and sends nothing to www.tzurl.org.\n\nWhen on, the app downloads the current rules for each time zone your events use from www.tzurl.org, a third-party service, at most once per time zone each time the app starts, and uses them only if they are newer than the phone\'s own. www.tzurl.org then sees your IP address and the names of those time zones, for example Europe/Berlin. Nothing else about your events or accounts is sent. If www.tzurl.org cannot be reached, the phone\'s own data is used. Repeating events are still calculated from the phone\'s own data.\n\nAfter a change, events already on the phone are checked and corrected at the next sync.</string>
     <string name="tz_data_version_unknown">unknown</string>
     <string name="tz_outdated_title">Time zone data is out of date</string>
-    <string name="tz_outdated_body">The time zone data on this phone is version %1$s and no longer seems to be updated. Events in places that have changed their clock rules since then can show at the wrong time.\n\nTurn on \"%2$s\" to use current rules from www.tzurl.org instead. The app then sends requests to https://www.tzurl.org, which sees your IP address and the names of the time zones your events use, for example Europe/Berlin. Nothing else about your events or accounts is sent. Repeating events are still calculated from the phone\'s own data.\n\nYou can change this at any time on this screen.</string>
+    <string name="tz_outdated_body">The time zone data on this phone is version %1$s and no longer seems to be updated. Events in places that have changed their clock rules since then can show at the wrong time.\n\nTurn on \"%2$s\" to use current rules from www.tzurl.org instead. The app then sends requests to https://www.tzurl.org, which sees your IP address and the names of the time zones your events use, for example Europe/Berlin. Nothing else about your events or accounts is sent. Repeating events are still calculated from the phone\'s own data.\n\nYou can change this at any time under \"App &amp; data\".</string>
     <string name="tz_outdated_turn_on">Turn on</string>
     <string name="tz_outdated_keep_off">Keep off</string>
     <string name="info_btn_sync_contacts_body">Runs a contacts sync for this account right now, instead of waiting for the next scheduled check. Long-press for a full re-sync where you can choose the direction (Remote → Local or Local → Remote).</string>
@@ -1147,7 +1134,6 @@
     <string name="setup_choose_title">What should this account sync?</string>
     <string name="setup_choose_body">Both are off to begin with, so nothing is copied to this phone until you say so. You can change this at any time.</string>
     <string name="setup_choose_save">Start syncing</string>
-    <string name="setup_choose_none">Not now</string>
     <!-- Shown once after the chooser when no subscription is active and something was ticked: the choice
          is kept, but nothing syncs until a subscription is active. -->
     <string name="setup_choose_saved_inactive">Saved. Sync starts once a subscription is active.</string>
@@ -1229,4 +1215,21 @@
 
     <!-- The language code of this file (en, de, fr... as in its folder name), never translated: plurals pick their form by the rules of the language their text is in (Plurals.kt). -->
     <string name="plural_rules_language">en</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Setup guide</string>
+    <string name="guide_step">Step %1$d of %2$d</string>
+    <string name="guide_done">Done</string>
+    <string name="guide_battery_body">Android can hold apps back to save battery. With unrestricted battery use, your contacts and events stay up to date.\n\nGo to Battery → Unrestricted.</string>
+    <string name="guide_what_title">What should sync?</string>
+    <string name="guide_what_off">To switch something off, open the account on the main screen.</string>
+    <string name="guide_battery_done">Battery use is already unrestricted. Nothing to do here.</string>
+    <string name="guide_apps_title">See it in your apps</string>
+    <string name="guide_apps_body">What you sync is kept in this phone\'s own storage. Every contacts or calendar app that uses it can show it. The first sync can take a few minutes.</string>
+    <string name="guide_apps_contacts">Are your contacts missing in the contacts app? Open its account or filter menu and choose %1$s.</string>
+    <string name="guide_apps_calendar">Are your events missing in the calendar app? Some apps show a new account only once you switch it on. In Google Calendar: Settings, Manage accounts.</string>
+    <string name="guide_apps_proton">The Proton Calendar app does not use the phone\'s storage. If a widget or your home screen opens it and you see an error, choose another calendar app there, for example Google Calendar, aCalendar or Business Calendar.</string>
+    <string name="guide_open_contacts">Open contacts app</string>
+    <string name="guide_open_calendar">Open calendar app</string>
+    <string name="guide_no_app">No app on this phone can show this.</string>
+    <!-- /Setup guide -->
 </resources>

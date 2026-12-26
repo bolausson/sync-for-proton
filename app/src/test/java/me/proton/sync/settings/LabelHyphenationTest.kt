@@ -50,7 +50,8 @@ class LabelHyphenationTest {
                 "@+id/text_error", "@string/sfp_login_reassurance", "@string/sfp_login_import_hint", "@string/version_label",
             ),
             "activity_settings.xml" to setOf(
-                "@+id/hero_subtitle", "@+id/hero_contacts_count", "@+id/hero_events_count", "@+id/text_auto_sync_off",
+                "@+id/text_subscription_row",
+                "@+id/hero_subtitle", "@+id/text_auto_sync_off",
                 "@string/sfp_timezone_updates_summary", "@+id/text_timezone_data_outdated", "@+id/text_log_folder",
                 "@string/footer_link_separator", "@+id/text_version", "@+id/text_sync_all_hint",
                 "@string/sfp_empty_subtitle", "@string/sfp_empty_contacts_desc", "@string/sfp_empty_calendar_desc",
@@ -71,10 +72,20 @@ class LabelHyphenationTest {
             "item_licence_text.xml" to setOf("(root)"),
             "item_range_trim_calendar.xml" to setOf("@+id/trim_name", "@+id/trim_count"),
             "settings_account_card.xml" to setOf(
-                "@+id/avatar_letter", "@+id/account_name", "@+id/account_proton_username", "@+id/account_status",
                 "@+id/value_alias", "@+id/value_default_calendar", "@string/sfp_event_loop_subtitle",
                 "@+id/text_contacts_last_sync", "@+id/text_contacts_last_fail", "@+id/text_calendar_last_sync",
-                "@+id/text_calendar_last_fail", "@string/label_long_press_hint",
+                "@+id/text_calendar_last_fail",
+            ),
+            // The setup guide (B-145): running text, and an account's name.
+            "activity_setup_guide.xml" to setOf(
+                "@+id/text_guide_step", "@+id/text_guide_what", "@+id/text_guide_no_subscription", "@+id/text_guide_battery",
+                "@+id/text_guide_apps", "@+id/text_guide_no_access", "@+id/text_guide_contacts", "@string/guide_apps_calendar", "@string/guide_apps_proton",
+            ),
+            "item_guide_account.xml" to setOf("@+id/guide_account_name"),
+            // The overview's card of an account (B-143): names, and the dates of its last syncs.
+            "settings_overview_card.xml" to setOf(
+                "@+id/avatar_letter", "@+id/account_name", "@+id/account_proton_username", "@+id/overview_contacts_state",
+                "@+id/overview_calendar_state",
             ),
             "settings_subscription_card.xml" to setOf("@+id/text_subscription_status", "@+id/text_subscription_note"),
         )

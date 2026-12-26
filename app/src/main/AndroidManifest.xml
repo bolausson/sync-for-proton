@@ -205,6 +205,13 @@
             android:parentActivityName=".settings.SyncSettingsActivity"
             android:theme="@style/Theme.SyncForProton" />
 
+        <!-- The setup guide: after a new account's sign-in, and from App and data -->
+        <activity
+            android:name=".settings.SetupGuideActivity"
+            android:label="@string/guide_title"
+            android:exported="false"
+            android:theme="@style/Theme.SyncForProton" />
+
         <!-- Contact filter rules: which contacts reach this phone -->
         <activity
             android:name=".settings.ContactFilterRulesActivity"

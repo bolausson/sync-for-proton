@@ -29,13 +29,13 @@
     <string name="btn_store_password">Spremi i prijavi se</string>
     <string name="error_store_password_unsafe">Aplikacija ne može sigurno spremiti vašu lozinku jer Androidova sigurna pohrana ne reagira. Ponovno pokrenite telefon i prijavite se opet ili promijenite lozinku u postavkama svojeg Proton računa na webu.</string>
     <string name="error_unlock_failed">Nije moguće otključati vaše Proton podatke. Prijavite se ponovno.</string>
-    <string name="error_pqc_keys_unsupported">Ovaj račun ima ključ za šifriranje koji ova aplikacija ne može pročitati. Vaša je lozinka ispravna pa ponovna prijava neće pomoći. Provjerite postoji li ažuriranje aplikacije ili pošaljite izvještaj iz postavki aplikacije.</string>
+    <string name="error_pqc_keys_unsupported">Ovaj račun ima ključ za šifriranje koji ova aplikacija ne može pročitati. Vaša je lozinka ispravna pa ponovna prijava neće pomoći. Provjerite postoji li ažuriranje aplikacije ili pošaljite izvještaj razvijatelju.</string>
     <string name="error_fido2_not_supported">Vaš račun koristi hardverski sigurnosni ključ (FIDO2). Sync for Proton trenutno podržava samo kodove iz aplikacije za autentifikaciju (TOTP). Dodajte TOTP kod u web postavkama Proton kao rezervu, a zatim se prijavite ovdje.</string>
     <string name="error_login_verification_refused">Proton nije prihvatio provjeru. Prijavite se ponovno i još jednom dovršite provjeru.</string>
     <string name="error_login_account_disabled">Proton javlja da je ovaj račun onemogućen. Prijavite se na proton.me ili se obratite podršci Protona kako biste saznali razlog.</string>
     <string name="error_login_session_limit">Ovaj Proton račun već ima onoliko prijavljenih uređaja i sesija koliko Proton dopušta (to je ograničenje Protona, a ne aplikacije Sync for Proton). U pregledniku se prijavite na account.proton.me, otvorite „Sigurnost i privatnost“ → „Upravljanje sesijama“ i opozovite sesije koje više ne koristite. Možete i promijeniti svoj Proton plan ili se obratiti administratoru svoje organizacije. Zatim se ovdje ponovno prijavite.</string>
     <string name="error_login_username_refused">Proton ne prihvaća ovo ime za prijavu. Umjesto toga unesite svoje Proton korisničko ime ili glavnu Proton adresu.</string>
-    <string name="error_app_version">Proton više ne prihvaća ovu verziju aplikacije Sync for Proton pa ponovni pokušaj neće pomoći. Provjerite postoji li ažuriranje aplikacije ili pošaljite izvještaj iz postavki aplikacije.</string>
+    <string name="error_app_version">Proton više ne prihvaća ovu verziju aplikacije Sync for Proton pa ponovni pokušaj neće pomoći. Provjerite postoji li ažuriranje aplikacije ili pošaljite izvještaj razvijatelju.</string>
     <string name="error_login_account_refused">Proton ne dopušta prijavu ovim računom ovdje pa ponovni pokušaj neće pomoći. U pregledniku se prijavite na account.proton.me i dovršite postavljanje računa ako Proton to zatraži. Ako računom upravlja organizacija, obratite se njezinu administratoru.</string>
     <string name="error_login_proton_answer">Odgovor Protona: %1$s</string>
     <string name="error_login_old_account">Ovaj Proton račun još koristi vrlo star način prijave koji Sync for Proton ne podržava pa ponovni pokušaj neće pomoći. U pregledniku se jednom prijavite na account.proton.me. Proton tada ažurira račun. Zatim se ovdje ponovno prijavite.</string>
@@ -50,10 +50,6 @@
     <string name="calendar_timeframe_future_title">Budući događaji</string>
     <string name="exclude_external_calendars_title">Isključi vanjske kalendare</string>
     <string name="exclude_external_calendars_summary">Preskoči pretplaćene/uvezene kalendare (npr. iz Google)</string>
-    <string name="label_expand">Proširi</string>
-    <string name="label_collapse">Sažmi</string>
-    <string name="label_state_expanded">Prošireno</string>
-    <string name="label_state_collapsed">Sažeto</string>
     <string name="label_display_name">Prikazni naziv</string>
     <string name="label_fallback_full_sync">Zamjenska potpuna sinkronizacija</string>
     <string name="label_notify_on_failure">Obavijesti o pogrešci</string>
@@ -67,9 +63,6 @@
     <string name="label_send_email_replies">Šalji moje odgovore organizatorima</string>
     <string name="label_invite_subject_include_title">Uključi naziv događaja u predmet pozivnice</string>
     <string name="btn_sync_calendar">Sinkroniziraj kalendar</string>
-    <string name="btn_sync_all_now">Sinkroniziraj sve sada</string>
-    <string name="label_long_press_hint">Dugo pritisnite bilo koji gumb za sinkronizaciju za prisilnu potpunu ponovnu sinkronizaciju</string>
-    <string name="btn_reauthenticate">Ponovna autentifikacija</string>
     <string name="btn_remove">Ukloni</string>
     <string name="btn_add_another_account">Dodaj drugi Proton račun</string>
     <string name="btn_sync_all_accounts">Sinkroniziraj sve račune</string>
@@ -105,8 +98,6 @@
     <string name="btn_auto_scroll">Automatsko pomicanje</string>
     <string name="btn_sign_in_with_proton">Prijava s Proton</string>
     <string name="label_authentication_required">Potrebna autentifikacija</string>
-    <string name="label_syncing_status">Sinkronizacija: %s</string>
-    <string name="label_sync_disabled">Sinkronizacija onemogućena</string>
     <string name="label_never">Nikada</string>
     <string name="label_off">Isključeno</string>
     <string name="label_manual_only">Samo ručno</string>
@@ -134,6 +125,7 @@
     <string name="dialog_title_remove_account">Ukloni račun</string>
     <string name="dialog_message_remove_account">Ukloniti %s?\n\nSvi sinkronizirani kontakti i kalendarski događaji bit će izbrisani s ovog uređaja.</string>
     <string name="dialog_title_full_resync">Potpuna ponovna sinkronizacija (%s)</string>
+    <string name="label_full_resync">Potpuna ponovna sinkronizacija</string>
     <string name="dialog_message_full_resync">Odaberite smjer sinkronizacije:\n\nUdaljeno → Lokalno: Izbriši lokalne %1$s i ponovo preuzmi iz Proton.\n\nLokalno → Udaljeno: Prenesi sve lokalne %2$s u Proton (prebrisuje udaljene).</string>
     <string name="btn_remote_to_local">Udaljeno → Lokalno</string>
     <string name="btn_local_to_remote">Lokalno → Udaljeno</string>
@@ -150,6 +142,7 @@
     <string name="toast_resync_failed">Ponovna sinkronizacija nije uspjela: %s</string>
     <string name="toast_preparing_resync">Priprema ponovne sinkronizacije…</string>
     <string name="toast_resync_in_flight">Ponovna sinkronizacija je već u tijeku, pričekajte</string>
+    <string name="full_resync_sync_running">Sinkronizacija je u tijeku. Pokrenite potpunu ponovnu sinkronizaciju kad završi.</string>
     <string name="label_contacts_lower">kontakti</string>
     <string name="label_calendar_lower">kalendar</string>
     <string name="label_all_data">svi podaci</string>
@@ -212,7 +205,7 @@
     <string name="notification_auth_message">Sesija za %s je istekla. Dodirnite za ponovnu prijavu.</string>
     <string name="notification_verification_title">Sync for Proton: Potrebna provjera</string>
     <string name="notification_verification_message">Proton želi provjeriti račun %s, na primjer CAPTCHA provjerom. Dodirnite za ponovnu prijavu i dovršite provjeru.</string>
-    <string name="error_verification_required">Proton želi provjeriti ovaj račun, na primjer CAPTCHA provjerom. Na ovom računu dodirnite „Ponovna autentifikacija“ za ponovnu prijavu i dovršite provjeru.</string>
+    <string name="error_verification_required">Proton želi provjeriti ovaj račun, na primjer CAPTCHA provjerom. Na ovom računu dodirnite „Prijavi se ponovno“ za ponovnu prijavu i dovršite provjeru.</string>
     <string name="info_2fa_after_captcha">Provjera je dovršena. Unesite trenutačni 6-znamenkasti kôd iz aplikacije za autentifikaciju.</string>
     <string name="error_verification_session_approval">Proton želi da se ova prijava odobri na drugom uređaju na kojem ste prijavljeni u Proton. Sync for Proton ne može primiti to odobrenje pa je prijava prekinuta. Zanemarite taj zahtjev na drugom uređaju i pokušajte ponovno kasnije.</string>
     <string name="error_verification_unsupported">Proton traži vrstu provjere koju Sync for Proton ne može prikazati. Prijavite se na proton.me u pregledniku kako biste vidjeli što je Protonu potrebno, a zatim pokušajte ponovno.</string>
@@ -369,7 +362,7 @@
         <item quantity="few">Još %d događaja čekaju vašu odluku</item>
         <item quantity="other">Još %d događaja čeka vašu odluku</item>
     </plurals>
-    <string name="info_new_event_holds_body">Kada aplikacija koja nije aplikacija za kalendar doda događaj u kalendar koji je netko podijelio s vama, događaj čeka na ovom telefonu dok ne odlučite. „Premjesti“ ga umjesto toga stavlja u vaš zadani kalendar. „Objavi“ ga šalje u dijeljeni kalendar, gdje ga mogu vidjeti svi koji imaju pristup tom kalendaru. „Zadrži na telefonu“ ga nikad ne šalje u Proton: neće ga imati ni Proton Calendar, ni Proton na webu, ni vaši drugi uređaji, ni sigurnosne kopije ove aplikacije, a izgubit će se ako uklonite ovu aplikaciju ili ovaj račun. Zadržani događaji ostaju navedeni na kartici ovog računa, gdje ih i dalje možete premjestiti ili objaviti.</string>
+    <string name="info_new_event_holds_body">Kada aplikacija koja nije aplikacija za kalendar doda događaj u kalendar koji je netko podijelio s vama, događaj čeka na ovom telefonu dok ne odlučite. „Premjesti“ ga umjesto toga stavlja u vaš zadani kalendar. „Objavi“ ga šalje u dijeljeni kalendar, gdje ga mogu vidjeti svi koji imaju pristup tom kalendaru. „Zadrži na telefonu“ ga nikad ne šalje u Proton: neće ga imati ni Proton Calendar, ni Proton na webu, ni vaši drugi uređaji, ni sigurnosne kopije ove aplikacije, a izgubit će se ako uklonite ovu aplikaciju ili ovaj račun. Zadržani događaji ostaju navedeni na stranici „Kalendar“ ovog računa, gdje ih i dalje možete premjestiti ili objaviti.</string>
     <string name="info_sync_range_window_body">Koliko dana prije i poslije danas sinkronizirati kada je odabrano „Prilagođeni raspon\". Veći prozori prikazuju više vašeg kalendara, ali se dulje sinkroniziraju. Nema učinka u načinu „Svi događaji\". Mali kalendari uvijek se sinkroniziraju u cijelosti.</string>
     <string name="info_poll_attendee_body">Kada je uključeno, aplikacija povremeno ponovno provjerava događaje koji imaju sudionike kako bi otkrila odgovore prihvati/odbij/uvjetno. Protonov feed promjena ne prijavljuje promjene RSVP-a, pa ovo zahtijeva dodatne API pozive, vrijedi ga omogućiti samo ako se oslanjate na prikaz odgovora sudionika na svom telefonu.</string>
     <string name="info_send_invites_body">Kada na svom telefonu dodate sudionike događaju, pošaljite im pozivnicu e-poštom. Isključeno prema zadanim postavkama: uključite samo ako želite da aplikacija šalje e-poštu sudionicima u vaše ime.</string>
@@ -383,7 +376,7 @@
     <string name="info_timezone_updates_text">Vremena događaja ovise o pravilima vremenskih zona, a države ta pravila povremeno mijenjaju. Android ih čuva u podacima o vremenskim zonama telefona, koji stižu s ažuriranjima sustava. Telefon koji ih više ne prima, primjerice sa starijom verzijom Androida ili bez ažuriranja sustava Google Playa, zadržava stara pravila, a događaji na mjestima čija su se pravila od tada promijenila mogu se prikazati u pogrešno vrijeme.\n\nPodaci o vremenskim zonama na ovom telefonu: verzija %1$s\n\nKada je isključeno (zadano), aplikacija koristi vlastite podatke o vremenskim zonama telefona i ništa ne šalje na www.tzurl.org.\n\nKada je uključeno, aplikacija s www.tzurl.org, usluge treće strane, preuzima aktualna pravila za svaku vremensku zonu koju koriste vaši događaji, najviše jednom po vremenskoj zoni pri svakom pokretanju aplikacije, i koristi ih samo ako su novija od podataka telefona. www.tzurl.org tada vidi vašu IP adresu i nazive tih vremenskih zona, primjerice Europe/Berlin. O vašim događajima ili računima ništa se drugo ne šalje. Ako www.tzurl.org nije dostupan, koriste se podaci telefona. Ponavljajući događaji i dalje se izračunavaju iz podataka telefona.\n\nNakon promjene događaji koji su već na telefonu provjeravaju se i ispravljaju pri sljedećoj sinkronizaciji.</string>
     <string name="tz_data_version_unknown">nepoznata</string>
     <string name="tz_outdated_title">Podaci o vremenskim zonama su zastarjeli</string>
-    <string name="tz_outdated_body">Podaci o vremenskim zonama na ovom telefonu imaju verziju %1$s i očito se više ne ažuriraju. Događaji na mjestima koja su od tada promijenila pravila o vremenu mogu se prikazati u pogrešno vrijeme.\n\nUključite „%2$s“ da biste umjesto toga koristili aktualna pravila s www.tzurl.org. Aplikacija tada šalje zahtjeve na https://www.tzurl.org, koji vidi vašu IP adresu i nazive vremenskih zona vaših događaja, primjerice Europe/Berlin. O vašim događajima ili računima ništa se drugo ne šalje. Ponavljajući događaji i dalje se izračunavaju iz podataka telefona.\n\nTo možete promijeniti u bilo kojem trenutku na ovom zaslonu.</string>
+    <string name="tz_outdated_body">Podaci o vremenskim zonama na ovom telefonu imaju verziju %1$s i očito se više ne ažuriraju. Događaji na mjestima koja su od tada promijenila pravila o vremenu mogu se prikazati u pogrešno vrijeme.\n\nUključite „%2$s“ da biste umjesto toga koristili aktualna pravila s www.tzurl.org. Aplikacija tada šalje zahtjeve na https://www.tzurl.org, koji vidi vašu IP adresu i nazive vremenskih zona vaših događaja, primjerice Europe/Berlin. O vašim događajima ili računima ništa se drugo ne šalje. Ponavljajući događaji i dalje se izračunavaju iz podataka telefona.\n\nTo možete promijeniti u bilo kojem trenutku pod „Aplikacija i podaci“.</string>
     <string name="tz_outdated_turn_on">Uključi</string>
     <string name="tz_outdated_keep_off">Ostavi isključeno</string>
     <string name="info_btn_sync_contacts_body">Odmah pokreće sinkronizaciju kontakata za ovaj račun, umjesto čekanja sljedeće zakazane provjere. Dugo pritisnite za potpunu ponovnu sinkronizaciju u kojoj možete odabrati smjer (Udaljeno → Lokalno ili Lokalno → Udaljeno).</string>
@@ -559,14 +552,10 @@
     <string name="remote_deletion_delete">Izbriši s telefona</string>
     <string name="remote_deletion_keep">Zadrži na telefonu</string>
     <!-- Redesigned settings UI: sections, status hero, quick-tool tiles, sign-in, first-run -->
-    <string name="sfp_group_account">Račun</string>
     <string name="sfp_group_contacts">Kontakti</string>
     <string name="sfp_group_calendar">Kalendar</string>
     <string name="sfp_event_loop_subtitle">Koliko često provjeravati udaljene promjene dok je automatska sinkronizacija u Androidu uključena</string>
-    <string name="sfp_show_advanced">Prikaži e-poštu i napredne opcije</string>
-    <string name="sfp_hide_advanced">Sakrij e-poštu i napredne opcije</string>
     <string name="sfp_group_email_attendees">E-pošta sudionicima</string>
-    <string name="sfp_section_accounts">Računi</string>
     <string name="sfp_section_app">Aplikacija i podaci</string>
     <string name="sfp_hero_ok">Sve je sinkronizirano</string>
     <string name="sfp_hero_warn">Sinkronizacija zahtijeva pozornost</string>
@@ -577,8 +566,6 @@
     <string name="sfp_tile_logs">Zapis sinkronizacije</string>
     <string name="sfp_tile_backup">Sigurnosna kopija</string>
     <string name="sfp_tile_battery">Baterija</string>
-    <string name="sfp_stat_contacts">kontakti</string>
-    <string name="sfp_stat_events">događaji</string>
     <string name="sfp_login_title">Prijava u Proton</string>
     <string name="sfp_login_subtitle">Vaša se lozinka nikad ne šalje Protonu: prijava koristi SRP.</string>
     <string name="sfp_login_reassurance">Protonovo vlastito šifriranje · bez praćenja</string>
@@ -880,7 +867,6 @@
     <string name="setup_choose_title">Što bi ovaj račun trebao sinkronizirati?</string>
     <string name="setup_choose_body">Oboje je na početku isključeno pa se ništa ne kopira na ovaj telefon dok to ne odaberete. Ovo možete promijeniti u bilo kojem trenutku.</string>
     <string name="setup_choose_save">Pokreni sinkronizaciju</string>
-    <string name="setup_choose_none">Ne sada</string>
     <string name="setup_choose_saved_inactive">Spremljeno. Sinkronizacija počinje čim pretplata bude aktivna.</string>
     <string name="sfp_hero_nothing_enabled">Ništa se još ne sinkronizira</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Odaberite kontakte, kalendar ili oboje na računu ispod</string>
@@ -928,4 +914,21 @@
     <string name="recovery_try_again">Pokušaj ponovno</string>
 
     <string name="plural_rules_language">hr</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Vodič za postavljanje</string>
+    <string name="guide_step">Korak %1$d od %2$d</string>
+    <string name="guide_done">Gotovo</string>
+    <string name="guide_battery_body">Android može ograničavati aplikacije radi štednje baterije. Uz neograničenu potrošnju baterije vaši kontakti i događaji ostaju ažurni.\n\nIdite na Baterija → Neograničeno.</string>
+    <string name="guide_what_title">Što treba sinkronizirati?</string>
+    <string name="guide_what_off">Želite li nešto isključiti, otvorite račun na glavnom zaslonu.</string>
+    <string name="guide_battery_done">Potrošnja baterije već je neograničena. Ovdje nema ništa za učiniti.</string>
+    <string name="guide_apps_title">Pogledajte u svojim aplikacijama</string>
+    <string name="guide_apps_body">Ono što sinkronizirate čuva se u pohrani ovog telefona. Može to prikazati svaka aplikacija za kontakte ili kalendar koja je koristi. Prva sinkronizacija može potrajati nekoliko minuta.</string>
+    <string name="guide_apps_contacts">Nedostaju li vam kontakti u aplikaciji za kontakte? Otvorite njezin izbornik računa ili filtara i odaberite %1$s.</string>
+    <string name="guide_apps_calendar">Nedostaju li vam događaji u aplikaciji za kalendar? Neke aplikacije novi račun prikazuju tek kad ga uključite. U Google kalendaru: Postavke, Upravljanje računima.</string>
+    <string name="guide_apps_proton">Aplikacija Proton Calendar ne koristi pohranu telefona. Ako je otvori widget ili početni zaslon i vidite pogrešku, ondje odaberite drugu aplikaciju za kalendar, na primjer Google kalendar, aCalendar ili Business Calendar.</string>
+    <string name="guide_open_contacts">Otvori kontakte</string>
+    <string name="guide_open_calendar">Otvori kalendar</string>
+    <string name="guide_no_app">Nijedna aplikacija na ovom telefonu ne može to prikazati.</string>
+    <!-- /Setup guide -->
 </resources>

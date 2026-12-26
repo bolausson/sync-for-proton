@@ -21,14 +21,14 @@ commit here with exactly the source that release was built from.
 ## Screenshots
 
 <p>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-01-overview.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-01-overview.webp" width="200" alt="Every Proton account on one screen"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-02-native.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-02-native.webp" width="200" alt="Proton as a system account in Android"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-03-contacts.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-03-contacts.webp" width="200" alt="Proton contacts in Google Contacts"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-04-calendar.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-04-calendar.webp" width="200" alt="Proton events in Google Calendar"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-05-anyapp.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-05-anyapp.webp" width="200" alt="Proton events in Etar, another calendar app"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-06-control.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-06-control.webp" width="200" alt="Sync options for each account"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-07-signin.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-07-signin.webp" width="200" alt="Sign in with Proton"></a>
-<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-08-secure.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-08-secure.webp" width="200" alt="The password is never sent to Proton"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-01-overview.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-01-overview.webp" width="175" alt="Every Proton account on one screen"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-02-native.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-02-native.webp" width="175" alt="Proton as a system account in Android"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-03-contacts.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-03-contacts.webp" width="175" alt="Proton contacts in Google Contacts"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-04-calendar.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-04-calendar.webp" width="175" alt="Proton events in Google Calendar"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-05-anyapp.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-05-anyapp.webp" width="175" alt="Proton events in Etar, another calendar app"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-06-control.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-06-control.webp" width="175" alt="Sync options for each account"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-07-signin.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-07-signin.webp" width="175" alt="Sign in with Proton"></a>
+<a href="https://apps.olausson.de/sync_provider_for_proton/images/store-08-secure.webp"><img src="https://apps.olausson.de/sync_provider_for_proton/images/store-08-secure.webp" width="175" alt="The password is never sent to Proton"></a>
 </p>
 
 Each picture shows the light theme on the left and the dark theme on the right, with sample data.
@@ -94,12 +94,12 @@ This build is paid via the web (no Google Play Billing):
 2. After payment, the page shows your **subscription ID** (starts with `sub_`). Copy it.
    The **transaction ID** on Paddle's invoice (starts with `txn_`) works as well: the app
    looks up the subscription it paid for.
-3. In the app, open **Settings**; on the **Subscription** card at the top, tap
-   **Enter subscription ID**, paste the ID and tap **Activate**.
+3. In the app, add your Proton account first. Then, on the main screen, on the **Subscription** card
+   at the top, tap **Enter subscription ID**, paste the ID and tap **Activate**.
 4. Keep the subscription ID somewhere safe, such as a password manager. You'll need it to
-   re-activate after reinstalling or on another device. During the trial, and while a
-   subscription is paused, unpaid or expired, the card keeps its **Enter subscription ID**
-   button, and the dialog shows the ID this phone has stored.
+   re-activate after reinstalling or on another device. During the trial, tap **Subscription**
+   on the main screen, then **Enter subscription ID**: the dialog shows the ID this phone has
+   stored. While a subscription is paused, unpaid or expired, that button is on the main screen.
 
 Lost the ID? The transaction ID (`txn_`) on Paddle's invoice activates too. Otherwise, in the
 email Paddle sent you about your subscription, copy the link to update your payment method (not
@@ -107,7 +107,7 @@ the one to cancel) and paste it into the app: the ID is in it. The address of yo
 page in Paddle's customer portal works too, as does a transaction ID from its payments. A Google
 Play subscription does not unlock this build: it only works in the Google Play version.
 
-Manage or cancel anytime: **Manage subscription** on the app's Subscription card, or the links in
+Manage or cancel anytime: tap **Subscription** on the app's main screen, then **Manage subscription**, or use the links in
 Paddle's email. Paddle asks for the email address you subscribed with and emails you a sign-in link.
 
 ## Privacy & security

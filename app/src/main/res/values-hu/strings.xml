@@ -29,13 +29,13 @@
     <string name="btn_store_password">Mentés és belépés</string>
     <string name="error_store_password_unsafe">Az alkalmazás nem tudja biztonságosan elmenteni a jelszavát, mert az Android biztonságos tárolója nem válaszol. Indítsa újra a telefont, és jelentkezzen be újra, vagy módosítsa a jelszót a Proton-fiókja beállításaiban a weben.</string>
     <string name="error_unlock_failed">Nem siker\u00fclt feloldani a Proton adatait. K\u00e9rj\u00fck, jelentkezzen be \u00fajra.</string>
-    <string name="error_pqc_keys_unsupported">Ennek a fióknak van egy titkosítási kulcsa, amelyet ez az alkalmazás nem tud olvasni. A jelszava helyes, ezért az újbóli bejelentkezés nem segít. Ellenőrizze, van-e frissítés az alkalmazáshoz, vagy küldjön jelentést az alkalmazás beállításaiból.</string>
+    <string name="error_pqc_keys_unsupported">Ennek a fióknak van egy titkosítási kulcsa, amelyet ez az alkalmazás nem tud olvasni. A jelszava helyes, ezért az újbóli bejelentkezés nem segít. Ellenőrizze, van-e frissítés az alkalmazáshoz, vagy küldjön jelentést a fejlesztőnek.</string>
     <string name="error_fido2_not_supported">A fi\u00f3kja hardveres biztons\u00e1gi kulcsot (FIDO2) haszn\u00e1l. A Sync for Proton jelenleg csak hiteles\u00edt\u0151 alkalmaz\u00e1s k\u00f3djait (TOTP) t\u00e1mogatja. K\u00e9rj\u00fck, adjon hozz\u00e1 egy TOTP k\u00f3dot tartal\u00e9kk\u00e9nt a Proton webes be\u00e1ll\u00edt\u00e1saiban, majd jelentkezzen be itt.</string>
     <string name="error_login_verification_refused">A Proton nem fogadta el az ellenőrzést. Kérjük, jelentkezzen be újra, és végezze el még egyszer az ellenőrzést.</string>
     <string name="error_login_account_disabled">A Proton szerint ez a fiók le van tiltva. Jelentkezzen be a proton.me oldalon, vagy forduljon a Proton ügyfélszolgálatához, hogy megtudja az okát.</string>
     <string name="error_login_session_limit">Ehhez a Proton-fiókhoz már annyi bejelentkezett eszköz és munkamenet tartozik, amennyit a Proton engedélyez (ez a Proton korlátja, nem a Sync for Protoné). Jelentkezzen be böngészőben az account.proton.me oldalon, nyissa meg a „Biztonság és adatvédelem” → „Munkamenet-kezelés” részt, és vonja vissza a már nem használt munkameneteket. Másik Proton-csomagra is válthat, vagy a szervezete adminisztrátorához fordulhat. Ezután jelentkezzen be itt újra.</string>
     <string name="error_login_username_refused">A Proton nem fogadja el ezt a nevet a bejelentkezéshez. Helyette adja meg a Proton-felhasználónevét vagy a fő Proton-címét.</string>
-    <string name="error_app_version">A Proton már nem fogadja el a Sync for Proton ezen verzióját, ezért az újbóli próbálkozás nem segít. Ellenőrizze, van-e frissítés az alkalmazáshoz, vagy küldjön jelentést az alkalmazás beállításaiból.</string>
+    <string name="error_app_version">A Proton már nem fogadja el a Sync for Proton ezen verzióját, ezért az újbóli próbálkozás nem segít. Ellenőrizze, van-e frissítés az alkalmazáshoz, vagy küldjön jelentést a fejlesztőnek.</string>
     <string name="error_login_account_refused">A Proton nem engedi, hogy ezzel a fiókkal itt bejelentkezzen, ezért az újbóli próbálkozás nem segít. Jelentkezzen be böngészőben az account.proton.me oldalon, és fejezze be a fiók beállítását, ha a Proton kéri. Ha a fiókot egy szervezet kezeli, forduljon annak adminisztrátorához.</string>
     <string name="error_login_proton_answer">A Proton válasza: %1$s</string>
     <string name="error_login_old_account">Ez a Proton-fiók még egy nagyon régi bejelentkezési módot használ, amelyet a Sync for Proton nem támogat, ezért az újbóli próbálkozás nem segít. Jelentkezzen be egyszer böngészőben az account.proton.me oldalon. A Proton ekkor frissíti a fiókot. Ezután jelentkezzen be itt újra.</string>
@@ -50,10 +50,6 @@
     <string name="calendar_timeframe_future_title">J\u00f6v\u0151beli esem\u00e9nyek</string>
     <string name="exclude_external_calendars_title">K\u00fcls\u0151 napt\u00e1rak kiz\u00e1r\u00e1sa</string>
     <string name="exclude_external_calendars_summary">Feliratkozott/import\u00e1lt napt\u00e1rak kihagy\u00e1sa (pl. Google)</string>
-    <string name="label_expand">Kibont\u00e1s</string>
-    <string name="label_collapse">Összecsukás</string>
-    <string name="label_state_expanded">Kibontva</string>
-    <string name="label_state_collapsed">Összecsukva</string>
     <string name="label_display_name">Megjelen\u00edt\u00e9si n\u00e9v</string>
     <string name="label_fallback_full_sync">Tartal\u00e9k teljes szinkroniz\u00e1l\u00e1s</string>
     <string name="label_notify_on_failure">\u00c9rtes\u00edt\u00e9s hiba eset\u00e9n</string>
@@ -67,9 +63,6 @@
     <string name="label_send_email_replies">Válaszaim küldése a szervezőknek</string>
     <string name="label_invite_subject_include_title">Esemény címének belefoglalása a meghívó tárgyába</string>
     <string name="btn_sync_calendar">Napt\u00e1r szinkroniz\u00e1l\u00e1sa</string>
-    <string name="btn_sync_all_now">Mindent szinkroniz\u00e1lni most</string>
-    <string name="label_long_press_hint">Hosszan nyomjon b\u00e1rmely szinkroniz\u00e1l\u00e1s gombra a k\u00e9nyszer\u00edtett teljes \u00fajraszinkroniz\u00e1l\u00e1shoz</string>
-    <string name="btn_reauthenticate">\u00dajrahiteles\u00edt\u00e9s</string>
     <string name="btn_remove">Elt\u00e1vol\u00edt\u00e1s</string>
     <string name="btn_add_another_account">Tov\u00e1bbi Proton fi\u00f3k hozz\u00e1ad\u00e1sa</string>
     <string name="btn_sync_all_accounts">\u00d6sszes fi\u00f3k szinkroniz\u00e1l\u00e1sa</string>
@@ -103,8 +96,6 @@
     <string name="btn_auto_scroll">Automatikus g\u00f6rget\u00e9s</string>
     <string name="btn_sign_in_with_proton">Bejelentkez\u00e9s Proton fi\u00f3kkal</string>
     <string name="label_authentication_required">Hiteles\u00edt\u00e9s sz\u00fcks\u00e9ges</string>
-    <string name="label_syncing_status">Szinkroniz\u00e1l\u00e1s: %s</string>
-    <string name="label_sync_disabled">Szinkroniz\u00e1l\u00e1s kikapcsolva</string>
     <string name="label_never">Soha</string>
     <string name="label_off">Ki</string>
     <string name="label_manual_only">Csak k\u00e9zi</string>
@@ -119,6 +110,7 @@
     <string name="dialog_title_remove_account">Fi\u00f3k elt\u00e1vol\u00edt\u00e1sa</string>
     <string name="dialog_message_remove_account">Elt\u00e1vol\u00edtja a k\u00f6vetkez\u0151t: %s?\n\nMinden szinkroniz\u00e1lt n\u00e9vjegy \u00e9s napt\u00e1resem\u00e9ny t\u00f6rl\u0151dik err\u0151l az eszk\u00f6zr\u0151l.</string>
     <string name="dialog_title_full_resync">Teljes \u00fajraszinkroniz\u00e1l\u00e1s (%s)</string>
+    <string name="label_full_resync">Teljes \u00fajraszinkroniz\u00e1l\u00e1s</string>
     <string name="dialog_message_full_resync">V\u00e1lasszon szinkroniz\u00e1l\u00e1si ir\u00e1nyt:\n\nSzerver \u2192 Helyi: Helyi %1$s t\u00f6rl\u00e9se \u00e9s \u00fajra let\u00f6lt\u00e9s a Proton szerverr\u0151l.\n\nHelyi \u2192 Szerver: \u00d6sszes helyi %2$s felt\u00f6lt\u00e9se a Proton szerverre (fel\u00fcl\u00edrja a szervert).</string>
     <string name="btn_remote_to_local">Szerver \u2192 Helyi</string>
     <string name="btn_local_to_remote">Helyi \u2192 Szerver</string>
@@ -135,6 +127,7 @@
     <string name="toast_resync_failed">\u00dajraszinkroniz\u00e1l\u00e1s sikertelen: %s</string>
     <string name="toast_preparing_resync">\u00dajraszinkroniz\u00e1l\u00e1s el\u0151k\u00e9sz\u00edt\u00e9se\u2026</string>
     <string name="toast_resync_in_flight">\u00dajraszinkroniz\u00e1l\u00e1s m\u00e1r folyamatban, k\u00e9rj\u00fck, v\u00e1rj</string>
+    <string name="full_resync_sync_running">Szinkronizálás van folyamatban. Akkor indítsa el a teljes újraszinkronizálást, ha befejeződött.</string>
     <string name="label_contacts_lower">n\u00e9vjegyek</string>
     <string name="label_calendar_lower">napt\u00e1r</string>
     <string name="label_all_data">\u00f6sszes adat</string>
@@ -194,7 +187,7 @@
     <string name="notification_auth_message">A munkamenet lej\u00e1rt: %s. Koppintson az \u00fajrabejelentkez\u00e9shez.</string>
     <string name="notification_verification_title">Sync for Proton: Ellenőrzés szükséges</string>
     <string name="notification_verification_message">A Proton ellenőrizni szeretné a(z) %s fiókot, például CAPTCHA-val. Koppintson az újbóli bejelentkezéshez, és fejezze be az ellenőrzést.</string>
-    <string name="error_verification_required">A Proton ellenőrizni szeretné ezt a fiókot, például CAPTCHA-val. Koppintson ennél a fióknál az Újrahitelesítés gombra, jelentkezzen be újra, és fejezze be az ellenőrzést.</string>
+    <string name="error_verification_required">A Proton ellenőrizni szeretné ezt a fiókot, például CAPTCHA-val. Koppintson ennél a fióknál az Újbóli bejelentkezés gombra, jelentkezzen be újra, és fejezze be az ellenőrzést.</string>
     <string name="info_2fa_after_captcha">Ellenőrzés befejezve. Adja meg az aktuális 6 jegyű kódot a hitelesítő alkalmazásból.</string>
     <string name="error_verification_session_approval">A Proton azt szeretné, hogy ezt a bejelentkezést egy másik eszközön hagyja jóvá, amelyen be van jelentkezve a Protonba. A Sync for Proton nem tudja fogadni ezt a jóváhagyást, ezért a bejelentkezés leállt. Hagyja figyelmen kívül a kérést a másik eszközön, és próbálja újra később.</string>
     <string name="error_verification_unsupported">A Proton olyan ellenőrzést kér, amelyet a Sync for Proton nem tud megjeleníteni. Jelentkezzen be böngészőben a proton.me oldalon, hogy lássa, mire van szüksége a Protonnak, majd próbálja újra.</string>
@@ -358,7 +351,7 @@
         <item quantity="one">További %d esemény döntésre vár</item>
         <item quantity="other">További %d esemény döntésre vár</item>
     </plurals>
-    <string name="info_new_event_holds_body">Ha egy olyan alkalmazás, amely nem naptáralkalmazás, eseményt vesz fel egy Önnel megosztott naptárba, az esemény ezen a telefonon vár, amíg nem dönt. Az „Áthelyezés” a megosztott naptár helyett az alapértelmezett naptárába teszi. A „Közzététel” elküldi a megosztott naptárba, ahol mindenki láthatja, aki hozzáfér. A „Megtartás a telefonon” soha nem küldi el a Protonba: nem lesz meg a Proton Calendarban, a webes Protonban, a többi eszközén és ennek az alkalmazásnak a biztonsági mentéseiben, és elvész, ha eltávolítja ezt az alkalmazást vagy ezt a fiókot. A megtartott események továbbra is ennek a fióknak a kártyáján szerepelnek, ahol később is áthelyezheti vagy közzéteheti őket.</string>
+    <string name="info_new_event_holds_body">Ha egy olyan alkalmazás, amely nem naptáralkalmazás, eseményt vesz fel egy Önnel megosztott naptárba, az esemény ezen a telefonon vár, amíg nem dönt. Az „Áthelyezés” a megosztott naptár helyett az alapértelmezett naptárába teszi. A „Közzététel” elküldi a megosztott naptárba, ahol mindenki láthatja, aki hozzáfér. A „Megtartás a telefonon” soha nem küldi el a Protonba: nem lesz meg a Proton Calendarban, a webes Protonban, a többi eszközén és ennek az alkalmazásnak a biztonsági mentéseiben, és elvész, ha eltávolítja ezt az alkalmazást vagy ezt a fiókot. A megtartott események továbbra is ennek a fióknak a „Naptár” oldalán szerepelnek, ahol később is áthelyezheti vagy közzéteheti őket.</string>
     <string name="info_sync_range_window_body">Hány napot szinkronizáljon a mai nap előtt és után, ha az \"Egyéni időszak\" van kiválasztva. A nagyobb ablakok többet mutatnak a naptáradból, de tovább tart a szinkronizálásuk. Az \"Összes esemény\" módban nincs hatása. A kis naptárak mindig teljesen szinkronizálódnak.</string>
     <string name="info_poll_attendee_body">Bekapcsolva az alkalmazás időnként újraellenőrzi a résztvevőkkel rendelkező eseményeket, hogy észlelje az elfogadás/elutasítás/feltételes válaszokat. A Proton változási hírcsatornája nem jelenti az RSVP-változásokat, így ehhez további API-hívások szükségesek, csak akkor érdemes engedélyezni, ha a résztvevők válaszainak megtekintésére támaszkodsz a telefonodon.</string>
     <string name="info_send_invites_body">Amikor résztvevőket adsz egy eseményhez a telefonodon, küldj nekik meghívót e-mailben. Alapértelmezés szerint kikapcsolva: csak akkor kapcsold be, ha azt szeretnéd, hogy az alkalmazás a nevedben küldjön e-mailt a résztvevőknek.</string>
@@ -372,7 +365,7 @@
     <string name="info_timezone_updates_text">Az események időpontjai az időzóna-szabályoktól függenek, és az országok időről időre módosítják ezeket a szabályokat. Az Android a telefon időzóna-adataiban tárolja őket, amelyek a rendszerfrissítésekkel érkeznek. Az a telefon, amely már nem kapja meg őket, például egy régebbi Android-verzióval vagy Google Play-rendszerfrissítések nélkül, megtartja a régi szabályokat, és azokon a helyeken, ahol azóta megváltoztak a szabályok, az események rossz időpontban jelenhetnek meg.\n\nIdőzóna-adatok ezen a telefonon: %1$s verzió\n\nKikapcsolva (alapértelmezés) az alkalmazás a telefon saját időzóna-adatait használja, és semmit sem küld a www.tzurl.org-nak.\n\nBekapcsolva az alkalmazás a www.tzurl.org nevű külső szolgáltatásból letölti az eseményeid által használt összes időzóna aktuális szabályait, időzónánként legfeljebb egyszer az alkalmazás minden indítása után, és csak akkor használja őket, ha újabbak a telefon adatainál. A www.tzurl.org ekkor látja az IP-címedet és ezeknek az időzónáknak a nevét, például Europe/Berlin. Az eseményeidről és fiókjaidról semmi mást nem küld el. Ha a www.tzurl.org nem érhető el, a telefon adatai érvényesek. Az ismétlődő eseményeket továbbra is a telefon adataival számítja ki.\n\nVáltoztatás után a telefonon már meglévő eseményeket a következő szinkronizáláskor ellenőrzi és kijavítja.</string>
     <string name="tz_data_version_unknown">ismeretlen</string>
     <string name="tz_outdated_title">Elavultak az időzóna-adatok</string>
-    <string name="tz_outdated_body">A telefon időzóna-adatai %1$s verziójúak, és úgy tűnik, már nem frissülnek. Azokon a helyeken, ahol azóta megváltoztak az időszabályok, az események rossz időpontban jelenhetnek meg.\n\nKapcsolja be a(z) „%2$s“ beállítást, hogy az alkalmazás helyette a www.tzurl.org aktuális szabályait használja. Az alkalmazás ekkor kéréseket küld a https://www.tzurl.org címre, amely látja az Ön IP-címét és az eseményei által használt időzónák nevét, például Europe/Berlin. Az eseményeiről és fiókjairól semmi mást nem küld el. Az ismétlődő eseményeket továbbra is a telefon adataival számítja ki.\n\nEzt bármikor módosíthatja ezen a képernyőn.</string>
+    <string name="tz_outdated_body">A telefon időzóna-adatai %1$s verziójúak, és úgy tűnik, már nem frissülnek. Azokon a helyeken, ahol azóta megváltoztak az időszabályok, az események rossz időpontban jelenhetnek meg.\n\nKapcsolja be a(z) „%2$s“ beállítást, hogy az alkalmazás helyette a www.tzurl.org aktuális szabályait használja. Az alkalmazás ekkor kéréseket küld a https://www.tzurl.org címre, amely látja az Ön IP-címét és az eseményei által használt időzónák nevét, például Europe/Berlin. Az eseményeiről és fiókjairól semmi mást nem küld el. Az ismétlődő eseményeket továbbra is a telefon adataival számítja ki.\n\nEzt bármikor módosíthatja az „Alkalmazás és adatok“ részben.</string>
     <string name="tz_outdated_turn_on">Bekapcsolás</string>
     <string name="tz_outdated_keep_off">Maradjon kikapcsolva</string>
     <string name="info_btn_sync_contacts_body">Most azonnal lefuttatja a névjegyek szinkronizálását ehhez a fiókhoz, ahelyett, hogy a következő ütemezett ellenőrzésre várna. Hosszan nyomva teljes újraszinkronizálást indít, ahol kiválaszthatod az irányt (Szerver → Helyi vagy Helyi → Szerver).</string>
@@ -541,14 +534,10 @@
     <string name="remote_deletion_delete">Törlés a telefonról</string>
     <string name="remote_deletion_keep">Megtartás a telefonon</string>
     <!-- Redesigned settings UI: sections, status hero, quick-tools, sign-in, first-run/empty -->
-    <string name="sfp_group_account">Fiók</string>
     <string name="sfp_group_contacts">Névjegyek</string>
     <string name="sfp_group_calendar">Naptár</string>
     <string name="sfp_event_loop_subtitle">Milyen gyakran keressen távoli változásokat, amíg az Android automatikus szinkronizálása be van kapcsolva</string>
-    <string name="sfp_show_advanced">E-mail és speciális beállítások megjelenítése</string>
-    <string name="sfp_hide_advanced">E-mail és speciális beállítások elrejtése</string>
     <string name="sfp_group_email_attendees">E-mail a résztvevőknek</string>
-    <string name="sfp_section_accounts">Fiókok</string>
     <string name="sfp_section_app">Alkalmazás és adatok</string>
     <string name="sfp_hero_ok">Minden szinkronizálva</string>
     <string name="sfp_hero_warn">A szinkronizálás beavatkozást igényel</string>
@@ -559,8 +548,6 @@
     <string name="sfp_tile_logs">Szinkronizálási napló</string>
     <string name="sfp_tile_backup">Biztonsági mentés</string>
     <string name="sfp_tile_battery">Akkumulátor</string>
-    <string name="sfp_stat_contacts">névjegy</string>
-    <string name="sfp_stat_events">esemény</string>
     <string name="sfp_login_title">Bejelentkezés a Proton fiókba</string>
     <string name="sfp_login_subtitle">A jelszavát sosem küldjük el a Protonnak: a bejelentkezés SRP-vel történik.</string>
     <string name="sfp_login_reassurance">A Proton saját titkosítása · nulla nyomkövetés</string>
@@ -850,7 +837,6 @@
     <string name="setup_choose_title">Mit szinkronizáljon ez a fiók?</string>
     <string name="setup_choose_body">Kezdetben mindkettő ki van kapcsolva, így semmi nem másolódik erre a telefonra, amíg Ön nem választ. Ezt bármikor módosíthatja.</string>
     <string name="setup_choose_save">Szinkronizálás indítása</string>
-    <string name="setup_choose_none">Most nem</string>
     <string name="setup_choose_saved_inactive">Mentve. A szinkronizálás elindul, amint lesz aktív előfizetés.</string>
     <string name="sfp_hero_nothing_enabled">Még semmi sem szinkronizálódik</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Válassza a névjegyeket, a naptárat vagy mindkettőt az alábbi fióknál</string>
@@ -898,4 +884,21 @@
     <string name="recovery_try_again">Próbálja újra</string>
 
     <string name="plural_rules_language">hu</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Beállítási útmutató</string>
+    <string name="guide_step">%1$d. lépés, összesen %2$d</string>
+    <string name="guide_done">Kész</string>
+    <string name="guide_battery_body">Az Android az akkumulátor kímélése érdekében visszafoghatja az alkalmazásokat. Korlátlan akkumulátorhasználattal a névjegyei és az eseményei naprakészek maradnak.\n\nL\u00e9pjen az Akkumul\u00e1tor \u2192 Korl\u00e1tlan men\u00fcpontra.</string>
+    <string name="guide_what_title">Mi legyen szinkronizálva?</string>
+    <string name="guide_what_off">Ha valamit ki szeretne kapcsolni, nyissa meg a fiókot a főképernyőn.</string>
+    <string name="guide_battery_done">Az akkumulátorhasználat már korlátlan. Itt nincs teendő.</string>
+    <string name="guide_apps_title">Megtekintés az alkalmazásokban</string>
+    <string name="guide_apps_body">Amit szinkronizál, az ennek a telefonnak a saját tárhelyén van. Minden névjegy- vagy naptáralkalmazás meg tudja jeleníteni, amely ezt használja. Az első szinkronizálás eltarthat néhány percig.</string>
+    <string name="guide_apps_contacts">Hiányoznak a névjegyei a névjegyalkalmazásból? Nyissa meg annak fiók- vagy szűrőmenüjét, és válassza ezt: %1$s.</string>
+    <string name="guide_apps_calendar">Hiányoznak az eseményei a naptáralkalmazásból? Egyes alkalmazások csak a bekapcsolása után mutatják az új fiókot. A Google Naptárban: Beállítások, Fiókok kezelése.</string>
+    <string name="guide_apps_proton">A Proton Calendar alkalmazás nem használja a telefon tárhelyét. Ha egy modul vagy a kezdőképernyő megnyitja, és hibát lát, válasszon ott másik naptáralkalmazást, például a Google Naptárt, az aCalendart vagy a Business Calendart.</string>
+    <string name="guide_open_contacts">Névjegyek megnyitása</string>
+    <string name="guide_open_calendar">Naptár megnyitása</string>
+    <string name="guide_no_app">Ezen a telefonon egyik alkalmazás sem tudja ezt megjeleníteni.</string>
+    <!-- /Setup guide -->
 </resources>

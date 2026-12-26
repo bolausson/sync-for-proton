@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The setup guide (SetupGuideActivity, B-145, 2.3.3): three steps, one at a time, each with its number, its title and what
+  to do. The two buttons stand below the scrolling part, so they are always in reach; every text wraps, so it holds at
+  Android's largest font size.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        style="@style/Widget.SyncForProton.Toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:title="@string/guide_title"
+        app:titleTextAppearance="@style/TextAppearance.SyncForProton.ScreenTitle" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/guide_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:id="@+id/guide_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/sfp_screen_h"
+            android:paddingTop="8dp"
+            android:paddingBottom="24dp">
+
+            <TextView
+                android:id="@+id/text_guide_step"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/sfp_text_secondary"
+                android:textSize="@dimen/sfp_text_row_sub" />
+
+            <TextView
+                style="@style/Widget.SyncForProton.Label"
+                android:id="@+id/text_guide_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:accessibilityHeading="true"
+                android:textColor="@color/sfp_text"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <!-- 1: what to sync -->
+            <LinearLayout
+                android:id="@+id/guide_what"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/text_guide_what"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/setup_choose_body"
+                    android:textColor="@color/sfp_text_secondary"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:id="@+id/guide_accounts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- 2: running in the background -->
+            <LinearLayout
+                android:id="@+id/guide_background"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/text_guide_battery"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/sfp_text_secondary"
+                    android:textSize="16sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_guide_battery"
+                    style="@style/Widget.SyncForProton.Button.Soft"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/sfp_group_gap"
+                    android:text="@string/btn_open_settings"
+                    app:icon="@drawable/ic_sfp_battery"
+                    app:iconGravity="textStart" />
+            </LinearLayout>
+
+            <!-- 3: where the contacts and events are seen -->
+            <LinearLayout
+                android:id="@+id/guide_apps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/text_guide_no_access"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:textColor="@color/sfp_text"
+                    android:textSize="16sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/text_guide_apps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/guide_apps_body"
+                    android:textColor="@color/sfp_text_secondary"
+                    android:textSize="16sp" />
+
+                <!-- While no subscription lets anything sync: said where the guide ends, before the overview shows its card -->
+                <TextView
+                    android:id="@+id/text_guide_no_subscription"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/setup_choose_saved_inactive"
+                    android:textColor="@color/sfp_text"
+                    android:layout_marginTop="@dimen/sfp_group_gap"
+                    android:textSize="16sp"
+                    android:visibility="gone" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/guide_apps_contacts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/sfp_group_gap">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/sfp_row_pad_h">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_contacts"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_brand_green" />
+
+                            <TextView
+                                android:id="@+id/text_guide_contacts"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:textColor="@color/sfp_text"
+                                android:textSize="15sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_guide_open_contacts"
+                            style="@style/Widget.SyncForProton.Button.Soft"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/guide_open_contacts" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/guide_apps_calendar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/sfp_group_gap">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/sfp_row_pad_h">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_calendar"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_brand_violet" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/guide_apps_calendar"
+                                android:textColor="@color/sfp_text"
+                                android:textSize="15sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_guide_open_calendar"
+                            style="@style/Widget.SyncForProton.Button.Soft"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/guide_open_calendar" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/guide_apps_proton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/sfp_group_gap">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/sfp_row_pad_h">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_alert"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_warn" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/guide_apps_proton"
+                                android:textColor="@color/sfp_text"
+                                android:textSize="15sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/sfp_screen_h"
+        android:paddingVertical="8dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_guide_next"
+            style="@style/Widget.SyncForProton.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_continue" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_guide_skip"
+            style="@style/Widget.SyncForProton.Button.Quiet"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_skip" />
+    </LinearLayout>
+</LinearLayout>

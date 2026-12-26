@@ -35,13 +35,13 @@
     <string name="btn_store_password">Tallenna ja kirjaudu</string>
     <string name="error_store_password_unsafe">Sovellus ei voi tallentaa salasanaasi turvallisesti, koska Androidin suojattu tallennustila ei vastaa. Käynnistä puhelin uudelleen ja kirjaudu sisään uudestaan, tai vaihda salasana Proton-tilisi asetuksissa verkossa.</string>
     <string name="error_unlock_failed">Proton-tietojasi ei voitu avata. Kirjaudu uudelleen sisään.</string>
-    <string name="error_pqc_keys_unsupported">Tällä tilillä on salausavain, jota tämä sovellus ei osaa lukea. Salasanasi on oikein, joten uudelleen kirjautuminen ei auta. Tarkista, onko sovellukseen saatavilla päivitys, tai lähetä raportti sovelluksen asetuksista.</string>
+    <string name="error_pqc_keys_unsupported">Tällä tilillä on salausavain, jota tämä sovellus ei osaa lukea. Salasanasi on oikein, joten uudelleen kirjautuminen ei auta. Tarkista, onko sovellukseen saatavilla päivitys, tai lähetä raportti kehittäjälle.</string>
     <string name="error_fido2_not_supported">Tilisi käyttää laitteistopohjaista suojausavainta (FIDO2). Sync for Proton tukee tällä hetkellä vain todennussovelluksen koodeja (TOTP). Lisää Protonin verkkoasetuksissa varakeinoksi TOTP-koodi ja kirjaudu sitten sisään täällä.</string>
     <string name="error_login_verification_refused">Proton ei hyväksynyt vahvistusta. Kirjaudu uudelleen sisään ja suorita tarkistus vielä kerran.</string>
     <string name="error_login_account_disabled">Protonin mukaan tämä tili on poistettu käytöstä. Kirjaudu sisään osoitteessa proton.me tai ota yhteyttä Protonin tukeen saadaksesi selville syyn.</string>
     <string name="error_login_session_limit">Tällä Proton-tilillä on jo niin monta kirjautunutta laitetta ja istuntoa kuin Proton sallii (rajan asettaa Proton, ei Sync for Proton). Kirjaudu selaimella sisään osoitteessa account.proton.me, avaa ”Suojaus ja yksityisyys” → ”Istuntojen hallinta” ja mitätöi istunnot, joita et enää käytä. Voit myös muuttaa Proton-tilaustasi tai kysyä asiaa organisaatiosi ylläpitäjältä. Kirjaudu sitten täällä sisään uudelleen.</string>
     <string name="error_login_username_refused">Proton ei hyväksy tätä nimeä kirjautumiseen. Anna sen sijaan Proton-käyttäjänimesi tai ensisijainen Proton-osoitteesi.</string>
-    <string name="error_app_version">Proton ei enää hyväksy tätä Sync for Protonin versiota, joten uudelleen yrittäminen ei auta. Tarkista, onko sovellukseen saatavilla päivitys, tai lähetä raportti sovelluksen asetuksista.</string>
+    <string name="error_app_version">Proton ei enää hyväksy tätä Sync for Protonin versiota, joten uudelleen yrittäminen ei auta. Tarkista, onko sovellukseen saatavilla päivitys, tai lähetä raportti kehittäjälle.</string>
     <string name="error_login_account_refused">Proton ei salli tämän tilin kirjautua täällä, joten uudelleen yrittäminen ei auta. Kirjaudu selaimella sisään osoitteessa account.proton.me ja viimeistele tilin käyttöönotto, jos Proton pyytää sitä. Jos tiliä hallinnoi organisaatio, kysy asiaa sen ylläpitäjältä.</string>
     <string name="error_login_proton_answer">Protonin vastaus: %1$s</string>
     <string name="error_login_old_account">Tämä Proton-tili käyttää yhä hyvin vanhaa kirjautumistapaa, jota Sync for Proton ei tue, joten uudelleen yrittäminen ei auta. Kirjaudu selaimella kerran sisään osoitteessa account.proton.me. Proton päivittää silloin tilin. Kirjaudu sen jälkeen täällä sisään uudelleen.</string>
@@ -57,10 +57,6 @@
     <string name="exclude_external_calendars_title">Sulje pois ulkoiset kalenterit</string>
     <string name="exclude_external_calendars_summary">Ohita tilatut/tuodut kalenterit (esim. Google)</string>
 
-    <string name="label_expand">Laajenna</string>
-    <string name="label_collapse">Kutista</string>
-    <string name="label_state_expanded">Laajennettu</string>
-    <string name="label_state_collapsed">Kutistettu</string>
     <string name="label_display_name">Näyt\u00ADtö\u00ADni\u00ADmi</string>
     <string name="label_fallback_full_sync">Varatäyssynkronointi</string>
     <string name="label_notify_on_failure">Ilmoita virheistä</string>
@@ -74,9 +70,6 @@
     <string name="label_send_email_replies">Lähetä vastaukseni järjestäjille</string>
     <string name="label_invite_subject_include_title">Sisällytä tapahtuman nimi kutsun otsikkoon</string>
     <string name="btn_sync_calendar">Synkronoi kalenteri</string>
-    <string name="btn_sync_all_now">Synkronoi kaikki nyt</string>
-    <string name="label_long_press_hint">Paina pitkään mitä tahansa synkronointipainiketta pakotettuun täyteen uudelleensynkronointiin</string>
-    <string name="btn_reauthenticate">Todenna uudelleen</string>
     <string name="btn_remove">Poista</string>
 
     <string name="btn_add_another_account">Lisää toinen Proton-tili</string>
@@ -113,8 +106,6 @@
 
     <string name="btn_sign_in_with_proton">Kirjaudu Protonilla</string>
     <string name="label_authentication_required">Todennus vaaditaan</string>
-    <string name="label_syncing_status">Synkronoidaan: %s</string>
-    <string name="label_sync_disabled">Synkronointi pois käytöstä</string>
     <string name="label_never">Ei koskaan</string>
     <string name="label_off">Pois</string>
     <string name="label_manual_only">Vain ma\u00ADnu\u00ADaa\u00ADli\u00ADnen</string>
@@ -129,6 +120,7 @@
     <string name="dialog_title_remove_account">Poista tili</string>
     <string name="dialog_message_remove_account">Poistetaanko %s?\n\nKaikki synkronoidut yhteystiedot ja kalenteritapahtumat poistetaan tältä laitteelta.</string>
     <string name="dialog_title_full_resync">Täysi uu\u00ADdel\u00ADleen\u00ADsynk\u00ADro\u00ADnoin\u00ADti (%s)</string>
+    <string name="label_full_resync">Täysi uu\u00ADdel\u00ADleen\u00ADsynk\u00ADro\u00ADnoin\u00ADti</string>
     <string name="dialog_message_full_resync">Valitse synkronointisuunta:\n\nEtä → Paikallinen: Poista paikalliset %1$s ja lataa uudelleen Protonista.\n\nPaikallinen → Etä: Lataa kaikki paikalliset %2$s Protoniin (korvaa etätiedot).</string>
     <string name="btn_remote_to_local">Etä → Paikallinen</string>
     <string name="btn_local_to_remote">Paikallinen → Etä</string>
@@ -145,6 +137,7 @@
     <string name="toast_resync_failed">Uudelleensynkronointi epäonnistui: %s</string>
     <string name="toast_preparing_resync">Valmistellaan uudelleensynkronointia…</string>
     <string name="toast_resync_in_flight">Uudelleensynkronointi on jo käynnissä, odota</string>
+    <string name="full_resync_sync_running">Synkronointi on käynnissä. Aloita täysi uudelleensynkronointi, kun se on valmis.</string>
     <string name="label_contacts_lower">yhteystiedot</string>
     <string name="label_calendar_lower">kalenteri</string>
     <string name="label_all_data">kaikki tiedot</string>
@@ -206,7 +199,7 @@
     <string name="notification_auth_message">Istunto on vanhentunut tilille %s. Napauta kirjautuaksesi uudelleen.</string>
     <string name="notification_verification_title">Sync for Proton: Vahvistus vaaditaan</string>
     <string name="notification_verification_message">Proton haluaa vahvistaa tilin %s, esimerkiksi CAPTCHA-tarkistuksella. Napauta, kirjaudu uudelleen ja vie vahvistus loppuun.</string>
-    <string name="error_verification_required">Proton haluaa vahvistaa tämän tilin, esimerkiksi CAPTCHA-tarkistuksella. Napauta tämän tilin kohdalla Todenna uudelleen, kirjaudu uudelleen ja vie vahvistus loppuun.</string>
+    <string name="error_verification_required">Proton haluaa vahvistaa tämän tilin, esimerkiksi CAPTCHA-tarkistuksella. Napauta tämän tilin kohdalla Kirjaudu uudelleen, kirjaudu uudelleen ja vie vahvistus loppuun.</string>
     <string name="info_2fa_after_captcha">Vahvistus valmis. Anna nykyinen 6-numeroinen koodi todennussovelluksestasi.</string>
     <string name="error_verification_session_approval">Proton haluaa, että hyväksyt tämän kirjautumisen toisella laitteella, jolla olet kirjautunut Protoniin. Sync for Proton ei voi vastaanottaa tätä hyväksyntää, joten kirjautuminen keskeytyi. Ohita pyyntö toisella laitteella ja yritä myöhemmin uudelleen.</string>
     <string name="error_verification_unsupported">Proton pyytää vahvistusta tavalla, jota Sync for Proton ei voi näyttää. Kirjaudu selaimella sisään osoitteessa proton.me nähdäksesi, mitä Proton tarvitsee, ja yritä sitten uudelleen.</string>
@@ -377,7 +370,7 @@
         <item quantity="one">Vielä %d tapahtuma odottaa valintaasi</item>
         <item quantity="other">Vielä %d tapahtumaa odottaa valintaasi</item>
     </plurals>
-    <string name="info_new_event_holds_body">Kun muu kuin kalenterisovellus lisää tapahtuman kalenteriin, jonka joku on jakanut kanssasi, tapahtuma odottaa tässä puhelimessa, kunnes teet valinnan. ”Siirrä” vie sen jaetun kalenterin sijaan oletuskalenteriisi. ”Julkaise” lähettää sen jaettuun kalenteriin, jossa kaikki, joilla on pääsy kalenteriin, näkevät sen. ”Säilytä puhelimessa” ei lähetä sitä koskaan Protoniin: sitä ei ole Proton Calendarissa, verkossa, muissa laitteissasi eikä tämän sovelluksen varmuuskopioissa, ja se katoaa, jos poistat tämän sovelluksen tai tämän tilin. Säilytetyt tapahtumat näkyvät edelleen tämän tilin kortilla, jossa voit yhä siirtää tai julkaista ne.</string>
+    <string name="info_new_event_holds_body">Kun muu kuin kalenterisovellus lisää tapahtuman kalenteriin, jonka joku on jakanut kanssasi, tapahtuma odottaa tässä puhelimessa, kunnes teet valinnan. ”Siirrä” vie sen jaetun kalenterin sijaan oletuskalenteriisi. ”Julkaise” lähettää sen jaettuun kalenteriin, jossa kaikki, joilla on pääsy kalenteriin, näkevät sen. ”Säilytä puhelimessa” ei lähetä sitä koskaan Protoniin: sitä ei ole Proton Calendarissa, verkossa, muissa laitteissasi eikä tämän sovelluksen varmuuskopioissa, ja se katoaa, jos poistat tämän sovelluksen tai tämän tilin. Säilytetyt tapahtumat näkyvät edelleen tämän tilin Kalenteri-sivulla, jossa voit yhä siirtää tai julkaista ne.</string>
     <string name="info_sync_range_window_body">Kuinka monta päivää ennen ja jälkeen tämän päivän synkronoidaan, kun \"Mukautettu väli\" on valittuna. Suuremmat ikkunat näyttävät enemmän kalenteristasi, mutta niiden synkronointi kestää kauemmin. Ei vaikuta \"Kaikki tapahtumat\" -tilassa. Pienet kalenterit synkronoidaan aina kokonaan.</string>
     <string name="info_poll_attendee_body">Kun tämä on käytössä, sovellus tarkistaa säännöllisesti uudelleen tapahtumat, joissa on osallistujia, havaitakseen hyväksy/hylkää/alustava-vastaukset. Protonin muutossyöte ei raportoi RSVP-muutoksia, joten tämä vaatii ylimääräisiä API-kutsuja, kannattaa ottaa käyttöön vain, jos haluat nähdä osallistujien vastaukset puhelimessasi.</string>
     <string name="info_send_invites_body">Kun lisäät osallistujia tapahtumaan puhelimessasi, lähetä heille kutsu sähköpostitse. Oletuksena pois päältä: ota käyttöön vain, jos haluat sovelluksen lähettävän sähköpostia osallistujille puolestasi.</string>
@@ -391,7 +384,7 @@
     <string name="info_timezone_updates_text">Tapahtumien ajat riippuvat aikavyöhykkeiden säännöistä, ja maat muuttavat näitä sääntöjä aika ajoin. Android säilyttää ne puhelimen aikavyöhyketiedoissa, jotka tulevat järjestelmäpäivitysten mukana. Puhelin, joka ei enää saa niitä, esimerkiksi vanhemmalla Android-versiolla tai ilman Google Play -järjestelmäpäivityksiä, pitää vanhat säännöt, ja tapahtumat paikoissa, joiden säännöt ovat sen jälkeen muuttuneet, voivat näkyä väärään aikaan.\n\nAikavyöhyketiedot tässä puhelimessa: versio %1$s\n\nKun tämä ei ole käytössä (oletus), sovellus käyttää puhelimen omia aikavyöhyketietoja eikä lähetä mitään www.tzurl.org-palveluun.\n\nKun tämä on käytössä, sovellus lataa jokaisen tapahtumiesi käyttämän aikavyöhykkeen ajantasaiset säännöt www.tzurl.org-palvelusta, joka on kolmannen osapuolen palvelu, enintään kerran aikavyöhykettä kohden aina sovelluksen käynnistyttyä, ja käyttää niitä vain, jos ne ovat puhelimen tietoja uudempia. www.tzurl.org näkee tällöin IP-osoitteesi ja näiden aikavyöhykkeiden nimet, esimerkiksi Europe/Berlin. Muuta tietoa tapahtumistasi tai tileistäsi ei lähetetä. Jos www.tzurl.org ei ole tavoitettavissa, käytetään puhelimen tietoja. Toistuvat tapahtumat lasketaan edelleen puhelimen tiedoilla.\n\nMuutoksen jälkeen puhelimessa jo olevat tapahtumat tarkistetaan ja korjataan seuraavassa synkronoinnissa.</string>
     <string name="tz_data_version_unknown">tuntematon</string>
     <string name="tz_outdated_title">Ai\u00ADka\u00ADvyö\u00ADhy\u00ADke\u00ADtie\u00ADdot ovat vanhentuneet</string>
-    <string name="tz_outdated_body">Tämän puhelimen aikavyöhyketietojen versio on %1$s, eikä niitä näytä enää päivitettävän. Tapahtumat paikoissa, joiden aikasäännöt ovat sen jälkeen muuttuneet, voivat näkyä väärään aikaan.\n\nOta ”%2$s” käyttöön, niin sovellus käyttää sen sijaan www.tzurl.org-palvelun ajantasaisia sääntöjä. Sovellus lähettää silloin pyyntöjä osoitteeseen https://www.tzurl.org, joka näkee IP-osoitteesi ja tapahtumiesi käyttämien aikavyöhykkeiden nimet, esimerkiksi Europe/Berlin. Muuta tietoa tapahtumistasi tai tileistäsi ei lähetetä. Toistuvat tapahtumat lasketaan edelleen puhelimen tiedoilla.\n\nVoit muuttaa tätä milloin tahansa tässä näkymässä.</string>
+    <string name="tz_outdated_body">Tämän puhelimen aikavyöhyketietojen versio on %1$s, eikä niitä näytä enää päivitettävän. Tapahtumat paikoissa, joiden aikasäännöt ovat sen jälkeen muuttuneet, voivat näkyä väärään aikaan.\n\nOta ”%2$s” käyttöön, niin sovellus käyttää sen sijaan www.tzurl.org-palvelun ajantasaisia sääntöjä. Sovellus lähettää silloin pyyntöjä osoitteeseen https://www.tzurl.org, joka näkee IP-osoitteesi ja tapahtumiesi käyttämien aikavyöhykkeiden nimet, esimerkiksi Europe/Berlin. Muuta tietoa tapahtumistasi tai tileistäsi ei lähetetä. Toistuvat tapahtumat lasketaan edelleen puhelimen tiedoilla.\n\nVoit muuttaa tätä milloin tahansa kohdassa ”Sovellus ja tiedot”.</string>
     <string name="tz_outdated_turn_on">Ota käyttöön</string>
     <string name="tz_outdated_keep_off">Pidä pois käytöstä</string>
     <string name="info_btn_sync_contacts_body">Suorittaa yhteystietojen synkronoinnin tälle tilille heti sen sijaan, että odottaisi seuraavaa ajastettua tarkistusta. Paina pitkään täyttä uudelleensynkronointia varten, jossa voit valita suunnan (Etä → Paikallinen tai Paikallinen → Etä).</string>
@@ -562,14 +555,10 @@
     <string name="remote_deletion_delete">Poista pu\u00ADhe\u00ADli\u00ADmes\u00ADta</string>
     <string name="remote_deletion_keep">Säilytä pu\u00ADhe\u00ADli\u00ADmes\u00ADsa</string>
     <!-- Redesigned settings UI: sections, hero, quick tiles, sign-in & first-run -->
-    <string name="sfp_group_account">Tili</string>
     <string name="sfp_group_contacts">Yhteystiedot</string>
     <string name="sfp_group_calendar">Kalenteri</string>
     <string name="sfp_event_loop_subtitle">Kuinka usein etämuutoksia tarkistetaan, kun Androidin automaattinen synkronointi on käytössä</string>
-    <string name="sfp_show_advanced">Näytä sähköposti- ja lisäasetukset</string>
-    <string name="sfp_hide_advanced">Piilota sähköposti- ja lisäasetukset</string>
     <string name="sfp_group_email_attendees">Sähköposti osallistujille</string>
-    <string name="sfp_section_accounts">Tilit</string>
     <string name="sfp_section_app">Sovellus ja tiedot</string>
     <string name="sfp_hero_ok">Kaikki on synk\u00ADro\u00ADnoi\u00ADtu</string>
     <string name="sfp_hero_warn">Synk\u00ADro\u00ADnoin\u00ADti vaatii huomiota</string>
@@ -580,8 +569,6 @@
     <string name="sfp_tile_logs">Synk\u00ADro\u00ADnoin\u00ADti\u00ADlo\u00ADki</string>
     <string name="sfp_tile_backup">Var\u00ADmuus\u00ADko\u00ADpio</string>
     <string name="sfp_tile_battery">Akku</string>
-    <string name="sfp_stat_contacts">yh\u00ADteys\u00ADtie\u00ADtoa</string>
-    <string name="sfp_stat_events">ta\u00ADpah\u00ADtu\u00ADmaa</string>
     <string name="sfp_login_title">Kirjaudu Protoniin</string>
     <string name="sfp_login_subtitle">Salasanaasi ei lähetetä koskaan Protonille: kirjautuminen tapahtuu SRP:llä.</string>
     <string name="sfp_login_reassurance">Protonin oma salaus · ei seurantaa</string>
@@ -871,7 +858,6 @@
     <string name="setup_choose_title">Mitä tämän tilin pitäisi synkronoida?</string>
     <string name="setup_choose_body">Molemmat ovat aluksi pois käytöstä, joten mitään ei kopioida tähän puhelimeen ennen kuin niin haluat. Voit muuttaa tätä milloin tahansa.</string>
     <string name="setup_choose_save">Aloita synkronointi</string>
-    <string name="setup_choose_none">Ei nyt</string>
     <string name="setup_choose_saved_inactive">Tallennettu. Synkronointi alkaa, kun tilaus on aktiivinen.</string>
     <string name="sfp_hero_nothing_enabled">Mitään ei vielä synk\u00ADro\u00ADnoi\u00ADda</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Valitse alla olevalta tililtä yhteystiedot, kalenteri tai molemmat</string>
@@ -919,4 +905,21 @@
     <string name="recovery_try_again">Yritä uudelleen</string>
 
     <string name="plural_rules_language">fi</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Käyttöönotto-opas</string>
+    <string name="guide_step">Vaihe %1$d/%2$d</string>
+    <string name="guide_done">Valmis</string>
+    <string name="guide_battery_body">Android voi rajoittaa sovelluksia säästääkseen akkua. Kun akun käyttö on rajoittamatonta, yhteystietosi ja tapahtumasi pysyvät ajan tasalla.\n\nSiirry kohtaan Akku → Rajoittamaton.</string>
+    <string name="guide_what_title">Mitä synkronoidaan?</string>
+    <string name="guide_what_off">Jos haluat poistaa jotain käytöstä, avaa tili päänäkymässä.</string>
+    <string name="guide_battery_done">Akun käyttö on jo rajoittamatonta. Tässä ei ole mitään tehtävää.</string>
+    <string name="guide_apps_title">Katso tiedot sovelluksissasi</string>
+    <string name="guide_apps_body">Se, mitä synkronoit, säilytetään tämän puhelimen omassa tallennustilassa. Kaikki sitä käyttävät yhteystieto- ja kalenterisovellukset voivat näyttää sen. Ensimmäinen synkronointi voi kestää muutaman minuutin.</string>
+    <string name="guide_apps_contacts">Puuttuvatko yhteystietosi yhteystietosovelluksesta? Avaa sen tili- tai suodatinvalikko ja valitse %1$s.</string>
+    <string name="guide_apps_calendar">Puuttuvatko tapahtumasi kalenterisovelluksesta? Jotkin sovellukset näyttävät uuden tilin vasta, kun otat sen käyttöön. Google Kalenterissa: Asetukset, Ylläpidä tilejä.</string>
+    <string name="guide_apps_proton">Proton Calendar -sovellus ei käytä puhelimen tallennustilaa. Jos widget tai aloitusnäyttö avaa sen ja näet virheen, valitse siellä toinen kalenterisovellus, esimerkiksi Google Kalenteri, aCalendar tai Business Calendar.</string>
+    <string name="guide_open_contacts">Avaa yhteystiedot</string>
+    <string name="guide_open_calendar">Avaa kalenteri</string>
+    <string name="guide_no_app">Mikään tämän puhelimen sovellus ei voi näyttää tätä.</string>
+    <!-- /Setup guide -->
 </resources>

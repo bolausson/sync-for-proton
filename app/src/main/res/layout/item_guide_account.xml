@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One account in the setup guide's first step: its name, contacts and calendar (SetupGuideActivity) -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="@dimen/sfp_group_gap"
+    app:cardCornerRadius="@dimen/sfp_radius_group">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/guide_account_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+            android:paddingTop="16dp"
+            android:paddingBottom="6dp"
+            android:textColor="@color/sfp_text"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="14dp"
+                android:src="@drawable/ic_sfp_contacts"
+                android:importantForAccessibility="no"
+                app:tint="@color/sfp_brand_green" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                style="@style/Widget.SyncForProton.Label"
+                android:id="@+id/switch_guide_contacts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:text="@string/sync_contacts"
+                android:textColor="@color/sfp_text"
+                android:textSize="@dimen/sfp_text_row_title" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp"
+            android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="@dimen/sfp_row_pad_h">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="14dp"
+                android:src="@drawable/ic_sfp_calendar"
+                android:importantForAccessibility="no"
+                app:tint="@color/sfp_brand_violet" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                style="@style/Widget.SyncForProton.Label"
+                android:id="@+id/switch_guide_calendar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:text="@string/sync_calendar"
+                android:textColor="@color/sfp_text"
+                android:textSize="@dimen/sfp_text_row_title" />
+        </LinearLayout>
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -2,14 +2,12 @@ package me.proton.sync.settings
 
 import android.accounts.Account
 import android.accounts.AccountManager
-import android.animation.ValueAnimator
 import android.content.ContentResolver
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -82,6 +80,7 @@ import me.proton.sync.billing.trialDaysLeft
 import me.proton.sync.contacts.ConflictResolutionReceiver
 import me.proton.sync.databinding.ActivitySettingsBinding
 import me.proton.sync.databinding.SettingsAccountCardBinding
+import me.proton.sync.databinding.SettingsOverviewCardBinding
 import me.proton.sync.databinding.SettingsSubscriptionCardBinding
 import me.proton.sync.recovery.DataRecovery
 import me.proton.sync.recovery.StartOver
@@ -164,7 +163,10 @@ class SyncSettingsActivity : AppCompatActivity() {
     private data class AccountCardHandle(
         val parentAccount: Account,
         val abAccount: Account,
+        /** The account's pages: everything that can be set. */
         val binding: SettingsAccountCardBinding,
+        /** The account's card on the overview. */
+        val overview: SettingsOverviewCardBinding,
         /**
          * Re-reads the last-sync / last-fail timestamps from SharedPreferences and
          * updates the card's date labels in place. Called from [refreshSyncIndicators]
@@ -197,8 +199,8 @@ class SyncSettingsActivity : AppCompatActivity() {
     /**
      * Accounts where the user just pressed "Sync now" / "Sync all accounts" but Android
      * hasn't promoted the request to active yet — typically because another account is
-     * holding the per-authority slot. Stored as `accountName → requestTimestampMs` and
-     * trimmed by [USER_REQUEST_TTL_MS] so a stale entry doesn't keep the indicator on
+     * holding the per-authority slot. Stored as account and type → requestTimestampMs and
+     * trimmed by [stillAskedFor] so a stale entry doesn't keep the indicator on
      * forever after the activity is resumed days later.
      *
      * Why we track this ourselves instead of using `ContentResolver.isSyncPending`: that
@@ -206,8 +208,7 @@ class SyncSettingsActivity : AppCompatActivity() {
      * scheduled (i.e. always), so it can't distinguish "queued right now" from
      * "scheduled for later".
      */
-    private val userRequestedAccounts = mutableMapOf<String, Long>()
-    private val USER_REQUEST_TTL_MS = 60_000L
+    private val userRequested = mutableMapOf<Pair<String, String>, Long>()
 
     private companion object {
         /** Debug builds only: the adb command extra, see [handleDebugCommand]. */
@@ -225,8 +226,19 @@ class SyncSettingsActivity : AppCompatActivity() {
         /** savedInstanceState key: the outdated-time-zone-data notice was up, unanswered, when the screen went. */
         const val KEY_TZ_NOTICE_SHOWING = "tz_outdated_notice_showing"
 
+        /** savedInstanceState key: [fromGuide]. */
+        private const val KEY_FROM_GUIDE = "from_guide"
+
         /** savedInstanceState key: the screen was opened for a new event held in a shared calendar ([openedForNewEventHold]). */
         const val KEY_OPENED_FOR_NEW_EVENT_HOLD = "opened_for_new_event_hold"
+
+        /** savedInstanceState key: the page over the overview ([page]). */
+        const val KEY_PAGE = "settings_page"
+
+        /** An account's avatar and its letter, by its place in the list: the app's own colours, each pair at least 4.5:1. */
+        val AVATAR_COLORS = listOf(
+            R.color.sfp_avatar_1 to R.color.sfp_on_avatar_1, R.color.sfp_text to R.color.sfp_surface, R.color.sfp_avatar_3 to R.color.sfp_on_avatar_3,
+        )
 
         /** Re-check interval for the sync-indicator safety poll (clears a stuck last-account spinner). */
         const val SYNC_POLL_INTERVAL_MS = 1200L
@@ -238,13 +250,16 @@ class SyncSettingsActivity : AppCompatActivity() {
     /** Opened by an adb debug command ([handleDebugCommand]): no start-up notices either, except tz_warning show. */
     private var openedByDebugCommand = false
 
-    /**
-     * The account whose card the card_expand debug verb opened: the card builder keeps that card open, because the
-     * screen rebuilds its cards collapsed (onResume, sync and account changes) after the verb has run. Cleared when
-     * that card is collapsed by a tap, replaced by the next card_expand, and not kept when the screen is recreated.
-     * Only the verb sets it, so otherwise the cards start collapsed as always.
-     */
-    private var debugExpandedCard: String? = null
+    /** The page over the overview, null: the overview itself. Set by [showPage] and [leavePage], drawn by [renderPage]. */
+    private var page: SettingsPage? = null
+
+    /** Where each page was scrolled to when another one opened from it, so Back returns to the same place. */
+    private val pageScrolls = mutableMapOf<SettingsPage, Int>()
+
+    /** Back, the button or the gesture, while a page is open; without one Android's own Back leaves the screen. */
+    private val pageBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = leavePage()
+    }
 
     /** The battery dialog went up in this onCreate: the next start-up dialog follows when it is dismissed. */
     private var batteryDialogShown = false
@@ -254,6 +269,9 @@ class SyncSettingsActivity : AppCompatActivity() {
      * that opens its dialog: only the decision dialog shows, no battery dialog, time zone notice or backup reminder.
      */
     private var openedForNewEventHold = false
+
+    /** The setup guide, which has just shown the battery question, led to this screen. */
+    private var fromGuide = false
 
     /** The outdated-time-zone-data notice, while it is up: kept to re-show it after a re-creation, and to close it. */
     private var tzNoticeDialog: AlertDialog? = null
@@ -284,13 +302,21 @@ class SyncSettingsActivity : AppCompatActivity() {
         // and a position saved before a change made elsewhere (the log viewer, Android's own sync switches for the
         // account) undid that change. The scroll position is the scroll view's own and still comes back.
         binding.settingsContainer.isSaveFromParentEnabled = false
+        binding.pageContainer.isSaveFromParentEnabled = false
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
 
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        page = SettingsPage.decode(savedInstanceState?.getString(KEY_PAGE))
+        binding.toolbar.title = getString(R.string.app_name)
+        ToolbarTitle.letWrap(binding.toolbar)
+        binding.toolbar.setNavigationOnClickListener { leavePage() }
+        onBackPressedDispatcher.addCallback(this, pageBack)
+        binding.rowSubscriptionPage.setOnClickListener { showPage(SettingsPage(PageKind.SUBSCRIPTION)) }
+        binding.rowAppPage.setOnClickListener { showPage(SettingsPage(PageKind.APP)) }
+        binding.rowSetupGuide.setOnClickListener { startActivity(SetupGuideActivity.intent(this, null).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
 
         // Build the backup controller now that Hilt has injected sessionManager,
         // syncDatabase, and subscriptionManager. The launchers above already reference
@@ -357,13 +383,16 @@ class SyncSettingsActivity : AppCompatActivity() {
         // original intent, extras and all.
         val signsIn = intent.getBooleanExtra(DataRecovery.EXTRA_SIGN_IN, false) && savedInstanceState == null &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        // Nor on the opening that ends the setup guide, which has just said it all.
+        fromGuide = if (savedInstanceState != null) savedInstanceState.getBoolean(KEY_FROM_GUIDE, false)
+            else intent.getBooleanExtra(SetupGuideActivity.EXTRA_FROM_GUIDE, false) && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         // Start-up dialogs one at a time, posted so they show after layout: the battery dialog (shown
         // synchronously below) goes first, and its dismissal brings the next; then the outdated-time-zone-data
         // notice, otherwise the first-run nudge to set up backups. The battery dialog comes on every open while
         // the app is not exempt, so the notice used to wait behind it for good. None of them on a screen opened for the
         // decision about a new event in a shared calendar: that dialog is what the user came for.
         binding.root.post {
-            if (batteryDialogShown || openedForNewEventHold || signsIn) return@post
+            if (batteryDialogShown || openedForNewEventHold || signsIn || fromGuide) return@post
             showNextStartupNotice()
         }
         bindInfo(binding.infoBackup, R.string.backup_section_title, R.string.info_backup_body)
@@ -393,7 +422,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         refreshTimeZoneUpdatesUi()
 
         // Request battery optimization exemption if not already granted
-        batteryDialogShown = if (openedForNewEventHold || signsIn) false else requestBatteryOptimizationIfNeeded()
+        batteryDialogShown = if (openedForNewEventHold || signsIn || fromGuide) false else requestBatteryOptimizationIfNeeded()
 
         binding.btnBatterySettings.setOnClickListener {
             try {
@@ -610,6 +639,7 @@ class SyncSettingsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        page?.let { outState.putString(KEY_PAGE, it.encode()) }
         // Non-secret: lets a full export survive a recreation during the SAF picker.
         // The actual backup orchestration lives in [BackupFlowController].
         backupController.saveState(outState, KEY_PENDING_EXPORT_INCLUDE)
@@ -617,6 +647,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         outState.putBoolean(KEY_TZ_NOTICE_SHOWING, tzNoticeDialog?.isShowing == true)
         // So does the decision dialog about a new event in a shared calendar, and the screen opened for it stays so.
         outState.putBoolean(KEY_OPENED_FOR_NEW_EVENT_HOLD, openedForNewEventHold)
+        // Through a rotation, dark mode or a language change only: the next opening asks again.
+        outState.putBoolean(KEY_FROM_GUIDE, fromGuide && isChangingConfigurations)
         newEventHoldDialog.saveState(outState)
     }
 
@@ -768,8 +800,8 @@ class SyncSettingsActivity : AppCompatActivity() {
         // Action buttons on the card.
         bindInfo(c.infoBtnSyncContacts, R.string.btn_sync_contacts, R.string.info_btn_sync_contacts_body)
         bindInfo(c.infoBtnSyncCalendar, R.string.btn_sync_calendar, R.string.info_btn_sync_calendar_body)
-        bindInfo(c.infoBtnSyncNow, R.string.btn_sync_all_now, R.string.info_btn_sync_now_body)
-        bindInfo(c.infoBtnReauth, R.string.btn_reauthenticate, R.string.info_btn_reauth_body)
+        bindInfo(c.infoBtnSyncNow, R.string.btn_sync_now, R.string.info_btn_sync_now_body)
+        bindInfo(c.infoBtnReauth, R.string.recovery_setup_button, R.string.info_btn_reauth_body)
         bindInfo(c.infoBtnRemove, R.string.btn_remove, R.string.info_btn_remove_body)
     }
 
@@ -805,13 +837,13 @@ class SyncSettingsActivity : AppCompatActivity() {
             if (key == SyncPreferences.reLoginReasonKey(name)) refreshSignInNeeded(handle.parentAccount)
             // The contact filter removal question (B-107): asked, answered or settled, the card says so.
             if (me.proton.sync.RemoteDeletionGuard.isStateKey(key, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER, name)) {
-                bindContactFilterQuestion(handle.binding, name)
+                bindContactFilterQuestion(handle.binding, handle.overview, name)
             }
             // A large deletion on Proton held for the user's answer (B-107, 2.2.8): the same, for both types.
             if (me.proton.sync.RemoteDeletionGuard.isStateKey(key, me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS, name) ||
                 me.proton.sync.RemoteDeletionGuard.isStateKey(key, me.proton.sync.RemoteDeletionGuard.TYPE_CALENDAR, name)
             ) {
-                bindDeletionQuestion(handle.binding, name)
+                bindDeletionQuestion(handle.overview, name)
             }
         }
     }
@@ -943,7 +975,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         // Drop entries older than the TTL — we never want a stale "queued" indicator
         // after the user comes back to the screen days later.
-        userRequestedAccounts.entries.removeAll { it.value < now - USER_REQUEST_TTL_MS }
+        userRequested.entries.removeAll { (what, asked) -> !stillAskedFor(asked, now, lastResult(what.first, what.second)) }
 
         // Track whether any sync is active across all accounts so we can disable the
         // global "Sync all accounts" button alongside the per-card ones. v1.4.21.
@@ -951,14 +983,17 @@ class SyncSettingsActivity : AppCompatActivity() {
         // about "any account in flight".
         var anyActive = false
         var anyPending = false
+        var pageBusy = false
         val resyncInFlight = fullResyncInFlightAccounts
         val anyResyncInFlight = resyncInFlight.isNotEmpty()
 
         for (handle in accountCardHandles) {
             var calendarActive = false
+            var contactsActive = false
             val active = try {
                 calendarActive = ContentResolver.isSyncActive(handle.parentAccount, SyncConstants.AUTHORITY_CALENDAR)
-                calendarActive || ContentResolver.isSyncActive(handle.abAccount, SyncConstants.AUTHORITY_CONTACTS)
+                contactsActive = ContentResolver.isSyncActive(handle.abAccount, SyncConstants.AUTHORITY_CONTACTS)
+                calendarActive || contactsActive
             } catch (e: SecurityException) {
                 SyncLog.w("SyncSettings", "isSyncActive denied: ${e.message}")
                 false
@@ -973,13 +1008,15 @@ class SyncSettingsActivity : AppCompatActivity() {
             if (calendarSyncEnded) refreshDefaultCalendarValue(handle.parentAccount)
             if (active) anyActive = true
             // Once a sync becomes active, it's no longer "queued" — drop the marker.
-            if (active) userRequestedAccounts.remove(handle.parentAccount.name)
-            val pending = !active && handle.parentAccount.name in userRequestedAccounts
+            // Each type for itself: the calendar may still wait behind another account's when the contacts are through.
+            if (calendarActive) userRequested.remove(handle.parentAccount.name to "calendar")
+            if (contactsActive) userRequested.remove(handle.parentAccount.name to "contacts")
+            val pending = !active && userRequested.keys.any { it.first == handle.parentAccount.name }
             if (pending) anyPending = true
 
-            val frame = handle.binding.syncIndicator
-            val progress = handle.binding.syncIndicatorProgress
-            val queued = handle.binding.syncIndicatorQueued
+            val frame = handle.overview.syncIndicator
+            val progress = handle.overview.syncIndicatorProgress
+            val queued = handle.overview.syncIndicatorQueued
             when {
                 active -> {
                     progress.visibility = View.VISIBLE
@@ -1001,6 +1038,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             handle.binding.btnSyncContacts.isEnabled = cardEnabled
             handle.binding.btnSyncCalendar.isEnabled = cardEnabled
             handle.binding.btnSyncNow.isEnabled = cardEnabled
+            // As holding one of these buttons does: no full re-sync into a sync that runs.
+            // Nor for an account that must sign in again, as "Sync now" is not there then either ([refusesResync]).
+            val resyncEnabled = cardEnabled && !signInNeeded(handle.parentAccount)
+            handle.binding.rowFullResync.isEnabled = resyncEnabled
+            handle.binding.rowFullResync.alpha = if (resyncEnabled) 1f else 0.4f
+            if (page?.account == handle.parentAccount.name) pageBusy = active || pending || cardResyncInFlight
+            handle.overview.btnOverviewSyncContacts.isEnabled = cardEnabled
+            handle.overview.btnOverviewSyncCalendar.isEnabled = cardEnabled
 
             // The Android sync framework fires this listener when a sync transitions
             // active ↔ inactive. Re-render the date labels every tick so a sync that
@@ -1009,6 +1054,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             // handful of view updates) and idempotent.
             handle.refreshSyncDates()
         }
+
+        // The account's page says that it syncs, as its card on the overview does.
+        binding.pageProgress.visibility = if (page?.account == null) View.GONE else if (pageBusy) View.VISIBLE else View.INVISIBLE
 
         // Calm: keep the overview status hero (status + contacts/events counts) in step with
         // live sync results — so the counts climb during a sync and settle when it finishes,
@@ -1787,6 +1835,11 @@ class SyncSettingsActivity : AppCompatActivity() {
         val am = AccountManager.get(this)
         val name = intent.getStringExtra("account")
         val account = am.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).firstOrNull { it.name == name }
+        // A page of this screen, for a screenshot or the ui verbs; the app's own pages need no account.
+        if (command == "settings_page") {
+            debugSettingsPage(account, intent, tag)
+            return
+        }
         if (account == null) {
             SyncLog.w(tag, "'$command' ignored: no account named '$name'")
             return
@@ -2387,7 +2440,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 SyncLog.w(tag, "card_reauth ignored: no card for '${account.name}'")
             } else {
                 SyncLog.i(tag, "card_reauth: pressing Re-authenticate for '${account.name}' (sign-in warning shown: " +
-                    "${card.accountSigninRow.visibility == View.VISIBLE})")
+                    "${accountCardHandles.first { it.parentAccount == account }.overview.accountSigninRow.visibility == View.VISIBLE})")
                 card.btnReauth.performClick()
             }
         }
@@ -2410,31 +2463,48 @@ class SyncSettingsActivity : AppCompatActivity() {
     }
 
     /**
-     * The card_expand debug verb: [account]'s card header tapped through its own listener, posted because onResume
-     * rebuilds the cards after a command ran. The card then stays open through this screen's later rebuilds
-     * ([debugExpandedCard]) until a tap collapses it or another card_expand opens another card; a restart of the
-     * screen (rotation, language or dark mode) shows every card collapsed again. The extra actions also scrolls the
-     * card's last rows (Sync now, Re-authenticate, Remove) into view once the expansion (250 ms) is done. Starts
-     * nothing.
+     * The card_expand debug verb: [account]'s page, opened through its overview card's own listener, posted because
+     * onResume rebuilds the cards after a command ran. The extra actions also scrolls the page's last rows (Sign in again,
+     * Full re-sync, Remove) into view. Starts nothing. The ui verbs (DebugUi, debug builds) open, list and press the rest.
      */
     private fun debugCardExpand(account: Account, intent: Intent, tag: String) {
         val actions = intent.getBooleanExtra("actions", false)
         intent.removeExtra("actions")
         binding.root.post {
-            val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding
-            if (card == null) {
+            val handle = accountCardHandles.firstOrNull { it.parentAccount == account }
+            if (handle == null) {
                 SyncLog.w(tag, "card_expand ignored: no card for '${account.name}'")
                 return@post
             }
-            if (card.accountContent.visibility != View.VISIBLE) card.accountHeader.performClick()
-            // Only after the tap, so the card opens through the header's own listener; from here on the builder keeps
-            // it open.
-            debugExpandedCard = account.name
+            handle.overview.accountHeader.performClick()
             if (actions) {
-                val last = card.btnRemoveAccount
-                last.postDelayed({ last.requestRectangleOnScreen(android.graphics.Rect(0, 0, last.width, last.height), true) }, 400L)
+                val last = handle.binding.btnRemoveAccount
+                last.post { last.requestRectangleOnScreen(android.graphics.Rect(0, 0, last.width, last.height), true) }
             }
-            SyncLog.i(tag, "card_expand: '${account.name}' expanded" + if (actions) ", last rows in view" else "")
+            SyncLog.i(tag, "card_expand: the page of '${account.name}' is open" + if (actions) ", last rows in view" else "")
+        }
+    }
+
+    /**
+     * The settings_page debug verb: the page named by the extra page (account, contacts, calendar, emails with [account];
+     * subscription, app, overview without), posted as card_expand is. Starts nothing.
+     */
+    private fun debugSettingsPage(account: Account?, intent: Intent, tag: String) {
+        val name = intent.getStringExtra("page").orEmpty()
+        intent.removeExtra("page")
+        binding.root.post {
+            val kind = PageKind.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            when {
+                name == "overview" -> showPage(null)
+                // The setup guide: for that account as after its sign-in, without one as "App & data" opens it.
+                name == "guide" -> startActivity(SetupGuideActivity.intent(this, account?.name))
+                kind == null || kind.ofAccount && account == null -> {
+                    SyncLog.w(tag, "settings_page ignored: account, contacts, calendar or emails with an account, or subscription, app, overview")
+                    return@post
+                }
+                else -> showPage(SettingsPage(kind, account?.name.takeIf { kind.ofAccount }))
+            }
+            SyncLog.i(tag, "settings_page: ${page?.kind ?: "overview"} shown")
         }
     }
 
@@ -2660,7 +2730,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         val calendar = section != "contacts" &&
             requestSyncIfEnabled(account, SyncConstants.AUTHORITY_CALENDAR, bundle)
         val notAllowed = missingAccess(listOf(account)).filter { section == "all" || it == section }
-        if (section == "all" && (contacts || calendar)) markUserRequestedSync(account.name)
+        markUserRequestedSync(account.name, listOfNotNull("contacts".takeIf { contacts }, "calendar".takeIf { calendar }))
         return ManualSyncResult(contacts = contacts, calendar = calendar, notAllowed = notAllowed)
     }
 
@@ -2734,9 +2804,15 @@ class SyncSettingsActivity : AppCompatActivity() {
         updateHeroStats()
     }
 
-    /** Mark account as awaiting sync after a manual user request. Triggers a refresh. */
-    private fun markUserRequestedSync(accountName: String) {
-        userRequestedAccounts[accountName] = System.currentTimeMillis()
+    /** When a sync of that type last ended for the account, well or not (0: never). */
+    private fun lastResult(accountName: String, type: String): Long = PreferenceManager.getDefaultSharedPreferences(this).let {
+        maxOf(it.getLong(SyncPreferences.lastSyncKey(accountName, type), 0L), it.getLong(SyncPreferences.lastSyncFailedKey(accountName, type), 0L))
+    }
+
+    /** Mark these types of the account as awaiting sync after the user asked for one. Triggers a refresh. Main thread. */
+    private fun markUserRequestedSync(accountName: String, types: List<String>) {
+        if (types.isEmpty()) return
+        for (type in types) userRequested[accountName to type] = System.currentTimeMillis()
         refreshSyncIndicators()
     }
 
@@ -2913,8 +2989,107 @@ class SyncSettingsActivity : AppCompatActivity() {
         card.textSubscriptionNote.visibility =
             if (note != null && card.btnSubscriptionManage.visibility == View.VISIBLE) View.VISIBLE else View.GONE
 
+        binding.textSubscriptionRow.text = card.textSubscriptionStatus.text
+        binding.textSubscriptionRow.visibility = View.VISIBLE
+        placeSubscriptionCard()
+
         // The hero says when sync is off for want of a subscription, so it follows the state too.
         if (accountCardHandles.isNotEmpty()) updateHeroStatus(accountCardHandles.map { it.parentAccount })
+    }
+
+    /**
+     * The subscription card stands on the overview while it needs the user ([subscriptionNeedsUser]), and on its own page
+     * otherwise, which a row on the overview opens. One card, moved: its buttons and their wiring exist once.
+     */
+    private fun placeSubscriptionCard() {
+        val onOverview = page?.kind != PageKind.SUBSCRIPTION && subscriptionNeedsUser(subscriptionManager.currentState())
+        val home: ViewGroup = if (onOverview) binding.subscriptionSlot else binding.pageSubscription
+        val card = binding.subscriptionCard.root
+        if (card.parent !== home) {
+            (card.parent as? ViewGroup)?.removeView(card)
+            home.addView(card)
+        }
+        binding.rowSubscriptionPage.visibility = if (onOverview) View.GONE else View.VISIBLE
+        binding.hairlineSubscriptionPage.visibility = binding.rowSubscriptionPage.visibility
+    }
+
+    // --- Pages ---
+
+    /** Keeps the second tap of a double tap off the page it opened. */
+    private val secondTap by lazy { SecondTap(this) }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean = secondTap.swallows(ev) || super.dispatchTouchEvent(ev)
+
+    /** Opens [to], or the overview with null. Its place is the top, as a new page's is. */
+    private fun showPage(to: SettingsPage?) {
+        page?.let { pageScrolls[it] = binding.pageScroll.scrollY }
+        page = to
+        secondTap.pageChanged()
+        renderPage()
+        binding.pageScroll.scrollTo(0, 0)
+    }
+
+    /** Back from the open page: to the account from a page inside it, else to the overview, each where it was left. */
+    private fun leavePage() {
+        val to = (page ?: return).parent()
+        pageScrolls.remove(page)
+        page = to
+        secondTap.pageChanged()
+        renderPage()
+        val y = to?.let { pageScrolls[it] } ?: 0
+        binding.pageScroll.post { binding.pageScroll.scrollTo(0, y) }
+    }
+
+    /**
+     * Draws [page]: the overview or that page, the toolbar that names it and, over a page inside an account, whose it is,
+     * and the way back. A page of an account that is gone falls back to the overview. Called with every rebuild of the
+     * cards, so it changes nothing that is already right.
+     */
+    private fun renderPage() {
+        val now = SettingsPage.shown(page, accountCardHandles.map { it.parentAccount.name })
+        page = now
+        val hasAccounts = accountCardHandles.isNotEmpty()
+        binding.mainScroll.visibility = if (hasAccounts && now == null) View.VISIBLE else View.GONE
+        binding.pageScroll.visibility = if (now != null) View.VISIBLE else View.GONE
+        for (handle in accountCardHandles) {
+            val card = handle.binding
+            val kind = now?.kind.takeIf { now?.account == handle.parentAccount.name }
+            card.root.visibility = if (kind != null) View.VISIBLE else View.GONE
+            card.pageAccount.visibility = if (kind == PageKind.ACCOUNT) View.VISIBLE else View.GONE
+            card.pageContacts.visibility = if (kind == PageKind.CONTACTS) View.VISIBLE else View.GONE
+            card.pageCalendar.visibility = if (kind == PageKind.CALENDAR) View.VISIBLE else View.GONE
+            card.pageEmails.visibility = if (kind == PageKind.EMAILS) View.VISIBLE else View.GONE
+        }
+        binding.pageSubscription.visibility = if (now?.kind == PageKind.SUBSCRIPTION) View.VISIBLE else View.GONE
+        binding.pageApp.visibility = if (now?.kind == PageKind.APP) View.VISIBLE else View.GONE
+        placeSubscriptionCard()
+        // Room for it on an account's pages, so nothing moves when a sync starts; refreshSyncIndicators shows it.
+        if (now?.account == null) binding.pageProgress.visibility = View.GONE
+        else if (binding.pageProgress.visibility == View.GONE) refreshSyncIndicators()
+        val title = when (now?.kind) {
+            null -> getString(R.string.app_name)
+            PageKind.ACCOUNT -> now.account
+            PageKind.CONTACTS -> getString(R.string.sfp_group_contacts)
+            PageKind.CALENDAR -> getString(R.string.sfp_group_calendar)
+            PageKind.EMAILS -> getString(R.string.sfp_group_email_attendees)
+            PageKind.SUBSCRIPTION -> getString(R.string.label_subscription)
+            PageKind.APP -> getString(R.string.sfp_section_app)
+        }
+        binding.toolbar.title = title
+        binding.toolbar.subtitle = when (now?.kind) {
+            PageKind.ACCOUNT -> countsText(accountCounts[now.account])
+            PageKind.CONTACTS, PageKind.CALENDAR, PageKind.EMAILS -> now.account
+            else -> null
+        }
+        if (now == null) {
+            binding.toolbar.navigationIcon = null
+        } else {
+            binding.toolbar.setNavigationIcon(R.drawable.ic_sfp_arrow_left)
+            binding.toolbar.setNavigationContentDescription(R.string.btn_navigate_back)
+        }
+        // TalkBack says the page's name when it opens, as for a screen of its own.
+        ViewCompat.setAccessibilityPaneTitle(binding.pageScroll, if (now != null) title else null)
+        pageBack.isEnabled = now != null
     }
 
     /**
@@ -2945,15 +3120,11 @@ class SyncSettingsActivity : AppCompatActivity() {
     // showPurchaseOptions(...) and openManageSubscription(...).
 
     private fun buildAccountCards() {
-        val container = binding.settingsContainer
-        // Static header children (in order): subscription card, language row, divider.
-        // Remove only dynamically added account cards (between static header and footer).
-        val staticHeaderCount = 3  // subscription card + status hero + ACCOUNTS label
-        val footerIndex = container.childCount - 1
-        val dynamicCount = footerIndex - staticHeaderCount
-        if (dynamicCount > 0) {
-            container.removeViews(staticHeaderCount, dynamicCount)
-        }
+        // The cards on the overview, and each account's pages; only what this function adds stands in either.
+        val container = binding.accountsContainer
+        val pages = binding.accountPages
+        container.removeAllViews()
+        pages.removeAllViews()
         // Card-handle list is rebuilt in lockstep with the views; sync-state listener
         // walks it to flip indicators without re-inflating.
         accountCardHandles.clear()
@@ -2961,9 +3132,7 @@ class SyncSettingsActivity : AppCompatActivity() {
         val accounts = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
-        if (accounts.isEmpty()) {
-            binding.btnAddAccount.text = getString(R.string.btn_sign_in_with_proton)
-        }
+        binding.btnAddAccount.setText(if (accounts.isEmpty()) R.string.btn_sign_in_with_proton else R.string.btn_add_another_account)
 
         // Global sync button is always visible when at least one account exists.
         // Label switches between singular ("Sync now") and plural ("Sync all accounts")
@@ -2973,11 +3142,9 @@ class SyncSettingsActivity : AppCompatActivity() {
         // Calm: the first-run / empty state replaces the whole scroll + app bar when there
         // are no accounts.
         binding.emptyState.visibility = if (hasAccounts) View.GONE else View.VISIBLE
-        binding.mainScroll.visibility = if (hasAccounts) View.VISIBLE else View.GONE
         binding.appBar.visibility = if (hasAccounts) View.VISIBLE else View.GONE
         if (hasAccounts) {
             updateHeroStatus(accounts.toList())
-            updateHeroStats()
         }
         // Calm: the old "Sync all" row/hint are replaced by the status hero, so keep them
         // hidden regardless of account count (the hero's "Sync all now" delegates to them).
@@ -2992,13 +3159,14 @@ class SyncSettingsActivity : AppCompatActivity() {
             // Pass parent + attachToParent=false so the root MaterialCardView's
             // layout_marginBottom from XML is preserved (otherwise inflate() drops
             // the LayoutParams and cards stack edge-to-edge with no breathing room).
-            val cardBinding = SettingsAccountCardBinding.inflate(LayoutInflater.from(this), container, false)
+            val cardBinding = SettingsAccountCardBinding.inflate(LayoutInflater.from(this), pages, false)
+            val overview = SettingsOverviewCardBinding.inflate(LayoutInflater.from(this), container, false)
             // The label refresher is assigned later, once updateLastSyncLabels is in
             // scope; this lateinit-style holder lets the handle hold a stable reference
             // we can swap before any external caller (the sync-status listener) fires.
             var cardRefreshSyncDates: () -> Unit = {}
             accountCardHandles.add(
-                AccountCardHandle(account, abAccount, cardBinding) { cardRefreshSyncDates() }
+                AccountCardHandle(account, abAccount, cardBinding, overview) { cardRefreshSyncDates() }
             )
 
             // Tap-to-explain (i) icons on every row of this card.
@@ -3006,8 +3174,12 @@ class SyncSettingsActivity : AppCompatActivity() {
 
             // --- Display name ---
             val displayName = getDisplayName(accountManager, account)
-            cardBinding.accountName.text = displayName
-            cardBinding.avatarLetter.text = displayName.first().uppercase()
+            overview.accountName.text = displayName
+            overview.avatarLetter.text = displayName.first().uppercase()
+            // Each account in a colour of its own, so two are told apart at a glance; the name beside it is what counts.
+            val (circle, letter) = AVATAR_COLORS[index % AVATAR_COLORS.size]
+            overview.avatarCircle.backgroundTintList = androidx.core.content.ContextCompat.getColorStateList(this, circle)
+            overview.avatarLetter.setTextColor(androidx.core.content.ContextCompat.getColor(this, letter))
 
             // Show the immutable canonical Proton username under the display name when
             // the two differ. After a rename (or a typo'd rename) the user can still
@@ -3019,55 +3191,46 @@ class SyncSettingsActivity : AppCompatActivity() {
                 else -> "$protonUsername@proton.me"
             }
             if (canonical != null && canonical != displayName) {
-                cardBinding.accountProtonUsername.text = canonical
-                cardBinding.accountProtonUsername.visibility = View.VISIBLE
+                overview.accountProtonUsername.text = canonical
+                overview.accountProtonUsername.visibility = View.VISIBLE
             } else {
-                cardBinding.accountProtonUsername.visibility = View.GONE
+                overview.accountProtonUsername.visibility = View.GONE
             }
-
-            // Status line
-            updateStatusLine(cardBinding, abAccount, account)
 
             // Alias value
             val alias = accountManager.getUserData(account, "alias")
             cardBinding.valueAlias.text = alias ?: displayName
 
-            // --- Expand/collapse: always starts collapsed, however many accounts there are (in a debug build, the
-            // card the card_expand verb opened stays open: debugExpandedCard) ---
-            var expanded = debugExpandedCard == account.name
-            cardBinding.accountContent.visibility = if (expanded) View.VISIBLE else View.GONE
-            cardBinding.expandIcon.rotation = if (expanded) 180f else 0f
-            showCardExpanded(cardBinding.accountHeader, expanded)
-
-            cardBinding.accountHeader.setOnClickListener {
-                expanded = !expanded
-                showCardExpanded(cardBinding.accountHeader, expanded)
-                if (expanded) {
-                    expandView(cardBinding.accountContent)
-                    cardBinding.expandIcon.animate().rotation(180f).setDuration(200).start()
-                } else {
-                    if (debugExpandedCard == account.name) debugExpandedCard = null
-                    collapseView(cardBinding.accountContent)
-                    cardBinding.expandIcon.animate().rotation(0f).setDuration(200).start()
-                    updateStatusLine(cardBinding, abAccount, account)
-                }
+            // --- The way to the account's page, and from it to the pages inside it ---
+            overview.accountHeader.setOnClickListener { showPage(SettingsPage(PageKind.ACCOUNT, account.name)) }
+            // So does a tap anywhere else on the card; for TalkBack the header is that button.
+            for (row in listOf(overview.overviewContactsRow, overview.overviewCalendarRow)) {
+                row.setOnClickListener { overview.accountHeader.performClick() }
             }
+            // Two rows named "Settings" stand on the page.
+            cardBinding.rowContactsPage.contentDescription = "${getString(R.string.sfp_group_contacts)}, ${getString(R.string.settings_title)}"
+            cardBinding.rowCalendarPage.contentDescription = "${getString(R.string.sfp_group_calendar)}, ${getString(R.string.settings_title)}"
+            ViewCompat.replaceAccessibilityAction(
+                overview.accountHeader, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                getString(R.string.btn_open_settings), null,
+            )
+            cardBinding.rowContactsPage.setOnClickListener { showPage(SettingsPage(PageKind.CONTACTS, account.name)) }
+            cardBinding.rowCalendarPage.setOnClickListener { showPage(SettingsPage(PageKind.CALENDAR, account.name)) }
+            cardBinding.rowEmailsPage.setOnClickListener { showPage(SettingsPage(PageKind.EMAILS, account.name)) }
 
-            // --- Advanced disclosure (email + fallback group) — collapsed on each (re)bind ---
-            cardBinding.advancedGroup.visibility = View.GONE
-            cardBinding.btnAdvancedDisclosure.setText(R.string.sfp_show_advanced)
-            cardBinding.btnAdvancedDisclosure.setIconResource(R.drawable.ic_sfp_chevron_down)
-            cardBinding.btnAdvancedDisclosure.setOnClickListener {
-                if (cardBinding.advancedGroup.visibility != View.VISIBLE) {
-                    expandView(cardBinding.advancedGroup)
-                    cardBinding.btnAdvancedDisclosure.setText(R.string.sfp_hide_advanced)
-                    cardBinding.btnAdvancedDisclosure.setIconResource(R.drawable.ic_sfp_chevron_up)
-                } else {
-                    collapseView(cardBinding.advancedGroup)
-                    cardBinding.btnAdvancedDisclosure.setText(R.string.sfp_show_advanced)
-                    cardBinding.btnAdvancedDisclosure.setIconResource(R.drawable.ic_sfp_chevron_down)
-                }
-            }
+            // --- The overview card's own buttons: each presses the one on the account's page, so what it does, checks and
+            // says exists once. ---
+            overview.btnOverviewSyncContacts.contentDescription = "${getString(R.string.btn_sync_contacts)}, $displayName"
+            overview.btnOverviewSyncCalendar.contentDescription = "${getString(R.string.btn_sync_calendar)}, $displayName"
+            overview.btnOverviewSyncContacts.setOnClickListener { cardBinding.btnSyncContacts.performClick() }
+            overview.btnOverviewSyncContacts.setOnLongClickListener { cardBinding.btnSyncContacts.performLongClick() }
+            overview.btnOverviewSyncCalendar.setOnClickListener { cardBinding.btnSyncCalendar.performClick() }
+            overview.btnOverviewSyncCalendar.setOnLongClickListener { cardBinding.btnSyncCalendar.performLongClick() }
+            overview.btnOverviewSignin.setOnClickListener { cardBinding.btnReauth.performClick() }
+            cardBinding.btnBannerSignin.setOnClickListener { cardBinding.btnReauth.performClick() }
+            overview.accountHoldsRow.setOnClickListener { cardBinding.rowNewEventHolds.performClick() }
+            overview.accountFilterQuestionRow.setOnClickListener { cardBinding.rowContactFilters.performClick() }
+            cardBinding.rowFullResync.setOnClickListener { showFullResyncDialog(account, abAccount) }
 
             // --- Alias row ---
             cardBinding.rowAlias.setOnClickListener {
@@ -3080,6 +3243,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             cardBinding.switchContacts.setOnCheckedChangeListener { _, checked ->
                 setSyncEnabled(abAccount, SyncConstants.AUTHORITY_CONTACTS, checked, account.name)
                 if (!checked) offerToRemoveSyncedData(account, abAccount, calendar = false)
+                cardRefreshSyncDates()
                 updateHeroStatus(accountCardHandles.map { it.parentAccount })
             }
 
@@ -3088,6 +3252,7 @@ class SyncSettingsActivity : AppCompatActivity() {
             cardBinding.switchCalendar.setOnCheckedChangeListener { _, checked ->
                 setSyncEnabled(account, SyncConstants.AUTHORITY_CALENDAR, checked, account.name)
                 if (!checked) offerToRemoveSyncedData(account, abAccount, calendar = true)
+                cardRefreshSyncDates()
                 updateHeroStatus(accountCardHandles.map { it.parentAccount })
             }
 
@@ -3296,7 +3461,7 @@ class SyncSettingsActivity : AppCompatActivity() {
 
             // --- Re-authenticate ---
             cardBinding.btnReauth.visibility = View.VISIBLE
-            bindSignInNeeded(cardBinding, account)
+            bindSignInNeeded(cardBinding, overview, account)
             cardBinding.btnReauth.setOnClickListener {
                 val intent = Intent(this, LoginActivity::class.java).apply {
                     putExtra(LoginActivity.EXTRA_ACCOUNT_NAME, account.name)
@@ -3326,10 +3491,10 @@ class SyncSettingsActivity : AppCompatActivity() {
             // forms, Irish five) and a missing one is a lint error, which is a lot of grammar to
             // maintain for a value that sits one tap from the rules themselves.
             // contactFiltersValue also says when the removal question waits (B-107).
-            bindContactFilterQuestion(cardBinding, account.name)
+            bindContactFilterQuestion(cardBinding, overview, account.name)
             // A large deletion on Proton waiting for the user's answer: a tap asks it here (B-107, 2.2.8).
-            bindDeletionQuestion(cardBinding, account.name)
-            cardBinding.accountDeletionQuestionRow.setOnClickListener { askDeletionQuestion(account) }
+            bindDeletionQuestion(overview, account.name)
+            overview.accountDeletionQuestionRow.setOnClickListener { askDeletionQuestion(account) }
 
             // Where a display name lands when Proton has no first or last name for the contact.
             bindInfo(
@@ -3405,6 +3570,9 @@ class SyncSettingsActivity : AppCompatActivity() {
             // Date format and timestamps are re-read on every label update so a sync that
             // finishes while the activity is still on screen reflects immediately (the
             // sync-status listener re-invokes this lambda).
+            // The tick for a sync that was, none for "Never".
+            fun synced(millis: Long, formatIdx: Int) = (if (millis > 0L) "\u2713 " else "") + formatLastSync(millis, formatIdx)
+
             fun updateLastSyncLabels() {
                 val formatIdx = dateFormatNames.indexOf(
                     prefs.getString(SyncPreferences.LAST_SYNC_DATE_FORMAT_KEY, "medium")
@@ -3414,8 +3582,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 val lastCalendarSync = prefs.getLong(SyncPreferences.lastSyncKey(account.name, "calendar"), 0L)
                 val lastCalendarFail = prefs.getLong(SyncPreferences.lastSyncFailedKey(account.name, "calendar"), 0L)
 
-                cardBinding.textContactsLastSync.text = "\u2713 ${formatLastSync(lastContactsSync, formatIdx)}"
-                cardBinding.textContactsLastSync.alpha = 0.4f
+                cardBinding.textContactsLastSync.text = synced(lastContactsSync, formatIdx)
+                cardBinding.textContactsLastSync.alpha = 1f
 
                 // Contacts failure \u2014 only show when the most recent attempt actually failed.
                 // Stale red dates (lastFail < lastSync) mislead the user into thinking
@@ -3430,8 +3598,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                     cardBinding.textContactsLastFail.visibility = View.GONE
                 }
 
-                cardBinding.textCalendarLastSync.text = "\u2713 ${formatLastSync(lastCalendarSync, formatIdx)}"
-                cardBinding.textCalendarLastSync.alpha = 0.4f
+                cardBinding.textCalendarLastSync.text = synced(lastCalendarSync, formatIdx)
+                cardBinding.textCalendarLastSync.alpha = 1f
 
                 val showCalendarFail = lastCalendarFail > 0L && lastCalendarFail > lastCalendarSync
                 if (showCalendarFail) {
@@ -3442,6 +3610,32 @@ class SyncSettingsActivity : AppCompatActivity() {
                 } else {
                     cardBinding.textCalendarLastFail.visibility = View.GONE
                 }
+
+                // The overview card: the same dates, whichever of the two is the latest, or that the type is off.
+                fun showState(state: android.widget.TextView, button: View, type: String, on: Boolean, synced: android.widget.TextView, failed: android.widget.TextView) {
+                    val bad = failed.visibility == View.VISIBLE
+                    state.text = when {
+                        !on -> getString(R.string.label_off)
+                        // Nothing of the type syncs, whatever the dates say; the status above has the button (B-130).
+                        !SyncPermissions.allowed(this, type) -> getString(R.string.sfp_hero_no_permission)
+                        bad -> failed.text
+                        else -> synced.text
+                    }
+                    state.setTextColor(androidx.core.content.ContextCompat.getColor(this, if (on && bad) R.color.sfp_danger else R.color.sfp_text_secondary))
+                    // A failure explains itself here too (showSyncFailureDialog).
+                    if (on && bad) state.setOnClickListener { failed.performClick() } else { state.setOnClickListener(null); state.isClickable = false }
+                    button.visibility = if (on && !signInNeeded(account)) View.VISIBLE else View.GONE
+                }
+                showState(
+                    overview.overviewContactsState, overview.btnOverviewSyncContacts, SyncPermissions.CONTACTS,
+                    ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS),
+                    cardBinding.textContactsLastSync, cardBinding.textContactsLastFail,
+                )
+                showState(
+                    overview.overviewCalendarState, overview.btnOverviewSyncCalendar, SyncPermissions.CALENDAR,
+                    ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR),
+                    cardBinding.textCalendarLastSync, cardBinding.textCalendarLastFail,
+                )
             }
             updateLastSyncLabels()
 
@@ -3562,8 +3756,14 @@ class SyncSettingsActivity : AppCompatActivity() {
 
             // The screen's own buttons got theirs once it was created (SoftHyphenViews.screens; 2.2.10, B-032).
             SoftHyphenViews.showWhenNeededIn(cardBinding.root)
-            container.addView(cardBinding.root, container.childCount - 1)
+            SoftHyphenViews.showWhenNeededIn(overview.root)
+            pages.addView(cardBinding.root)
+            container.addView(overview.root)
         }
+        showCounts()
+        renderPage()
+        // Counted once every card stands, a renamed or imported account's too.
+        updateHeroStats()
     }
 
     // --- Display name helpers ---
@@ -3573,74 +3773,87 @@ class SyncSettingsActivity : AppCompatActivity() {
         return account.name
     }
 
-    private fun updateStatusLine(
-        cardBinding: SettingsAccountCardBinding,
-        abAccount: Account,
-        account: Account
-    ) {
-        val on = buildList {
-            if (ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS)) add(SyncPermissions.CONTACTS)
-            if (ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR)) add(SyncPermissions.CALENDAR)
-        }
-        // What syncs, so nothing the app has no access to, which the status card names (B-130).
-        val syncing = on.filter { SyncPermissions.allowed(this, it) }
-        cardBinding.accountStatus.text = if (syncing.isNotEmpty()) {
-            getString(R.string.label_syncing_status, typeNames(syncing))
-        } else if (on.isNotEmpty()) {
-            getString(R.string.sfp_hero_no_permission)
-        } else {
-            getString(R.string.label_sync_disabled)
+    /** The contacts and events on this phone by account name, as [updateHeroStats] read them last. */
+    private var accountCounts: Map<String, AccountCounts> = emptyMap()
+
+    /**
+     * Counts each account's contacts and events in the phone's own storage, off the main thread, and shows them on the
+     * account's card, on its page and, together, in the status. Best-effort: a count the phone does not give (no access)
+     * is left out.
+     */
+    private fun updateHeroStats() {
+        val owners = accountCardHandles.map { AccountCounts.Owner(it.parentAccount.name, it.abAccount.name) }
+        if (owners.isEmpty()) return
+        lifecycleScope.launch {
+            val counts = withContext(Dispatchers.IO) {
+                val calendars = countCalendars()
+                AccountCounts.of(countContactRows(), calendars.orEmpty(), calendars?.let { countEventRows(it.keys) }, owners)
+            }
+            // The cards built again meanwhile (a rename) count for themselves.
+            val current = accountCardHandles.map { AccountCounts.Owner(it.parentAccount.name, it.abAccount.name) } == owners
+            if (!isFinishing && !isDestroyed && current && counts != accountCounts) {
+                accountCounts = counts
+                showCounts()
+                renderPage()
+            }
         }
     }
 
-    /**
-     * Populate the overview hero's contacts/events tiles from the system providers,
-     * off the main thread. Best-effort: leaves the placeholder on any failure (the hero
-     * degrades to status line + "Sync all now").
-     */
-    private fun updateHeroStats() {
-        lifecycleScope.launch {
-            val (contacts, events) = withContext(Dispatchers.IO) {
-                val cr = contentResolver
-                val contactsCount = try {
-                    cr.query(
-                        android.provider.ContactsContract.RawContacts.CONTENT_URI,
-                        arrayOf(android.provider.ContactsContract.RawContacts._ID),
-                        "${android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND " +
-                            "${android.provider.ContactsContract.RawContacts.DELETED} = 0",
-                        arrayOf(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK),
-                        null
-                    )?.use { it.count } ?: 0
-                } catch (_: Exception) { -1 }
-                val eventsCount = try {
-                    val calIds = ArrayList<String>()
-                    cr.query(
-                        android.provider.CalendarContract.Calendars.CONTENT_URI,
-                        arrayOf(android.provider.CalendarContract.Calendars._ID),
-                        "${android.provider.CalendarContract.Calendars.ACCOUNT_TYPE} = ?",
-                        arrayOf(ProtonSyncApp.ACCOUNT_TYPE),
-                        null
-                    )?.use { c -> while (c.moveToNext()) calIds.add(c.getLong(0).toString()) }
-                    if (calIds.isEmpty()) 0 else cr.query(
-                        android.provider.CalendarContract.Events.CONTENT_URI,
-                        arrayOf(android.provider.CalendarContract.Events._ID),
-                        // What calendar apps show: not the cancelled rows that hide a series' excluded dates.
-                        "${android.provider.CalendarContract.Events.CALENDAR_ID} IN " +
-                            "(${calIds.joinToString(",") { "?" }}) AND " +
-                            "${android.provider.CalendarContract.Events.DELETED} = 0 AND " +
-                            "(${android.provider.CalendarContract.Events.STATUS} IS NULL OR " +
-                            "${android.provider.CalendarContract.Events.STATUS} != ${android.provider.CalendarContract.Events.STATUS_CANCELED})",
-                        calIds.toTypedArray(),
-                        null
-                    )?.use { it.count } ?: 0
-                } catch (_: Exception) { -1 }
-                contactsCount to eventsCount
-            }
-            if (!isFinishing && !isDestroyed) {
-                if (contacts >= 0) binding.heroContactsCount.text = "%,d".format(contacts)
-                if (events >= 0) binding.heroEventsCount.text = "%,d".format(events)
-            }
+    /** The address book account of every contact row of this app, or null without access. */
+    private fun countContactRows(): List<String>? = try {
+        contentResolver.query(
+            android.provider.ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(android.provider.ContactsContract.RawContacts.ACCOUNT_NAME),
+            "${android.provider.ContactsContract.RawContacts.ACCOUNT_TYPE} = ? AND ${android.provider.ContactsContract.RawContacts.DELETED} = 0",
+            arrayOf(ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK), null
+        )?.use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }.orEmpty()
+    } catch (_: Exception) { null }
+
+    /** This app's calendars, each with its account, or null without access. */
+    private fun countCalendars(): Map<Long, String>? = try {
+        contentResolver.query(
+            android.provider.CalendarContract.Calendars.CONTENT_URI,
+            arrayOf(android.provider.CalendarContract.Calendars._ID, android.provider.CalendarContract.Calendars.ACCOUNT_NAME),
+            "${android.provider.CalendarContract.Calendars.ACCOUNT_TYPE} = ?", arrayOf(ProtonSyncApp.ACCOUNT_TYPE), null
+        )?.use { c -> buildMap { while (c.moveToNext()) put(c.getLong(0), c.getString(1).orEmpty()) } }.orEmpty()
+    } catch (_: Exception) { null }
+
+    /** The calendar of every event in [calendars], or null without access. */
+    private fun countEventRows(calendars: Set<Long>): List<Long>? = try {
+        if (calendars.isEmpty()) emptyList() else contentResolver.query(
+            android.provider.CalendarContract.Events.CONTENT_URI,
+            arrayOf(android.provider.CalendarContract.Events.CALENDAR_ID),
+            // What calendar apps show: not the cancelled rows that hide a series' excluded dates.
+            "${android.provider.CalendarContract.Events.CALENDAR_ID} IN (${calendars.joinToString(",") { "?" }}) AND " +
+                "${android.provider.CalendarContract.Events.DELETED} = 0 AND " +
+                "(${android.provider.CalendarContract.Events.STATUS} IS NULL OR " +
+                "${android.provider.CalendarContract.Events.STATUS} != ${android.provider.CalendarContract.Events.STATUS_CANCELED})",
+            calendars.map { it.toString() }.toTypedArray(), null
+        )?.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }.orEmpty()
+    } catch (_: Exception) { null }
+
+    /** "128 contacts, 89 events", without what is not known; null when neither is. */
+    private fun countsText(counts: AccountCounts?): String? = listOfNotNull(
+        counts?.contacts?.let { countText(R.plurals.backup_count_contacts, it) },
+        counts?.events?.let { countText(R.plurals.backup_count_events, it) },
+    ).ifEmpty { null }?.joinToString(", ")
+
+    /** "12,345 contacts", grouped as the app's language does. */
+    private fun countText(@androidx.annotation.PluralsRes id: Int, count: Int): String =
+        Plurals.text(this, id, count, count).replaceFirst("$count", java.text.NumberFormat.getIntegerInstance(resources.configuration.locales[0]).format(count))
+
+    /** [accountCounts] on the overview: each account's on its card, the total in the status. */
+    private fun showCounts() {
+        for (handle in accountCardHandles) {
+            val counts = accountCounts[handle.parentAccount.name]
+            handle.overview.overviewContactsCount.text =
+                counts?.contacts?.let { countText(R.plurals.backup_count_contacts, it) } ?: getString(R.string.sfp_group_contacts)
+            handle.overview.overviewCalendarCount.text =
+                counts?.events?.let { countText(R.plurals.backup_count_events, it) } ?: getString(R.string.sfp_group_calendar)
         }
+        val total = countsText(AccountCounts.total(accountCardHandles.map { accountCounts[it.parentAccount.name] }))
+        binding.heroCounts.text = total
+        binding.heroCounts.visibility = if (total != null) View.VISIBLE else View.GONE
     }
 
     /**
@@ -3648,7 +3861,8 @@ class SyncSettingsActivity : AppCompatActivity() {
      * syncing yet" when no account has a sync type switched on; "sync is off" when the subscription
      * lets no sync start; "waiting for the first sync" when nothing enabled has ever completed;
      * "needs attention" when any ENABLED account/authority has a failure newer than its last success
-     * (the same rule the account cards use for their red fail line); otherwise the green
+     * (the same rule the account cards use for their red fail line) or its account must sign in again
+     * ([needsAttention]); otherwise the green
      * "everything's synced".
      */
     private fun updateHeroStatus(accounts: List<Account>) {
@@ -3656,20 +3870,19 @@ class SyncSettingsActivity : AppCompatActivity() {
         refreshAutoSyncNotice()
         val am = AccountManager.get(this)
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
-        val needsAttention = accounts.any { account ->
-            val abAccount = Account(
-                SyncUtils.addressBookAccountName(am, account),
-                ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK
+        val needsAttention = needsAttention(accounts.map { account ->
+            val abAccount = Account(SyncUtils.addressBookAccountName(am, account), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
+            fun type(on: Boolean, type: String) = TypeState(
+                on, prefs.getLong(SyncPreferences.lastSyncKey(account.name, type), 0L), prefs.getLong(SyncPreferences.lastSyncFailedKey(account.name, type), 0L),
             )
-            val contactsEnabled = ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS)
-            val calendarEnabled = ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR)
-            val cSync = prefs.getLong(SyncPreferences.lastSyncKey(account.name, "contacts"), 0L)
-            val cFail = prefs.getLong(SyncPreferences.lastSyncFailedKey(account.name, "contacts"), 0L)
-            val calSync = prefs.getLong(SyncPreferences.lastSyncKey(account.name, "calendar"), 0L)
-            val calFail = prefs.getLong(SyncPreferences.lastSyncFailedKey(account.name, "calendar"), 0L)
-            (contactsEnabled && cFail > 0L && cFail > cSync) ||
-                (calendarEnabled && calFail > 0L && calFail > calSync)
-        }
+            AccountState(
+                signInNeeded(account),
+                listOf(
+                    type(ContentResolver.getSyncAutomatically(abAccount, SyncConstants.AUTHORITY_CONTACTS), "contacts"),
+                    type(ContentResolver.getSyncAutomatically(account, SyncConstants.AUTHORITY_CALENDAR), "calendar"),
+                ),
+            )
+        })
         // Nothing switched on anywhere. Reached most often by a brand new account whose owner
         // answered "not now" to the setup chooser, and the green state is actively wrong there:
         // "Everything's synced" is technically true of an empty set of enabled accounts, but it
@@ -3879,6 +4092,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 .putBoolean(SyncPreferences.displayNameRecoveryOfferedKey(newName), true)
                 .apply()
             AppDialogBuilder.showMessage(this, getString(R.string.toast_display_name_renamed, newName))
+            page = page?.renamed(account.name, newName)
             buildAccountCards()
         } else {
             AppDialogBuilder.showMessage(this, R.string.toast_display_name_failed)
@@ -4126,13 +4340,15 @@ class SyncSettingsActivity : AppCompatActivity() {
      * nothing is read from the database or the provider.
      */
     private fun refreshNewEventHolds(account: Account) {
-        val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding ?: return
+        val handle = accountCardHandles.firstOrNull { it.parentAccount == account } ?: return
+        val card = handle.binding
         val counts = me.proton.sync.calendar.NewEventHoldStore.counts(PreferenceManager.getDefaultSharedPreferences(this), account.name)
         val waiting = counts.waiting
         val kept = counts.kept
         val waitingText = if (waiting > 0) Plurals.text(this, R.plurals.label_new_event_holds, waiting, waiting) else ""
-        card.accountHoldsStatus.text = waitingText
-        card.accountHoldsRow.visibility = if (waiting > 0) View.VISIBLE else View.GONE
+        handle.overview.accountHoldsStatus.text = waitingText
+        handle.overview.accountHoldsRow.visibility = if (waiting > 0) View.VISIBLE else View.GONE
+        showWaiting(handle.overview)
         card.labelNewEventHolds.text = waitingText
         card.rowNewEventHolds.visibility = if (waiting > 0) View.VISIBLE else View.GONE
         card.hairlineNewEventHolds.visibility = if (waiting > 0) View.VISIBLE else View.GONE
@@ -4148,10 +4364,20 @@ class SyncSettingsActivity : AppCompatActivity() {
      * keys: ProtonSyncApp.notifyReLoginRequired, removed when the account signs in again), or while no mailbox
      * password is stored. Main thread.
      */
-    private fun bindSignInNeeded(card: SettingsAccountCardBinding, account: Account) {
+    private fun bindSignInNeeded(card: SettingsAccountCardBinding, overview: SettingsOverviewCardBinding, account: Account) {
         val needed = signInNeeded(account)
-        card.avatarSigninBadge.visibility = if (needed) View.VISIBLE else View.GONE
-        card.accountSigninRow.visibility = if (needed) View.VISIBLE else View.GONE
+        overview.avatarSigninBadge.visibility = if (needed) View.VISIBLE else View.GONE
+        overview.accountSigninRow.visibility = if (needed) View.VISIBLE else View.GONE
+        card.signinBanner.visibility = if (needed) View.VISIBLE else View.GONE
+        // Nothing to start until then: the banner's button is the one to press.
+        (card.btnSyncNow.parent as View).visibility = if (needed) View.GONE else View.VISIBLE
+        showWaiting(overview)
+    }
+
+    /** The overview card's strip of what waits for the user, shown while any of its rows is. */
+    private fun showWaiting(overview: SettingsOverviewCardBinding) {
+        val rows = listOf(overview.accountSigninRow, overview.accountHoldsRow, overview.accountFilterQuestionRow, overview.accountDeletionQuestionRow)
+        overview.accountWaiting.visibility = if (rows.any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE
     }
 
     /** Whether [account] needs signing in again, as [bindSignInNeeded] says. */
@@ -4165,7 +4391,7 @@ class SyncSettingsActivity : AppCompatActivity() {
      * is given (the rules screen takes it, also with the app's notifications off), otherwise what the rules do.
      * isInactive, not isEmpty: a rule list where everything is switched off filters nothing. Main thread.
      */
-    private fun bindContactFilterQuestion(card: SettingsAccountCardBinding, accountName: String) {
+    private fun bindContactFilterQuestion(card: SettingsAccountCardBinding, overview: SettingsOverviewCardBinding, accountName: String) {
         val t = me.proton.sync.RemoteDeletionGuard.TYPE_CONTACTS_FILTER
         val waiting = me.proton.sync.RemoteDeletionGuard.pendingCount(this, t, accountName) > 0 &&
             !me.proton.sync.RemoteDeletionGuard.isApproved(this, t, accountName)
@@ -4176,7 +4402,8 @@ class SyncSettingsActivity : AppCompatActivity() {
                 else -> R.string.contact_filters_value_filtered
             }
         )
-        card.accountFilterQuestionRow.visibility = if (waiting) View.VISIBLE else View.GONE
+        overview.accountFilterQuestionRow.visibility = if (waiting) View.VISIBLE else View.GONE
+        showWaiting(overview)
     }
 
     /**
@@ -4190,8 +4417,9 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
 
     /** The card header's row for a waiting deletion question (B-107, 2.2.8). Main thread. */
-    private fun bindDeletionQuestion(card: SettingsAccountCardBinding, accountName: String) {
-        card.accountDeletionQuestionRow.visibility = if (waitingDeletionTypes(accountName).isNotEmpty()) View.VISIBLE else View.GONE
+    private fun bindDeletionQuestion(overview: SettingsOverviewCardBinding, accountName: String) {
+        overview.accountDeletionQuestionRow.visibility = if (waitingDeletionTypes(accountName).isNotEmpty()) View.VISIBLE else View.GONE
+        showWaiting(overview)
     }
 
     /**
@@ -4237,27 +4465,17 @@ class SyncSettingsActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * What TalkBack says of an account card's [header] (2.2.10): whether the card is [expanded] (its state description)
-     * and what a double-tap does ("Double-tap to collapse": its click label), as Android's accessibility guidance has a
-     * control that opens and closes. The arrow beside them is decorative. Until 2.2.10 it was named "Expand" whatever
-     * the state, so an open card was read as one to expand.
-     */
-    private fun showCardExpanded(header: View, expanded: Boolean) {
-        ViewCompat.setStateDescription(header, getString(if (expanded) R.string.label_state_expanded else R.string.label_state_collapsed))
-        ViewCompat.replaceAccessibilityAction(
-            header, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
-            getString(if (expanded) R.string.label_collapse else R.string.label_expand), null,
-        )
-    }
-
     /** The card's deletion question while it is up, so a second one replaces it and the screen's end closes it. */
     private var deletionDialog: androidx.appcompat.app.AlertDialog? = null
 
-    /** [bindSignInNeeded] for [account]'s card as it is on screen now. */
+    /** [bindSignInNeeded] for [account]'s card and page as they are on screen now; its sync buttons follow. */
     private fun refreshSignInNeeded(account: Account) {
-        val card = accountCardHandles.firstOrNull { it.parentAccount == account }?.binding ?: return
-        bindSignInNeeded(card, account)
+        val handle = accountCardHandles.firstOrNull { it.parentAccount == account } ?: return
+        bindSignInNeeded(handle.binding, handle.overview, account)
+        handle.refreshSyncDates()
+        updateHeroStatus(accountCardHandles.map { it.parentAccount })
+        // "Full re-sync" goes with it.
+        refreshSyncIndicators()
     }
 
     /** Accounts whose calendar sync this screen saw running, so its end redraws their "Remove older events" row. */
@@ -4330,10 +4548,8 @@ class SyncSettingsActivity : AppCompatActivity() {
             AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
             return
         }
-        if (account.name in fullResyncInFlightAccounts) {
-            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
-            return
-        }
+        val one = listOf(account to abAccount)
+        if (refusesResync(one)) return
         val sectionLabel = when (section) {
             "contacts" -> getString(R.string.label_contacts_lower)
             "calendar" -> getString(R.string.label_calendar_lower)
@@ -4343,15 +4559,59 @@ class SyncSettingsActivity : AppCompatActivity() {
             .setTitle(getString(R.string.dialog_title_full_resync, sectionLabel))
             .setMessage(getString(R.string.dialog_message_full_resync, sectionLabel, sectionLabel))
             .setPositiveButton(getString(R.string.btn_remote_to_local)) { _, _ ->
+                // Again: a sync or another re-sync may have started while the question was up.
+                if (refusesResync(one)) return@setPositiveButton
                 Toast.makeText(this, getString(R.string.toast_preparing_resync), Toast.LENGTH_SHORT).show()
                 performFullResyncRemoteToLocal(account, abAccount, section)
             }
             .setNegativeButton(getString(R.string.btn_local_to_remote)) { _, _ ->
+                if (refusesResync(one)) return@setNegativeButton
                 Toast.makeText(this, getString(R.string.toast_preparing_resync), Toast.LENGTH_SHORT).show()
                 performFullResyncLocalToRemote(account, abAccount, section)
             }
             .setNeutralButton(getString(R.string.btn_cancel), null)
             .show()
+    }
+
+    /**
+     * Whether a sync of [account] runs, or was asked for here and has not started yet: the rule that greys out its sync
+     * buttons. A Remote to Local re-sync drops the records of what is synced before the rows; an upload that runs meanwhile
+     * and finds a row without its record would create it on Proton a second time.
+     */
+    private fun syncUnderWay(account: Account, abAccount: Account): Boolean {
+        val now = System.currentTimeMillis()
+        if (userRequested.any { (what, asked) -> what.first == account.name && stillAskedFor(asked, now, lastResult(what.first, what.second)) }) return true
+        return try {
+            ContentResolver.isSyncActive(account, SyncConstants.AUTHORITY_CALENDAR) || ContentResolver.isSyncActive(abAccount, SyncConstants.AUTHORITY_CONTACTS)
+        } catch (e: SecurityException) {
+            SyncLog.w("SyncSettings", "isSyncActive denied: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Why no full re-sync of [accounts] (each with its address book) starts now, said in a dialog: one is being prepared,
+     * a sync is under way, or the account must sign in again (Remote to Local would empty the phone, and nothing could come
+     * down before). Asked before the question and again on its buttons, for one account and for all of them.
+     */
+    private fun refusesResync(accounts: List<Pair<Account, Account>>): Boolean {
+        val signedOut = accounts.firstOrNull { (account, _) -> signInNeeded(account) }?.first
+        when {
+            accounts.any { (account, _) -> account.name in fullResyncInFlightAccounts } ->
+                AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
+            signedOut != null -> AppDialogBuilder(this)
+                .setTitle(R.string.label_authentication_required)
+                .setMessage(signedOut.name)
+                .setPositiveButton(R.string.recovery_setup_button) { _, _ ->
+                    accountCardHandles.firstOrNull { it.parentAccount == signedOut }?.binding?.btnReauth?.performClick()
+                }
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show()
+            accounts.any { (account, abAccount) -> syncUnderWay(account, abAccount) } ->
+                AppDialogBuilder.showMessage(this, R.string.full_resync_sync_running)
+            else -> return false
+        }
+        return true
     }
 
     /**
@@ -4728,9 +4988,11 @@ class SyncSettingsActivity : AppCompatActivity() {
                     val bundle = SyncScheduling.forcedResyncExtras(SyncConstants.EXTRA_FORCE_REMOTE_TO_LOCAL)
                     if (section == "contacts" || section == "all") {
                         ContentResolver.requestSync(abAccount, SyncConstants.AUTHORITY_CONTACTS, bundle)
+                        markUserRequestedSync(account.name, listOf("contacts"))
                     }
                     if (section == "calendar" || section == "all") {
                         ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, bundle)
+                        markUserRequestedSync(account.name, listOf("calendar"))
                     }
                     val label = when (section) {
                         "contacts" -> getString(R.string.label_contacts_lower)
@@ -4859,6 +5121,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                     FullResyncPreparation.ready(applicationContext, prepared, FullResyncRecord.TYPE_CONTACTS)
                     val contactBundle = SyncScheduling.forcedResyncExtras(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE)
                     ContentResolver.requestSync(abAccount, SyncConstants.AUTHORITY_CONTACTS, contactBundle)
+                    runOnUiThread { markUserRequestedSync(account.name, listOf("contacts")) }
                 }
 
                 if (section == "calendar" || section == "all") {
@@ -4924,6 +5187,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                     FullResyncPreparation.ready(applicationContext, prepared, FullResyncRecord.TYPE_CALENDAR)
                     val calBundle = SyncScheduling.forcedResyncExtras(SyncConstants.EXTRA_FORCE_LOCAL_TO_REMOTE)
                     ContentResolver.requestSync(account, android.provider.CalendarContract.AUTHORITY, calBundle)
+                    runOnUiThread { markUserRequestedSync(account.name, listOf("calendar")) }
                 }
 
                 val label = when (section) {
@@ -5226,8 +5490,14 @@ class SyncSettingsActivity : AppCompatActivity() {
                 AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
                 return@setOnClickListener
             }
-            val accounts = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
-            if (accounts.isEmpty()) return@setOnClickListener
+            // Not the ones whose full re-sync is being prepared, as their own buttons: its own sync follows.
+            val all = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
+            if (all.isEmpty()) return@setOnClickListener
+            val accounts = all.filter { it.name !in fullResyncInFlightAccounts }
+            if (accounts.isEmpty()) {
+                AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
+                return@setOnClickListener
+            }
             SyncLog.i("UserAction", "Manual sync all accounts requested (${accounts.size} accounts)")
             var syncing = 0
             for (account in accounts) {
@@ -5240,7 +5510,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 val started = requestManualSync(account, abAccount, "all")
                 if (started.contacts || started.calendar) syncing++
             }
-            val notAllowed = missingAccess(accounts.toList())
+            val notAllowed = missingAccess(accounts)
             // The count of accounts that actually started one, not of accounts that exist. With every
             // type switched off everywhere this used to report syncing three accounts and sync none.
             // None started: the reason, as a message, as the card's own Sync now button gives it.
@@ -5266,16 +5536,17 @@ class SyncSettingsActivity : AppCompatActivity() {
             AppDialogBuilder.showMessage(this, R.string.sync_disabled_no_subscription)
             return
         }
-        if (fullResyncInFlightAccounts.isNotEmpty()) {
-            AppDialogBuilder.showMessage(this, getString(R.string.toast_resync_in_flight))
-            return
-        }
-        val accounts = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
+        // An account that must sign in again is left out; with none left, the refusal below asks for that.
+        val all = accountManager.getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE)
+        val accounts = all.filterNot(::signInNeeded).ifEmpty { all.toList() }
         if (accounts.isEmpty()) return
+        val withBooks = accounts.map { it to Account(SyncUtils.addressBookAccountName(accountManager, it), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK) }
+        if (refusesResync(withBooks)) return
         AppDialogBuilder(this)
             .setTitle(Plurals.text(this@SyncSettingsActivity, R.plurals.dialog_title_full_resync_all, accounts.size, accounts.size))
             .setMessage(getString(R.string.dialog_message_full_resync_all))
             .setPositiveButton(getString(R.string.btn_remote_to_local)) { _, _ ->
+                if (refusesResync(withBooks)) return@setPositiveButton
                 Toast.makeText(this, getString(R.string.toast_preparing_resync), Toast.LENGTH_SHORT).show()
                 for (account in accounts) {
                     val abAccount = Account(SyncUtils.addressBookAccountName(accountManager, account), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
@@ -5283,6 +5554,7 @@ class SyncSettingsActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton(getString(R.string.btn_local_to_remote)) { _, _ ->
+                if (refusesResync(withBooks)) return@setNegativeButton
                 Toast.makeText(this, getString(R.string.toast_preparing_resync), Toast.LENGTH_SHORT).show()
                 for (account in accounts) {
                     val abAccount = Account(SyncUtils.addressBookAccountName(accountManager, account), ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
@@ -5602,49 +5874,5 @@ class SyncSettingsActivity : AppCompatActivity() {
             SyncLog.w("SyncSettings", "Could not request battery exemption: ${e.message}")
         }
         return false
-    }
-
-    // --- Expand/collapse animation ---
-
-    private fun expandView(view: View) {
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec((view.parent as View).width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val targetHeight = view.measuredHeight
-        view.layoutParams.height = 0
-        view.visibility = View.VISIBLE
-
-        val animator = ValueAnimator.ofInt(0, targetHeight)
-        animator.addUpdateListener { animation ->
-            view.layoutParams.height = animation.animatedValue as Int
-            view.requestLayout()
-        }
-        animator.addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: android.animation.Animator) {
-                view.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-        })
-        animator.duration = 250
-        animator.interpolator = DecelerateInterpolator()
-        animator.start()
-    }
-
-    private fun collapseView(view: View) {
-        val initialHeight = view.measuredHeight
-        val animator = ValueAnimator.ofInt(initialHeight, 0)
-        animator.addUpdateListener { animation ->
-            view.layoutParams.height = animation.animatedValue as Int
-            view.requestLayout()
-        }
-        animator.addListener(object : android.animation.AnimatorListenerAdapter() {
-            override fun onAnimationEnd(animation: android.animation.Animator) {
-                view.visibility = View.GONE
-                view.layoutParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-        })
-        animator.duration = 200
-        animator.interpolator = DecelerateInterpolator()
-        animator.start()
     }
 }

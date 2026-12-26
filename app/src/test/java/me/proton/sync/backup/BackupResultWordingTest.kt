@@ -455,9 +455,9 @@ class BackupResultWordingTest {
         assertTrue("the app's sources are where the test runs (${files.size} files)", files.size > 100)
         val wording = listOf("R.string.backup_result_", "R.plurals.backup_count_", "R.string.backup_failure_", "R.string.backup_last_run")
         val users = files.filter { f -> code(f.readText()).let { text -> wording.any { it in text } } }.map { it.name }.toSet()
-        // The recovery screen (2.2.10) counts contacts and events with the same plurals, no backup's result; the word-breaks
-        // debug verb lays that screen out.
-        val counting = setOf("RecoveryActivity.kt", "WordBreakDebug.kt")
+        // The recovery screen (2.2.10) and the settings overview (2.3.3) count contacts and events with the same plurals, no
+        // backup's result; the word-breaks debug verb lays those screens out.
+        val counting = setOf("RecoveryActivity.kt", "SyncSettingsActivity.kt", "WordBreakDebug.kt")
         assertEquals(counting + "BackupResultLines.kt", users)
         for (name in counting) {
             val text = code(files.single { it.name == name }.readText())

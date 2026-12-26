@@ -33,8 +33,8 @@ android {
         applicationId = "me.proton.sync"
         minSdk = 29
         targetSdk = 37
-        versionCode = 203002
-        versionName = "2.3.2"
+        versionCode = 203003
+        versionName = "2.3.3"
     }
 
     // Needed only so AGP can find llvm-objcopy for `debugSymbolLevel` below. There is no

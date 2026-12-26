@@ -30,13 +30,13 @@
     <string name="btn_store_password">Gem og log ind</string>
     <string name="error_store_password_unsafe">Appen kan ikke gemme din adgangskode sikkert, fordi Androids sikre lager ikke svarer. Genstart telefonen, og log ind igen, eller skift adgangskoden i indstillingerne for din Proton-konto på nettet.</string>
     <string name="error_unlock_failed">Kunne ikke låse dine Proton-data op. Log ind igen.</string>
-    <string name="error_pqc_keys_unsupported">Denne konto har en krypteringsnøgle, som denne app ikke kan læse. Din adgangskode er korrekt, så det hjælper ikke at logge ind igen. Kontrollér, om der er en opdatering til appen, eller send en rapport fra appens indstillinger.</string>
+    <string name="error_pqc_keys_unsupported">Denne konto har en krypteringsnøgle, som denne app ikke kan læse. Din adgangskode er korrekt, så det hjælper ikke at logge ind igen. Kontrollér, om der er en opdatering til appen, eller send en rapport til udvikleren.</string>
     <string name="error_fido2_not_supported">Din konto bruger en hardware-sikkerhedsnøgle (FIDO2). Sync for Proton understøtter i øjeblikket kun koder fra godkendelsesapps (TOTP). Tilføj en TOTP-kode som backup i Protons webindstillinger, og log derefter ind her.</string>
     <string name="error_login_verification_refused">Proton accepterede ikke bekræftelsen. Log ind igen, og gennemfør kontrollen en gang til.</string>
     <string name="error_login_account_disabled">Proton oplyser, at denne konto er deaktiveret. Log ind på proton.me, eller kontakt Protons support for at finde ud af hvorfor.</string>
     <string name="error_login_session_limit">Denne Proton-konto er allerede logget ind på så mange enheder og i så mange sessioner, som Proton tillader (en grænse, som Proton sætter, ikke Sync for Proton). Log ind på account.proton.me i en browser, åbn “Sikkerhed og privatliv” → “Sessionshåndtering”, og tilbagekald de sessioner, du ikke længere bruger. Du kan også skifte Proton-abonnement eller spørge din organisations administrator. Log derefter ind her igen.</string>
     <string name="error_login_username_refused">Proton accepterer ikke dette navn til login. Indtast i stedet dit Proton-brugernavn eller din primære Proton-adresse.</string>
-    <string name="error_app_version">Proton accepterer ikke længere denne version af Sync for Proton, så det hjælper ikke at prøve igen. Kontrollér, om der er en opdatering til appen, eller send en rapport fra appens indstillinger.</string>
+    <string name="error_app_version">Proton accepterer ikke længere denne version af Sync for Proton, så det hjælper ikke at prøve igen. Kontrollér, om der er en opdatering til appen, eller send en rapport til udvikleren.</string>
     <string name="error_login_account_refused">Proton tillader ikke, at denne konto logger ind her, så det hjælper ikke at prøve igen. Log ind på account.proton.me i en browser, og gør opsætningen af kontoen færdig, hvis Proton beder om det. Hvis en organisation administrerer kontoen, så spørg dens administrator.</string>
     <string name="error_login_proton_answer">Protons svar: %1$s</string>
     <string name="error_login_old_account">Denne Proton-konto bruger stadig en meget gammel loginmetode, som Sync for Proton ikke understøtter, så det hjælper ikke at prøve igen. Log ind én gang på account.proton.me i en browser. Så opdaterer Proton kontoen. Log derefter ind her igen.</string>
@@ -52,10 +52,6 @@
     <string name="exclude_external_calendars_title">Ekskludér eksterne kalendere</string>
     <string name="exclude_external_calendars_summary">Spring abonnerede/importerede kalendere over (f.eks. fra Google)</string>
 
-    <string name="label_expand">Udvid</string>
-    <string name="label_collapse">Skjul</string>
-    <string name="label_state_expanded">Udvidet</string>
-    <string name="label_state_collapsed">Skjult</string>
     <string name="label_display_name">Visningsnavn</string>
     <string name="label_fallback_full_sync">Reserve fuld synkronisering</string>
     <string name="label_notify_on_failure">Giv besked ved fejl</string>
@@ -69,9 +65,6 @@
     <string name="label_send_email_replies">Send mine svar til arrangører</string>
     <string name="label_invite_subject_include_title">Inkludér begivenhedsnavn i invitationsemne</string>
     <string name="btn_sync_calendar">Synkronisér kalender</string>
-    <string name="btn_sync_all_now">Synkronisér alt nu</string>
-    <string name="label_long_press_hint">Langt tryk på en synkroniseringsknap for tvungen fuld gensynkronisering</string>
-    <string name="btn_reauthenticate">Godkend igen</string>
     <string name="btn_remove">Fjern</string>
 
     <string name="btn_add_another_account">Tilføj endnu en Proton-konto</string>
@@ -108,8 +101,6 @@
 
     <string name="btn_sign_in_with_proton">Log ind med Proton</string>
     <string name="label_authentication_required">Godkendelse påkrævet</string>
-    <string name="label_syncing_status">Synkroniserer: %s</string>
-    <string name="label_sync_disabled">Synkronisering deaktiveret</string>
     <string name="label_never">Aldrig</string>
     <string name="label_off">Fra</string>
     <string name="label_manual_only">Kun manuelt</string>
@@ -124,6 +115,7 @@
     <string name="dialog_title_remove_account">Fjern konto</string>
     <string name="dialog_message_remove_account">Fjern %s?\n\nAlle synkroniserede kontakter og kalenderbegivenheder slettes fra denne enhed.</string>
     <string name="dialog_title_full_resync">Fuld gensynkronisering (%s)</string>
+    <string name="label_full_resync">Fuld gensynkronisering</string>
     <string name="dialog_message_full_resync">Vælg synkroniseringsretning:\n\nFjern → Lokal: Slet lokale %1$s og download igen fra Proton.\n\nLokal → Fjern: Upload alle lokale %2$s til Proton (overskriver fjerndata).</string>
     <string name="btn_remote_to_local">Fjern → Lokal</string>
     <string name="btn_local_to_remote">Lokal → Fjern</string>
@@ -140,6 +132,7 @@
     <string name="toast_resync_failed">Gensynkronisering mislykkedes: %s</string>
     <string name="toast_preparing_resync">Forbereder gensynkronisering…</string>
     <string name="toast_resync_in_flight">Gensynkronisering kører allerede, vent venligst</string>
+    <string name="full_resync_sync_running">En synkronisering er i gang. Start den fulde gensynkronisering, når den er færdig.</string>
     <string name="label_contacts_lower">kontakter</string>
     <string name="label_calendar_lower">kalender</string>
     <string name="label_all_data">alle data</string>
@@ -201,7 +194,7 @@
     <string name="notification_auth_message">Sessionen er udløbet for %s. Tryk for at logge ind igen.</string>
     <string name="notification_verification_title">Sync for Proton: Bekræftelse påkrævet</string>
     <string name="notification_verification_message">Proton ønsker at bekræfte %s, for eksempel med en CAPTCHA. Tryk for at logge ind igen og gennemføre bekræftelsen.</string>
-    <string name="error_verification_required">Proton ønsker at bekræfte denne konto, for eksempel med en CAPTCHA. Tryk på “Godkend igen” ved denne konto for at logge ind igen og gennemføre bekræftelsen.</string>
+    <string name="error_verification_required">Proton ønsker at bekræfte denne konto, for eksempel med en CAPTCHA. Tryk på “Log ind igen” ved denne konto for at logge ind igen og gennemføre bekræftelsen.</string>
     <string name="info_2fa_after_captcha">Bekræftelsen er gennemført. Indtast den aktuelle 6-cifrede kode fra din godkendelsesapp.</string>
     <string name="error_verification_session_approval">Proton vil have dette login godkendt på en anden enhed, hvor du er logget ind på Proton. Sync for Proton kan ikke modtage den godkendelse, så login blev afbrudt. Ignorer anmodningen på den anden enhed, og prøv igen senere.</string>
     <string name="error_verification_unsupported">Proton beder om en type bekræftelse, som Sync for Proton ikke kan vise. Log ind på proton.me i en browser for at se, hvad Proton har brug for, og prøv derefter igen.</string>
@@ -372,7 +365,7 @@
         <item quantity="one">%d begivenhed mere venter på dit valg</item>
         <item quantity="other">%d begivenheder mere venter på dit valg</item>
     </plurals>
-    <string name="info_new_event_holds_body">Når en app, der ikke er en kalenderapp, tilføjer en begivenhed til en kalender, som nogen har delt med dig, venter begivenheden på denne telefon, indtil du vælger. “Flyt” lægger den i din standardkalender i stedet. “Frigiv” sender den til den delte kalender, hvor alle med adgang til kalenderen kan se den. “Behold på telefon” sender den aldrig til Proton: Proton Calendar, Proton på nettet, dine andre enheder og denne apps sikkerhedskopier får den ikke, og den går tabt, hvis du fjerner denne app eller denne konto. Beholdte begivenheder vises fortsat under denne konto, hvor du stadig kan flytte eller frigive dem.</string>
+    <string name="info_new_event_holds_body">Når en app, der ikke er en kalenderapp, tilføjer en begivenhed til en kalender, som nogen har delt med dig, venter begivenheden på denne telefon, indtil du vælger. “Flyt” lægger den i din standardkalender i stedet. “Frigiv” sender den til den delte kalender, hvor alle med adgang til kalenderen kan se den. “Behold på telefon” sender den aldrig til Proton: Proton Calendar, Proton på nettet, dine andre enheder og denne apps sikkerhedskopier får den ikke, og den går tabt, hvis du fjerner denne app eller denne konto. Beholdte begivenheder vises fortsat på siden “Kalender” for denne konto, hvor du stadig kan flytte eller frigive dem.</string>
     <string name="info_sync_range_window_body">Hvor mange dage før og efter i dag der skal synkroniseres, når \"Brugerdefineret interval\" er valgt. Større vinduer viser mere af din kalender, men tager længere tid at synkronisere. Har ingen effekt i tilstanden \"Alle begivenheder\". Små kalendere synkroniseres altid helt.</string>
     <string name="info_poll_attendee_body">Når den er slået til, genkontrollerer appen jævnligt begivenheder, der har deltagere, for at registrere svar med accepter/afvis/foreløbig. Protons ændringsfeed rapporterer ikke RSVP-ændringer, så dette kræver ekstra API-kald, kun værd at aktivere, hvis du er afhængig af at se deltagernes svar på din telefon.</string>
     <string name="info_send_invites_body">Når du tilføjer deltagere til en begivenhed på din telefon, så send dem en invitation pr. e-mail. Fra som standard: slå kun til, hvis du vil have, at appen sender e-mail til deltagere på dine vegne.</string>
@@ -386,7 +379,7 @@
     <string name="info_timezone_updates_text">Tidspunkterne for begivenheder afhænger af tidszoneregler, og lande ændrer disse regler fra tid til anden. Android gemmer dem i telefonens tidszonedata, som kommer med systemopdateringer. En telefon, der ikke længere får dem, for eksempel med en ældre Android-version eller uden Google Play-systemopdateringer, beholder de gamle regler, og begivenheder på steder, hvor reglerne er ændret siden da, kan blive vist på et forkert tidspunkt.\n\nTidszonedata på denne telefon: version %1$s\n\nNår den er slået fra (standard), bruger appen telefonens egne tidszonedata og sender intet til www.tzurl.org.\n\nNår den er slået til, henter appen de aktuelle regler for hver tidszone, som dine begivenheder bruger, fra www.tzurl.org, en tredjepartstjeneste, højst én gang pr. tidszone, hver gang appen starter, og bruger dem kun, hvis de er nyere end telefonens. www.tzurl.org ser så din IP-adresse og navnene på disse tidszoner, for eksempel Europe/Berlin. Intet andet om dine begivenheder eller konti sendes. Hvis www.tzurl.org ikke kan nås, bruges telefonens data. Gentagne begivenheder beregnes stadig med telefonens data.\n\nEfter en ændring bliver begivenheder, der allerede er på telefonen, kontrolleret og rettet ved næste synkronisering.</string>
     <string name="tz_data_version_unknown">ukendt</string>
     <string name="tz_outdated_title">Tidszonedata er forældede</string>
-    <string name="tz_outdated_body">Tidszonedataene på denne telefon har version %1$s og ser ikke længere ud til at blive opdateret. Begivenheder på steder, der har ændret deres tidsregler siden da, kan blive vist på et forkert tidspunkt.\n\nSlå “%2$s” til for i stedet at bruge aktuelle regler fra www.tzurl.org. Appen sender så forespørgsler til https://www.tzurl.org, som ser din IP-adresse og navnene på de tidszoner, dine begivenheder bruger, for eksempel Europe/Berlin. Intet andet om dine begivenheder eller konti sendes. Gentagne begivenheder beregnes stadig med telefonens data.\n\nDu kan ændre dette når som helst på denne skærm.</string>
+    <string name="tz_outdated_body">Tidszonedataene på denne telefon har version %1$s og ser ikke længere ud til at blive opdateret. Begivenheder på steder, der har ændret deres tidsregler siden da, kan blive vist på et forkert tidspunkt.\n\nSlå “%2$s” til for i stedet at bruge aktuelle regler fra www.tzurl.org. Appen sender så forespørgsler til https://www.tzurl.org, som ser din IP-adresse og navnene på de tidszoner, dine begivenheder bruger, for eksempel Europe/Berlin. Intet andet om dine begivenheder eller konti sendes. Gentagne begivenheder beregnes stadig med telefonens data.\n\nDu kan ændre dette når som helst under “App og data”.</string>
     <string name="tz_outdated_turn_on">Slå til</string>
     <string name="tz_outdated_keep_off">Lad være slået fra</string>
     <string name="info_btn_sync_contacts_body">Kører en kontaktsynkronisering for denne konto med det samme i stedet for at vente på næste planlagte kontrol. Langt tryk for en fuld gensynkronisering, hvor du kan vælge retningen (Fjern → Lokal eller Lokal → Fjern).</string>
@@ -559,14 +552,10 @@
     <string name="remote_deletion_keep">Behold på telefon</string>
 
     <!-- Redesigned settings UI (sections, hero, tiles, sign-in, empty state) -->
-    <string name="sfp_group_account">Konto</string>
     <string name="sfp_group_contacts">Kontakter</string>
     <string name="sfp_group_calendar">Kalender</string>
     <string name="sfp_event_loop_subtitle">Hvor ofte der søges efter fjernændringer, mens Android synkroniserer automatisk</string>
-    <string name="sfp_show_advanced">Vis e-mail og avancerede indstillinger</string>
-    <string name="sfp_hide_advanced">Skjul e-mail og avancerede indstillinger</string>
     <string name="sfp_group_email_attendees">E-mail til deltagere</string>
-    <string name="sfp_section_accounts">Konti</string>
     <string name="sfp_section_app">App og data</string>
     <string name="sfp_hero_ok">Alt er synkroniseret</string>
     <string name="sfp_hero_warn">Synkronisering kræver opmærksomhed</string>
@@ -577,8 +566,6 @@
     <string name="sfp_tile_logs">Synkroniseringslog</string>
     <string name="sfp_tile_backup">Sikkerhedskopi</string>
     <string name="sfp_tile_battery">Batteri</string>
-    <string name="sfp_stat_contacts">kontakter</string>
-    <string name="sfp_stat_events">begivenheder</string>
     <string name="sfp_login_title">Log ind på Proton</string>
     <string name="sfp_login_subtitle">Din adgangskode sendes aldrig til Proton: login bruger SRP.</string>
     <string name="sfp_login_reassurance">Protons egen kryptering · ingen sporing</string>
@@ -864,7 +851,6 @@
     <string name="setup_choose_title">Hvad skal denne konto synkronisere?</string>
     <string name="setup_choose_body">Begge dele er slået fra til at begynde med, så der bliver ikke kopieret noget til denne telefon, før du siger til. Du kan ændre det når som helst.</string>
     <string name="setup_choose_save">Start synkronisering</string>
-    <string name="setup_choose_none">Ikke nu</string>
     <string name="setup_choose_saved_inactive">Gemt. Synkroniseringen starter, når et abonnement er aktivt.</string>
     <string name="sfp_hero_nothing_enabled">Ingenting synkroniseres endnu</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Vælg kontakter, kalender eller begge dele i kontoen nedenfor</string>
@@ -912,4 +898,21 @@
     <string name="recovery_try_again">Prøv igen</string>
 
     <string name="plural_rules_language">da</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Opsætningsguide</string>
+    <string name="guide_step">Trin %1$d af %2$d</string>
+    <string name="guide_done">Færdig</string>
+    <string name="guide_battery_body">Android kan bremse apps for at spare på batteriet. Med ubegrænset batteriforbrug holdes dine kontakter og begivenheder opdaterede.\n\nGå til Batteri → Ubegrænset.</string>
+    <string name="guide_what_title">Hvad skal synkroniseres?</string>
+    <string name="guide_what_off">Åbn kontoen på hovedskærmen, hvis du vil slå noget fra.</string>
+    <string name="guide_battery_done">Batteriforbruget er allerede ubegrænset. Her er intet at gøre.</string>
+    <string name="guide_apps_title">Se det i dine apps</string>
+    <string name="guide_apps_body">Det, du synkroniserer, gemmes i denne telefons eget lager. Alle kontakt- og kalenderapps, der bruger det, kan vise det. Den første synkronisering kan tage nogle minutter.</string>
+    <string name="guide_apps_contacts">Mangler dine kontakter i kontaktappen? Åbn dens konto- eller filtermenu, og vælg %1$s.</string>
+    <string name="guide_apps_calendar">Mangler dine begivenheder i kalenderappen? Nogle apps viser først en ny konto, når du slår den til. I Google Kalender: Indstillinger, Administrer konti.</string>
+    <string name="guide_apps_proton">Appen Proton Calendar bruger ikke telefonens lager. Hvis en widget eller startskærmen åbner den, og du ser en fejl, skal du vælge en anden kalenderapp der, for eksempel Google Kalender, aCalendar eller Business Calendar.</string>
+    <string name="guide_open_contacts">Åbn kontaktappen</string>
+    <string name="guide_open_calendar">Åbn kalenderappen</string>
+    <string name="guide_no_app">Ingen app på denne telefon kan vise dette.</string>
+    <!-- /Setup guide -->
 </resources>

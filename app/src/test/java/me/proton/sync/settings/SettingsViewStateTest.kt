@@ -30,23 +30,28 @@ class SettingsViewStateTest {
     }
 
     @Test
-    fun `onCreate leaves the settings container out of the saved view state`() {
+    fun `onCreate leaves the overview and the pages out of the saved view state`() {
         assertTrue(
             body("override fun onCreate(savedInstanceState: Bundle?)")
-                .contains("binding.settingsContainer.isSaveFromParentEnabled = false")
+                .containsAll(listOf("binding.settingsContainer.isSaveFromParentEnabled = false", "binding.pageContainer.isSaveFromParentEnabled = false"))
         )
     }
 
     @Test
-    fun `the account cards are drawn inside the settings container`() {
+    fun `the account cards and pages are drawn inside those two`() {
         val build = body("private fun buildAccountCards()")
-        assertTrue(build.contains("val container = binding.settingsContainer"))
-        assertTrue(build.any { it.startsWith("val cardBinding = SettingsAccountCardBinding.inflate(") && it.endsWith("container, false)") })
-        assertTrue(build.any { it.startsWith("container.addView(cardBinding.root") })
+        assertTrue(build.contains("val container = binding.accountsContainer"))
+        assertTrue(build.contains("val pages = binding.accountPages"))
+        assertTrue(build.contains("container.addView(overview.root)"))
+        assertTrue(build.contains("pages.addView(cardBinding.root)"))
+        for ((id, holder) in listOf("accounts_container" to "settings_container", "account_pages" to "page_container")) {
+            val view = elements().single { it.getAttribute("android:id") == "@+id/$id" }
+            assertEquals("@+id/$holder", (view.parentNode as Element).getAttribute("android:id"))
+        }
     }
 
     @Test
-    fun `every control in the settings layout is inside the settings container`() {
+    fun `every control in the settings layout is inside the overview or the pages`() {
         val controls = setOf(
             "SwitchMaterial", "MaterialSwitch", "SwitchCompat", "Switch", "CheckBox", "MaterialCheckBox", "RadioButton",
             "MaterialRadioButton", "RadioGroup", "ToggleButton", "CompoundButton", "MaterialButtonToggleGroup", "Chip",
@@ -55,27 +60,30 @@ class SettingsViewStateTest {
             // An included layout can hold controls too.
             "include",
         )
-        val layout = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File("src/main/res/layout/activity_settings.xml"))
-        val all = layout.getElementsByTagName("*")
         val inside = mutableSetOf<String>()
         val outside = mutableListOf<String>()
-        for (i in 0 until all.length) {
-            val e = all.item(i) as Element
+        for (e in elements()) {
             if (e.tagName.substringAfterLast('.') !in controls) continue
             val id = e.getAttribute("android:id")
             if (inSettingsContainer(e)) inside += id else outside += "${e.tagName} $id"
         }
-        assertEquals("controls outside settings_container keep Android's saved view state", emptyList<String>(), outside)
+        assertEquals("controls outside both containers keep Android's saved view state", emptyList<String>(), outside)
         assertTrue(
             inside.containsAll(setOf("@+id/switch_timezone_updates", "@+id/switch_verbose_logging", "@+id/switch_file_logging"))
         )
     }
 
+    /** Every element of the settings screen's layout. */
+    private fun elements(): List<Element> {
+        val all = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(File("src/main/res/layout/activity_settings.xml")).getElementsByTagName("*")
+        return (0 until all.length).map { all.item(it) as Element }
+    }
+
     private fun inSettingsContainer(e: Element): Boolean {
         var parent = e.parentNode
         while (parent is Element) {
-            if (parent.getAttribute("android:id") == "@+id/settings_container") return true
+            if (parent.getAttribute("android:id") in setOf("@+id/settings_container", "@+id/page_container")) return true
             parent = parent.parentNode
         }
         return false

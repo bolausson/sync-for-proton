@@ -1,5 +1,10 @@
 package me.proton.sync.billing
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Job
+import java.lang.ref.WeakReference
+import androidx.lifecycle.lifecycleScope
+import android.os.SystemClock
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -161,13 +166,31 @@ object BillingUi {
         val offerToken: String
     )
 
-    /** Show the monthly/annual plan picker and launch the Play purchase sheet on tap. */
+    /** The questions to Google for the picker's plans under way, since when the last (elapsed), and the picker shown last. */
+    private val plansQueries = mutableSetOf<Job>()
+    private var plansQueryAt = 0L
+    private var picker = WeakReference<androidx.appcompat.app.AlertDialog>(null)
+    private var pickerOf = WeakReference<SyncSettingsActivity>(null)
+
+    /**
+     * Show the monthly/annual plan picker and launch the Play purchase sheet on tap. One at a time: Google takes a moment to
+     * answer and nothing on the screen moves meanwhile, so a second tap would put a second picker under the first, which
+     * would still be open after the purchase.
+     */
     fun showPurchaseOptions(activity: SyncSettingsActivity, sm: SubscriptionManager) {
-        CoroutineScope(Dispatchers.IO).launch {
+        val now = SystemClock.elapsedRealtime()
+        plansQueries.removeAll { !it.isActive }
+        if (plansQueries.isNotEmpty() && now - plansQueryAt < PLANS_QUERY_MS) return
+        if (pickerOf.get() === activity && picker.get()?.isShowing == true) return
+        plansQueryAt = now
+        plansQueries += activity.lifecycleScope.launch(Dispatchers.IO) {
+            val own = currentCoroutineContext()[Job]
             val details = sm.queryProducts() ?: sm.getCachedProductDetails()
             withContext(Dispatchers.Main) {
                 // Play may answer after the screen has gone (Back while it was asked); a dialog shown then would crash.
                 if (activity.isFinishing || activity.isDestroyed) return@withContext
+                // The first answer is the one shown; a question asked again meanwhile has no more to say.
+                plansQueries.filter { it != own }.forEach { it.cancel() }
                 if (details == null) {
                     AppDialogBuilder.showMessage(activity, R.string.error_billing_unavailable)
                     return@withContext
@@ -253,9 +276,14 @@ object BillingUi {
                 }
 
                 dialog.show()
+                picker = WeakReference(dialog)
+                pickerOf = WeakReference(activity)
             }
         }
     }
+
+    /** After this long without an answer from Google, a tap asks again, beside the first question. */
+    private const val PLANS_QUERY_MS = 10_000L
 
     /**
      * Debug builds: log every offer Google returns for this account, each pricing phase, what the

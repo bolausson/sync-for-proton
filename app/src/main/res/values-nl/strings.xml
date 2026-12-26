@@ -35,13 +35,13 @@
     <string name="btn_store_password">Opslaan en aanmelden</string>
     <string name="error_store_password_unsafe">De app kan uw wachtwoord niet veilig opslaan, omdat de beveiligde opslag van Android niet reageert. Start de telefoon opnieuw op en meld u opnieuw aan, of wijzig het wachtwoord op het web in de instellingen van uw Proton-account.</string>
     <string name="error_unlock_failed">Kan uw Proton-gegevens niet ontgrendelen. Meld u opnieuw aan.</string>
-    <string name="error_pqc_keys_unsupported">Dit account heeft een versleutelingssleutel die deze app niet kan lezen. Uw wachtwoord is juist, opnieuw aanmelden helpt dus niet. Controleer of er een update van de app is, of stuur een rapport via de instellingen van de app.</string>
+    <string name="error_pqc_keys_unsupported">Dit account heeft een versleutelingssleutel die deze app niet kan lezen. Uw wachtwoord is juist, opnieuw aanmelden helpt dus niet. Controleer of er een update van de app is, of stuur een rapport naar de ontwikkelaar.</string>
     <string name="error_fido2_not_supported">Uw account gebruikt een hardware-beveiligingssleutel (FIDO2). Sync for Proton ondersteunt momenteel alleen codes uit authenticatie-apps (TOTP). Voeg als reserve een TOTP-code toe in de web-instellingen van Proton en meld u daarna hier aan.</string>
     <string name="error_login_verification_refused">Proton heeft de verificatie niet geaccepteerd. Meld u opnieuw aan en voltooi de controle nogmaals.</string>
     <string name="error_login_account_disabled">Volgens Proton is dit account uitgeschakeld. Meld u aan op proton.me of neem contact op met de support van Proton om te weten te komen waarom.</string>
     <string name="error_login_session_limit">Dit Proton-account is al op zoveel apparaten en in zoveel sessies aangemeld als Proton toestaat (een limiet van Proton, niet van Sync for Proton). Meld u in een browser aan op account.proton.me, open “Veiligheid en privacy” → “Sessiebeheer” en trek de sessies in die u niet meer gebruikt. U kunt ook uw Proton-abonnement wijzigen of contact opnemen met de beheerder van uw organisatie. Meld u daarna hier opnieuw aan.</string>
     <string name="error_login_username_refused">Proton accepteert deze naam niet voor het aanmelden. Voer in plaats daarvan uw Proton-gebruikersnaam of uw primaire Proton-adres in.</string>
-    <string name="error_app_version">Proton accepteert deze versie van Sync for Proton niet meer, opnieuw proberen helpt dus niet. Controleer of er een update van de app is, of stuur een rapport via de instellingen van de app.</string>
+    <string name="error_app_version">Proton accepteert deze versie van Sync for Proton niet meer, opnieuw proberen helpt dus niet. Controleer of er een update van de app is, of stuur een rapport naar de ontwikkelaar.</string>
     <string name="error_login_account_refused">Proton laat dit account hier niet aanmelden, opnieuw proberen helpt dus niet. Meld u in een browser aan op account.proton.me en rond het instellen van het account af als Proton daarom vraagt. Als een organisatie het account beheert, neem dan contact op met de beheerder ervan.</string>
     <string name="error_login_proton_answer">Antwoord van Proton: %1$s</string>
     <string name="error_login_old_account">Dit Proton-account gebruikt nog een heel oude aanmeldmethode die Sync for Proton niet ondersteunt, opnieuw proberen helpt dus niet. Meld u in een browser één keer aan op account.proton.me. Proton werkt het account dan bij. Meld u daarna hier opnieuw aan.</string>
@@ -57,10 +57,6 @@
     <string name="exclude_external_calendars_title">Externe agenda\'s uitsluiten</string>
     <string name="exclude_external_calendars_summary">Geabonneerde/ge\u00efmporteerde agenda\'s overslaan (bijv. van Google)</string>
 
-    <string name="label_expand">Uitvouwen</string>
-    <string name="label_collapse">Samenvouwen</string>
-    <string name="label_state_expanded">Uitgevouwen</string>
-    <string name="label_state_collapsed">Samengevouwen</string>
     <string name="label_display_name">Weer\u00ADga\u00ADve\u00ADnaam</string>
     <string name="label_fallback_full_sync">Volledige synchronisatie als terugval</string>
     <string name="label_notify_on_failure">Melding bij fout</string>
@@ -74,9 +70,6 @@
     <string name="label_send_email_replies">Mijn antwoorden naar organisatoren sturen</string>
     <string name="label_invite_subject_include_title">Eve\u00ADne\u00ADment\u00ADnaam opnemen in onderwerp van uitnodiging</string>
     <string name="btn_sync_calendar">Agenda syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
-    <string name="btn_sync_all_now">Alles nu syn\u00ADchro\u00ADni\u00ADse\u00ADren</string>
-    <string name="label_long_press_hint">Houd een synchronisatieknop ingedrukt voor een volledige hersynchronisatie</string>
-    <string name="btn_reauthenticate">Opnieuw verifi\u00ebren</string>
     <string name="btn_remove">Verwijderen</string>
 
     <string name="btn_add_another_account">Nog een Proton-account toevoegen</string>
@@ -113,8 +106,6 @@
 
     <string name="btn_sign_in_with_proton">Aanmelden met Proton</string>
     <string name="label_authentication_required">Verificatie vereist</string>
-    <string name="label_syncing_status">Synchroniseren: %s</string>
-    <string name="label_sync_disabled">Synchronisatie uitgeschakeld</string>
     <string name="label_never">Nooit</string>
     <string name="label_off">Uit</string>
     <string name="label_sync_mode_all">Alle ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
@@ -142,6 +133,7 @@
     <string name="dialog_title_remove_account">Account verwijderen</string>
     <string name="dialog_message_remove_account">%s verwijderen?\n\nAlle gesynchroniseerde contacten en agendagebeurtenissen worden van dit apparaat verwijderd.</string>
     <string name="dialog_title_full_resync">Volledige her\u00ADsyn\u00ADchro\u00ADni\u00ADsa\u00ADtie (%s)</string>
+    <string name="label_full_resync">Volledige her\u00ADsyn\u00ADchro\u00ADni\u00ADsa\u00ADtie</string>
     <string name="dialog_message_full_resync">Kies synchronisatierichting:\n\nExtern → Lokaal: Lokale %1$s verwijderen en opnieuw downloaden van Proton.\n\nLokaal → Extern: Alle lokale %2$s uploaden naar Proton (overschrijft extern).</string>
     <string name="btn_remote_to_local">Extern → Lokaal</string>
     <string name="btn_local_to_remote">Lokaal → Extern</string>
@@ -158,6 +150,7 @@
     <string name="toast_resync_failed">Hersynchronisatie mislukt: %s</string>
     <string name="toast_preparing_resync">Hersynchronisatie wordt voorbereid…</string>
     <string name="toast_resync_in_flight">Hersynchronisatie is al bezig, even geduld</string>
+    <string name="full_resync_sync_running">Er loopt een synchronisatie. Start de volledige hersynchronisatie wanneer deze klaar is.</string>
     <string name="label_contacts_lower">contacten</string>
     <string name="label_calendar_lower">agenda</string>
     <string name="label_all_data">alle gegevens</string>
@@ -219,7 +212,7 @@
     <string name="notification_auth_message">Sessie verlopen voor %s. Tik om opnieuw aan te melden.</string>
     <string name="notification_verification_title">Sync for Proton: Verificatie vereist</string>
     <string name="notification_verification_message">Proton wil %s verifiëren, bijvoorbeeld met een CAPTCHA. Tik om opnieuw aan te melden en de verificatie te voltooien.</string>
-    <string name="error_verification_required">Proton wil dit account verifiëren, bijvoorbeeld met een CAPTCHA. Tik bij dit account op “Opnieuw verifiëren” om opnieuw aan te melden en de verificatie te voltooien.</string>
+    <string name="error_verification_required">Proton wil dit account verifiëren, bijvoorbeeld met een CAPTCHA. Tik bij dit account op “Opnieuw aanmelden” om opnieuw aan te melden en de verificatie te voltooien.</string>
     <string name="info_2fa_after_captcha">Verificatie voltooid. Voer de huidige 6-cijferige code in vanuit uw authenticatie-app.</string>
     <string name="error_verification_session_approval">Proton wil dat deze aanmelding wordt goedgekeurd op een ander apparaat waarop u bij Proton bent aangemeld. Sync for Proton kan die goedkeuring niet ontvangen, dus het aanmelden is afgebroken. Negeer dat verzoek op het andere apparaat en probeer het later opnieuw.</string>
     <string name="error_verification_unsupported">Proton vraagt om een soort verificatie die Sync for Proton niet kan tonen. Meld u in een browser aan op proton.me om te zien wat Proton nodig heeft, en probeer het daarna opnieuw.</string>
@@ -377,7 +370,7 @@
         <item quantity="one">Nog %d gebeurtenis wacht op uw keuze</item>
         <item quantity="other">Nog %d gebeurtenissen wachten op uw keuze</item>
     </plurals>
-    <string name="info_new_event_holds_body">Wanneer een app die geen agenda-app is, een gebeurtenis toevoegt aan een agenda die iemand met u heeft gedeeld, wacht de gebeurtenis op deze telefoon tot u een keuze maakt. “Verplaatsen” zet hem in plaats daarvan in uw standaardagenda. “Vrijgeven” stuurt hem naar de gedeelde agenda, waar iedereen met toegang tot die agenda hem kan zien. “Op telefoon houden” stuurt hem nooit naar Proton: Proton Calendar, Proton op het web, uw andere apparaten en de back-ups van deze app krijgen hem niet, en hij gaat verloren als u deze app of dit account verwijdert. Bewaarde gebeurtenissen blijven bij dit account in de lijst staan, waar u ze nog steeds kunt verplaatsen of vrijgeven.</string>
+    <string name="info_new_event_holds_body">Wanneer een app die geen agenda-app is, een gebeurtenis toevoegt aan een agenda die iemand met u heeft gedeeld, wacht de gebeurtenis op deze telefoon tot u een keuze maakt. “Verplaatsen” zet hem in plaats daarvan in uw standaardagenda. “Vrijgeven” stuurt hem naar de gedeelde agenda, waar iedereen met toegang tot die agenda hem kan zien. “Op telefoon houden” stuurt hem nooit naar Proton: Proton Calendar, Proton op het web, uw andere apparaten en de back-ups van deze app krijgen hem niet, en hij gaat verloren als u deze app of dit account verwijdert. Bewaarde gebeurtenissen blijven op de pagina “Agenda” van dit account in de lijst staan, waar u ze nog steeds kunt verplaatsen of vrijgeven.</string>
     <string name="info_sync_range_window_body">Hoeveel dagen voor en na vandaag synchroniseren wanneer \"Aangepast bereik\" is geselecteerd. Grotere vensters tonen meer van uw agenda maar duren langer om te synchroniseren. Heeft geen effect in de modus \"Alle gebeurtenissen\". Kleine agenda\'s worden altijd volledig gesynchroniseerd.</string>
     <string name="info_poll_attendee_body">Wanneer ingeschakeld, controleert de app periodiek afspraken met deelnemers opnieuw om accepteer-/weiger-/voorlopige reacties te detecteren. De wijzigingenfeed van Proton meldt geen RSVP-wijzigingen, dus dit vereist extra API-aanroepen, alleen de moeite waard om in te schakelen als u afhankelijk bent van het zien van de reacties van deelnemers op uw telefoon.</string>
     <string name="info_send_invites_body">Wanneer u deelnemers toevoegt aan een afspraak op uw telefoon, hun een uitnodiging e-mailen. Standaard uit: schakel alleen in als u wilt dat de app namens u e-mails naar deelnemers stuurt.</string>
@@ -391,7 +384,7 @@
     <string name="info_timezone_updates_text">De tijden van afspraken hangen af van tijdzoneregels, en landen veranderen die regels af en toe. Android bewaart ze in de tijdzonegegevens van de telefoon, die met systeemupdates binnenkomen. Een telefoon die ze niet meer krijgt, bijvoorbeeld met een oudere Android-versie of zonder Google Play-systeemupdates, houdt de oude regels, en afspraken op plekken waar de regels sindsdien zijn veranderd, kunnen op de verkeerde tijd worden getoond.\n\nTijdzonegegevens op deze telefoon: versie %1$s\n\nWanneer uitgeschakeld (standaard), gebruikt de app de eigen tijdzonegegevens van de telefoon en wordt er niets naar www.tzurl.org verzonden.\n\nWanneer ingeschakeld, downloadt de app de actuele regels voor elke tijdzone die uw afspraken gebruiken van www.tzurl.org, een dienst van derden, hoogstens één keer per tijdzone telkens wanneer de app start, en gebruikt ze alleen als ze nieuwer zijn dan die van de telefoon. www.tzurl.org ziet dan uw IP-adres en de namen van die tijdzones, bijvoorbeeld Europe/Berlin. Verder wordt er niets over uw afspraken of accounts verzonden. Als www.tzurl.org niet bereikbaar is, worden de gegevens van de telefoon gebruikt. Terugkerende afspraken worden nog steeds met de gegevens van de telefoon berekend.\n\nNa een wijziging worden afspraken die al op de telefoon staan bij de volgende synchronisatie gecontroleerd en gecorrigeerd.</string>
     <string name="tz_data_version_unknown">onbekend</string>
     <string name="tz_outdated_title">Tijd\u00ADzo\u00ADne\u00ADge\u00ADge\u00ADvens zijn verouderd</string>
-    <string name="tz_outdated_body">De tijdzonegegevens van deze telefoon hebben versie %1$s en worden blijkbaar niet meer bijgewerkt. Afspraken op plekken die hun tijdregels sindsdien hebben veranderd, kunnen op de verkeerde tijd worden getoond.\n\nSchakel “%2$s” in om in plaats daarvan actuele regels van www.tzurl.org te gebruiken. De app stuurt dan verzoeken naar https://www.tzurl.org, dat uw IP-adres en de namen van de tijdzones van uw afspraken ziet, bijvoorbeeld Europe/Berlin. Verder wordt er niets over uw afspraken of accounts verzonden. Terugkerende afspraken worden nog steeds met de gegevens van de telefoon berekend.\n\nU kunt dit op elk moment op dit scherm wijzigen.</string>
+    <string name="tz_outdated_body">De tijdzonegegevens van deze telefoon hebben versie %1$s en worden blijkbaar niet meer bijgewerkt. Afspraken op plekken die hun tijdregels sindsdien hebben veranderd, kunnen op de verkeerde tijd worden getoond.\n\nSchakel “%2$s” in om in plaats daarvan actuele regels van www.tzurl.org te gebruiken. De app stuurt dan verzoeken naar https://www.tzurl.org, dat uw IP-adres en de namen van de tijdzones van uw afspraken ziet, bijvoorbeeld Europe/Berlin. Verder wordt er niets over uw afspraken of accounts verzonden. Terugkerende afspraken worden nog steeds met de gegevens van de telefoon berekend.\n\nU kunt dit op elk moment onder “App &amp; gegevens” wijzigen.</string>
     <string name="tz_outdated_turn_on">Inschakelen</string>
     <string name="tz_outdated_keep_off">Uit laten</string>
     <string name="info_btn_sync_contacts_body">Voert nu meteen een contactsynchronisatie uit voor dit account, in plaats van te wachten op de volgende geplande controle. Houd ingedrukt voor een volledige hersynchronisatie waarbij u de richting kunt kiezen (Extern → Lokaal of Lokaal → Extern).</string>
@@ -561,14 +554,10 @@
     <string name="remote_deletion_delete">Van te\u00ADle\u00ADfoon ver\u00ADwij\u00ADde\u00ADren</string>
     <string name="remote_deletion_keep">Op te\u00ADle\u00ADfoon hou\u00ADden</string>
     <!-- Redesigned settings UI: sections, status hero, quick tools, sign-in, first-run -->
-    <string name="sfp_group_account">Account</string>
     <string name="sfp_group_contacts">Contacten</string>
     <string name="sfp_group_calendar">Agenda</string>
     <string name="sfp_event_loop_subtitle">Hoe vaak op externe wijzigingen wordt gecontroleerd zolang Android automatisch synchroniseert</string>
-    <string name="sfp_show_advanced">E-mail- &amp; geavanceerde opties tonen</string>
-    <string name="sfp_hide_advanced">E-mail- &amp; geavanceerde opties verbergen</string>
     <string name="sfp_group_email_attendees">E-mail naar deelnemers</string>
-    <string name="sfp_section_accounts">Accounts</string>
     <string name="sfp_section_app">App &amp; gegevens</string>
     <string name="sfp_hero_ok">Alles is ge\u00ADsyn\u00ADchro\u00ADni\u00ADseerd</string>
     <string name="sfp_hero_warn">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie vereist aandacht</string>
@@ -579,8 +568,6 @@
     <string name="sfp_tile_logs">Syn\u00ADchro\u00ADni\u00ADsa\u00ADtie\u00ADlog\u00ADboek</string>
     <string name="sfp_tile_backup">Back-up</string>
     <string name="sfp_tile_battery">Batterij</string>
-    <string name="sfp_stat_contacts">con\u00ADtac\u00ADten</string>
-    <string name="sfp_stat_events">ge\u00ADbeur\u00ADte\u00ADnis\u00ADsen</string>
     <string name="sfp_login_title">Aanmelden bij Proton</string>
     <string name="sfp_login_subtitle">Uw wachtwoord wordt nooit naar Proton verzonden: aanmelden gebeurt met SRP.</string>
     <string name="sfp_login_reassurance">Protons eigen versleuteling · geen tracking</string>
@@ -869,7 +856,6 @@ Als u zelf een veld kiest, valt er voor Android niets meer te verzinnen. Alleen 
     <string name="setup_choose_title">Wat moet dit account syn\u00ADchro\u00ADni\u00ADse\u00ADren?</string>
     <string name="setup_choose_body">Beide staan om te beginnen uit, dus er wordt niets naar deze telefoon gekopieerd totdat u dat aangeeft. U kunt dit op elk moment wijzigen.</string>
     <string name="setup_choose_save">Synchronisatie starten</string>
-    <string name="setup_choose_none">Niet nu</string>
     <string name="setup_choose_saved_inactive">Opgeslagen. Synchronisatie start zodra een abonnement actief is.</string>
     <string name="sfp_hero_nothing_enabled">Er wordt nog niets ge\u00ADsyn\u00ADchro\u00ADni\u00ADseerd</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Kies contacten, agenda of beide in het account hieronder</string>
@@ -917,4 +903,21 @@ Als u zelf een veld kiest, valt er voor Android niets meer te verzinnen. Alleen 
     <string name="recovery_try_again">Opnieuw proberen</string>
 
     <string name="plural_rules_language">nl</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Installatiehulp</string>
+    <string name="guide_step">Stap %1$d van %2$d</string>
+    <string name="guide_done">Klaar</string>
+    <string name="guide_battery_body">Android kan apps afremmen om de batterij te sparen. Met onbeperkt batterijgebruik blijven uw contacten en afspraken actueel.\n\nGa naar Batterij → Onbeperkt.</string>
+    <string name="guide_what_title">Wat moet er worden gesynchroniseerd?</string>
+    <string name="guide_what_off">Open het account op het hoofdscherm om iets uit te schakelen.</string>
+    <string name="guide_battery_done">Het batterijgebruik is al onbeperkt. Hier hoeft u niets te doen.</string>
+    <string name="guide_apps_title">In uw apps bekijken</string>
+    <string name="guide_apps_body">Wat u synchroniseert, staat in de eigen opslag van deze telefoon. Elke contacten- of agenda-app die deze gebruikt, kan het tonen. De eerste synchronisatie kan enkele minuten duren.</string>
+    <string name="guide_apps_contacts">Ontbreken uw contacten in de contactenapp? Open het account- of filtermenu en kies %1$s.</string>
+    <string name="guide_apps_calendar">Ontbreken uw afspraken in de agenda-app? Sommige apps tonen een nieuw account pas als u het inschakelt. In Google Agenda: Instellingen, Accounts beheren.</string>
+    <string name="guide_apps_proton">De app Proton Calendar gebruikt de opslag van de telefoon niet. Als een widget of uw startscherm die app opent en u een fout ziet, kies daar dan een andere agenda-app, bijvoorbeeld Google Agenda, aCalendar of Business Calendar.</string>
+    <string name="guide_open_contacts">Contacten openen</string>
+    <string name="guide_open_calendar">Agenda openen</string>
+    <string name="guide_no_app">Geen enkele app op deze telefoon kan dit tonen.</string>
+    <!-- /Setup guide -->
 </resources>

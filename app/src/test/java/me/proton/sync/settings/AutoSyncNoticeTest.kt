@@ -65,8 +65,7 @@ class AutoSyncNoticeTest {
         val line = lines.single()
         assertEquals("@string/sfp_auto_sync_off", line.getAttribute("android:text"))
         assertEquals("gone", line.getAttribute("android:visibility"))
-        // Right above the status card's "Sync all now", inside the card: settings_container keeps its three static
-        // header children (SyncSettingsActivity.buildAccountCards counts them).
+        // Right above the status card's "Sync all now", inside the card.
         var next = line.nextSibling
         while (next != null && next !is Element) next = next.nextSibling
         assertNotNull(next)

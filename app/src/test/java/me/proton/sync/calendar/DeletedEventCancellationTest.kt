@@ -159,7 +159,8 @@ class DeletedEventCancellationTest {
         val text = CalendarInviteSender.buildPlainTextBody(cancellation(oneDay), "CANCEL")
         assertTrue(text, text.contains("Thursday 24 December 2026 (all day)") && !text.contains("25 December"))
         val ics = CalendarInviteSender.buildIcs(cancellation(oneDay), "CANCEL")
-        assertTrue(ics, ics.contains("DTSTART;VALUE=DATE:20261224\r\n") && !ics.contains("20261226"))
+        // The end alone: DTSTAMP is the day the test runs, which was 26 December 2026 once.
+        assertTrue(ics, ics.contains("DTSTART;VALUE=DATE:20261224\r\n") && !ics.contains("DATE:20261226"))
         // By the deleted row, whose record a download of a live one would have replaced, it was cancelled as two days.
         assertEquals("Cancellation of an event starting on Thursday 24 December 2026", subject(DeletedEventTimes.of(start, null, null, twoDays)))
         // A meeting made one without a length, which has no DTEND there either.

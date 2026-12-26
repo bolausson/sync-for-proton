@@ -108,7 +108,7 @@ class RecoveryEntriesTest {
             setOf(
                 "account.LoginActivity", "account.CaptchaActivity", "settings.SyncSettingsActivity", "settings.LogViewerActivity",
                 "settings.BackupSettingsActivity", "settings.ContactFilterRulesActivity", "settings.ContactFilterRuleEditorActivity",
-                "settings.LicencesActivity", "account.AuthenticatorService", "contacts.ContactsSyncService", "calendar.CalendarSyncService",
+                "settings.LicencesActivity", "settings.SetupGuideActivity", "account.AuthenticatorService", "contacts.ContactsSyncService", "calendar.CalendarSyncService",
                 "contacts.ConflictResolutionReceiver", "calendar.BulkDeletionReceiver", "RemoteDeletionReceiver",
                 "calendar.EventConflictReceiver", "calendar.UnsureEmailReceiver", "calendar.NewEventHoldReceiver",
             ),

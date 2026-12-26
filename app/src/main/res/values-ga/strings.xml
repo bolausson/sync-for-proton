@@ -34,13 +34,13 @@
     <string name="btn_store_password">Stóráil agus sínigh isteach</string>
     <string name="error_store_password_unsafe">Ní féidir leis an aip do phasfhocal a stóráil go slán, mar níl stóráil shlán Android ag freagairt. Atosaigh an fón agus sínigh isteach arís, nó athraigh an pasfhocal i socruithe do chuntais Proton ar an ngréasán.</string>
     <string name="error_unlock_failed">Níorbh fhéidir do shonraí Proton a dhíghlasáil. Sínigh isteach arís le do thoil.</string>
-    <string name="error_pqc_keys_unsupported">Tá eochair chriptithe ag an gcuntas seo nach féidir leis an aip seo a léamh. Tá do phasfhocal ceart, mar sin ní chabhróidh síniú isteach arís. Seiceáil an bhfuil nuashonrú ar fáil don aip, nó seol tuairisc ó shocruithe na haipe.</string>
+    <string name="error_pqc_keys_unsupported">Tá eochair chriptithe ag an gcuntas seo nach féidir leis an aip seo a léamh. Tá do phasfhocal ceart, mar sin ní chabhróidh síniú isteach arís. Seiceáil an bhfuil nuashonrú ar fáil don aip, nó seol tuairisc chuig an bhforbróir.</string>
     <string name="error_fido2_not_supported">Úsáideann do chuntas eochair shlándála crua-earraí (FIDO2). Ní thacaíonn Sync for Proton faoi láthair ach le cóid ó aip fhíordheimhnithe (TOTP). Cuir cód TOTP leis mar chúltaca i socruithe gréasáin Proton, agus ansin sínigh isteach anseo.</string>
     <string name="error_login_verification_refused">Níor ghlac Proton leis an bhfíorú. Sínigh isteach arís le do thoil agus déan an fíorú uair amháin eile.</string>
     <string name="error_login_account_disabled">Deir Proton go bhfuil an cuntas seo díchumasaithe. Sínigh isteach ag proton.me nó déan teagmháil le tacaíocht Proton chun a fháil amach cén fáth.</string>
     <string name="error_login_session_limit">Tá an cuntas Proton seo sínithe isteach ar an líon is mó gléasanna agus seisiún a cheadaíonn Proton (teorainn Proton, ní teorainn Sync for Proton). I mbrabhsálaí, sínigh isteach ag account.proton.me, oscail “Security and privacy” → “Session management” agus cúlghair na seisiúin nach n-úsáideann tú a thuilleadh. Is féidir leat freisin do phlean Proton a athrú nó teagmháil a dhéanamh le riarthóir d\'eagraíochta. Ansin sínigh isteach anseo arís.</string>
     <string name="error_login_username_refused">Ní ghlacann Proton leis an ainm seo chun síniú isteach. Ina ionad sin, cuir isteach d\'ainm úsáideora Proton nó do phríomhsheoladh Proton.</string>
-    <string name="error_app_version">Ní ghlacann Proton leis an leagan seo de Sync for Proton a thuilleadh, mar sin ní chabhróidh triail eile. Seiceáil an bhfuil nuashonrú ar fáil don aip, nó seol tuairisc ó shocruithe na haipe.</string>
+    <string name="error_app_version">Ní ghlacann Proton leis an leagan seo de Sync for Proton a thuilleadh, mar sin ní chabhróidh triail eile. Seiceáil an bhfuil nuashonrú ar fáil don aip, nó seol tuairisc chuig an bhforbróir.</string>
     <string name="error_login_account_refused">Ní ligeann Proton don chuntas seo síniú isteach anseo, mar sin ní chabhróidh triail eile. I mbrabhsálaí, sínigh isteach ag account.proton.me agus críochnaigh socrú an chuntais má iarrann Proton é. Má tá an cuntas á bhainistiú ag eagraíocht, labhair lena riarthóir.</string>
     <string name="error_login_proton_answer">Freagra Proton: %1$s</string>
     <string name="error_login_old_account">Úsáideann an cuntas Proton seo modh sínithe isteach an-sean fós nach dtacaíonn Sync for Proton leis, mar sin ní chabhróidh triail eile. I mbrabhsálaí, sínigh isteach uair amháin ag account.proton.me. Nuashonraíonn Proton an cuntas ansin. Ina dhiaidh sin, sínigh isteach anseo arís.</string>
@@ -55,10 +55,6 @@
     <string name="calendar_timeframe_future_title">Imeachtaí amach anseo</string>
     <string name="exclude_external_calendars_title">Eisiamh féilirí seachtracha</string>
     <string name="exclude_external_calendars_summary">Scipeáil féilirí síntiúis/iompórtáilte (m.sh. ó Google)</string>
-    <string name="label_expand">Leathnaigh</string>
-    <string name="label_collapse">Laghdaigh</string>
-    <string name="label_state_expanded">Leathnaithe</string>
-    <string name="label_state_collapsed">Laghdaithe</string>
     <string name="label_display_name">Ainm taispeána</string>
     <string name="label_fallback_full_sync">Sioncronú iomlán cúltaca</string>
     <string name="label_notify_on_failure">Fógraigh ar theip</string>
@@ -72,9 +68,6 @@
     <string name="label_send_email_replies">Seol mo fhreagraí chuig eagraithe</string>
     <string name="label_invite_subject_include_title">Cuir teideal an imeachta in ábhar an chuiridh</string>
     <string name="btn_sync_calendar">Sioncronaigh féilire</string>
-    <string name="btn_sync_all_now">Sioncronaigh gach rud anois</string>
-    <string name="label_long_press_hint">Brúigh go fada ar aon chnaipe sioncronaithe le haghaidh ath-shioncronú iomlán éigeantach</string>
-    <string name="btn_reauthenticate">Ath-fhíor\u00ADdheimh\u00ADnigh</string>
     <string name="btn_remove">Bain</string>
     <string name="btn_add_another_account">Cuir cuntas Proton eile leis</string>
     <string name="btn_sync_all_accounts">Sioncronaigh gach cuntas</string>
@@ -114,8 +107,6 @@
     <string name="btn_auto_scroll">Uath-scrollú</string>
     <string name="btn_sign_in_with_proton">Sínigh isteach le Proton</string>
     <string name="label_authentication_required">Fíordheimhniú ag teastáil</string>
-    <string name="label_syncing_status">Ag sioncronú: %s</string>
-    <string name="label_sync_disabled">Sioncronú díchumasaithe</string>
     <string name="label_never">Riamh</string>
     <string name="label_off">As</string>
     <string name="label_manual_only">De láimh amháin</string>
@@ -143,6 +134,7 @@
     <string name="dialog_title_remove_account">Bain cuntas</string>
     <string name="dialog_message_remove_account">Bain %s?\n\nScriosfar gach teagmhálaí agus imeacht féilire sioncronaithe ón ngléas seo.</string>
     <string name="dialog_title_full_resync">Ath-shioncronú iomlán (%s)</string>
+    <string name="label_full_resync">Ath-shioncronú iomlán</string>
     <string name="dialog_message_full_resync">Roghnaigh treo sioncronaithe:\n\nCianda → Áitiúil: Scrios %1$s áitiúla agus íoslódáil arís ó Proton.\n\nÁitiúil → Cianda: Uaslódáil gach %2$s áitiúil go Proton (forscríobhann cianda).</string>
     <string name="btn_remote_to_local">Cianda → Áitiúil</string>
     <string name="btn_local_to_remote">Áitiúil → Cianda</string>
@@ -159,6 +151,7 @@
     <string name="toast_resync_failed">Theip ar ath-shioncronú: %s</string>
     <string name="toast_preparing_resync">Ag ullmhú an ath-shioncronaithe…</string>
     <string name="toast_resync_in_flight">Tá ath-shioncronú ar siúl cheana féin, fan, le do thoil</string>
+    <string name="full_resync_sync_running">Tá sioncronú ar siúl. Tosaigh an t-ath-shioncronú iomlán nuair a bheidh sé críochnaithe.</string>
     <string name="label_contacts_lower">teagmhálaithe</string>
     <string name="label_calendar_lower">féilire</string>
     <string name="label_all_data">gach sonra</string>
@@ -227,7 +220,7 @@
     <string name="notification_auth_message">Tá an seisiún do %s éagtha. Tapáil chun síniú isteach arís.</string>
     <string name="notification_verification_title">Sync for Proton: fíorú ag teastáil</string>
     <string name="notification_verification_message">Teastaíonn ó Proton an cuntas %s a fhíorú, mar shampla le CAPTCHA. Tapáil chun síniú isteach arís agus an fíorú a chur i gcrích.</string>
-    <string name="error_verification_required">Teastaíonn ó Proton an cuntas seo a fhíorú, mar shampla le CAPTCHA. Tapáil Ath-fhíordheimhnigh ar an gcuntas seo chun síniú isteach arís agus an fíorú a chur i gcrích.</string>
+    <string name="error_verification_required">Teastaíonn ó Proton an cuntas seo a fhíorú, mar shampla le CAPTCHA. Tapáil Sínigh isteach arís ar an gcuntas seo chun síniú isteach arís agus an fíorú a chur i gcrích.</string>
     <string name="info_2fa_after_captcha">Fíorú déanta. Cuir isteach an cód reatha 6 dhigit ó d\'aip fhíordheimhnithe.</string>
     <string name="error_verification_session_approval">Teastaíonn ó Proton go gceadófá an síniú isteach seo ar ghléas eile ar a bhfuil tú sínithe isteach i do chuntas Proton. Ní féidir le Sync for Proton an ceadú sin a fháil, mar sin stopadh an síniú isteach. Déan neamhaird den iarratas sin ar an ngléas eile agus bain triail eile as ar ball.</string>
     <string name="error_verification_unsupported">Iarrann Proton cineál fíoraithe nach féidir le Sync for Proton a thaispeáint. Sínigh isteach ag proton.me i mbrabhsálaí chun a fheiceáil cad atá ag teastáil ó Proton, agus ansin bain triail eile as.</string>
@@ -396,7 +389,7 @@
         <item quantity="many">%d n-imeacht eile ag fanacht le do rogha</item>
         <item quantity="other">%d imeacht eile ag fanacht le do rogha</item>
     </plurals>
-    <string name="info_new_event_holds_body">Nuair a chuireann aip nach aip fhéilire í imeacht le féilire a roinn duine éigin leat, fanann an t-imeacht ar an bhfón seo go dtí go roghnóidh tú. Le “Bog”, téann sé chuig d\'fhéilire réamhshocraithe ina ionad sin. Le “Foilsigh”, seoltar chuig an bhféilire comhroinnte é, áit a mbeidh sé le feiceáil ag baill uile an fhéilire. Le “Coinnigh ar an bhfón”, ní sheoltar chuig Proton riamh é: ní bheidh sé i Proton Calendar, ar an ngréasán, ar do ghléasanna eile ná i gcúltacaí na haipe seo, agus caillfear é má bhaineann tú an aip seo nó an cuntas seo. Fanann imeachtaí coinnithe ar liosta ar chárta an chuntais seo, áit ar féidir leat iad a bhogadh nó a fhoilsiú fós.</string>
+    <string name="info_new_event_holds_body">Nuair a chuireann aip nach aip fhéilire í imeacht le féilire a roinn duine éigin leat, fanann an t-imeacht ar an bhfón seo go dtí go roghnóidh tú. Le “Bog”, téann sé chuig d\'fhéilire réamhshocraithe ina ionad sin. Le “Foilsigh”, seoltar chuig an bhféilire comhroinnte é, áit a mbeidh sé le feiceáil ag baill uile an fhéilire. Le “Coinnigh ar an bhfón”, ní sheoltar chuig Proton riamh é: ní bheidh sé i Proton Calendar, ar an ngréasán, ar do ghléasanna eile ná i gcúltacaí na haipe seo, agus caillfear é má bhaineann tú an aip seo nó an cuntas seo. Fanann imeachtaí coinnithe ar liosta ar leathanach “Féilire” an chuntais seo, áit ar féidir leat iad a bhogadh nó a fhoilsiú fós.</string>
     <string name="info_sync_range_window_body">Cé mhéad lá roimh an lá inniu agus ina dhiaidh atá le sioncronú nuair atá „Raon saincheaptha\" roghnaithe. Taispeánann fuinneoga níos mó níos mó de do fhéilire ach tógann siad níos faide le sioncronú. Níl aon éifeacht aige sa mhód „Gach imeacht\". Sioncronaítear féilirí beaga ina n-iomláine i gcónaí.</string>
     <string name="info_poll_attendee_body">Nuair atá sé ar siúl, déanann an aip athsheiceáil go tréimhsiúil ar imeachtaí a bhfuil freastalaithe acu chun freagraí glac/diúltaigh/sealadach a aimsiú. Ní thuairiscíonn fotha athruithe Proton athruithe RSVP, mar sin teastaíonn glaonna API breise dó seo, ní fiú é a chumasú ach amháin má bhraitheann tú ar fhreagraí na bhfreastalaithe a fheiceáil ar do ghuthán.</string>
     <string name="info_send_invites_body">Nuair a chuireann tú freastalaithe le himeacht ar do ghuthán, seol cuireadh chucu trí ríomhphost. Múchta de réir réamhshocraithe: cuir ar siúl é ach amháin más mian leat go seolfadh an aip ríomhphoist chuig rannpháirtithe thar do cheann.</string>
@@ -410,7 +403,7 @@
     <string name="info_timezone_updates_text">Braitheann amanna imeachtaí ar rialacha criosanna ama, agus athraíonn tíortha na rialacha seo ó am go chéile. Coinníonn Android iad i sonraí criosanna ama an ghutháin, a thagann le nuashonruithe córais. Coinníonn guthán nach bhfaigheann iad a thuilleadh, mar shampla le leagan níos sine de Android nó gan nuashonruithe córais Google Play, na seanrialacha, agus d\'fhéadfadh imeachtaí in áiteanna ar athraíodh a rialacha ó shin a bheith le feiceáil ag an am mícheart.\n\nSonraí criosanna ama ar an nguthán seo: leagan %1$s\n\nNuair atá sé múchta (an réamhshocrú), úsáideann an aip sonraí criosanna ama an ghutháin féin agus ní sheolann sí aon rud chuig www.tzurl.org.\n\nNuair atá sé ar siúl, íoslódálann an aip na rialacha reatha do gach crios ama a úsáideann d\'imeachtaí ó www.tzurl.org, seirbhís tríú páirtí, uair amháin ar a mhéad in aghaidh an chreasa ama gach uair a thosaíonn an aip, agus ní úsáideann sí iad ach amháin má tá siad níos nuaí ná rialacha an ghutháin. Feiceann www.tzurl.org ansin do sheoladh IP agus ainmneacha na gcriosanna ama sin, mar shampla Europe/Berlin. Ní sheoltar aon rud eile faoi d\'imeachtaí ná faoi do chuntais. Mura féidir teacht ar www.tzurl.org, úsáidtear sonraí an ghutháin. Ríomhtar imeachtaí athfhillteacha fós le sonraí an ghutháin.\n\nTar éis athraithe, déantar na himeachtaí atá ar an nguthán cheana a sheiceáil agus a cheartú ag an gcéad sioncronú eile.</string>
     <string name="tz_data_version_unknown">anaithnid</string>
     <string name="tz_outdated_title">Tá sonraí criosanna ama as dáta</string>
-    <string name="tz_outdated_body">Is é leagan %1$s atá ag sonraí criosanna ama an ghutháin seo, agus is cosúil nach ndéantar iad a nuashonrú a thuilleadh. D\'fhéadfadh imeachtaí in áiteanna a d\'athraigh a rialacha ama ó shin a bheith le feiceáil ag an am mícheart.\n\nCuir “%2$s” ar siúl chun rialacha reatha ó www.tzurl.org a úsáid ina n-ionad. Seolann an aip iarratais ansin chuig https://www.tzurl.org, a fheiceann do sheoladh IP agus ainmneacha na gcriosanna ama a úsáideann d\'imeachtaí, mar shampla Europe/Berlin. Ní sheoltar aon rud eile faoi d\'imeachtaí ná faoi do chuntais. Ríomhtar imeachtaí athfhillteacha fós le sonraí an ghutháin.\n\nIs féidir leat é seo a athrú am ar bith ar an scáileán seo.</string>
+    <string name="tz_outdated_body">Is é leagan %1$s atá ag sonraí criosanna ama an ghutháin seo, agus is cosúil nach ndéantar iad a nuashonrú a thuilleadh. D\'fhéadfadh imeachtaí in áiteanna a d\'athraigh a rialacha ama ó shin a bheith le feiceáil ag an am mícheart.\n\nCuir “%2$s” ar siúl chun rialacha reatha ó www.tzurl.org a úsáid ina n-ionad. Seolann an aip iarratais ansin chuig https://www.tzurl.org, a fheiceann do sheoladh IP agus ainmneacha na gcriosanna ama a úsáideann d\'imeachtaí, mar shampla Europe/Berlin. Ní sheoltar aon rud eile faoi d\'imeachtaí ná faoi do chuntais. Ríomhtar imeachtaí athfhillteacha fós le sonraí an ghutháin.\n\nIs féidir leat é seo a athrú am ar bith faoi “Aip &amp; sonraí”.</string>
     <string name="tz_outdated_turn_on">Cuir ar siúl</string>
     <string name="tz_outdated_keep_off">Fág múchta</string>
     <string name="info_btn_sync_contacts_body">Ritheann sé sioncronú teagmhálaithe don chuntas seo láithreach, in ionad fanacht leis an gcéad seiceáil sceidealta eile. Brúigh go fada le haghaidh ath-shioncronú iomlán inar féidir leat an treo a roghnú (Cianda → Áitiúil nó Áitiúil → Cianda).</string>
@@ -600,14 +593,10 @@
     <string name="remote_deletion_delete">Scrios den fhón</string>
     <string name="remote_deletion_keep">Coinnigh ar an bhfón</string>
     <!-- Redesigned settings UI: sections, status hero, quick-tool tiles, sign-in, empty/first-run -->
-    <string name="sfp_group_account">Cuntas</string>
     <string name="sfp_group_contacts">Teagmhálaithe</string>
     <string name="sfp_group_calendar">Féilire</string>
     <string name="sfp_event_loop_subtitle">Cé chomh minic a sheiceáiltear le haghaidh athruithe cianda fad atá sioncronú uathoibríoch Android ar siúl</string>
-    <string name="sfp_show_advanced">Taispeáin roghanna ríomhphoist &amp; ardroghanna</string>
-    <string name="sfp_hide_advanced">Folaigh roghanna ríomhphoist &amp; ardroghanna</string>
     <string name="sfp_group_email_attendees">Ríomhphost chuig freastalaithe</string>
-    <string name="sfp_section_accounts">Cuntais</string>
     <string name="sfp_section_app">Aip &amp; sonraí</string>
     <string name="sfp_hero_ok">Gach rud sioncronaithe</string>
     <string name="sfp_hero_warn">Tá aird ag teastáil ón sioncronú</string>
@@ -618,8 +607,6 @@
     <string name="sfp_tile_logs">Log sioncronaithe</string>
     <string name="sfp_tile_backup">Cúltaca</string>
     <string name="sfp_tile_battery">Ceallra</string>
-    <string name="sfp_stat_contacts">teagmhálaithe</string>
-    <string name="sfp_stat_events">imeachtaí</string>
     <string name="sfp_login_title">Sínigh isteach ar Proton</string>
     <string name="sfp_login_subtitle">Ní sheoltar do phasfhocal chuig Proton riamh: úsáidtear SRP don síniú isteach.</string>
     <string name="sfp_login_reassurance">Criptiú Proton féin · gan rianú ar bith</string>
@@ -947,7 +934,6 @@ Má roghnaíonn tú féin réimse, ní bhíonn aon rud fágtha ag Android le cum
     <string name="setup_choose_title">Cad ba cheart don chuntas seo a shioncronú?</string>
     <string name="setup_choose_body">Tá an dá cheann múchta ar dtús, mar sin ní chóipeáiltear aon rud chuig an nguthán seo go dtí go roghnaíonn tú é. Is féidir leat é seo a athrú am ar bith.</string>
     <string name="setup_choose_save">Tosaigh ag sioncronú</string>
-    <string name="setup_choose_none">Níos déanaí</string>
     <string name="setup_choose_saved_inactive">Sábháilte. Tosóidh an sioncronú nuair a bheidh síntiús gníomhach.</string>
     <string name="sfp_hero_nothing_enabled">Níl aon rud á shioncronú fós</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Roghnaigh teagmhálaithe, féilire nó an dá rud sa chuntas thíos</string>
@@ -995,4 +981,21 @@ Má roghnaíonn tú féin réimse, ní bhíonn aon rud fágtha ag Android le cum
     <string name="recovery_try_again">Bain triail eile as</string>
 
     <string name="plural_rules_language">ga</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Treoir shocraithe</string>
+    <string name="guide_step">Céim %1$d as %2$d</string>
+    <string name="guide_done">Déanta</string>
+    <string name="guide_battery_body">Is féidir le Android srian a chur ar aipeanna chun ceallra a shábháil. Le húsáid ceallra gan srian, fanann do theagmhálaithe agus d’imeachtaí cothrom le dáta.\n\nTéigh go Ceallra → Neamhshrianta.</string>
+    <string name="guide_what_title">Cad ba cheart a shioncronú?</string>
+    <string name="guide_what_off">Chun rud éigin a mhúchadh, oscail an cuntas ar an bpríomhscáileán.</string>
+    <string name="guide_battery_done">Tá úsáid an cheallra gan srian cheana féin. Níl aon rud le déanamh anseo.</string>
+    <string name="guide_apps_title">Féach orthu i d’aipeanna</string>
+    <string name="guide_apps_body">Coinnítear an méid a shioncronaíonn tú i stóras an fhóin seo féin. Is féidir le gach aip teagmhálaithe nó féilire a úsáideann é an méid sin a thaispeáint. D’fhéadfadh cúpla nóiméad a bheith ag teastáil don chéad sioncronú.</string>
+    <string name="guide_apps_contacts">An bhfuil do theagmhálaithe ar iarraidh san aip teagmhálaithe? Oscail a roghchlár cuntas nó scagairí agus roghnaigh %1$s.</string>
+    <string name="guide_apps_calendar">An bhfuil d’imeachtaí ar iarraidh san aip féilire? Ní thaispeánann roinnt aipeanna cuntas nua go dtí go gcuireann tú ar siúl é. In Google Calendar: Settings, Manage accounts.</string>
+    <string name="guide_apps_proton">Ní úsáideann an aip Proton Calendar stóras an fhóin. Má osclaíonn giuirléid nó do scáileán baile í agus má fheiceann tú earráid, roghnaigh aip féilire eile ansin, mar shampla Google Calendar, aCalendar nó Business Calendar.</string>
+    <string name="guide_open_contacts">Oscail teagmhálaithe</string>
+    <string name="guide_open_calendar">Oscail an féilire</string>
+    <string name="guide_no_app">Ní féidir le haon aip ar an bhfón seo é seo a thaispeáint.</string>
+    <!-- /Setup guide -->
 </resources>

@@ -29,13 +29,13 @@
     <string name="btn_store_password">Salvesta ja logi sisse</string>
     <string name="error_store_password_unsafe">Rakendus ei saa teie parooli turvaliselt salvestada, sest Androidi turvaline salvestusruum ei reageeri. Taaskäivitage telefon ja logige uuesti sisse või muutke parooli oma Protoni konto seadetes veebis.</string>
     <string name="error_unlock_failed">Teie Proton andmeid ei õnnestunud avada. Palun logige uuesti sisse.</string>
-    <string name="error_pqc_keys_unsupported">Sellel kontol on krüpteerimisvõti, mida see rakendus lugeda ei oska. Teie parool on õige, seega uuesti sisselogimine ei aita. Kontrollige, kas rakendusele on saadaval uuendus, või saatke rakenduse seadetest aruanne.</string>
+    <string name="error_pqc_keys_unsupported">Sellel kontol on krüpteerimisvõti, mida see rakendus lugeda ei oska. Teie parool on õige, seega uuesti sisselogimine ei aita. Kontrollige, kas rakendusele on saadaval uuendus, või saatke arendajale aruanne.</string>
     <string name="error_fido2_not_supported">Teie konto kasutab riistvaralist turvavõtit (FIDO2). Sync for Proton toetab praegu ainult autentimisrakenduse koode (TOTP). Palun lisage Protoni veebisätetes varuvariandina TOTP kood ja seejärel logige siin sisse.</string>
     <string name="error_login_verification_refused">Proton ei aktsepteerinud kinnitamist. Palun logige uuesti sisse ja läbige kontroll veel kord.</string>
     <string name="error_login_account_disabled">Proton teatab, et see konto on keelatud. Põhjuse teadasaamiseks logige sisse aadressil proton.me või võtke ühendust Protoni toega.</string>
     <string name="error_login_session_limit">Sellel Protoni kontol on juba nii palju sisselogitud seadmeid ja seansse, kui Proton lubab (selle piirangu seab Proton, mitte Sync for Proton). Logige brauseris sisse aadressil account.proton.me, avage „Security and privacy“ → „Session management“ ja tühistage nupuga „Revoke“ seansid, mida te enam ei kasuta. Võite ka Protoni paketti vahetada või pöörduda oma organisatsiooni administraatori poole. Seejärel logige siin uuesti sisse.</string>
     <string name="error_login_username_refused">Proton ei aktsepteeri seda nime sisselogimiseks. Sisestage selle asemel oma Protoni kasutajanimi või peamine Protoni aadress.</string>
-    <string name="error_app_version">Proton ei aktsepteeri enam seda Sync for Protoni versiooni, seega uuesti proovimine ei aita. Kontrollige, kas rakendusele on saadaval uuendus, või saatke rakenduse seadetest aruanne.</string>
+    <string name="error_app_version">Proton ei aktsepteeri enam seda Sync for Protoni versiooni, seega uuesti proovimine ei aita. Kontrollige, kas rakendusele on saadaval uuendus, või saatke arendajale aruanne.</string>
     <string name="error_login_account_refused">Proton ei luba selle kontoga siin sisse logida, seega uuesti proovimine ei aita. Logige brauseris sisse aadressil account.proton.me ja viige konto seadistamine lõpule, kui Proton seda palub. Kui kontot haldab organisatsioon, pöörduge selle administraatori poole.</string>
     <string name="error_login_proton_answer">Protoni vastus: %1$s</string>
     <string name="error_login_old_account">See Protoni konto kasutab endiselt väga vana sisselogimisviisi, mida Sync for Proton ei toeta, seega uuesti proovimine ei aita. Logige brauseris üks kord sisse aadressil account.proton.me. Seejärel uuendab Proton konto. Pärast seda logige siin uuesti sisse.</string>
@@ -50,10 +50,6 @@
     <string name="calendar_timeframe_future_title">Tulevased s\u00fcndmused</string>
     <string name="exclude_external_calendars_title">V\u00e4lista v\u00e4lised kalendrid</string>
     <string name="exclude_external_calendars_summary">J\u00e4ta vahele tellitud/imporditud kalendrid (nt Google)</string>
-    <string name="label_expand">Laienda</string>
-    <string name="label_collapse">Ahenda</string>
-    <string name="label_state_expanded">Laiendatud</string>
-    <string name="label_state_collapsed">Ahendatud</string>
     <string name="label_display_name">Kuvatav nimi</string>
     <string name="label_fallback_full_sync">Varukoopia t\u00e4iss\u00fcnkroonimine</string>
     <string name="label_notify_on_failure">T\u00f5rke korral teavita</string>
@@ -67,9 +63,6 @@
     <string name="label_send_email_replies">Saada minu vastused korraldajatele</string>
     <string name="label_invite_subject_include_title">Lisa sündmuse pealkiri kutse teemareale</string>
     <string name="btn_sync_calendar">S\u00fcnkrooni kalender</string>
-    <string name="btn_sync_all_now">S\u00fcnkrooni k\u00f5ik kohe</string>
-    <string name="label_long_press_hint">Vajutage pikalt mis tahes s\u00fcnkroonimisnuppu sunnitud t\u00e4ieliku \u00fcmbers\u00fcnkroonimise jaoks</string>
-    <string name="btn_reauthenticate">Autendi uuesti</string>
     <string name="btn_remove">Eemalda</string>
     <string name="btn_add_another_account">Lisa veel \u00fcks Proton konto</string>
     <string name="btn_sync_all_accounts">S\u00fcnkrooni k\u00f5ik kontod</string>
@@ -103,8 +96,6 @@
     <string name="btn_auto_scroll">Automaatne kerimine</string>
     <string name="btn_sign_in_with_proton">Logi sisse Proton kontoga</string>
     <string name="label_authentication_required">Autentimine n\u00f5utav</string>
-    <string name="label_syncing_status">S\u00fcnkroonimine: %s</string>
-    <string name="label_sync_disabled">S\u00fcnkroonimine keelatud</string>
     <string name="label_never">Mitte kunagi</string>
     <string name="label_off">V\u00e4ljas</string>
     <string name="label_manual_only">Ainult k\u00e4sitsi</string>
@@ -132,6 +123,7 @@
     <string name="dialog_title_remove_account">Eemalda konto</string>
     <string name="dialog_message_remove_account">Eemaldada %s?\n\nK\u00f5ik s\u00fcnkroonitud kontaktid ja kalendris\u00fcndmused kustutatakse sellest seadmest.</string>
     <string name="dialog_title_full_resync">T\u00e4ielik \u00fcmbers\u00fcnkroonimine (%s)</string>
+    <string name="label_full_resync">T\u00e4ielik \u00fcmbers\u00fcnkroonimine</string>
     <string name="dialog_message_full_resync">Valige s\u00fcnkroonimise suund:\n\nServer \u2192 Kohalik: Kustutab kohalikud %1$s ja laadib Proton serverist uuesti alla.\n\nKohalik \u2192 Server: Laadib k\u00f5ik kohalikud %2$s Proton serverisse \u00fcles (kirjutab serveri andmed \u00fcle).</string>
     <string name="btn_remote_to_local">Server \u2192 Kohalik</string>
     <string name="btn_local_to_remote">Kohalik \u2192 Server</string>
@@ -148,6 +140,7 @@
     <string name="toast_resync_failed">\u00dcmbers\u00fcnkroonimine eba\u00f5nnestus: %s</string>
     <string name="toast_preparing_resync">\u00dcmbers\u00fcnkroonimise ettevalmistamine\u2026</string>
     <string name="toast_resync_in_flight">\u00dcmbers\u00fcnkroonimine juba k\u00e4ib, palun oodake</string>
+    <string name="full_resync_sync_running">Sünkroonimine käib. Alustage täielikku ümbersünkroonimist, kui see on lõppenud.</string>
     <string name="label_contacts_lower">kontaktid</string>
     <string name="label_calendar_lower">kalender</string>
     <string name="label_all_data">k\u00f5ik andmed</string>
@@ -207,7 +200,7 @@
     <string name="notification_auth_message">Seanss aegus konto %s jaoks. Puudutage uuesti sisselogimiseks.</string>
     <string name="notification_verification_title">Sync for Proton: kontroll nõutav</string>
     <string name="notification_verification_message">Proton soovib konto %s kinnitada, näiteks CAPTCHA abil. Puudutage, et uuesti sisse logida ja kinnitamine lõpule viia.</string>
-    <string name="error_verification_required">Proton soovib selle konto kinnitada, näiteks CAPTCHA abil. Puudutage selle konto juures nuppu Autendi uuesti, et uuesti sisse logida ja kinnitamine lõpule viia.</string>
+    <string name="error_verification_required">Proton soovib selle konto kinnitada, näiteks CAPTCHA abil. Puudutage selle konto juures nuppu Logi uuesti sisse, et uuesti sisse logida ja kinnitamine lõpule viia.</string>
     <string name="info_2fa_after_captcha">Kinnitamine on lõpetatud. Sisestage praegune 6-kohaline kood oma autentimisrakendusest.</string>
     <string name="error_verification_session_approval">Proton soovib, et kiidaksite selle sisselogimise heaks teises seadmes, kus olete Protonisse sisse logitud. Sync for Proton ei saa seda heakskiitu vastu võtta, seega sisselogimine katkes. Jätke see taotlus teises seadmes tähelepanuta ja proovige hiljem uuesti.</string>
     <string name="error_verification_unsupported">Proton nõuab kinnitamist viisil, mida Sync for Proton ei saa kuvada. Logige brauseris sisse aadressil proton.me, et näha, mida Proton vajab, ja proovige seejärel uuesti.</string>
@@ -358,7 +351,7 @@
         <item quantity="one">Veel %d sündmus ootab teie valikut</item>
         <item quantity="other">Veel %d sündmust ootab teie valikut</item>
     </plurals>
-    <string name="info_new_event_holds_body">Kui rakendus, mis ei ole kalendrirakendus, lisab sündmuse kalendrisse, mille keegi on teiega jaganud, ootab sündmus selles telefonis, kuni teete valiku. „Teisalda“ paneb selle hoopis teie vaikekalendrisse. „Avalda“ saadab selle jagatud kalendrisse, kus seda näevad kõik, kellel on sellele kalendrile juurdepääs. „Säilita telefonis“ ei saada seda kunagi Protonisse: seda ei ole Proton Calendaris, veebis, teie teistes seadmetes ega selle rakenduse varukoopiates ning see läheb kaotsi, kui eemaldate selle rakenduse või selle konto. Säilitatud sündmused on jätkuvalt näha selle konto kaardil, kus saate need endiselt teisaldada või avaldada.</string>
+    <string name="info_new_event_holds_body">Kui rakendus, mis ei ole kalendrirakendus, lisab sündmuse kalendrisse, mille keegi on teiega jaganud, ootab sündmus selles telefonis, kuni teete valiku. „Teisalda“ paneb selle hoopis teie vaikekalendrisse. „Avalda“ saadab selle jagatud kalendrisse, kus seda näevad kõik, kellel on sellele kalendrile juurdepääs. „Säilita telefonis“ ei saada seda kunagi Protonisse: seda ei ole Proton Calendaris, veebis, teie teistes seadmetes ega selle rakenduse varukoopiates ning see läheb kaotsi, kui eemaldate selle rakenduse või selle konto. Säilitatud sündmused on jätkuvalt näha selle konto lehel „Kalender“, kus saate need endiselt teisaldada või avaldada.</string>
     <string name="info_sync_range_window_body">Mitu päeva enne ja pärast tänast sünkroonida, kui on valitud „Kohandatud vahemik\". Suuremad aknad näitavad rohkem teie kalendrist, kuid sünkroonimine võtab kauem. Režiimis „Kõik sündmused\" pole sellel mõju. Väikesed kalendrid sünkroonitakse alati tervikuna.</string>
     <string name="info_poll_attendee_body">Kui sisse lülitatud, kontrollib rakendus perioodiliselt uuesti sündmusi, millel on osalejaid, et tuvastada vastuseid nõustu/keeldu/esialgne. Protoni muudatuste voog ei teata RSVP muudatustest, seega vajab see lisa-API-päringuid, tasub lubada ainult siis, kui sõltute osalejate vastuste nägemisest oma telefonis.</string>
     <string name="info_send_invites_body">Kui lisate oma telefonis sündmusele osalejaid, saatke neile e-postiga kutse. Vaikimisi väljas: lülitage sisse ainult siis, kui soovite, et rakendus saadaks teie nimel osalejatele e-kirju.</string>
@@ -372,7 +365,7 @@
     <string name="info_timezone_updates_text">Sündmuste kellaajad sõltuvad ajavööndite reeglitest ja riigid muudavad neid reegleid aeg-ajalt. Android hoiab neid telefoni ajavööndiandmetes, mis tulevad koos süsteemivärskendustega. Telefon, mis neid enam ei saa, näiteks vanema Androidi versiooniga või ilma Google Play süsteemivärskendusteta, jääb vanade reeglite juurde ja sündmused kohtades, kus reeglid on vahepeal muutunud, võivad ilmuda vale kellaajaga.\n\nAjavööndiandmed selles telefonis: versioon %1$s\n\nKui välja lülitatud (vaikimisi), kasutab rakendus telefoni enda ajavööndiandmeid ega saada teenusele www.tzurl.org midagi.\n\nKui sisse lülitatud, laadib rakendus iga teie sündmustes kasutatava ajavööndi kehtivad reeglid alla kolmanda osapoole teenusest www.tzurl.org, iga ajavööndi kohta kõige rohkem ühe korra pärast iga rakenduse käivitamist, ja kasutab neid ainult siis, kui need on telefoni omadest uuemad. www.tzurl.org näeb siis teie IP-aadressi ja nende ajavööndite nimesid, näiteks Europe/Berlin. Muud teavet teie sündmuste ega kontode kohta ei saadeta. Kui www.tzurl.org pole kättesaadav, kasutatakse telefoni andmeid. Korduvaid sündmusi arvutatakse endiselt telefoni andmetega.\n\nPärast muudatust kontrollitakse ja parandatakse telefonis juba olevad sündmused järgmisel sünkroonimisel.</string>
     <string name="tz_data_version_unknown">teadmata</string>
     <string name="tz_outdated_title">Ajavööndiandmed on aegunud</string>
-    <string name="tz_outdated_body">Selle telefoni ajavööndiandmete versioon on %1$s ja neid ei paista enam värskendatavat. Sündmused kohtades, mis on vahepeal oma kellaajareegleid muutnud, võivad ilmuda vale kellaajaga.\n\nLülitage sisse „%2$s“, et kasutada selle asemel teenuse www.tzurl.org kehtivaid reegleid. Rakendus saadab siis päringuid aadressile https://www.tzurl.org, mis näeb teie IP-aadressi ja teie sündmuste ajavööndite nimesid, näiteks Europe/Berlin. Muud teavet teie sündmuste ega kontode kohta ei saadeta. Korduvaid sündmusi arvutatakse endiselt telefoni andmetega.\n\nSaate seda igal ajal sellel ekraanil muuta.</string>
+    <string name="tz_outdated_body">Selle telefoni ajavööndiandmete versioon on %1$s ja neid ei paista enam värskendatavat. Sündmused kohtades, mis on vahepeal oma kellaajareegleid muutnud, võivad ilmuda vale kellaajaga.\n\nLülitage sisse „%2$s“, et kasutada selle asemel teenuse www.tzurl.org kehtivaid reegleid. Rakendus saadab siis päringuid aadressile https://www.tzurl.org, mis näeb teie IP-aadressi ja teie sündmuste ajavööndite nimesid, näiteks Europe/Berlin. Muud teavet teie sündmuste ega kontode kohta ei saadeta. Korduvaid sündmusi arvutatakse endiselt telefoni andmetega.\n\nSaate seda igal ajal jaotises „Rakendus ja andmed“ muuta.</string>
     <string name="tz_outdated_turn_on">Lülita sisse</string>
     <string name="tz_outdated_keep_off">Jäta välja</string>
     <string name="info_btn_sync_contacts_body">Käivitab selle konto kontaktide sünkroonimise kohe, selle asemel et oodata järgmist ajastatud kontrolli. Vajutage pikalt täielikuks ümbersünkroonimiseks, kus saate valida suuna (Server → Kohalik või Kohalik → Server).</string>
@@ -540,14 +533,10 @@
     </plurals>
     <string name="remote_deletion_delete">Kustuta telefonist</string>
     <string name="remote_deletion_keep">Säilita telefonis</string>
-    <string name="sfp_group_account">Konto</string>
     <string name="sfp_group_contacts">Kontaktid</string>
     <string name="sfp_group_calendar">Kalender</string>
     <string name="sfp_event_loop_subtitle">Kui sageli kaugmuudatusi kontrollida ajal, mil Androidi automaatne sünkroonimine on sees</string>
-    <string name="sfp_show_advanced">Näita e-posti ja täpsemaid valikuid</string>
-    <string name="sfp_hide_advanced">Peida e-post ja täpsemad valikud</string>
     <string name="sfp_group_email_attendees">E-kiri osalejatele</string>
-    <string name="sfp_section_accounts">Kontod</string>
     <string name="sfp_section_app">Rakendus ja andmed</string>
     <string name="sfp_hero_ok">Kõik on sünkroonitud</string>
     <string name="sfp_hero_warn">Sünkroonimine vajab tähelepanu</string>
@@ -558,8 +547,6 @@
     <string name="sfp_tile_logs">Sünkroonimise logi</string>
     <string name="sfp_tile_backup">Varukoopia</string>
     <string name="sfp_tile_battery">Aku</string>
-    <string name="sfp_stat_contacts">kontaktid</string>
-    <string name="sfp_stat_events">sündmused</string>
     <string name="sfp_login_title">Logi Proton sisse</string>
     <string name="sfp_login_subtitle">Teie parooli ei saadeta kunagi Protonile: sisselogimine toimub SRP abil.</string>
     <string name="sfp_login_reassurance">Protoni enda krüpteerimine · jälgimiseta</string>
@@ -849,7 +836,6 @@
     <string name="setup_choose_title">Mida see konto sünkroonima peaks?</string>
     <string name="setup_choose_body">Mõlemad on alguses välja lülitatud, nii et sellesse telefoni ei kopeerita midagi enne, kui te ise nii ütlete. Saate seda igal ajal muuta.</string>
     <string name="setup_choose_save">Alusta sünkroonimist</string>
-    <string name="setup_choose_none">Mitte praegu</string>
     <string name="setup_choose_saved_inactive">Salvestatud. Sünkroonimine algab, kui tellimus on aktiivne.</string>
     <string name="sfp_hero_nothing_enabled">Veel ei sünkroonita midagi</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Valige allolevalt kontolt kontaktid, kalender või mõlemad</string>
@@ -897,4 +883,21 @@
     <string name="recovery_try_again">Proovi uuesti</string>
 
     <string name="plural_rules_language">et</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Seadistusjuhend</string>
+    <string name="guide_step">%1$d. samm %2$d-st</string>
+    <string name="guide_done">Valmis</string>
+    <string name="guide_battery_body">Android võib aku säästmiseks rakendusi piirata. Piiranguteta akukasutusega püsivad teie kontaktid ja sündmused ajakohased.\n\nMinge Aku \u2192 Piiramatu.</string>
+    <string name="guide_what_title">Mida sünkroonida?</string>
+    <string name="guide_what_off">Millegi väljalülitamiseks avage põhikuval konto.</string>
+    <string name="guide_battery_done">Aku kasutamine on juba piiranguteta. Siin pole midagi teha.</string>
+    <string name="guide_apps_title">Vaadake seda oma rakendustes</string>
+    <string name="guide_apps_body">Seda, mida te sünkroonite, hoitakse selle telefoni enda salvestusruumis. Seda saab näidata iga kontaktide või kalendri rakendus, mis seda ruumi kasutab. Esimene sünkroonimine võib võtta mõne minuti.</string>
+    <string name="guide_apps_contacts">Kas teie kontaktid puuduvad kontaktide rakendusest? Avage selle kontode või filtrite menüü ja valige %1$s.</string>
+    <string name="guide_apps_calendar">Kas teie sündmused puuduvad kalendrirakendusest? Mõni rakendus näitab uut kontot alles siis, kui selle sisse lülitate. Google\'i kalendris: Seaded, Kontode haldamine.</string>
+    <string name="guide_apps_proton">Rakendus Proton Calendar ei kasuta telefoni salvestusruumi. Kui vidin või avakuva selle avab ja näete viga, valige seal mõni teine kalendrirakendus, näiteks Google\'i kalender, aCalendar või Business Calendar.</string>
+    <string name="guide_open_contacts">Ava kontaktid</string>
+    <string name="guide_open_calendar">Ava kalender</string>
+    <string name="guide_no_app">Ükski rakendus selles telefonis ei saa seda näidata.</string>
+    <!-- /Setup guide -->
 </resources>

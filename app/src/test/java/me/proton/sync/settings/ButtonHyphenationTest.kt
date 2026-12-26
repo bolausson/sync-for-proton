@@ -99,21 +99,7 @@ class ButtonHyphenationTest {
     }
 
     @Test
-    fun `the overview's tile labels hyphenate, and a quick tile's wrapped label stays centred`() {
-        val labels = elements(File(layouts, "activity_settings.xml"), "TextView")
-        for (key in listOf("sfp_stat_contacts", "sfp_stat_events", "sfp_tile_logs", "sfp_tile_backup", "sfp_tile_battery")) {
-            val label = labels.single { it.getAttributeNS(ns, "text") == "@string/$key" }
-            // simple, not the high_quality of AppCompat's TextView style, which would also hyphenate a word that fits
-            // on the next line.
-            assertEquals(key, "simple", label.getAttributeNS(ns, "breakStrategy"))
-            assertEquals(key, "normal", label.getAttributeNS(ns, "hyphenationFrequency"))
-            // A quick tile's label sits under its centred icon; a stat label stays at the start, under its count.
-            assertEquals(key, if (key.startsWith("sfp_tile_")) "center" else "", label.getAttributeNS(ns, "textAlignment"))
-        }
-    }
-
-    @Test
-    fun `the account card's Sync all now and Re-authenticate each take a full row`() {
+    fun `the account page's Sync all now and Sign in again each take a full row`() {
         val card = File(layouts, "settings_account_card.xml")
         val buttons = elements(card, "com.google.android.material.button.MaterialButton").associateBy { it.getAttributeNS(ns, "id") }
         val rows = listOf("btn_sync_now" to "info_btn_sync_now", "btn_reauth" to "info_btn_reauth").map { (id, info) ->
@@ -130,10 +116,8 @@ class ButtonHyphenationTest {
             assertEquals(id, "", button.getAttributeNS(ns, "layout_marginStart"))
             row
         }
-        // Re-authenticate's row comes right below, 8dp apart as the app's other stacked buttons.
-        val (syncRow, reauthRow) = rows
-        val siblings = children(syncRow.parentNode as Element)
-        assertEquals(siblings.indexOf(syncRow) + 1, siblings.indexOf(reauthRow))
-        assertEquals("8dp", reauthRow.getAttributeNS(ns, "layout_marginTop"))
+        // Two cards apart since the account has a page of its own (B-143): the sync button on top, the sign-in with what
+        // belongs to the account.
+        assertEquals(2, rows.toSet().size)
     }
 }

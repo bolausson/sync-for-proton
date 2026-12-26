@@ -78,14 +78,7 @@ class MessageDialogRuleTest {
     }
 
     @Test
-    fun `the setup chooser and the rule editor go on only when their message closes`() {
-        val login = code("main/java/me/proton/sync/account/LoginActivity.kt")
-        assertTrue(
-            login.contains(
-                "if (!syncAllowed && (picked[0] || picked[1])) { " +
-                    "AppDialogBuilder.showMessage(this, R.string.setup_choose_saved_inactive, onClosed = then) } else { then() }"
-            )
-        )
+    fun `the rule editor goes on only when its message closes`() {
         // The rule is stored first; the editor closes with the message, not under it.
         val save = code("main/java/me/proton/sync/settings/ContactFilterRuleEditorActivity.kt").substringAfter("private fun save() {", "")
         val stored = save.indexOf("ContactFilterStore.save(")

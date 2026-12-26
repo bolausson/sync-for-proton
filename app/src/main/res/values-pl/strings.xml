@@ -35,13 +35,13 @@
     <string name="btn_store_password">Zapisz i zaloguj się</string>
     <string name="error_store_password_unsafe">Aplikacja nie może bezpiecznie zapisać hasła, ponieważ bezpieczny magazyn danych Androida nie odpowiada. Uruchom ponownie telefon i zaloguj się jeszcze raz albo zmień hasło w ustawieniach swojego konta Proton w przeglądarce.</string>
     <string name="error_unlock_failed">Nie można odblokować danych Proton. Zaloguj się ponownie.</string>
-    <string name="error_pqc_keys_unsupported">To konto ma klucz szyfrowania, którego ta aplikacja nie potrafi odczytać. Hasło jest poprawne, więc ponowne logowanie nie pomoże. Sprawdź, czy jest dostępna aktualizacja aplikacji, albo wyślij raport z ustawień aplikacji.</string>
+    <string name="error_pqc_keys_unsupported">To konto ma klucz szyfrowania, którego ta aplikacja nie potrafi odczytać. Hasło jest poprawne, więc ponowne logowanie nie pomoże. Sprawdź, czy jest dostępna aktualizacja aplikacji, albo wyślij raport do dewelopera.</string>
     <string name="error_fido2_not_supported">Twoje konto używa sprzętowego klucza bezpieczeństwa (FIDO2). Sync for Proton obsługuje obecnie wyłącznie kody z aplikacji uwierzytelniającej (TOTP). Dodaj kod TOTP w ustawieniach internetowych Proton jako kopię zapasową, a następnie zaloguj się tutaj.</string>
     <string name="error_login_verification_refused">Proton nie przyjął weryfikacji. Zaloguj się ponownie i jeszcze raz przejdź weryfikację.</string>
     <string name="error_login_account_disabled">Proton zgłasza, że to konto jest wyłączone. Zaloguj się na proton.me lub skontaktuj się z pomocą techniczną Protona, aby poznać przyczynę.</string>
     <string name="error_login_session_limit">To konto Proton ma już tyle zalogowanych urządzeń i sesji, na ile pozwala Proton (ten limit ustala Proton, a nie Sync for Proton). W przeglądarce zaloguj się na account.proton.me, otwórz „Bezpieczeństwo i prywatność” → „Zarządzanie sesją” i unieważnij sesje, których już nie używasz. Możesz też zmienić plan Proton lub zwrócić się do administratora swojej organizacji. Następnie zaloguj się tutaj ponownie.</string>
     <string name="error_login_username_refused">Proton nie akceptuje tej nazwy do logowania. Zamiast niej wprowadź swoją nazwę użytkownika Proton lub główny adres Proton.</string>
-    <string name="error_app_version">Proton nie przyjmuje już tej wersji Sync for Proton, więc ponowna próba nie pomoże. Sprawdź, czy jest dostępna aktualizacja aplikacji, albo wyślij raport z ustawień aplikacji.</string>
+    <string name="error_app_version">Proton nie przyjmuje już tej wersji Sync for Proton, więc ponowna próba nie pomoże. Sprawdź, czy jest dostępna aktualizacja aplikacji, albo wyślij raport do dewelopera.</string>
     <string name="error_login_account_refused">Proton nie pozwala temu kontu zalogować się tutaj, więc ponowna próba nie pomoże. W przeglądarce zaloguj się na account.proton.me i dokończ konfigurację konta, jeśli Proton o to poprosi. Jeśli kontem zarządza organizacja, zwróć się do jej administratora.</string>
     <string name="error_login_proton_answer">Odpowiedź Protona: %1$s</string>
     <string name="error_login_old_account">To konto Proton nadal używa bardzo starej metody logowania, której Sync for Proton nie obsługuje, więc ponowna próba nie pomoże. W przeglądarce zaloguj się raz na account.proton.me. Proton zaktualizuje wtedy konto. Następnie zaloguj się tutaj ponownie.</string>
@@ -57,10 +57,6 @@
     <string name="exclude_external_calendars_title">Wyklucz kalendarze zewn\u0119trzne</string>
     <string name="exclude_external_calendars_summary">Pomi\u0144 subskrybowane/zaimportowane kalendarze (np. z Google)</string>
 
-    <string name="label_expand">Rozwi\u0144</string>
-    <string name="label_collapse">Zwiń</string>
-    <string name="label_state_expanded">Rozwinięte</string>
-    <string name="label_state_collapsed">Zwinięte</string>
     <string name="label_display_name">Wy\u00AD\u015bwie\u00ADtla\u00ADna nazwa</string>
     <string name="label_fallback_full_sync">Awaryjna pe\u0142na synchronizacja</string>
     <string name="label_notify_on_failure">Powiadom o b\u0142\u0119dzie</string>
@@ -74,9 +70,6 @@
     <string name="label_send_email_replies">Wysyłaj moje odpowiedzi organizatorom</string>
     <string name="label_invite_subject_include_title">Dołącz nazwę wydarzenia w temacie zaproszenia</string>
     <string name="btn_sync_calendar">Synchronizuj kalendarz</string>
-    <string name="btn_sync_all_now">Synchronizuj wszystko teraz</string>
-    <string name="label_long_press_hint">Przytrzymaj dowolny przycisk synchronizacji, aby wymusi\u0107 pe\u0142n\u0105 resynchronizacj\u0119</string>
-    <string name="btn_reauthenticate">Uwierzytelnij ponownie</string>
     <string name="btn_remove">Usu\u0144</string>
 
     <string name="btn_add_another_account">Dodaj kolejne konto Proton</string>
@@ -117,8 +110,6 @@
 
     <string name="btn_sign_in_with_proton">Zaloguj si\u0119 przez Proton</string>
     <string name="label_authentication_required">Wymagane uwie\u00ADrzy\u00ADtel\u00ADnie\u00ADnie</string>
-    <string name="label_syncing_status">Synchronizacja: %s</string>
-    <string name="label_sync_disabled">Synchronizacja wy\u0142\u0105czona</string>
     <string name="label_never">Nigdy</string>
     <string name="label_off">Wy\u0142.</string>
     <string name="label_sync_mode_all">Wszystkie wydarzenia</string>
@@ -133,6 +124,7 @@
     <string name="dialog_title_remove_account">Usu\u0144 konto</string>
     <string name="dialog_message_remove_account">Usun\u0105\u0107 %s?\n\nWszystkie zsynchronizowane kontakty i wydarzenia kalendarzowe zostan\u0105 usuni\u0119te z tego urz\u0105dzenia.</string>
     <string name="dialog_title_full_resync">Pe\u0142na re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja (%s)</string>
+    <string name="label_full_resync">Pe\u0142na re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADcja</string>
     <string name="dialog_message_full_resync">Wybierz kierunek synchronizacji:\n\nZdalny → Lokalny: Usu\u0144 lokalne %1$s i pobierz ponownie z Proton.\n\nLokalny → Zdalny: Prze\u015blij wszystkie lokalne %2$s do Proton (nadpisuje zdalne).</string>
     <string name="btn_remote_to_local">Zdalny → Lokalny</string>
     <string name="btn_local_to_remote">Lokalny → Zdalny</string>
@@ -149,6 +141,7 @@
     <string name="toast_resync_failed">Resynchronizacja nie powiod\u0142a si\u0119: %s</string>
     <string name="toast_preparing_resync">Przygotowywanie resynchronizacji\u2026</string>
     <string name="toast_resync_in_flight">Resynchronizacja jest ju\u017c w toku, prosz\u0119 czeka\u0107</string>
+    <string name="full_resync_sync_running">Trwa synchronizacja. Rozpocznij pełną resynchronizację, gdy się zakończy.</string>
     <string name="label_contacts_lower">kontakty</string>
     <string name="label_calendar_lower">kalendarz</string>
     <string name="label_all_data">wszystkie dane</string>
@@ -216,7 +209,7 @@
     <string name="notification_auth_message">Sesja wygas\u0142a dla %s. Dotknij, aby zalogowa\u0107 si\u0119 ponownie.</string>
     <string name="notification_verification_title">Sync for Proton: Wymagana weryfikacja</string>
     <string name="notification_verification_message">Proton chce zweryfikować konto %s, na przykład za pomocą CAPTCHA. Dotknij, aby zalogować się ponownie i dokończyć weryfikację.</string>
-    <string name="error_verification_required">Proton chce zweryfikować to konto, na przykład za pomocą CAPTCHA. Dotknij „Uwierzytelnij ponownie” przy tym koncie, aby zalogować się ponownie i dokończyć weryfikację.</string>
+    <string name="error_verification_required">Proton chce zweryfikować to konto, na przykład za pomocą CAPTCHA. Dotknij „Zaloguj się ponownie” przy tym koncie, aby zalogować się ponownie i dokończyć weryfikację.</string>
     <string name="info_2fa_after_captcha">Weryfikacja zakończona. Wprowadź aktualny 6-cyfrowy kod z aplikacji uwierzytelniającej.</string>
     <string name="error_verification_session_approval">Proton chce, aby to logowanie zostało zatwierdzone na innym urządzeniu zalogowanym do Proton. Sync for Proton nie może odebrać tego zatwierdzenia, więc logowanie zostało przerwane. Zignoruj tę prośbę na drugim urządzeniu i spróbuj ponownie później.</string>
     <string name="error_verification_unsupported">Proton prosi o rodzaj weryfikacji, którego Sync for Proton nie może wyświetlić. Zaloguj się na proton.me w przeglądarce, aby sprawdzić, czego potrzebuje Proton, a następnie spróbuj ponownie.</string>
@@ -399,7 +392,7 @@
         <item quantity="many">Jeszcze %d wydarzeń oczekuje na Twoją decyzję</item>
         <item quantity="other">Jeszcze %d wydarzenia oczekuje na Twoją decyzję</item>
     </plurals>
-    <string name="info_new_event_holds_body">Gdy aplikacja, która nie jest aplikacją kalendarza, doda wydarzenie do kalendarza, który ktoś Ci udostępnił, wydarzenie to czeka na tym telefonie, aż zdecydujesz, co z nim zrobić. „Przenieś” umieszcza je zamiast tego w Twoim domyślnym kalendarzu. „Opublikuj” wysyła je do udostępnionego kalendarza, gdzie mogą je zobaczyć wszyscy, którzy go współdzielą. „Zachowaj w telefonie” nigdy nie wysyła go do Protona: nie będzie go w Proton Calendar, w wersji internetowej, na Twoich pozostałych urządzeniach ani w kopiach zapasowych tej aplikacji, a jeśli usuniesz tę aplikację lub to konto, stracisz je. Zachowane wydarzenia pozostają widoczne na karcie tego konta, gdzie nadal możesz je przenieść lub opublikować.</string>
+    <string name="info_new_event_holds_body">Gdy aplikacja, która nie jest aplikacją kalendarza, doda wydarzenie do kalendarza, który ktoś Ci udostępnił, wydarzenie to czeka na tym telefonie, aż zdecydujesz, co z nim zrobić. „Przenieś” umieszcza je zamiast tego w Twoim domyślnym kalendarzu. „Opublikuj” wysyła je do udostępnionego kalendarza, gdzie mogą je zobaczyć wszyscy, którzy go współdzielą. „Zachowaj w telefonie” nigdy nie wysyła go do Protona: nie będzie go w Proton Calendar, w wersji internetowej, na Twoich pozostałych urządzeniach ani w kopiach zapasowych tej aplikacji, a jeśli usuniesz tę aplikację lub to konto, stracisz je. Zachowane wydarzenia pozostają widoczne na stronie „Kalendarz” tego konta, gdzie nadal możesz je przenieść lub opublikować.</string>
     <string name="info_sync_range_window_body">Ile dni przed i po dzisiejszym dniu synchronizować, gdy wybrano \"Niestandardowy zakres\". Większe okna pokazują więcej kalendarza, ale dłużej się synchronizują. Nie ma efektu w trybie \"Wszystkie wydarzenia\". Małe kalendarze są zawsze synchronizowane w całości.</string>
     <string name="info_poll_attendee_body">Po włączeniu aplikacja okresowo ponownie sprawdza wydarzenia, które mają uczestników, aby wykryć odpowiedzi zaakceptuj/odrzuć/wstępnie. Kanał zmian Proton nie zgłasza zmian RSVP, więc wymaga to dodatkowych wywołań API, warto włączyć tylko wtedy, gdy zależy Ci na widzeniu odpowiedzi uczestników w telefonie.</string>
     <string name="info_send_invites_body">Gdy dodajesz uczestników do wydarzenia w telefonie, wyślij im zaproszenie e-mailem. Domyślnie wyłączone: włącz tylko wtedy, gdy chcesz, aby aplikacja wysyłała e-maile do uczestników w Twoim imieniu.</string>
@@ -413,7 +406,7 @@
     <string name="info_timezone_updates_text">Godziny wydarzeń zależą od zasad stref czasowych, a państwa co jakiś czas je zmieniają. Android przechowuje je w danych stref czasowych telefonu, które przychodzą z aktualizacjami systemu. Telefon, który ich już nie otrzymuje, na przykład ze starszą wersją Androida albo bez aktualizacji systemowych Google Play, zachowuje stare zasady, a wydarzenia w miejscach, w których zasady od tego czasu się zmieniły, mogą się wyświetlać o niewłaściwej godzinie.\n\nDane stref czasowych w tym telefonie: wersja %1$s\n\nPo wyłączeniu (domyślnie) aplikacja używa własnych danych stref czasowych telefonu i nic nie wysyła do www.tzurl.org.\n\nPo włączeniu aplikacja pobiera z www.tzurl.org, usługi innej firmy, aktualne zasady każdej strefy czasowej używanej przez Twoje wydarzenia, najwyżej raz na strefę czasową przy każdym uruchomieniu aplikacji, i używa ich tylko wtedy, gdy są nowsze niż dane telefonu. www.tzurl.org widzi wtedy Twój adres IP i nazwy tych stref czasowych, na przykład Europe/Berlin. Nic więcej o Twoich wydarzeniach ani kontach nie jest wysyłane. Jeśli www.tzurl.org jest niedostępny, używane są dane telefonu. Wydarzenia cykliczne nadal są obliczane na podstawie danych telefonu.\n\nPo zmianie wydarzenia, które już są w telefonie, zostaną sprawdzone i poprawione przy następnej synchronizacji.</string>
     <string name="tz_data_version_unknown">nieznana</string>
     <string name="tz_outdated_title">Dane stref czasowych są nieaktualne</string>
-    <string name="tz_outdated_body">Dane stref czasowych tego telefonu mają wersję %1$s i najwyraźniej nie są już aktualizowane. Wydarzenia w miejscach, które od tego czasu zmieniły zasady czasu, mogą się wyświetlać o niewłaściwej godzinie.\n\nWłącz „%2$s“, aby zamiast tego używać aktualnych zasad z www.tzurl.org. Aplikacja wysyła wtedy zapytania do https://www.tzurl.org, który widzi Twój adres IP i nazwy stref czasowych Twoich wydarzeń, na przykład Europe/Berlin. Nic więcej o Twoich wydarzeniach ani kontach nie jest wysyłane. Wydarzenia cykliczne nadal są obliczane na podstawie danych telefonu.\n\nMożesz to zmienić w dowolnym momencie na tym ekranie.</string>
+    <string name="tz_outdated_body">Dane stref czasowych tego telefonu mają wersję %1$s i najwyraźniej nie są już aktualizowane. Wydarzenia w miejscach, które od tego czasu zmieniły zasady czasu, mogą się wyświetlać o niewłaściwej godzinie.\n\nWłącz „%2$s“, aby zamiast tego używać aktualnych zasad z www.tzurl.org. Aplikacja wysyła wtedy zapytania do https://www.tzurl.org, który widzi Twój adres IP i nazwy stref czasowych Twoich wydarzeń, na przykład Europe/Berlin. Nic więcej o Twoich wydarzeniach ani kontach nie jest wysyłane. Wydarzenia cykliczne nadal są obliczane na podstawie danych telefonu.\n\nMożesz to zmienić w dowolnym momencie w sekcji „Aplikacja i dane“.</string>
     <string name="tz_outdated_turn_on">Włącz</string>
     <string name="tz_outdated_keep_off">Zostaw wyłączone</string>
     <string name="info_btn_sync_contacts_body">Uruchamia teraz synchronizację kontaktów dla tego konta, zamiast czekać na następne zaplanowane sprawdzenie. Przytrzymaj, aby wykonać pełną resynchronizację, w której możesz wybrać kierunek (Zdalny → Lokalny lub Lokalny → Zdalny).</string>
@@ -596,14 +589,10 @@
     <string name="remote_deletion_delete">Usuń z te\u00ADle\u00ADfo\u00ADnu</string>
     <string name="remote_deletion_keep">Za\u00ADcho\u00ADwaj w te\u00ADle\u00ADfo\u00ADnie</string>
     <!-- Redesigned settings UI: sections, hero, tiles, sign-in, first-run -->
-    <string name="sfp_group_account">Konto</string>
     <string name="sfp_group_contacts">Kontakty</string>
     <string name="sfp_group_calendar">Kalendarz</string>
     <string name="sfp_event_loop_subtitle">Jak często sprawdzać zdalne zmiany, gdy automatyczna synchronizacja w Androidzie jest włączona</string>
-    <string name="sfp_show_advanced">Pokaż e-mail i opcje za\u00ADawan\u00ADso\u00ADwa\u00ADne</string>
-    <string name="sfp_hide_advanced">Ukryj e-mail i opcje za\u00ADawan\u00ADso\u00ADwa\u00ADne</string>
     <string name="sfp_group_email_attendees">E-mail do uczestników</string>
-    <string name="sfp_section_accounts">Konta</string>
     <string name="sfp_section_app">Aplikacja i dane</string>
     <string name="sfp_hero_ok">Wszystko zsyn\u00ADchro\u00ADni\u00ADzo\u00ADwa\u00ADne</string>
     <string name="sfp_hero_warn">Syn\u00ADchro\u00ADni\u00ADza\u00ADcja wymaga uwagi</string>
@@ -614,8 +603,6 @@
     <string name="sfp_tile_logs">Dziennik syn\u00ADchro\u00ADni\u00ADza\u00ADcji</string>
     <string name="sfp_tile_backup">Kopia za\u00ADpa\u00ADso\u00ADwa</string>
     <string name="sfp_tile_battery">Bateria</string>
-    <string name="sfp_stat_contacts">kontakty</string>
-    <string name="sfp_stat_events">wy\u00ADda\u00ADrze\u00ADnia</string>
     <string name="sfp_login_title">Zaloguj się do Proton</string>
     <string name="sfp_login_subtitle">Twoje hasło nigdy nie jest wysyłane do Proton: logowanie korzysta z SRP.</string>
     <string name="sfp_login_reassurance">Własne szyfrowanie Proton · zero śledzenia</string>
@@ -928,7 +915,6 @@ Gdy sam wskażesz pole, Android nie ma już czego wymyślać. Dotyczy to tylko k
     <string name="setup_choose_title">Co ma syn\u00ADchro\u00ADni\u00ADzo\u00ADwać to konto?</string>
     <string name="setup_choose_body">Oba ustawienia są na początku wyłączone, więc nic nie jest kopiowane na ten telefon, dopóki tego nie zdecydujesz. Możesz to zmienić w dowolnej chwili.</string>
     <string name="setup_choose_save">Rozpocznij synchronizację</string>
-    <string name="setup_choose_none">Nie teraz</string>
     <string name="setup_choose_saved_inactive">Zapisano. Synchronizacja rozpocznie się, gdy subskrypcja będzie aktywna.</string>
     <string name="sfp_hero_nothing_enabled">Nic jeszcze nie jest syn\u00ADchro\u00ADni\u00ADzo\u00ADwa\u00ADne</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Wybierz kontakty, kalendarz lub oba na koncie poniżej</string>
@@ -976,4 +962,21 @@ Gdy sam wskażesz pole, Android nie ma już czego wymyślać. Dotyczy to tylko k
     <string name="recovery_try_again">Spróbuj ponownie</string>
 
     <string name="plural_rules_language">pl</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Przewodnik konfiguracji</string>
+    <string name="guide_step">Krok %1$d z %2$d</string>
+    <string name="guide_done">Gotowe</string>
+    <string name="guide_battery_body">Android może ograniczać aplikacje, aby oszczędzać baterię. Przy użyciu baterii bez ograniczeń kontakty i wydarzenia pozostają aktualne.\n\nPrzejd\u017a do Bateria → Nieograniczone.</string>
+    <string name="guide_what_title">Co ma być synchronizowane?</string>
+    <string name="guide_what_off">Aby coś wyłączyć, otwórz konto na głównym ekranie tej aplikacji.</string>
+    <string name="guide_battery_done">Użycie baterii jest już bez ograniczeń. Nic nie trzeba tu robić.</string>
+    <string name="guide_apps_title">Zobacz w swoich aplikacjach</string>
+    <string name="guide_apps_body">To, co synchronizujesz, jest przechowywane w pamięci tego telefonu. Może to pokazać każda aplikacja kontaktów lub kalendarza, która z niej korzysta. Pierwsza synchronizacja może potrwać kilka minut.</string>
+    <string name="guide_apps_contacts">Brakuje kontaktów w aplikacji kontaktów? Otwórz jej menu kont lub filtrów i wybierz %1$s.</string>
+    <string name="guide_apps_calendar">Brakuje wydarzeń w aplikacji kalendarza? Niektóre aplikacje pokazują nowe konto dopiero po jego włączeniu. W Kalendarzu Google: Ustawienia, Zarządzaj kontami.</string>
+    <string name="guide_apps_proton">Aplikacja Proton Calendar nie korzysta z pamięci telefonu. Jeśli widżet lub ekran główny ją otwiera i widzisz błąd, wybierz tam inną aplikację kalendarza, na przykład Kalendarz Google, aCalendar lub Business Calendar.</string>
+    <string name="guide_open_contacts">Otwórz kontakty</string>
+    <string name="guide_open_calendar">Otwórz kalendarz</string>
+    <string name="guide_no_app">Żadna aplikacja na tym telefonie nie może tego pokazać.</string>
+    <!-- /Setup guide -->
 </resources>

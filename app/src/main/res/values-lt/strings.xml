@@ -34,13 +34,13 @@
     <string name="btn_store_password">Išsaugoti ir prisijungti</string>
     <string name="error_store_password_unsafe">Programėlė negali saugiai išsaugoti jūsų slaptažodžio, nes neatsako saugioji Android saugykla. Paleiskite telefoną iš naujo ir vėl prisijunkite arba pakeiskite slaptažodį savo „Proton“ paskyros nustatymuose žiniatinklyje.</string>
     <string name="error_unlock_failed">Nepavyko atrakinti jūsų Proton duomenų. Prisijunkite iš naujo.</string>
-    <string name="error_pqc_keys_unsupported">Ši paskyra turi šifravimo raktą, kurio ši programa negali perskaityti. Jūsų slaptažodis teisingas, todėl prisijungti iš naujo nepadės. Patikrinkite, ar yra programos atnaujinimas, arba išsiųskite ataskaitą iš programos nustatymų.</string>
+    <string name="error_pqc_keys_unsupported">Ši paskyra turi šifravimo raktą, kurio ši programa negali perskaityti. Jūsų slaptažodis teisingas, todėl prisijungti iš naujo nepadės. Patikrinkite, ar yra programos atnaujinimas, arba išsiųskite ataskaitą kūrėjui.</string>
     <string name="error_fido2_not_supported">Jūsų paskyroje naudojamas aparatinis saugos raktas (FIDO2). Šiuo metu „Sync for Proton“ palaiko tik autentifikavimo programėlės kodus (TOTP). Kaip atsarginį būdą Proton žiniatinklio nustatymuose pridėkite TOTP kodą, tada prisijunkite čia.</string>
     <string name="error_login_verification_refused">Proton nepriėmė patvirtinimo. Prisijunkite iš naujo ir dar kartą atlikite patikrą.</string>
     <string name="error_login_account_disabled">Proton praneša, kad ši paskyra išjungta. Prisijunkite svetainėje proton.me arba susisiekite su Proton palaikymo komanda, kad sužinotumėte priežastį.</string>
     <string name="error_login_session_limit">Šioje Proton paskyroje jau tiek prisijungusių įrenginių ir aktyvių sesijų, kiek leidžia Proton (šį apribojimą nustato Proton, o ne „Sync for Proton“). Naršyklėje prisijunkite svetainėje account.proton.me, atidarykite „Security and privacy“ → „Session management“ ir spustelėkite „Revoke“ prie sesijų, kurių nebenaudojate. Taip pat galite pakeisti Proton planą arba kreiptis į savo organizacijos administratorių. Tada čia prisijunkite iš naujo.</string>
     <string name="error_login_username_refused">Proton nepriima šio prisijungimo vardo. Vietoj to įveskite savo Proton naudotojo vardą arba pagrindinį Proton adresą.</string>
-    <string name="error_app_version">Proton nebepriima šios „Sync for Proton“ versijos, todėl bandyti dar kartą nepadės. Patikrinkite, ar yra programos atnaujinimas, arba išsiųskite ataskaitą iš programos nustatymų.</string>
+    <string name="error_app_version">Proton nebepriima šios „Sync for Proton“ versijos, todėl bandyti dar kartą nepadės. Patikrinkite, ar yra programos atnaujinimas, arba išsiųskite ataskaitą kūrėjui.</string>
     <string name="error_login_account_refused">Proton neleidžia šiai paskyrai čia prisijungti, todėl bandyti dar kartą nepadės. Naršyklėje prisijunkite svetainėje account.proton.me ir užbaikite paskyros sąranką, jei Proton to paprašys. Jei paskyrą valdo organizacija, kreipkitės į jos administratorių.</string>
     <string name="error_login_proton_answer">Proton atsakymas: %1$s</string>
     <string name="error_login_old_account">Ši Proton paskyra vis dar naudoja labai seną prisijungimo būdą, kurio „Sync for Proton“ nepalaiko, todėl bandyti dar kartą nepadės. Naršyklėje vieną kartą prisijunkite svetainėje account.proton.me. Tada Proton atnaujins paskyrą. Po to čia prisijunkite iš naujo.</string>
@@ -55,10 +55,6 @@
     <string name="calendar_timeframe_future_title">Atei\u00ADties įvykiai</string>
     <string name="exclude_external_calendars_title">Neįtraukti išorinių kalendorių</string>
     <string name="exclude_external_calendars_summary">Praleisti prenumeruojamus/importuotus kalendorius (pvz., iš Google)</string>
-    <string name="label_expand">Išskleisti</string>
-    <string name="label_collapse">Suskleisti</string>
-    <string name="label_state_expanded">Išskleista</string>
-    <string name="label_state_collapsed">Suskleista</string>
     <string name="label_display_name">Ro\u00ADdo\u00ADmas vardas</string>
     <string name="label_fallback_full_sync">Atsarginė pilna sinchronizacija</string>
     <string name="label_notify_on_failure">Pranešti apie klaidas</string>
@@ -72,9 +68,6 @@
     <string name="label_send_email_replies">Siųsti mano atsakymus organizatoriams</string>
     <string name="label_invite_subject_include_title">Įtraukti renginio pavadinimą į kvietimo temą</string>
     <string name="btn_sync_calendar">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti kalendorių</string>
-    <string name="btn_sync_all_now">Sinchronizuoti viską dabar</string>
-    <string name="label_long_press_hint">Ilgai paspauskite bet kurį sinchronizavimo mygtuką, kad atliktumėte priverstinę pilną pakartotinę sinchronizaciją</string>
-    <string name="btn_reauthenticate">Pakartotinai autentifikuoti</string>
     <string name="btn_remove">Pašalinti</string>
     <string name="btn_add_another_account">Pridėti kitą Proton paskyrą</string>
     <string name="btn_sync_all_accounts">Sin\u00ADchro\u00ADni\u00ADzuo\u00ADti visas paskyras</string>
@@ -112,8 +105,6 @@
     <string name="btn_auto_scroll">Au\u00ADto\u00ADma\u00ADti\u00ADnis slin\u00ADki\u00ADmas</string>
     <string name="btn_sign_in_with_proton">Prisijungti su Proton</string>
     <string name="label_authentication_required">Reikalingas au\u00ADten\u00ADti\u00ADfi\u00ADka\u00ADvi\u00ADmas</string>
-    <string name="label_syncing_status">Sinchronizuojama: %s</string>
-    <string name="label_sync_disabled">Sinchronizavimas išjungtas</string>
     <string name="label_never">Niekada</string>
     <string name="label_off">Išjungta</string>
     <string name="label_manual_only">Tik rankiniu būdu</string>
@@ -141,6 +132,7 @@
     <string name="dialog_title_remove_account">Pašalinti paskyrą</string>
     <string name="dialog_message_remove_account">Pašalinti %s?\n\nVisi sinchronizuoti kontaktai ir kalendoriaus įvykiai bus ištrinti iš šio įrenginio.</string>
     <string name="dialog_title_full_resync">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja (%s)</string>
+    <string name="label_full_resync">Pilna pakartotinė sin\u00ADchro\u00ADni\u00ADza\u00ADci\u00ADja</string>
     <string name="dialog_message_full_resync">Pasirinkite sinchronizavimo kryptį:\n\nNuotolinis → Vietinis: Ištrinti vietinius %1$s ir iš naujo atsisiųsti iš Proton.\n\nVietinis → Nuotolinis: Įkelti visus vietinius %2$s į Proton (perrašo nuotolinius).</string>
     <string name="btn_remote_to_local">Nuotolinis → Vietinis</string>
     <string name="btn_local_to_remote">Vietinis → Nuotolinis</string>
@@ -157,6 +149,7 @@
     <string name="toast_resync_failed">Pakartotinė sinchronizacija nepavyko: %s</string>
     <string name="toast_preparing_resync">Ruošiama pakartotinė sinchronizacija…</string>
     <string name="toast_resync_in_flight">Pakartotinė sinchronizacija jau vyksta, palaukite</string>
+    <string name="full_resync_sync_running">Vyksta sinchronizavimas. Pilną pakartotinę sinchronizaciją pradėkite, kai jis baigsis.</string>
     <string name="label_contacts_lower">kontaktus</string>
     <string name="label_calendar_lower">kalendorių</string>
     <string name="label_all_data">visus duomenis</string>
@@ -222,7 +215,7 @@
     <string name="notification_auth_message">Sesija paskyrai %s pasibaigė. Bakstelėkite, kad prisijungtumėte iš naujo.</string>
     <string name="notification_verification_title">Sync for Proton: reikalingas patvirtinimas</string>
     <string name="notification_verification_message">Proton prašo patvirtinti paskyrą %s, pavyzdžiui, išsprendžiant CAPTCHA. Bakstelėkite, kad prisijungtumėte iš naujo ir užbaigtumėte patvirtinimą.</string>
-    <string name="error_verification_required">Proton prašo patvirtinti šią paskyrą, pavyzdžiui, išsprendžiant CAPTCHA. Šioje paskyroje bakstelėkite „Pakartotinai autentifikuoti“, kad prisijungtumėte iš naujo ir užbaigtumėte patvirtinimą.</string>
+    <string name="error_verification_required">Proton prašo patvirtinti šią paskyrą, pavyzdžiui, išsprendžiant CAPTCHA. Šioje paskyroje bakstelėkite „Prisijungti iš naujo“, kad prisijungtumėte iš naujo ir užbaigtumėte patvirtinimą.</string>
     <string name="info_2fa_after_captcha">Patvirtinimas atliktas. Įveskite dabartinį 6 skaitmenų kodą iš savo autentifikavimo programėlės.</string>
     <string name="error_verification_session_approval">Proton prašo patvirtinti šį prisijungimą kitame įrenginyje, kuriame esate prisijungę prie Proton. „Sync for Proton“ negali gauti šio patvirtinimo, todėl prisijungimas nutrauktas. Nepaisykite šios užklausos kitame įrenginyje ir bandykite dar kartą vėliau.</string>
     <string name="error_verification_unsupported">Proton prašo tokio patvirtinimo, kurio „Sync for Proton“ negali parodyti. Naršyklėje prisijunkite svetainėje proton.me, kad pamatytumėte, ko reikia Proton, tada bandykite dar kartą.</string>
@@ -385,7 +378,7 @@
         <item quantity="many">Dar %d įvykio laukia jūsų sprendimo</item>
         <item quantity="other">Dar %d įvykių laukia jūsų sprendimo</item>
     </plurals>
-    <string name="info_new_event_holds_body">Kai programėlė, kuri nėra kalendoriaus programėlė, įtraukia įvykį į kalendorių, kurį su jumis bendrina kažkas kitas, įvykis laukia šiame telefone, kol nuspręsite. „Perkelti“ vietoj to įdeda jį į jūsų numatytąjį kalendorių. „Paskelbti“ išsiunčia jį į bendrinamą kalendorių, kur jį gali matyti visi, turintys prieigą prie šio kalendoriaus. „Palikti telefone“ niekada nesiunčia jo į Proton: jo neturės nei Proton Calendar, nei Proton žiniatinklio versija, nei kiti jūsų įrenginiai, nei šios programėlės atsarginės kopijos, ir jis bus prarastas, jei pašalinsite šią programėlę arba šią paskyrą. Telefone palikti įvykiai ir toliau rodomi šios paskyros kortelėje, kur vis dar galite juos perkelti arba paskelbti.</string>
+    <string name="info_new_event_holds_body">Kai programėlė, kuri nėra kalendoriaus programėlė, įtraukia įvykį į kalendorių, kurį su jumis bendrina kažkas kitas, įvykis laukia šiame telefone, kol nuspręsite. „Perkelti“ vietoj to įdeda jį į jūsų numatytąjį kalendorių. „Paskelbti“ išsiunčia jį į bendrinamą kalendorių, kur jį gali matyti visi, turintys prieigą prie šio kalendoriaus. „Palikti telefone“ niekada nesiunčia jo į Proton: jo neturės nei Proton Calendar, nei Proton žiniatinklio versija, nei kiti jūsų įrenginiai, nei šios programėlės atsarginės kopijos, ir jis bus prarastas, jei pašalinsite šią programėlę arba šią paskyrą. Telefone palikti įvykiai ir toliau rodomi šios paskyros puslapyje „Kalendorius“, kur vis dar galite juos perkelti arba paskelbti.</string>
     <string name="info_sync_range_window_body">Kiek dienų prieš ir po šiandien sinchronizuoti, kai pasirinktas „Pasirinktinis intervalas\". Didesni langai rodo daugiau jūsų kalendoriaus, bet sinchronizuojasi ilgiau. Režime „Visi įvykiai\" neturi poveikio. Maži kalendoriai visada sinchronizuojami visa apimtimi.</string>
     <string name="info_poll_attendee_body">Kai įjungta, programėlė periodiškai iš naujo tikrina įvykius, kurie turi dalyvių, kad aptiktų atsakymus priimti / atmesti / preliminariai. Proton pakeitimų srautas nepraneša apie RSVP pakeitimus, todėl tam reikia papildomų API užklausų, verta įjungti tik tuo atveju, jei pasitikite dalyvių atsakymų matymu savo telefone.</string>
     <string name="info_send_invites_body">Kai savo telefone pridedate dalyvių prie įvykio, išsiųskite jiems kvietimą el. paštu. Pagal numatytuosius nustatymus išjungta: įjunkite tik tuo atveju, jei norite, kad programėlė jūsų vardu siųstų el. laiškus dalyviams.</string>
@@ -399,7 +392,7 @@
     <string name="info_timezone_updates_text">Įvykių laikas priklauso nuo laiko juostų taisyklių, o šalys jas retkarčiais keičia. Android jas saugo telefono laiko juostų duomenyse, kurie gaunami su sistemos naujiniais. Telefonas, kuris jų nebegauna, pavyzdžiui, su senesne Android versija arba be „Google Play“ sistemos naujinių, išlaiko senas taisykles, o įvykiai vietose, kurių taisyklės nuo to laiko pasikeitė, gali būti rodomi netinkamu laiku.\n\nLaiko juostų duomenys šiame telefone: versija %1$s\n\nKai išjungta (numatytoji), programėlė naudoja paties telefono laiko juostų duomenis ir į www.tzurl.org nieko nesiunčia.\n\nKai įjungta, programėlė iš www.tzurl.org, trečiosios šalies paslaugos, atsisiunčia dabartines kiekvienos jūsų įvykiuose naudojamos laiko juostos taisykles, ne daugiau kaip kartą kiekvienai laiko juostai kiekvieną kartą paleidus programėlę, ir naudoja jas tik tada, jei jos naujesnės už telefono duomenis. www.tzurl.org tada mato jūsų IP adresą ir šių laiko juostų pavadinimus, pavyzdžiui, Europe/Berlin. Jokia kita informacija apie jūsų įvykius ar paskyras nesiunčiama. Jei www.tzurl.org nepasiekiama, naudojami telefono duomenys. Pasikartojantys įvykiai ir toliau skaičiuojami pagal telefono duomenis.\n\nPo pakeitimo telefone jau esantys įvykiai patikrinami ir pataisomi kito sinchronizavimo metu.</string>
     <string name="tz_data_version_unknown">nežinoma</string>
     <string name="tz_outdated_title">Laiko juostų duomenys pasenę</string>
-    <string name="tz_outdated_body">Šio telefono laiko juostų duomenų versija yra %1$s ir, atrodo, jie nebeatnaujinami. Įvykiai vietose, kurios nuo to laiko pakeitė laiko taisykles, gali būti rodomi netinkamu laiku.\n\nĮjunkite „%2$s“, kad vietoj jų būtų naudojamos dabartinės taisyklės iš www.tzurl.org. Tada programėlė siunčia užklausas į https://www.tzurl.org, kuri mato jūsų IP adresą ir jūsų įvykių laiko juostų pavadinimus, pavyzdžiui, Europe/Berlin. Jokia kita informacija apie jūsų įvykius ar paskyras nesiunčiama. Pasikartojantys įvykiai ir toliau skaičiuojami pagal telefono duomenis.\n\nTai galite bet kada pakeisti šiame ekrane.</string>
+    <string name="tz_outdated_body">Šio telefono laiko juostų duomenų versija yra %1$s ir, atrodo, jie nebeatnaujinami. Įvykiai vietose, kurios nuo to laiko pakeitė laiko taisykles, gali būti rodomi netinkamu laiku.\n\nĮjunkite „%2$s“, kad vietoj jų būtų naudojamos dabartinės taisyklės iš www.tzurl.org. Tada programėlė siunčia užklausas į https://www.tzurl.org, kuri mato jūsų IP adresą ir jūsų įvykių laiko juostų pavadinimus, pavyzdžiui, Europe/Berlin. Jokia kita informacija apie jūsų įvykius ar paskyras nesiunčiama. Pasikartojantys įvykiai ir toliau skaičiuojami pagal telefono duomenis.\n\nTai galite bet kada pakeisti skiltyje „Programėlė ir duomenys“.</string>
     <string name="tz_outdated_turn_on">Įjungti</string>
     <string name="tz_outdated_keep_off">Palikti išjungtą</string>
     <string name="info_btn_sync_contacts_body">Iškart paleidžia šios paskyros kontaktų sinchronizavimą, užuot laukus kitos suplanuotos patikros. Ilgai paspauskite, kad atliktumėte pilną pakartotinę sinchronizaciją, kurioje galite pasirinkti kryptį (Nuotolinis → Vietinis arba Vietinis → Nuotolinis).</string>
@@ -582,14 +575,10 @@
     <string name="remote_deletion_delete">Ištrinti iš te\u00ADle\u00ADfo\u00ADno</string>
     <string name="remote_deletion_keep">Palikti te\u00ADle\u00ADfo\u00ADne</string>
     <!-- Redesigned settings UI: sections, status hero, quick-tool tiles, sign-in & first-run -->
-    <string name="sfp_group_account">Paskyra</string>
     <string name="sfp_group_contacts">Kontaktai</string>
     <string name="sfp_group_calendar">Kalendorius</string>
     <string name="sfp_event_loop_subtitle">Kaip dažnai tikrinti nuotolinius pakeitimus, kai įjungtas Android automatinis sinchronizavimas</string>
-    <string name="sfp_show_advanced">Rodyti el. pašto ir išplėstines parinktis</string>
-    <string name="sfp_hide_advanced">Slėpti el. pašto ir išplėstines parinktis</string>
     <string name="sfp_group_email_attendees">El. paštas dalyviams</string>
-    <string name="sfp_section_accounts">Paskyros</string>
     <string name="sfp_section_app">Programėlė ir duomenys</string>
     <string name="sfp_hero_ok">Viskas sin\u00ADchro\u00ADni\u00ADzuo\u00ADta</string>
     <string name="sfp_hero_warn">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmui reikia dėmesio</string>
@@ -600,8 +589,6 @@
     <string name="sfp_tile_logs">Sin\u00ADchro\u00ADni\u00ADza\u00ADvi\u00ADmo žurnalas</string>
     <string name="sfp_tile_backup">At\u00ADsar\u00ADgi\u00ADnė kopija</string>
     <string name="sfp_tile_battery">Baterija</string>
-    <string name="sfp_stat_contacts">kon\u00ADtak\u00ADtai</string>
-    <string name="sfp_stat_events">įvykiai</string>
     <string name="sfp_login_title">Prisijungti prie Proton</string>
     <string name="sfp_login_subtitle">Jūsų slaptažodis niekada nesiunčiamas į Proton: prisijungiama naudojant SRP.</string>
     <string name="sfp_login_reassurance">Paties Proton šifravimas · jokio sekimo</string>
@@ -913,7 +900,6 @@ Jei lauką pasirenkate patys, Android nebeturi ko sugalvoti. Tai liečia tik tuo
     <string name="setup_choose_title">Ką turėtų sinchronizuoti ši paskyra?</string>
     <string name="setup_choose_body">Iš pradžių abu yra išjungti, todėl į šį telefoną niekas nekopijuojama, kol pats nenuspręsite. Tai galite pakeisti bet kuriuo metu.</string>
     <string name="setup_choose_save">Pradėti sinchronizavimą</string>
-    <string name="setup_choose_none">Ne dabar</string>
     <string name="setup_choose_saved_inactive">Išsaugota. Sinchronizavimas prasidės, kai tik bus aktyvi prenumerata.</string>
     <string name="sfp_hero_nothing_enabled">Dar niekas ne\u00ADsin\u00ADchro\u00ADni\u00ADzuo\u00ADja\u00ADma</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Pasirinkite kontaktus, kalendorių arba abu paskyroje žemiau</string>
@@ -961,4 +947,21 @@ Jei lauką pasirenkate patys, Android nebeturi ko sugalvoti. Tai liečia tik tuo
     <string name="recovery_try_again">Bandyti dar kartą</string>
 
     <string name="plural_rules_language">lt</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Sąrankos vadovas</string>
+    <string name="guide_step">%1$d veiksmas iš %2$d</string>
+    <string name="guide_done">Atlikta</string>
+    <string name="guide_battery_body">„Android“ gali riboti programas, kad taupytų akumuliatorių. Neribojant akumuliatoriaus naudojimo, jūsų kontaktai ir įvykiai lieka naujausi.\n\nEikite į Baterija → Neribota.</string>
+    <string name="guide_what_title">Ką sinchronizuoti?</string>
+    <string name="guide_what_off">Norėdami ką nors išjungti, atidarykite paskyrą pagrindiniame šios programėlės ekrane.</string>
+    <string name="guide_battery_done">Akumuliatoriaus naudojimas jau neribojamas. Čia nieko daryti nereikia.</string>
+    <string name="guide_apps_title">Peržiūrėkite savo programose</string>
+    <string name="guide_apps_body">Tai, ką sinchronizuojate, laikoma šio telefono saugykloje. Tai gali rodyti kiekviena kontaktų ar kalendoriaus programa, kuri ją naudoja. Pirmasis sinchronizavimas gali užtrukti kelias minutes.</string>
+    <string name="guide_apps_contacts">Kontaktų programoje trūksta jūsų kontaktų? Atidarykite jos paskyrų ar filtrų meniu ir pasirinkite %1$s.</string>
+    <string name="guide_apps_calendar">Kalendoriaus programoje trūksta jūsų įvykių? Kai kurios programos naują paskyrą rodo tik ją įjungus. „Google“ kalendoriuje: Nustatymai, Tvarkyti paskyras.</string>
+    <string name="guide_apps_proton">Programa „Proton Calendar“ nenaudoja telefono saugyklos. Jei ją atidaro valdiklis ar pagrindinis ekranas ir matote klaidą, ten pasirinkite kitą kalendoriaus programą, pavyzdžiui, „Google“ kalendorių, „aCalendar“ arba „Business Calendar“.</string>
+    <string name="guide_open_contacts">Atidaryti kontaktus</string>
+    <string name="guide_open_calendar">Atidaryti kalendorių</string>
+    <string name="guide_no_app">Jokia šio telefono programa negali to parodyti.</string>
+    <!-- /Setup guide -->
 </resources>

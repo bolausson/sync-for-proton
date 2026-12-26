@@ -36,6 +36,9 @@ class DebugCommandActivity : Activity() {
             val command = intent.getStringExtra("debug_command")
             if (command == "photo_probe") {
                 writeNoisePhoto(intent.getLongExtra("raw_id", -1L), intent.getIntExtra("px", 1600))
+            } else if (command == "ui_list" || command == "ui_press") {
+                // On whatever the app shows, so the settings screen is not brought up for it.
+                DebugUi.run(command, intent)
             } else if (command == "data_key") {
                 breakDataKey(intent.getStringExtra("mode"), intent.getBooleanExtra("now", false))
             } else if (command == "phone_copy" && DataRecovery.active) {

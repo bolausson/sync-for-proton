@@ -2,7 +2,7 @@
 <resources>
     <string name="spp_btn_enter_subscription_id">Įvesti prenumeratos ID</string>
     <string name="spp_subscribe_dialog_title">Įvesti prenumeratos ID</string>
-    <string name="spp_subscribe_dialog_message">Įklijuokite savo prenumeratos ID (jis prasideda sub_ ir rodomas puslapyje po apmokėjimo) arba operacijos ID iš Paddle sąskaitos faktūros (jis prasideda txn_). Pametėte abu? Paddle el. laiške apie jūsų prenumeratą yra nuoroda mokėjimo būdui atnaujinti: nukopijuokite šią nuorodą (ne atšaukimo nuorodą) ir įklijuokite ją čia, nes joje yra ID. Tinka ir jūsų prenumeratos puslapio adresas Paddle klientų portale, taip pat bet kurio ten nurodyto mokėjimo operacijos ID. Jei vis tiek nerandate jokio ID, skiltyje Nustatymai bakstelėkite \"Siųsti ataskaitą kūrėjui\". „Google Play“ prenumerata veikia tik šios programos „Google Play“ versijoje.</string>
+    <string name="spp_subscribe_dialog_message">Įklijuokite savo prenumeratos ID (jis prasideda sub_ ir rodomas puslapyje po apmokėjimo) arba operacijos ID iš Paddle sąskaitos faktūros (jis prasideda txn_). Pametėte abu? Paddle el. laiške apie jūsų prenumeratą yra nuoroda mokėjimo būdui atnaujinti: nukopijuokite šią nuorodą (ne atšaukimo nuorodą) ir įklijuokite ją čia, nes joje yra ID. Tinka ir jūsų prenumeratos puslapio adresas Paddle klientų portale, taip pat bet kurio ten nurodyto mokėjimo operacijos ID. Jei vis tiek nerandate jokio ID, skiltyje \"Programėlė ir duomenys\" bakstelėkite \"Siųsti ataskaitą kūrėjui\". „Google Play“ prenumerata veikia tik šios programos „Google Play“ versijoje.</string>
     <string name="spp_subscribe_hint">sub_…</string>
     <string name="spp_subscribe_save">Aktyvinti</string>
     <string name="spp_subscribe_validating">Tikrinama jūsų prenumerata…</string>

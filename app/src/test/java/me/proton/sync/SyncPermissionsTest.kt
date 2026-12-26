@@ -68,9 +68,10 @@ class SyncPermissionsTest {
         // The four buttons: each says what was left out for want of permission.
         assertEquals(4, screen.split("saysNotAllowed(").size - 2)
         assertTrue(screen.contains("override fun onRequestPermissionsResult("))
-        // The account's own line names only what syncs, and a switch draws the status card again (review of B-130).
-        assertTrue(screen.contains("val syncing = on.filter { SyncPermissions.allowed(this, it) }"))
-        for (type in listOf("false", "true")) assertTrue(screen.contains("calendar = $type) updateHeroStatus(accountCardHandles.map { it.parentAccount }) }"))
+        // The account's rows on the overview say it instead of an old date, and a switch draws the status card again (review
+        // of B-130).
+        assertTrue(screen.contains("!SyncPermissions.allowed(this, type) -> getString(R.string.sfp_hero_no_permission)"))
+        for (type in listOf("false", "true")) assertTrue(screen.contains("calendar = $type) cardRefreshSyncDates() updateHeroStatus(accountCardHandles.map { it.parentAccount }) }"))
         // Without the permission nothing can be taken off the phone, and the records of it must not go alone.
         val remove = screen.substringAfter("private fun offerToRemoveSyncedData(").substringBefore("AppDialogBuilder(this)")
         assertTrue(remove, remove.contains("if (!SyncPermissions.allowed(this,") && remove.contains(") return"))

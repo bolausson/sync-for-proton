@@ -161,7 +161,12 @@ class RecoveryScreenTest {
         ))
         // A button that waits looks it, and the line under it says what runs, which TalkBack reads.
         val activity = activity()
-        assertTrue(activity.contains("button.isEnabled = enabled button.alpha = if (enabled) 1f else 0.5f"))
+        // Through its style's colours alone since 2.3.3: dimmed on top of them it could hardly be read.
+        assertTrue(activity.contains("button.isEnabled = enabled }"))
+        assertFalse(activity.contains("button.alpha"))
+        for (color in listOf("sfp_button_fill", "sfp_button_soft_fill", "sfp_button_ghost_text")) {
+            assertTrue(color, java.io.File("src/main/res/color/$color.xml").readText().contains("android:state_enabled=\"false\""))
+        }
         for ((what, task) in listOf("Contacts" to "CONTACTS", "Events" to "EVENTS")) {
             assertTrue(show, show.contains("showLine(binding.textSaved$what, state.${what.lowercase()}, saving = state.task == Task.SAVING_$task, R.plurals.backup_count_${what.lowercase()})"))
         }
@@ -258,8 +263,8 @@ class RecoveryScreenTest {
             "val signsIn = intent.getBooleanExtra(DataRecovery.EXTRA_SIGN_IN, false) && savedInstanceState == null && " +
                 "intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0"
         ))
-        assertTrue(onCreate.contains("if (batteryDialogShown || openedForNewEventHold || signsIn) return@post"))
-        assertTrue(onCreate.contains("batteryDialogShown = if (openedForNewEventHold || signsIn) false else requestBatteryOptimizationIfNeeded()"))
+        assertTrue(onCreate.contains("if (batteryDialogShown || openedForNewEventHold || signsIn || fromGuide) return@post"))
+        assertTrue(onCreate.contains("batteryDialogShown = if (openedForNewEventHold || signsIn || fromGuide) false else requestBatteryOptimizationIfNeeded()"))
         // The first card that asks for a sign-in, through its own button, once the cards are there.
         val cards = onCreate.indexOf("buildAccountCards() ")
         val opens = onCreate.indexOf("if (signsIn) accountCardHandles.firstOrNull { signInNeeded(it.parentAccount) }?.binding?.btnReauth?.performClick()")

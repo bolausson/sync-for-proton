@@ -2,7 +2,7 @@
 <resources>
     <string name="spp_btn_enter_subscription_id">Indtast abonnements-id</string>
     <string name="spp_subscribe_dialog_title">Indtast abonnements-id</string>
-    <string name="spp_subscribe_dialog_message">Indsæt dit abonnements-id (det starter med sub_ og vises på siden efter betalingen) eller transaktions-id\'et fra Paddles faktura (det starter med txn_). Har du mistet begge? Paddles e-mail om dit abonnement har et link til at opdatere din betalingsmetode: Kopiér det link (ikke linket til at opsige) og indsæt det her, for id\'et står i det. Adressen på siden for dit abonnement i Paddles kundeportal virker også, ligesom et transaktions-id fra en af betalingerne dér. Hvis du stadig ikke kan finde et id, så tryk på “Send rapport til udvikler” i Indstillinger. Et Google Play-abonnement virker kun i Google Play-versionen af denne app.</string>
+    <string name="spp_subscribe_dialog_message">Indsæt dit abonnements-id (det starter med sub_ og vises på siden efter betalingen) eller transaktions-id\'et fra Paddles faktura (det starter med txn_). Har du mistet begge? Paddles e-mail om dit abonnement har et link til at opdatere din betalingsmetode: Kopiér det link (ikke linket til at opsige) og indsæt det her, for id\'et står i det. Adressen på siden for dit abonnement i Paddles kundeportal virker også, ligesom et transaktions-id fra en af betalingerne dér. Hvis du stadig ikke kan finde et id, så tryk på “Send rapport til udvikler” under “App og data”. Et Google Play-abonnement virker kun i Google Play-versionen af denne app.</string>
     <string name="spp_subscribe_hint">sub_…</string>
     <string name="spp_subscribe_save">Aktivér</string>
     <string name="spp_subscribe_validating">Kontrollerer dit abonnement…</string>

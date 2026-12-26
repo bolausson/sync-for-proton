@@ -152,10 +152,9 @@ class RecoveryActivity : AppCompatActivity() {
         }
     }
 
-    /** A button that waits is dimmed: the app's button styles have one colour for both. */
+    /** A button that waits is paler: its style's colours (sfp_button_fill and the others). */
     private fun enable(button: View, enabled: Boolean) {
         button.isEnabled = enabled
-        button.alpha = if (enabled) 1f else 0.5f
     }
 
     /** What is known of this phone and Proton ([OnlyOnPhone.says]), or null when nothing is, as it was not counted yet. */

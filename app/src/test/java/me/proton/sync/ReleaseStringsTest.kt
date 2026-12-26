@@ -144,11 +144,11 @@ class ReleaseStringsTest {
         "label_hours_format",
         "hint_custom_days",
         "dialog_message_enter_days",
-        // 2.2.10: the account card's header tells TalkBack whether it is open and what a double-tap does (the arrow
-        // was named "Expand" in both states).
-        "label_collapse",
-        "label_state_expanded",
-        "label_state_collapsed",
+        // 2.3.3 (B-143): the account page's own way to the full re-sync, until then only a long press.
+        "label_full_resync",
+        // 2.3.3 (B-145): the setup guide.
+        "guide_title", "guide_step", "guide_done", "guide_battery_done", "guide_apps_title", "guide_apps_body", "guide_apps_contacts",
+        "guide_apps_calendar", "guide_apps_proton", "guide_open_contacts", "guide_open_calendar", "guide_no_app",
         // 2.2.10: no colon in a new account's name, at the alias prompt or in the Display name rename (KeyManager keeps an
         // account's rings under "<name>:...", AccountIdentity.hasKeySeparator).
         "error_display_name_colon",

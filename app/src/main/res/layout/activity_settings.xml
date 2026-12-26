@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Calm redesign — overview. Static header children of settings_container (count = 3,
-  must match staticHeaderCount in SyncSettingsActivity): subscription card, status hero,
-  ACCOUNTS label. Account cards are inserted before the last child (the footer). Buttons
-  the hero/quick-tools replace are kept (visibility=gone) so existing wiring still binds;
-  the new controls delegate to them via performClick().
+  The settings: the overview (main_scroll: subscription card while it needs the user, status with the totals, a card for
+  each account, what belongs to the app) and over it one page at a time (page_scroll), see SettingsPages.kt (B-143,
+  2.3.3). Buttons the hero and the rows replace are kept (visibility=gone) so existing wiring still binds; the new
+  controls delegate to them via performClick().
 -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -21,10 +20,24 @@
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
+            style="@style/Widget.SyncForProton.Toolbar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:title="@string/settings_title"
-            app:titleTextAppearance="@style/TextAppearance.SyncForProton.ScreenTitle" />
+            android:layout_height="wrap_content"
+            app:title="@string/app_name"
+            app:titleTextAppearance="@style/TextAppearance.SyncForProton.ScreenTitle"
+            app:subtitleTextAppearance="@style/TextAppearance.SyncForProton.ScreenSubtitle" />
+
+        <!-- On an account's pages: a sync of it runs or waits to start -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/page_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/sfp_screen_h"
+            android:contentDescription="@string/notification_channel_sync_progress"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorPrimary"
+            app:trackThickness="3dp" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -44,12 +57,19 @@
             android:paddingHorizontal="@dimen/sfp_screen_h"
             android:paddingTop="8dp">
 
-            <!-- [0] Subscription banner -->
-            <include
-                android:id="@+id/subscription_card"
-                layout="@layout/settings_subscription_card" />
+            <!-- The subscription card stands here while it needs the user (none, ended, a payment that failed), else on its
+                 own page (SyncSettingsActivity.placeSubscriptionCard) -->
+            <FrameLayout
+                android:id="@+id/subscription_slot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-            <!-- [1] Status hero -->
+                <include
+                    android:id="@+id/subscription_card"
+                    layout="@layout/settings_subscription_card" />
+            </FrameLayout>
+
+            <!-- Status, and the totals of all accounts -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.SyncForProton.Card.Hero"
                 android:layout_width="match_parent"
@@ -99,14 +119,24 @@
                             android:orientation="vertical">
 
                             <TextView
+                                android:id="@+id/hero_counts"
+                                style="@style/Widget.SyncForProton.Label"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="2dp"
+                                android:textColor="@color/sfp_text"
+                                android:textSize="@dimen/sfp_text_hero_title"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <TextView
                                 style="@style/Widget.SyncForProton.Label"
                                 android:id="@+id/hero_title"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/sfp_hero_ok"
                                 android:textColor="@color/sfp_text"
-                                android:textSize="@dimen/sfp_text_hero_title"
-                                android:textStyle="bold" />
+                                android:textSize="@dimen/sfp_text_row_title" />
 
                             <TextView
                                 android:id="@+id/hero_subtitle"
@@ -128,105 +158,6 @@
                         android:text="@string/btn_allow_access"
                         android:visibility="gone" />
 
-                    <!-- Stat tiles -->
-                    <LinearLayout
-                        android:id="@+id/hero_stats_row"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:layout_marginTop="16dp">
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            app:cardElevation="0dp"
-                            app:cardCornerRadius="15dp"
-                            app:cardBackgroundColor="@color/sfp_surface_sunken">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:padding="14dp">
-
-                                <ImageView
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:src="@drawable/ic_sfp_contacts"
-                                    app:tint="@color/sfp_brand_green"
-                                    android:importantForAccessibility="no" />
-
-                                <TextView
-                                    android:id="@+id/hero_contacts_count"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="6dp"
-                                    android:text="-"
-                                    android:textColor="@color/sfp_text"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
-
-                                <!-- A label wider than its card breaks at a hyphen where the phone has patterns
-                                     for the language, instead of between two letters with no mark. simple instead
-                                     of the high_quality of AppCompat's TextView style, which with hyphenation on
-                                     would also hyphenate a word that fits on the next line. The events label and
-                                     the quick tiles below do the same. -->
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:breakStrategy="simple"
-                                    android:hyphenationFrequency="normal"
-                                    android:text="@string/sfp_stat_contacts"
-                                    android:textColor="@color/sfp_text_secondary"
-                                    android:textSize="12.5sp" />
-                            </LinearLayout>
-                        </com.google.android.material.card.MaterialCardView>
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="10dp"
-                            app:cardElevation="0dp"
-                            app:cardCornerRadius="15dp"
-                            app:cardBackgroundColor="@color/sfp_surface_sunken">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:padding="14dp">
-
-                                <ImageView
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:src="@drawable/ic_sfp_calendar"
-                                    app:tint="@color/sfp_brand_violet"
-                                    android:importantForAccessibility="no" />
-
-                                <TextView
-                                    android:id="@+id/hero_events_count"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="6dp"
-                                    android:text="-"
-                                    android:textColor="@color/sfp_text"
-                                    android:textSize="22sp"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:breakStrategy="simple"
-                                    android:hyphenationFrequency="normal"
-                                    android:text="@string/sfp_stat_events"
-                                    android:textColor="@color/sfp_text_secondary"
-                                    android:textSize="12.5sp" />
-                            </LinearLayout>
-                        </com.google.android.material.card.MaterialCardView>
-                    </LinearLayout>
-
                     <!-- Only while Android's own automatic sync switch is off (SyncSettingsActivity.refreshAutoSyncNotice):
                          then no account syncs by itself, so the line sits above the button that syncs them all, once
                          for every account. The text_timezone_data_outdated idiom, in the row title's colour. -->
@@ -242,7 +173,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_hero_sync_all"
-                        style="@style/Widget.SyncForProton.Button.Soft"
+                        style="@style/Widget.SyncForProton.Button"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
@@ -252,19 +183,14 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- [2] ACCOUNTS section label -->
-            <TextView
-                style="@style/TextAppearance.SyncForProton.SectionLabel"
-                android:layout_width="wrap_content"
+            <!-- One settings_overview_card for each account -->
+            <LinearLayout
+                android:id="@+id/accounts_container"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
                 android:layout_marginTop="@dimen/sfp_group_gap"
-                android:layout_marginBottom="9dp"
-                android:text="@string/sfp_section_accounts" />
+                android:orientation="vertical" />
 
-            <!-- Account cards are inserted here programmatically (before the footer) -->
-
-            <!-- [last] Footer -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -279,136 +205,301 @@
                     app:icon="@drawable/ic_sfp_plus"
                     app:iconGravity="textStart" />
 
-                <!-- Quick-tools row -->
-                <LinearLayout
+                <!-- What belongs to the app, not to an account -->
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
                     android:layout_marginTop="@dimen/sfp_group_gap">
 
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/tile_logs"
-                        android:layout_width="0dp"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardCornerRadius="@dimen/sfp_radius_tile">
+                        android:orientation="vertical">
 
                         <LinearLayout
+                            android:id="@+id/tile_backup"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:gravity="center"
-                            android:paddingVertical="15dp">
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                            android:paddingVertical="10dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
 
                             <ImageView
-                                android:layout_width="21dp"
-                                android:layout_height="21dp"
-                                android:src="@drawable/ic_sfp_history"
-                                app:tint="@color/sfp_primary"
-                                android:importantForAccessibility="no" />
-
-                            <!-- Hyphenated as the stat labels above. A label that wraps takes the whole tile
-                                 width, so textAlignment centres its lines under the icon; a one-line label is
-                                 centred by the tile's gravity either way. The other two tiles do the same. -->
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="7dp"
-                                android:breakStrategy="simple"
-                                android:hyphenationFrequency="normal"
-                                android:text="@string/sfp_tile_logs"
-                                android:textAlignment="center"
-                                android:textColor="@color/sfp_text"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/tile_backup"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="10dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardCornerRadius="@dimen/sfp_radius_tile">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:gravity="center"
-                            android:paddingVertical="15dp">
-
-                            <ImageView
-                                android:layout_width="21dp"
-                                android:layout_height="21dp"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
                                 android:src="@drawable/ic_sfp_cloud"
-                                app:tint="@color/sfp_primary"
-                                android:importantForAccessibility="no" />
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_primary" />
 
-                            <TextView
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="7dp"
-                                android:breakStrategy="simple"
-                                android:hyphenationFrequency="normal"
-                                android:text="@string/sfp_tile_backup"
-                                android:textAlignment="center"
-                                android:textColor="@color/sfp_text"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
+                                android:layout_weight="1"
+                                android:orientation="vertical">
 
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/tile_battery"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:layout_marginStart="10dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        app:cardCornerRadius="@dimen/sfp_radius_tile">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:gravity="center"
-                            android:paddingVertical="15dp">
+                                <TextView
+                                    style="@style/Widget.SyncForProton.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/sfp_tile_backup"
+                                    android:textColor="@color/sfp_text"
+                                    android:textSize="@dimen/sfp_text_row_title" />
+                            </LinearLayout>
 
                             <ImageView
-                                android:layout_width="21dp"
-                                android:layout_height="21dp"
-                                android:src="@drawable/ic_sfp_battery"
-                                app:tint="@color/sfp_primary"
-                                android:importantForAccessibility="no" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="7dp"
-                                android:breakStrategy="simple"
-                                android:hyphenationFrequency="normal"
-                                android:text="@string/sfp_tile_battery"
-                                android:textAlignment="center"
-                                android:textColor="@color/sfp_text"
-                                android:textSize="12sp" />
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_sfp_chevron_right"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_text_faint" />
                         </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
+
+                        <LinearLayout
+                            android:id="@+id/tile_logs"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                            android:paddingVertical="10dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_history"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Widget.SyncForProton.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/sfp_tile_logs"
+                                    android:textColor="@color/sfp_text"
+                                    android:textSize="@dimen/sfp_text_row_title" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_sfp_chevron_right"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_text_faint" />
+                        </LinearLayout>
+
+                        <View android:id="@+id/hairline_subscription_page" android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
+
+                        <LinearLayout
+                            android:id="@+id/row_subscription_page"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                            android:paddingVertical="10dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_shield"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Widget.SyncForProton.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/label_subscription"
+                                    android:textColor="@color/sfp_text"
+                                    android:textSize="@dimen/sfp_text_row_title" />
+
+                                <TextView
+                                    android:id="@+id/text_subscription_row"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/sfp_text_secondary"
+                                    android:textSize="@dimen/sfp_text_row_sub"
+                                    android:visibility="gone" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_sfp_chevron_right"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_text_faint" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
+
+                        <LinearLayout
+                            android:id="@+id/row_app_page"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                            android:paddingVertical="10dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_list"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Widget.SyncForProton.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/sfp_section_app"
+                                    android:textColor="@color/sfp_text"
+                                    android:textSize="@dimen/sfp_text_row_title" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_sfp_chevron_right"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_text_faint" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ===== Hidden: replaced by hero / quick-tools, kept for binding + delegation ===== -->
+                <LinearLayout
+                    android:id="@+id/row_sync_all_accounts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_sync_all_accounts"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/btn_sync_all_accounts" />
+
+                    <ImageView android:id="@+id/info_btn_sync_all_accounts" style="@style/InfoIcon" />
                 </LinearLayout>
 
-                <!-- APP & DATA group -->
                 <TextView
-                    style="@style/TextAppearance.SyncForProton.SectionLabel"
+                    android:id="@+id/text_sync_all_hint"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginTop="@dimen/sfp_group_gap"
-                    android:layout_marginBottom="9dp"
-                    android:text="@string/sfp_section_app" />
+                    android:text="@string/label_sync_all_long_press_hint"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_data_backups"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/backup_data_button"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_view_logs"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_view_sync_logs"
+                    android:visibility="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_battery_settings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/btn_open_battery_settings"
+                    android:visibility="gone" />
+
+                <ImageView android:id="@+id/info_backup" style="@style/InfoIcon" android:visibility="gone" />
+                <ImageView android:id="@+id/info_background_sync" style="@style/InfoIcon" android:visibility="gone" />
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- One page at a time, over the overview (SettingsPages.kt): an account's (added in buildAccountCards), the
+         subscription's or the app's. A scroll view of its own, so the overview keeps its place for Back. -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/page_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingBottom="32dp"
+        android:visibility="gone"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <LinearLayout
+            android:id="@+id/page_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/sfp_screen_h"
+            android:paddingTop="8dp">
+
+            <LinearLayout
+                android:id="@+id/account_pages"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <FrameLayout
+                android:id="@+id/page_subscription"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/page_app"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
@@ -418,6 +509,100 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
+
+                        <LinearLayout
+                            android:id="@+id/row_setup_guide"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                            android:paddingVertical="10dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_check_circle"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Widget.SyncForProton.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/guide_title"
+                                    android:textColor="@color/sfp_text"
+                                    android:textSize="@dimen/sfp_text_row_title" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_sfp_chevron_right"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_text_faint" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
+
+                        <LinearLayout
+                            android:id="@+id/tile_battery"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="@dimen/sfp_row_pad_h"
+                            android:paddingVertical="10dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:src="@drawable/ic_sfp_battery"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_primary" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    style="@style/Widget.SyncForProton.Label"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/sfp_tile_battery"
+                                    android:textColor="@color/sfp_text"
+                                    android:textSize="@dimen/sfp_text_row_title" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:src="@drawable/ic_sfp_chevron_right"
+                                android:importantForAccessibility="no"
+                                app:tint="@color/sfp_text_faint" />
+                        </LinearLayout>
+
+                        <View android:layout_width="match_parent" android:layout_height="1dp"
+                        android:background="@color/sfp_hairline" android:layout_marginStart="@dimen/sfp_row_pad_h" />
 
                         <!-- Language -->
                         <LinearLayout
@@ -464,7 +649,7 @@
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:paddingHorizontal="@dimen/sfp_row_pad_h"
-                            android:paddingVertical="@dimen/sfp_row_pad_v">
+                            android:paddingVertical="4dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -529,7 +714,7 @@
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:paddingHorizontal="@dimen/sfp_row_pad_h"
-                            android:paddingVertical="@dimen/sfp_row_pad_v">
+                            android:paddingVertical="4dp">
 
                             <TextView
                                 style="@style/Widget.SyncForProton.Label"
@@ -559,7 +744,7 @@
                             android:orientation="horizontal"
                             android:gravity="center_vertical"
                             android:paddingHorizontal="@dimen/sfp_row_pad_h"
-                            android:paddingVertical="@dimen/sfp_row_pad_v">
+                            android:paddingVertical="4dp">
 
                             <TextView
                                 style="@style/Widget.SyncForProton.Label"
@@ -750,57 +935,8 @@
                     android:textAlignment="center"
                     android:textColor="@color/sfp_text_faint"
                     android:textSize="12sp" />
-
-                <!-- ===== Hidden: replaced by hero / quick-tools, kept for binding + delegation ===== -->
-                <LinearLayout
-                    android:id="@+id/row_sync_all_accounts"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_sync_all_accounts"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/btn_sync_all_accounts" />
-
-                    <ImageView android:id="@+id/info_btn_sync_all_accounts" style="@style/InfoIcon" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/text_sync_all_hint"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_sync_all_long_press_hint"
-                    android:visibility="gone" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_data_backups"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/backup_data_button"
-                    android:visibility="gone" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_view_logs"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/btn_view_sync_logs"
-                    android:visibility="gone" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_battery_settings"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/btn_open_battery_settings"
-                    android:visibility="gone" />
-
-                <ImageView android:id="@+id/info_backup" style="@style/InfoIcon" android:visibility="gone" />
-                <ImageView android:id="@+id/info_background_sync" style="@style/InfoIcon" android:visibility="gone" />
             </LinearLayout>
-
         </LinearLayout>
-
     </androidx.core.widget.NestedScrollView>
 
     <!-- Empty / first-run state (shown when no accounts; toggled in SyncSettingsActivity) -->

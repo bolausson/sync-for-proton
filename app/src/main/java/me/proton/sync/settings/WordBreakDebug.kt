@@ -28,7 +28,10 @@ import me.proton.sync.databinding.ActivityLogViewerBinding
 import me.proton.sync.databinding.ActivityLoginBinding
 import me.proton.sync.databinding.ActivityRecoveryBinding
 import me.proton.sync.databinding.ActivitySettingsBinding
+import me.proton.sync.databinding.ActivitySetupGuideBinding
+import me.proton.sync.databinding.ItemGuideAccountBinding
 import me.proton.sync.databinding.SettingsAccountCardBinding
+import me.proton.sync.databinding.SettingsOverviewCardBinding
 
 /**
  * Debug builds' word-breaks verb (tools/debug/sync-debug.sh word-breaks, through SyncSettingsActivity.handleDebugCommand;
@@ -264,12 +267,15 @@ internal object WordBreakDebug {
     private fun screens(inflater: LayoutInflater, context: Context, language: String): List<Screen> = listOf(
         Screen("settings") {
             val settings = ActivitySettingsBinding.inflate(inflater)
-            val card = SettingsAccountCardBinding.inflate(inflater, settings.settingsContainer, false)
-            card.accountContent.visibility = View.VISIBLE
-            card.advancedGroup.visibility = View.VISIBLE
-            val others = showEveryLabel(settings, card, context, language)
-            // Where the screen puts its cards: before the footer.
-            settings.settingsContainer.addView(card.root, settings.settingsContainer.childCount - 1)
+            // The overview with an account's card, and over it every page at once (SettingsPages): each is laid out at the
+            // screen's width all the same, which is what the check reads.
+            val card = SettingsAccountCardBinding.inflate(inflater, settings.accountPages, false)
+            val overview = SettingsOverviewCardBinding.inflate(inflater, settings.accountsContainer, false)
+            listOf(card.pageAccount, card.pageContacts, card.pageCalendar, card.pageEmails, settings.pageScroll, settings.pageApp)
+                .forEach { it.visibility = View.VISIBLE }
+            val others = showEveryLabel(settings, card, overview, context, language)
+            settings.accountPages.addView(card.root)
+            settings.accountsContainer.addView(overview.root)
             Inflated(settings.root, others)
         },
         Screen("settings_empty") {
@@ -303,6 +309,16 @@ internal object WordBreakDebug {
             Inflated(ActivityBackupSettingsBinding.inflate(inflater).also { ToolbarTitle.letWrap(it.toolbar) }.root)
         },
         Screen("sign_in") { Inflated(ActivityLoginBinding.inflate(inflater).root) },
+        Screen("setup_guide") {
+            // Its three steps at once, with an account.
+            val guide = ActivitySetupGuideBinding.inflate(inflater)
+            listOf(guide.guideWhat, guide.guideBackground, guide.guideApps, guide.textGuideNoSubscription).forEach { it.visibility = View.VISIBLE }
+            guide.guideAccounts.addView(ItemGuideAccountBinding.inflate(inflater, guide.guideAccounts, false).root)
+            guide.textGuideTitle.setText(GuideStep.WHAT.title)
+            ToolbarTitle.letWrap(guide.toolbar)
+            val button = listOf(R.string.btn_continue, R.string.setup_choose_save, R.string.guide_done).map(context::getString)
+            Inflated(guide.root, listOf(guide.textGuideTitle to GuideStep.entries.map { context.getString(it.title) }, guide.btnGuideNext to button))
+        },
         Screen("licences") { Inflated(ActivityLicencesBinding.inflate(inflater).also { ToolbarTitle.letWrap(it.toolbar) }.root) },
         Screen("recovery") {
             // Everything the recovery screen shows in one of its states or another, at once (RecoveryActivity, 2.2.10).
@@ -336,6 +352,7 @@ internal object WordBreakDebug {
     private fun showEveryLabel(
         settings: ActivitySettingsBinding,
         card: SettingsAccountCardBinding,
+        overview: SettingsOverviewCardBinding,
         context: Context,
         language: String,
     ): List<Pair<TextView, List<CharSequence>>> {
@@ -360,10 +377,15 @@ internal object WordBreakDebug {
         AppLanguages.name(language)?.let { others += settings.valueLanguage to listOf(it) }
         // Shown in some states only: the custom range, the held events' rows, the header's warning lines.
         listOf(
-            card.groupCustomRange, card.rowNewEventHolds, card.rowNewEventKept, card.accountSigninRow, card.accountHoldsRow,
-            card.accountFilterQuestionRow, card.accountDeletionQuestionRow,
+            card.groupCustomRange, card.rowNewEventHolds, card.rowNewEventKept, card.signinBanner, overview.accountWaiting,
+            overview.accountSigninRow, overview.accountHoldsRow, overview.accountFilterQuestionRow, overview.accountDeletionQuestionRow,
+            settings.heroCounts,
         ).forEach { it.visibility = View.VISIBLE }
-        widest(card.accountHoldsStatus, forms(R.plurals.label_new_event_holds))
+        // The counts, the total's two in one line (SyncSettingsActivity.countsText).
+        widest(overview.overviewContactsCount, forms(R.plurals.backup_count_contacts) + strings(R.string.sfp_group_contacts))
+        widest(overview.overviewCalendarCount, forms(R.plurals.backup_count_events) + strings(R.string.sfp_group_calendar))
+        widest(settings.heroCounts, COUNTS.map { "${plural(R.plurals.backup_count_contacts, it)}, ${plural(R.plurals.backup_count_events, it)}" })
+        widest(overview.accountHoldsStatus, forms(R.plurals.label_new_event_holds))
         widest(card.labelNewEventHolds, forms(R.plurals.label_new_event_holds))
         widest(card.labelNewEventKept, forms(R.plurals.label_new_event_kept))
         // The values beside the row titles: the pickers' entries, and a value they do not offer in words of its unit

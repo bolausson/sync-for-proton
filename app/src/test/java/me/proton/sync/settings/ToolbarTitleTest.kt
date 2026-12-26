@@ -28,10 +28,13 @@ class ToolbarTitleTest {
     /** Each layout whose toolbar title can be cut, with the screen that shows it. */
     private val wrapping = mapOf(
         "activity_licences.xml" to "LicencesActivity",
+        "activity_setup_guide.xml" to "SetupGuideActivity",
         "activity_contact_filter_rules.xml" to "ContactFilterRulesActivity",
         "activity_contact_filter_rule_editor.xml" to "ContactFilterRuleEditorActivity",
         "activity_log_viewer.xml" to "LogViewerActivity",
         "activity_backup_settings.xml" to "BackupSettingsActivity",
+        // Its pages are named there: an account's name can have any length (B-143, 2.3.3).
+        "activity_settings.xml" to "SyncSettingsActivity",
         // Two short words in no need of it; no back arrow, as Back leaves the app (2.2.10).
         "activity_recovery.xml" to "RecoveryActivity",
     )
@@ -47,11 +50,10 @@ class ToolbarTitleTest {
     private fun source(path: String) = File(path).readText().replace("\r\n", "\n")
 
     @Test
-    fun `every toolbar but the settings one can grow`() {
+    fun `every toolbar can grow`() {
         val withToolbar = layouts.listFiles()!!.filter { it.name.endsWith(".xml") && elements(it, toolbarTag).isNotEmpty() }
-        // A new screen with a toolbar belongs here, with a call to ToolbarTitle.letWrap, unless its titles are measured
-        // and, like the settings screen's, cannot be cut.
-        assertEquals(wrapping.keys + "activity_settings.xml", withToolbar.map { it.name }.toSet())
+        // A new screen with a toolbar belongs here, with a call to ToolbarTitle.letWrap.
+        assertEquals(wrapping.keys, withToolbar.map { it.name }.toSet())
         for (name in wrapping.keys) {
             val toolbar = elements(File(layouts, name), toolbarTag).single()
             assertEquals(name, "@style/Widget.SyncForProton.Toolbar", toolbar.getAttribute("style"))
@@ -99,26 +101,5 @@ class ToolbarTitleTest {
             assertTrue("letWrap: $part", wrap.contains(part))
         }
         assertEquals(2, ToolbarTitle.MAX_LINES)
-    }
-
-    @Test
-    fun `the settings title stays one short word`() {
-        // Why the settings screen keeps the plain toolbar: it has no back arrow, and its widest title (Spanish
-        // "Configuración", German "Einstellungen", Swedish "Inställningar", 13 characters) is 210dp at Android 14's
-        // largest font size, where a 320dp-wide screen leaves it 296dp.
-        val titles = File("src/main/res").listFiles()!!.filter { it.name.startsWith("values") }
-            .map { File(it, "strings.xml") }.filter { it.exists() }
-            .mapNotNull { file ->
-                elements(file, "string").singleOrNull { it.getAttribute("name") == "settings_title" }
-                    ?.let { file.parentFile!!.name to it.textContent.trim() }
-            }
-        assertEquals(25, titles.size)
-        for ((folder, title) in titles) {
-            assertTrue(
-                "$folder settings_title \"$title\": a title of two words or over 13 characters needs measuring, " +
-                    "or ToolbarTitle.letWrap on the settings screen too",
-                title.none { it.isWhitespace() } && title.length <= 13,
-            )
-        }
     }
 }

@@ -19,6 +19,7 @@
     <color name="sfp_text">#F2F2F8</color>
     <color name="sfp_text_secondary">#9C9CAD</color>
     <color name="sfp_text_faint">#6E6E80</color>
+    <color name="sfp_switch_thumb_off">#B9B9C8</color>
 
     <!-- Status -->
     <color name="sfp_good">#3FD89B</color>
@@ -30,4 +31,8 @@
     <!-- Brand accents -->
     <color name="sfp_brand_green">#3FD89B</color>
     <color name="sfp_brand_violet">#A6A4FF</color>
+    <color name="sfp_avatar_1">#6D4AFF</color>
+    <color name="sfp_on_avatar_1">#FFFFFF</color>
+    <color name="sfp_avatar_3">#3FD89B</color>
+    <color name="sfp_on_avatar_3">#15151F</color>
 </resources>

@@ -29,13 +29,13 @@
     <string name="btn_store_password">Shrani in se prijavi</string>
     <string name="error_store_password_unsafe">Aplikacija ne more varno shraniti vašega gesla, ker se varna shramba v Androidu ne odziva. Ponovno zaženite telefon in se znova prijavite ali pa spremenite geslo v nastavitvah svojega računa Proton v spletu.</string>
     <string name="error_unlock_failed">Vaših Proton podatkov ni bilo mogoče odkleniti. Prijavite se znova.</string>
-    <string name="error_pqc_keys_unsupported">Ta račun ima šifrirni ključ, ki ga ta aplikacija ne zna prebrati. Vaše geslo je pravilno, zato ponovna prijava ne bo pomagala. Preverite, ali je na voljo posodobitev aplikacije, ali pa pošljite poročilo v nastavitvah aplikacije.</string>
+    <string name="error_pqc_keys_unsupported">Ta račun ima šifrirni ključ, ki ga ta aplikacija ne zna prebrati. Vaše geslo je pravilno, zato ponovna prijava ne bo pomagala. Preverite, ali je na voljo posodobitev aplikacije, ali pa pošljite poročilo razvijalcu.</string>
     <string name="error_fido2_not_supported">Vaš račun uporablja strojni varnostni ključ (FIDO2). Sync for Proton trenutno podpira samo kode iz aplikacije za preverjanje pristnosti (TOTP). Dodajte kodo TOTP v spletnih nastavitvah Proton kot rezervo in se nato prijavite tukaj.</string>
     <string name="error_login_verification_refused">Proton ni sprejel preverjanja. Znova se prijavite in še enkrat opravite preverjanje.</string>
     <string name="error_login_account_disabled">Proton sporoča, da je ta račun onemogočen. Prijavite se na proton.me ali se obrnite na podporo Protona, da izveste razlog.</string>
     <string name="error_login_session_limit">Ta račun Proton ima že toliko prijavljenih naprav in sej, kolikor jih Proton dovoljuje (to je omejitev Protona, ne aplikacije Sync for Proton). V brskalniku se prijavite na account.proton.me, odprite „Varnost in zasebnost“ → „Upravljanje seje“ in prekličite seje, ki jih ne uporabljate več. Lahko tudi spremenite svoj paket Proton ali se obrnete na skrbnika svoje organizacije. Nato se znova prijavite tukaj.</string>
     <string name="error_login_username_refused">Proton ne sprejme tega imena za prijavo. Namesto njega vnesite svoje uporabniško ime Proton ali glavni naslov Proton.</string>
-    <string name="error_app_version">Proton ne sprejema več te različice aplikacije Sync for Proton, zato ponovni poskus ne bo pomagal. Preverite, ali je na voljo posodobitev aplikacije, ali pa pošljite poročilo v nastavitvah aplikacije.</string>
+    <string name="error_app_version">Proton ne sprejema več te različice aplikacije Sync for Proton, zato ponovni poskus ne bo pomagal. Preverite, ali je na voljo posodobitev aplikacije, ali pa pošljite poročilo razvijalcu.</string>
     <string name="error_login_account_refused">Proton temu računu ne dovoli prijave tukaj, zato ponovni poskus ne bo pomagal. V brskalniku se prijavite na account.proton.me in dokončajte nastavitev računa, če Proton to zahteva. Če račun upravlja organizacija, se obrnite na njenega skrbnika.</string>
     <string name="error_login_proton_answer">Odgovor Protona: %1$s</string>
     <string name="error_login_old_account">Ta račun Proton še vedno uporablja zelo star način prijave, ki ga Sync for Proton ne podpira, zato ponovni poskus ne bo pomagal. V brskalniku se enkrat prijavite na account.proton.me. Proton nato posodobi račun. Potem se znova prijavite tukaj.</string>
@@ -50,10 +50,6 @@
     <string name="calendar_timeframe_future_title">Prihodnji dogodki</string>
     <string name="exclude_external_calendars_title">Izključi zunanje koledarje</string>
     <string name="exclude_external_calendars_summary">Preskoči naročene/uvožene koledarje (npr. iz Google)</string>
-    <string name="label_expand">Razširi</string>
-    <string name="label_collapse">Strni</string>
-    <string name="label_state_expanded">Razširjeno</string>
-    <string name="label_state_collapsed">Strnjeno</string>
     <string name="label_display_name">Prikazno ime</string>
     <string name="label_fallback_full_sync">Nadomestna polna sinhronizacija</string>
     <string name="label_notify_on_failure">Obvestilo ob napaki</string>
@@ -67,9 +63,6 @@
     <string name="label_send_email_replies">Pošlji moje odgovore organizatorjem</string>
     <string name="label_invite_subject_include_title">Vključi ime dogodka v zadevo vabila</string>
     <string name="btn_sync_calendar">Sinhroniziraj koledar</string>
-    <string name="btn_sync_all_now">Sinhroniziraj vse zdaj</string>
-    <string name="label_long_press_hint">Dolgo pritisnite gumb za sinhronizacijo za prisilno polno ponovno sinhronizacijo</string>
-    <string name="btn_reauthenticate">Ponovna overitev</string>
     <string name="btn_remove">Odstrani</string>
     <string name="btn_add_another_account">Dodaj drug Proton račun</string>
     <string name="btn_sync_all_accounts">Sinhroniziraj vse račune</string>
@@ -107,8 +100,6 @@
     <string name="btn_auto_scroll">Samodejno drsenje</string>
     <string name="btn_sign_in_with_proton">Prijava s Proton</string>
     <string name="label_authentication_required">Zahtevana overitev</string>
-    <string name="label_syncing_status">Sinhronizacija: %s</string>
-    <string name="label_sync_disabled">Sinhronizacija onemogočena</string>
     <string name="label_never">Nikoli</string>
     <string name="label_off">Izkl.</string>
     <string name="label_manual_only">Samo ročno</string>
@@ -123,6 +114,7 @@
     <string name="dialog_title_remove_account">Odstrani račun</string>
     <string name="dialog_message_remove_account">Odstraniti %s?\n\nVsi sinhronizirani stiki in koledarski dogodki bodo izbrisani iz te naprave.</string>
     <string name="dialog_title_full_resync">Polna ponovna sinhronizacija (%s)</string>
+    <string name="label_full_resync">Polna ponovna sinhronizacija</string>
     <string name="dialog_message_full_resync">Izberite smer sinhronizacije:\n\nOddaljeno → Lokalno: Izbriši lokalne %1$s in ponovno prenesi iz Proton.\n\nLokalno → Oddaljeno: Naloži vse lokalne %2$s v Proton (prepiše oddaljene).</string>
     <string name="btn_remote_to_local">Oddaljeno → Lokalno</string>
     <string name="btn_local_to_remote">Lokalno → Oddaljeno</string>
@@ -139,6 +131,7 @@
     <string name="toast_resync_failed">Ponovna sinhronizacija ni uspela: %s</string>
     <string name="toast_preparing_resync">Pripravljanje ponovne sinhronizacije…</string>
     <string name="toast_resync_in_flight">Ponovna sinhronizacija že poteka, počakajte, prosim</string>
+    <string name="full_resync_sync_running">Sinhronizacija poteka. Polno ponovno sinhronizacijo začnite, ko se konča.</string>
     <string name="label_contacts_lower">stiki</string>
     <string name="label_calendar_lower">koledar</string>
     <string name="label_all_data">vsi podatki</string>
@@ -204,7 +197,7 @@
     <string name="notification_auth_message">Seja za %s je potekla. Tapnite za ponovno prijavo.</string>
     <string name="notification_verification_title">Sync for Proton: Potrebno preverjanje</string>
     <string name="notification_verification_message">Proton želi preveriti račun %s, na primer s CAPTCHA. Tapnite za ponovno prijavo in dokončajte preverjanje.</string>
-    <string name="error_verification_required">Proton želi preveriti ta račun, na primer s CAPTCHA. Pri tem računu tapnite „Ponovna overitev“ za ponovno prijavo in dokončajte preverjanje.</string>
+    <string name="error_verification_required">Proton želi preveriti ta račun, na primer s CAPTCHA. Pri tem računu tapnite „Ponovna prijava“ za ponovno prijavo in dokončajte preverjanje.</string>
     <string name="info_2fa_after_captcha">Preverjanje je končano. Vnesite trenutno 6-mestno kodo iz aplikacije za preverjanje pristnosti.</string>
     <string name="error_verification_session_approval">Proton želi, da to prijavo odobrite na drugi napravi, kjer ste prijavljeni v Proton. Sync for Proton te odobritve ne more prejeti, zato je bila prijava prekinjena. To zahtevo na drugi napravi prezrite in poskusite znova pozneje.</string>
     <string name="error_verification_unsupported">Proton zahteva način preverjanja, ki ga Sync for Proton ne more prikazati. Prijavite se na proton.me v brskalniku, da vidite, kaj Proton potrebuje, in nato poskusite znova.</string>
@@ -381,7 +374,7 @@
         <item quantity="few">Še %d dogodki čakajo na vašo odločitev</item>
         <item quantity="other">Še %d dogodkov čaka na vašo odločitev</item>
     </plurals>
-    <string name="info_new_event_holds_body">Ko aplikacija, ki ni koledarska aplikacija, doda dogodek v koledar, ki ga je nekdo delil z vami, dogodek čaka v tem telefonu, dokler se ne odločite. „Premakni“ ga namesto tega prestavi v vaš privzeti koledar. „Objavi“ ga pošlje v deljeni koledar, kjer ga lahko vidijo vsi, ki si koledar delijo. „Obdrži v telefonu“ ga nikoli ne pošlje v Proton: ne bo ga v Proton Calendarju, na spletu, v vaših drugih napravah niti v varnostnih kopijah te aplikacije. Če odstranite to aplikacijo ali ta račun, ga izgubite. Obdržani dogodki ostanejo navedeni na kartici tega računa, kjer jih lahko še vedno premaknete ali objavite.</string>
+    <string name="info_new_event_holds_body">Ko aplikacija, ki ni koledarska aplikacija, doda dogodek v koledar, ki ga je nekdo delil z vami, dogodek čaka v tem telefonu, dokler se ne odločite. „Premakni“ ga namesto tega prestavi v vaš privzeti koledar. „Objavi“ ga pošlje v deljeni koledar, kjer ga lahko vidijo vsi, ki si koledar delijo. „Obdrži v telefonu“ ga nikoli ne pošlje v Proton: ne bo ga v Proton Calendarju, na spletu, v vaših drugih napravah niti v varnostnih kopijah te aplikacije. Če odstranite to aplikacijo ali ta račun, ga izgubite. Obdržani dogodki ostanejo navedeni na strani „Koledar“ tega računa, kjer jih lahko še vedno premaknete ali objavite.</string>
     <string name="info_sync_range_window_body">Koliko dni pred in po danes sinhronizirati, ko je izbran „Prilagojen obseg\". Večja okna prikažejo več vašega koledarja, vendar se dlje sinhronizirajo. V načinu „Vsi dogodki\" nima učinka. Majhni koledarji se vedno sinhronizirajo v celoti.</string>
     <string name="info_poll_attendee_body">Ko je vklopljeno, aplikacija občasno znova preveri dogodke, ki imajo udeležence, da zazna odgovore sprejmi/zavrni/pogojno. Protonov vir sprememb ne poroča o spremembah RSVP, zato to zahteva dodatne klice API, vredno omogočiti le, če se zanašate na ogled odgovorov udeležencev v telefonu.</string>
     <string name="info_send_invites_body">Ko v telefonu dodate udeležence na dogodek, jim po e-pošti pošljite vabilo. Privzeto izklopljeno: vklopite samo, če želite, da aplikacija pošilja e-pošto udeležencem v vašem imenu.</string>
@@ -395,7 +388,7 @@
     <string name="info_timezone_updates_text">Časi dogodkov so odvisni od pravil časovnih pasov, države pa ta pravila občasno spreminjajo. Android jih hrani v podatkih o časovnih pasovih telefona, ki prihajajo s sistemskimi posodobitvami. Telefon, ki jih ne prejema več, na primer s starejšo različico Androida ali brez sistemskih posodobitev za Google Play, obdrži stara pravila, dogodki na krajih, kjer so se pravila od takrat spremenila, pa se lahko prikažejo ob napačnem času.\n\nPodatki o časovnih pasovih v tem telefonu: različica %1$s\n\nKo je izklopljeno (privzeto), aplikacija uporablja lastne podatke o časovnih pasovih telefona in na www.tzurl.org ne pošlje ničesar.\n\nKo je vklopljeno, aplikacija s www.tzurl.org, storitve tretje osebe, prenese aktualna pravila za vsak časovni pas, ki ga uporabljajo vaši dogodki, največ enkrat za vsak časovni pas ob vsakem zagonu aplikacije, in jih uporabi le, če so novejša od podatkov telefona. www.tzurl.org pri tem vidi vaš naslov IP in imena teh časovnih pasov, na primer Europe/Berlin. Nič drugega o vaših dogodkih ali računih se ne pošlje. Če www.tzurl.org ni dosegljiv, se uporabijo podatki telefona. Ponavljajoči se dogodki se še vedno izračunajo iz podatkov telefona.\n\nPo spremembi se dogodki, ki so že v telefonu, ob naslednji sinhronizaciji preverijo in popravijo.</string>
     <string name="tz_data_version_unknown">neznana</string>
     <string name="tz_outdated_title">Podatki o časovnih pasovih so zastareli</string>
-    <string name="tz_outdated_body">Podatki o časovnih pasovih v tem telefonu so različice %1$s in se očitno ne posodabljajo več. Dogodki na krajih, ki so od takrat spremenili pravila o času, se lahko prikažejo ob napačnem času.\n\nVklopite »%2$s«, da boste namesto tega uporabljali aktualna pravila s www.tzurl.org. Aplikacija nato pošilja zahteve na https://www.tzurl.org, ki vidi vaš naslov IP in imena časovnih pasov vaših dogodkov, na primer Europe/Berlin. Nič drugega o vaših dogodkih ali računih se ne pošlje. Ponavljajoči se dogodki se še vedno izračunajo iz podatkov telefona.\n\nTo lahko kadar koli spremenite na tem zaslonu.</string>
+    <string name="tz_outdated_body">Podatki o časovnih pasovih v tem telefonu so različice %1$s in se očitno ne posodabljajo več. Dogodki na krajih, ki so od takrat spremenili pravila o času, se lahko prikažejo ob napačnem času.\n\nVklopite »%2$s«, da boste namesto tega uporabljali aktualna pravila s www.tzurl.org. Aplikacija nato pošilja zahteve na https://www.tzurl.org, ki vidi vaš naslov IP in imena časovnih pasov vaših dogodkov, na primer Europe/Berlin. Nič drugega o vaših dogodkih ali računih se ne pošlje. Ponavljajoči se dogodki se še vedno izračunajo iz podatkov telefona.\n\nTo lahko kadar koli spremenite v razdelku »Aplikacija in podatki«.</string>
     <string name="tz_outdated_turn_on">Vklopi</string>
     <string name="tz_outdated_keep_off">Pusti izklopljeno</string>
     <string name="info_btn_sync_contacts_body">Takoj zažene sinhronizacijo stikov za ta račun, namesto da bi čakal na naslednje načrtovano preverjanje. Dolgo pritisnite za polno ponovno sinhronizacijo, pri kateri lahko izberete smer (Oddaljeno → Lokalno ali Lokalno → Oddaljeno).</string>
@@ -578,14 +571,10 @@
     <string name="remote_deletion_delete">Izbriši iz telefona</string>
     <string name="remote_deletion_keep">Obdrži v telefonu</string>
     <!-- Redesigned settings UI: groups, status hero, quick tools, sign-in, empty/first-run -->
-    <string name="sfp_group_account">Račun</string>
     <string name="sfp_group_contacts">Stiki</string>
     <string name="sfp_group_calendar">Koledar</string>
     <string name="sfp_event_loop_subtitle">Kako pogosto preverjati oddaljene spremembe, ko je samodejna sinhronizacija v Androidu vklopljena</string>
-    <string name="sfp_show_advanced">Pokaži e-pošto in napredne možnosti</string>
-    <string name="sfp_hide_advanced">Skrij e-pošto in napredne možnosti</string>
     <string name="sfp_group_email_attendees">E-pošta udeležencem</string>
-    <string name="sfp_section_accounts">Računi</string>
     <string name="sfp_section_app">Aplikacija in podatki</string>
     <string name="sfp_hero_ok">Vse je sinhronizirano</string>
     <string name="sfp_hero_warn">Sinhronizacija potrebuje pozornost</string>
@@ -596,8 +585,6 @@
     <string name="sfp_tile_logs">Dnevnik sinhronizacije</string>
     <string name="sfp_tile_backup">Varnostna kopija</string>
     <string name="sfp_tile_battery">Baterija</string>
-    <string name="sfp_stat_contacts">stiki</string>
-    <string name="sfp_stat_events">dogodki</string>
     <string name="sfp_login_title">Prijava v Proton</string>
     <string name="sfp_login_subtitle">Vaše geslo se nikoli ne pošlje Protonu: prijava uporablja SRP.</string>
     <string name="sfp_login_reassurance">Protonovo lastno šifriranje · brez sledenja</string>
@@ -911,7 +898,6 @@
     <string name="setup_choose_title">Kaj naj ta račun sinhronizira?</string>
     <string name="setup_choose_body">Oboje je na začetku izklopljeno, zato se v ta telefon ne prekopira nič, dokler se ne odločite. To lahko kadar koli spremenite.</string>
     <string name="setup_choose_save">Začni sinhronizacijo</string>
-    <string name="setup_choose_none">Ne zdaj</string>
     <string name="setup_choose_saved_inactive">Shranjeno. Sinhronizacija se bo začela, ko bo naročnina aktivna.</string>
     <string name="sfp_hero_nothing_enabled">Nič se še ne sinhronizira</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Izberite stike, koledar ali oboje v računu spodaj</string>
@@ -959,4 +945,21 @@
     <string name="recovery_try_again">Poskusi znova</string>
 
     <string name="plural_rules_language">sl</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Vodnik za nastavitev</string>
+    <string name="guide_step">Korak %1$d od %2$d</string>
+    <string name="guide_done">Končano</string>
+    <string name="guide_battery_body">Android lahko omejuje aplikacije, da varčuje z baterijo. Z neomejeno porabo baterije vaši stiki in dogodki ostanejo posodobljeni.\n\nPojdite na Baterija → Neomejeno.</string>
+    <string name="guide_what_title">Kaj naj se sinhronizira?</string>
+    <string name="guide_what_off">Če želite kaj izklopiti, odprite račun na glavnem zaslonu.</string>
+    <string name="guide_battery_done">Poraba baterije je že neomejena. Tu ni treba storiti ničesar.</string>
+    <string name="guide_apps_title">Oglejte si v svojih aplikacijah</string>
+    <string name="guide_apps_body">Kar sinhronizirate, je v lastni shrambi tega telefona. Prikaže lahko to vsaka aplikacija za stike ali koledar, ki jo uporablja. Prva sinhronizacija lahko traja nekaj minut.</string>
+    <string name="guide_apps_contacts">Ali v aplikaciji za stike manjkajo vaši stiki? Odprite njen meni računov ali filtrov in izberite %1$s.</string>
+    <string name="guide_apps_calendar">Ali v koledarju manjkajo vaši dogodki? Nekatere aplikacije nov račun pokažejo šele, ko ga vklopite. V Google Koledarju: Nastavitve, Upravljanje računov.</string>
+    <string name="guide_apps_proton">Aplikacija Proton Calendar ne uporablja shrambe telefona. Če jo odpre pripomoček ali začetni zaslon in vidite napako, tam izberite drugo koledarsko aplikacijo, na primer Google Koledar, aCalendar ali Business Calendar.</string>
+    <string name="guide_open_contacts">Odpri stike</string>
+    <string name="guide_open_calendar">Odpri koledar</string>
+    <string name="guide_no_app">Nobena aplikacija v tem telefonu tega ne more prikazati.</string>
+    <!-- /Setup guide -->
 </resources>

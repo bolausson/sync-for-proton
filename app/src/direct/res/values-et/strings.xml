@@ -2,7 +2,7 @@
 <resources>
     <string name="spp_btn_enter_subscription_id">Sisesta tellimuse ID</string>
     <string name="spp_subscribe_dialog_title">Sisesta tellimuse ID</string>
-    <string name="spp_subscribe_dialog_message">Kleepige oma tellimuse ID (see algab eesliitega sub_ ja seda näidatakse pärast maksmist avaneval lehel) või Paddle\'i arvel olev tehingu ID (see algab eesliitega txn_). Kaotasite mõlemad? Paddle\'i e-kirjas teie tellimuse kohta on link makseviisi uuendamiseks: kopeerige see link (mitte tühistamislinki) ja kleepige see siia, sest ID sisaldub selles. Sobib ka teie tellimuse lehe aadress Paddle\'i kliendiportaalis, nagu ka portaali maksete juures olev tehingu ID. Kui te ikka ühtegi ID-d ei leia, puudutage jaotises Seaded nuppu \"Saada aruanne arendajale\". Google Play tellimus töötab ainult selle rakenduse Google Play versioonis.</string>
+    <string name="spp_subscribe_dialog_message">Kleepige oma tellimuse ID (see algab eesliitega sub_ ja seda näidatakse pärast maksmist avaneval lehel) või Paddle\'i arvel olev tehingu ID (see algab eesliitega txn_). Kaotasite mõlemad? Paddle\'i e-kirjas teie tellimuse kohta on link makseviisi uuendamiseks: kopeerige see link (mitte tühistamislinki) ja kleepige see siia, sest ID sisaldub selles. Sobib ka teie tellimuse lehe aadress Paddle\'i kliendiportaalis, nagu ka portaali maksete juures olev tehingu ID. Kui te ikka ühtegi ID-d ei leia, puudutage jaotises \"Rakendus ja andmed\" nuppu \"Saada aruanne arendajale\". Google Play tellimus töötab ainult selle rakenduse Google Play versioonis.</string>
     <string name="spp_subscribe_hint">sub_…</string>
     <string name="spp_subscribe_save">Aktiveeri</string>
     <string name="spp_subscribe_validating">Tellimuse kontrollimine…</string>

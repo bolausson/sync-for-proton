@@ -35,13 +35,13 @@
     <string name="btn_store_password">Uložit a přihlásit se</string>
     <string name="error_store_password_unsafe">Aplikace nemůže vaše heslo bezpečně uložit, protože zabezpečené úložiště Androidu neodpovídá. Restartujte telefon a znovu se přihlaste, nebo změňte heslo v nastavení svého účtu Proton na webu.</string>
     <string name="error_unlock_failed">Nepoda\u0159ilo se odemknout va\u0161e Proton data. P\u0159ihlaste se znovu.</string>
-    <string name="error_pqc_keys_unsupported">Tento účet má šifrovací klíč, který tato aplikace neumí přečíst. Vaše heslo je správné, opětovné přihlášení tedy nepomůže. Zkontrolujte, zda je k dispozici aktualizace aplikace, nebo odešlete hlášení z nastavení aplikace.</string>
+    <string name="error_pqc_keys_unsupported">Tento účet má šifrovací klíč, který tato aplikace neumí přečíst. Vaše heslo je správné, opětovné přihlášení tedy nepomůže. Zkontrolujte, zda je k dispozici aktualizace aplikace, nebo odešlete hlášení vývojáři.</string>
     <string name="error_fido2_not_supported">V\u00e1\u0161 \u00fa\u010det pou\u017e\u00edv\u00e1 hardwarov\u00fd bezpe\u010dnostn\u00ed kl\u00ed\u010d (FIDO2). Sync for Proton aktu\u00e1ln\u011b podporuje pouze k\u00f3dy z autentiza\u010dn\u00ed aplikace (TOTP). P\u0159idejte si pros\u00edm k\u00f3d TOTP ve webov\u00e9m nastaven\u00ed Proton jako z\u00e1lohu a pot\u00e9 se zde p\u0159ihla\u0161te.</string>
     <string name="error_login_verification_refused">Proton ověření nepřijal. Přihlaste se znovu a dokončete ověření ještě jednou.</string>
     <string name="error_login_account_disabled">Proton hlásí, že tento účet je deaktivován. Přihlaste se na proton.me nebo se obraťte na podporu Protonu a zjistěte důvod.</string>
     <string name="error_login_session_limit">K tomuto účtu Proton je již přihlášeno tolik zařízení a relací, kolik Proton povoluje (jde o limit Protonu, ne aplikace Sync for Proton). V prohlížeči se přihlaste na account.proton.me, otevřete „Bezpečnost a soukromí“ → „Správce relací“ a zrušte relace, které už nepoužíváte. Můžete také změnit svůj plán Proton nebo se obrátit na správce své organizace. Poté se zde znovu přihlaste.</string>
     <string name="error_login_username_refused">Proton toto jméno k přihlášení nepřijímá. Zadejte místo toho své uživatelské jméno nebo hlavní adresu Proton.</string>
-    <string name="error_app_version">Proton už tuto verzi aplikace Sync for Proton nepřijímá, další pokus tedy nepomůže. Zkontrolujte, zda je k dispozici aktualizace aplikace, nebo odešlete hlášení z nastavení aplikace.</string>
+    <string name="error_app_version">Proton už tuto verzi aplikace Sync for Proton nepřijímá, další pokus tedy nepomůže. Zkontrolujte, zda je k dispozici aktualizace aplikace, nebo odešlete hlášení vývojáři.</string>
     <string name="error_login_account_refused">Proton nedovoluje přihlásit se zde k tomuto účtu, další pokus tedy nepomůže. V prohlížeči se přihlaste na account.proton.me a dokončete nastavení účtu, pokud o to Proton požádá. Pokud účet spravuje organizace, obraťte se na jejího správce.</string>
     <string name="error_login_proton_answer">Odpověď Protonu: %1$s</string>
     <string name="error_login_old_account">Tento účet Proton stále používá velmi starý způsob přihlášení, který Sync for Proton nepodporuje, další pokus tedy nepomůže. V prohlížeči se jednou přihlaste na account.proton.me. Proton poté účet aktualizuje. Potom se zde znovu přihlaste.</string>
@@ -57,10 +57,6 @@
     <string name="exclude_external_calendars_title">Vylou\u010dit extern\u00ed kalend\u00e1\u0159e</string>
     <string name="exclude_external_calendars_summary">P\u0159esko\u010dit odeb\u00edran\u00e9/importovan\u00e9 kalend\u00e1\u0159e (nap\u0159. z Google)</string>
 
-    <string name="label_expand">Rozbalit</string>
-    <string name="label_collapse">Sbalit</string>
-    <string name="label_state_expanded">Rozbaleno</string>
-    <string name="label_state_collapsed">Sbaleno</string>
     <string name="label_display_name">Zo\u00ADbra\u00ADze\u00ADn\u00e9 jm\u00e9no</string>
     <string name="label_fallback_full_sync">Z\u00e1lo\u017en\u00ed pln\u00e1 synchronizace</string>
     <string name="label_notify_on_failure">Upozornit p\u0159i chyb\u011b</string>
@@ -74,9 +70,6 @@
     <string name="label_send_email_replies">Posílat mé odpovědi organizátorům</string>
     <string name="label_invite_subject_include_title">Zahrnout název události do předmětu pozvánky</string>
     <string name="btn_sync_calendar">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvat kalend\u00e1\u0159</string>
-    <string name="btn_sync_all_now">Syn\u00ADchro\u00ADni\u00ADzo\u00ADvat v\u0161e nyn\u00ed</string>
-    <string name="label_long_press_hint">Dlouh\u00fdm stisknut\u00edm tla\u010d\u00edtka synchronizace vynut\u00edte \u00faplnou resynchronizaci</string>
-    <string name="btn_reauthenticate">Znovu ov\u011b\u0159it</string>
     <string name="btn_remove">Odebrat</string>
 
     <string name="btn_add_another_account">P\u0159idat dal\u0161\u00ed \u00fa\u010det Proton</string>
@@ -117,8 +110,6 @@
 
     <string name="btn_sign_in_with_proton">P\u0159ihl\u00e1sit se p\u0159es Proton</string>
     <string name="label_authentication_required">Vy\u017eadov\u00e1no ov\u011b\u0159en\u00ed</string>
-    <string name="label_syncing_status">Synchronizace: %s</string>
-    <string name="label_sync_disabled">Synchronizace vypnuta</string>
     <string name="label_never">Nikdy</string>
     <string name="label_off">Vyp.</string>
     <string name="label_sync_mode_all">V\u0161echny ud\u00e1losti</string>
@@ -133,6 +124,7 @@
     <string name="dialog_title_remove_account">Odebrat \u00fa\u010det</string>
     <string name="dialog_message_remove_account">Odebrat %s?\n\nV\u0161echny synchronizovan\u00e9 kontakty a ud\u00e1losti kalend\u00e1\u0159e budou z tohoto za\u0159\u00edzen\u00ed smaz\u00e1ny.</string>
     <string name="dialog_title_full_resync">\u00dapln\u00e1 re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADce (%s)</string>
+    <string name="label_full_resync">\u00dapln\u00e1 re\u00ADsyn\u00ADchro\u00ADni\u00ADza\u00ADce</string>
     <string name="dialog_message_full_resync">Zvolte sm\u011br synchronizace:\n\nVzd\u00e1len\u00fd → Lok\u00e1ln\u00ed: Smazat lok\u00e1ln\u00ed %1$s a znovu st\u00e1hnout z Proton.\n\nLok\u00e1ln\u00ed → Vzd\u00e1len\u00fd: Nahr\u00e1t v\u0161echny lok\u00e1ln\u00ed %2$s do Proton (p\u0159ep\u00ed\u0161e vzd\u00e1len\u00e9).</string>
     <string name="btn_remote_to_local">Vzd\u00e1len\u00fd → Lok\u00e1ln\u00ed</string>
     <string name="btn_local_to_remote">Lok\u00e1ln\u00ed → Vzd\u00e1len\u00fd</string>
@@ -149,6 +141,7 @@
     <string name="toast_resync_failed">Resynchronizace se nezda\u0159ila: %s</string>
     <string name="toast_preparing_resync">P\u0159\u00edprava resynchronizace\u2026</string>
     <string name="toast_resync_in_flight">Resynchronizace ji\u017e prob\u00edh\u00e1, pros\u00edm \u010dekejte</string>
+    <string name="full_resync_sync_running">Právě probíhá synchronizace. Úplnou resynchronizaci spusťte, až skončí.</string>
     <string name="label_contacts_lower">kontakty</string>
     <string name="label_calendar_lower">kalend\u00e1\u0159</string>
     <string name="label_all_data">v\u0161echna data</string>
@@ -216,7 +209,7 @@
     <string name="notification_auth_message">Relace vypr\u0161ela pro %s. Klepn\u011bte pro op\u011btovn\u00e9 p\u0159ihl\u00e1\u0161en\u00ed.</string>
     <string name="notification_verification_title">Sync for Proton: Vyžadováno ověření</string>
     <string name="notification_verification_message">Proton chce ověřit %s, například pomocí CAPTCHA. Klepněte, přihlaste se znovu a ověření dokončete.</string>
-    <string name="error_verification_required">Proton chce ověřit tento účet, například pomocí CAPTCHA. Klepněte u tohoto účtu na „Znovu ověřit“, přihlaste se znovu a ověření dokončete.</string>
+    <string name="error_verification_required">Proton chce ověřit tento účet, například pomocí CAPTCHA. Klepněte u tohoto účtu na „Přihlásit se znovu“, přihlaste se znovu a ověření dokončete.</string>
     <string name="info_2fa_after_captcha">Ověření dokončeno. Zadejte aktuální 6místný kód z vaší ověřovací aplikace.</string>
     <string name="error_verification_session_approval">Proton požaduje schválení tohoto přihlášení na jiném zařízení, kde jste přihlášeni k Protonu. Sync for Proton toto schválení nemůže přijmout, proto bylo přihlášení zastaveno. Tuto žádost na druhém zařízení ignorujte a zkuste to později znovu.</string>
     <string name="error_verification_unsupported">Proton vyžaduje druh ověření, který Sync for Proton nemůže zobrazit. Přihlaste se v prohlížeči na proton.me, zjistěte, co Proton potřebuje, a pak to zkuste znovu.</string>
@@ -398,7 +391,7 @@
         <item quantity="many">Ještě %d události čeká na vaše rozhodnutí</item>
         <item quantity="other">Ještě %d událostí čeká na vaše rozhodnutí</item>
     </plurals>
-    <string name="info_new_event_holds_body">Když aplikace, která není aplikací kalendáře, přidá událost do kalendáře, který s vámi někdo sdílí, událost čeká v tomto telefonu, dokud se nerozhodnete. „Přesunout“ ji místo toho umístí do vašeho výchozího kalendáře. „Publikovat“ ji odešle do sdíleného kalendáře, kde ji uvidí všichni, kdo ho sdílejí. „Ponechat v telefonu“ ji nikdy neodešle do Protonu: nebude k dispozici v Proton Calendar, na webu, ve vašich dalších zařízeních ani v zálohách této aplikace. Pokud odeberete tuto aplikaci nebo tento účet, přijdete o ni. Ponechané události zůstávají uvedeny na kartě tohoto účtu, kde je stále můžete přesunout nebo publikovat.</string>
+    <string name="info_new_event_holds_body">Když aplikace, která není aplikací kalendáře, přidá událost do kalendáře, který s vámi někdo sdílí, událost čeká v tomto telefonu, dokud se nerozhodnete. „Přesunout“ ji místo toho umístí do vašeho výchozího kalendáře. „Publikovat“ ji odešle do sdíleného kalendáře, kde ji uvidí všichni, kdo ho sdílejí. „Ponechat v telefonu“ ji nikdy neodešle do Protonu: nebude k dispozici v Proton Calendar, na webu, ve vašich dalších zařízeních ani v zálohách této aplikace. Pokud odeberete tuto aplikaci nebo tento účet, přijdete o ni. Ponechané události zůstávají uvedeny na stránce „Kalendář“ tohoto účtu, kde je stále můžete přesunout nebo publikovat.</string>
     <string name="info_sync_range_window_body">Kolik dnů před a po dnešku synchronizovat, když je vybráno \"Vlastní rozsah\". Větší okna zobrazují více z vašeho kalendáře, ale synchronizace trvá déle. V režimu \"Všechny události\" nemá žádný účinek. Malé kalendáře se vždy synchronizují celé.</string>
     <string name="info_poll_attendee_body">Když je zapnuto, aplikace pravidelně znovu kontroluje události, které mají účastníky, aby zjistila odpovědi přijmout/odmítnout/předběžně. Kanál změn Protonu nehlásí změny RSVP, takže to vyžaduje další volání API, vyplatí se zapnout pouze tehdy, pokud spoléháte na zobrazení odpovědí účastníků v telefonu.</string>
     <string name="info_send_invites_body">Když do události v telefonu přidáte účastníky, poslat jim e-mailem pozvánku. Ve výchozím nastavení vypnuto: zapněte pouze tehdy, pokud chcete, aby aplikace posílala e-maily účastníkům vaším jménem.</string>
@@ -412,7 +405,7 @@
     <string name="info_timezone_updates_text">Časy událostí závisí na pravidlech časových pásem a státy tato pravidla čas od času mění. Android je uchovává v datech časových pásem telefonu, která přicházejí se systémovými aktualizacemi. Telefon, který je už nedostává, například se starší verzí Androidu nebo bez systémových aktualizací Google Play, si ponechá stará pravidla a události v místech, kde se pravidla od té doby změnila, se mohou zobrazit ve špatný čas.\n\nData časových pásem v tomto telefonu: verze %1$s\n\nKdyž je vypnuto (výchozí), aplikace používá vlastní data časových pásem telefonu a na www.tzurl.org nic neodesílá.\n\nKdyž je zapnuto, aplikace stahuje z www.tzurl.org, služby třetí strany, aktuální pravidla každého časového pásma, které vaše události používají, nejvýše jednou pro každé časové pásmo při každém spuštění aplikace, a používá je jen tehdy, když jsou novější než data telefonu. www.tzurl.org přitom vidí vaši IP adresu a názvy těchto časových pásem, například Europe/Berlin. Nic dalšího o vašich událostech ani účtech se neodesílá. Když www.tzurl.org není dostupný, použijí se data telefonu. Opakované události se nadále počítají z dat telefonu.\n\nPo změně se události, které už v telefonu jsou, při příští synchronizaci zkontrolují a opraví.</string>
     <string name="tz_data_version_unknown">neznámá</string>
     <string name="tz_outdated_title">Data časových pásem jsou zastaralá</string>
-    <string name="tz_outdated_body">Data časových pásem v tomto telefonu mají verzi %1$s a zřejmě se už neaktualizují. Události v místech, která od té doby změnila pravidla času, se mohou zobrazit ve špatný čas.\n\nZapněte „%2$s“, aby se místo toho používala aktuální pravidla z www.tzurl.org. Aplikace pak odesílá požadavky na https://www.tzurl.org, který vidí vaši IP adresu a názvy časových pásem vašich událostí, například Europe/Berlin. Nic dalšího o vašich událostech ani účtech se neodesílá. Opakované události se nadále počítají z dat telefonu.\n\nToto nastavení můžete kdykoli změnit na této obrazovce.</string>
+    <string name="tz_outdated_body">Data časových pásem v tomto telefonu mají verzi %1$s a zřejmě se už neaktualizují. Události v místech, která od té doby změnila pravidla času, se mohou zobrazit ve špatný čas.\n\nZapněte „%2$s“, aby se místo toho používala aktuální pravidla z www.tzurl.org. Aplikace pak odesílá požadavky na https://www.tzurl.org, který vidí vaši IP adresu a názvy časových pásem vašich událostí, například Europe/Berlin. Nic dalšího o vašich událostech ani účtech se neodesílá. Opakované události se nadále počítají z dat telefonu.\n\nToto nastavení můžete kdykoli změnit v části „Aplikace a data“.</string>
     <string name="tz_outdated_turn_on">Zapnout</string>
     <string name="tz_outdated_keep_off">Nechat vypnuté</string>
     <string name="info_btn_sync_contacts_body">Spustí synchronizaci kontaktů pro tento účet ihned, místo čekání na další naplánovanou kontrolu. Dlouhým stisknutím spustíte úplnou resynchronizaci, při které můžete zvolit směr (Vzdálený → Lokální nebo Lokální → Vzdálený).</string>
@@ -595,14 +588,10 @@
     <string name="remote_deletion_delete">Sma\u00ADzat z te\u00ADle\u00ADfo\u00ADnu</string>
     <string name="remote_deletion_keep">Po\u00ADne\u00ADchat v te\u00ADle\u00ADfo\u00ADnu</string>
     <!-- Redesigned settings UI -->
-    <string name="sfp_group_account">Účet</string>
     <string name="sfp_group_contacts">Kontakty</string>
     <string name="sfp_group_calendar">Kalendář</string>
     <string name="sfp_event_loop_subtitle">Jak často kontrolovat vzdálené změny, když je automatická synchronizace v Androidu zapnutá</string>
-    <string name="sfp_show_advanced">Zobrazit e-mail a pokročilá nastavení</string>
-    <string name="sfp_hide_advanced">Skrýt e-mail a pokročilá nastavení</string>
     <string name="sfp_group_email_attendees">E-mail účastníkům</string>
-    <string name="sfp_section_accounts">Účty</string>
     <string name="sfp_section_app">Aplikace a data</string>
     <string name="sfp_hero_ok">Vše je syn\u00ADchro\u00ADni\u00ADzo\u00ADvá\u00ADno</string>
     <string name="sfp_hero_warn">Syn\u00ADchro\u00ADni\u00ADza\u00ADce vyžaduje pozornost</string>
@@ -613,8 +602,6 @@
     <string name="sfp_tile_logs">Protokol syn\u00ADchro\u00ADni\u00ADza\u00ADce</string>
     <string name="sfp_tile_backup">Záloha</string>
     <string name="sfp_tile_battery">Baterie</string>
-    <string name="sfp_stat_contacts">kontakty</string>
-    <string name="sfp_stat_events">události</string>
     <string name="sfp_login_title">Přihlásit se do Proton</string>
     <string name="sfp_login_subtitle">Vaše heslo se do Proton nikdy neodesílá: přihlášení používá SRP.</string>
     <string name="sfp_login_reassurance">Vlastní šifrování Proton · žádné sledování</string>
@@ -924,7 +911,6 @@
     <string name="setup_choose_title">Co má tento účet syn\u00ADchro\u00ADni\u00ADzo\u00ADvat?</string>
     <string name="setup_choose_body">Obojí je nejprve vypnuté, takže se do telefonu nic nezkopíruje, dokud si nevyberete. Změnit to můžete kdykoli.</string>
     <string name="setup_choose_save">Spustit synchronizaci</string>
-    <string name="setup_choose_none">Teď ne</string>
     <string name="setup_choose_saved_inactive">Uloženo. Synchronizace začne, jakmile bude předplatné aktivní.</string>
     <string name="sfp_hero_nothing_enabled">Zatím se nic ne\u00ADsyn\u00ADchro\u00ADni\u00ADzu\u00ADje</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Vyberte kontakty, kalendář nebo obojí v účtu níže</string>
@@ -972,4 +958,21 @@
     <string name="recovery_try_again">Zkusit znovu</string>
 
     <string name="plural_rules_language">cs</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Průvodce nastavením</string>
+    <string name="guide_step">Krok %1$d z %2$d</string>
+    <string name="guide_done">Hotovo</string>
+    <string name="guide_battery_body">Android může aplikace omezovat, aby šetřil baterii. S neomezeným využitím baterie zůstanou vaše kontakty a události aktuální.\n\nP\u0159ejd\u011bte na Baterie → Neomezen\u00e9.</string>
+    <string name="guide_what_title">Co se má synchronizovat?</string>
+    <string name="guide_what_off">Chcete-li něco vypnout, otevřete účet na hlavní obrazovce.</string>
+    <string name="guide_battery_done">Využití baterie už je neomezené. Tady není co dělat.</string>
+    <string name="guide_apps_title">Zobrazení ve vašich aplikacích</string>
+    <string name="guide_apps_body">To, co synchronizujete, se ukládá přímo v úložišti tohoto telefonu. Zobrazí to každá aplikace pro kontakty nebo kalendář, která ho používá. První synchronizace může trvat několik minut.</string>
+    <string name="guide_apps_contacts">Chybí vaše kontakty v aplikaci Kontakty? Otevřete její nabídku účtů nebo filtrů a vyberte %1$s.</string>
+    <string name="guide_apps_calendar">Chybí vaše události v kalendáři? Některé aplikace zobrazí nový účet, až když ho zapnete. V Kalendáři Google: Nastavení, Spravovat účty.</string>
+    <string name="guide_apps_proton">Aplikace Proton Calendar nepoužívá úložiště telefonu. Když ji otevře widget nebo plocha a zobrazí se chyba, vyberte tam jinou kalendářovou aplikaci, například Kalendář Google, aCalendar nebo Business Calendar.</string>
+    <string name="guide_open_contacts">Otevřít kontakty</string>
+    <string name="guide_open_calendar">Otevřít kalendář</string>
+    <string name="guide_no_app">Žádná aplikace v tomto telefonu to neumí zobrazit.</string>
+    <!-- /Setup guide -->
 </resources>

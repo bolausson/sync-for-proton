@@ -43,7 +43,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.*
 
 /**
- * The setup chooser's positive button: "Start syncing" only when the subscription lets sync start,
+ * The setup guide's button once something to sync is picked: "Start syncing" only when the subscription lets sync start,
  * "Continue" otherwise, because the choice is kept but nothing syncs until a subscription is active.
  */
 internal fun setupChooserSaveLabel(syncAllowed: Boolean): Int =
@@ -824,7 +824,7 @@ class LoginActivity : AppCompatActivity() {
             finalSession = displaySession,
             protonUsername = protonUsername,
             // For a NEW account both are false on purpose: nothing is copied to the phone until
-            // the chooser below has an answer, because the app used to start pulling every contact
+            // the setup guide has an answer, because the app used to start pulling every contact
             // and every calendar the moment an account was added. A re-authentication is the
             // opposite situation. The account is already set up, the user already chose what to
             // sync, and the only reason they are here is that the session expired, so it keeps its
@@ -845,62 +845,15 @@ class LoginActivity : AppCompatActivity() {
         accountAuthenticatorResponse?.onResult(result)
         setResult(RESULT_OK)
 
-        val goToSettings = {
-            // Open settings instead of just closing
-            startActivity(android.content.Intent(this, SyncSettingsActivity::class.java))
-            finish()
-        }
-        // Only a new account is asked. Showing the chooser after a re-authentication asked somebody
-        // to decide something they had already decided, on an account that was syncing perfectly
-        // well a moment earlier, and reads as though signing in again had reset the whole thing.
-        if (isNewAccount) askWhatToSync(displayName, goToSettings) else goToSettings()
-    }
-
-    /**
-     * Asks which of the two sync types this account should use, before either has run.
-     *
-     * Both start unticked. That is the point: the first sync is now something the user chose rather
-     * than something they discover afterwards, and somebody who only wants contacts never sees a
-     * calendar appear on their phone. Dismissing without choosing leaves both off, which is safe,
-     * recoverable, and clearly explained by the settings screen they land on next.
-     *
-     * Without an active subscription the button reads "Continue" instead of "Start syncing", and a
-     * choice is followed by a message, closed with OK before the settings open, saying sync starts
-     * once a subscription is active: the choice is kept, but the subscription gate stops every sync
-     * until then.
-     */
-    private fun askWhatToSync(displayName: String, then: () -> Unit) {
-        val account = android.accounts.Account(displayName, ProtonSyncApp.ACCOUNT_TYPE)
-        val abAccount = android.accounts.Account(displayName, ProtonSyncApp.ACCOUNT_TYPE_ADDRESS_BOOK)
-        val labels = arrayOf(getString(R.string.sync_contacts), getString(R.string.sync_calendar))
-        val picked = booleanArrayOf(false, false)
-        val syncAllowed = subscriptionManager.isSyncAllowed()
-        AppDialogBuilder(this)
-            .setTitle(R.string.setup_choose_title)
-            .setMultiChoiceItems(labels, picked) { _, which, isChecked -> picked[which] = isChecked }
-            .setCancelable(false)
-            .setNeutralButton(R.string.setup_choose_none) { _, _ -> then() }
-            .setPositiveButton(setupChooserSaveLabel(syncAllowed)) { _, _ ->
-                if (picked[0]) {
-                    me.proton.sync.backup.AccountProvisioner
-                        .enableSyncFor(this, abAccount, SyncConstants.AUTHORITY_CONTACTS, displayName)
-                }
-                if (picked[1]) {
-                    me.proton.sync.backup.AccountProvisioner
-                        .enableSyncFor(this, account, SyncConstants.AUTHORITY_CALENDAR, displayName)
-                }
-                SyncLog.i(
-                    "UserAction",
-                    "Setup chooser for '$displayName': contacts=${picked[0]} calendar=${picked[1]}, " +
-                        "subscription ${if (syncAllowed) "active" else "inactive"}"
-                )
-                if (!syncAllowed && (picked[0] || picked[1])) {
-                    AppDialogBuilder.showMessage(this, R.string.setup_choose_saved_inactive, onClosed = then)
-                } else {
-                    then()
-                }
-            }
-            .show()
+        // Only a new account is asked what to sync, in the setup guide's first step (SetupGuideActivity, since 2.3.3; a
+        // dialog here until then). Asking after a re-authentication asked somebody to decide something they had already
+        // decided, on an account that was syncing perfectly well a moment earlier, and reads as though signing in again
+        // had reset the whole thing.
+        startActivity(
+            if (isNewAccount) me.proton.sync.settings.SetupGuideActivity.intent(this, displayName)
+            else settingsUnderneath()
+        )
+        finish()
     }
 
     private fun requestBatteryOptimizationExemption() {
@@ -984,9 +937,13 @@ class LoginActivity : AppCompatActivity() {
         ContentResolver.requestSync(account, SyncConstants.AUTHORITY_CALENDAR, syncExtras)
 
         android.widget.Toast.makeText(this, getString(R.string.toast_reauth_success), android.widget.Toast.LENGTH_LONG).show()
-        startActivity(android.content.Intent(this, SyncSettingsActivity::class.java))
+        startActivity(settingsUnderneath())
         finish()
     }
+
+    /** The settings screen this sign-in was opened from, as it was left; a new one where there is none. */
+    private fun settingsUnderneath() = Intent(this, SyncSettingsActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     /** Like [showError], for the next step's instruction rather than a failure: in the regular text colour. */
     private fun showInfo(message: String) {

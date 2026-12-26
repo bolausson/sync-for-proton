@@ -10,6 +10,7 @@
         <item name="android:layout_width">16dp</item>
         <item name="android:layout_height">16dp</item>
         <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginEnd">6dp</item>
         <item name="android:layout_gravity">center_vertical</item>
         <item name="android:src">@drawable/ic_info_outline</item>
         <item name="android:scaleType">fitCenter</item>

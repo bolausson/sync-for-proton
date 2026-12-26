@@ -34,13 +34,13 @@
     <string name="btn_store_password">Salvare și conectare</string>
     <string name="error_store_password_unsafe">Aplicația nu poate salva parola în siguranță, deoarece stocarea securizată din Android nu răspunde. Reporniți telefonul și conectați-vă din nou sau schimbați parola în setările contului dvs. Proton pe web.</string>
     <string name="error_unlock_failed">Nu s-au putut debloca datele Proton. Conectați-vă din nou.</string>
-    <string name="error_pqc_keys_unsupported">Acest cont are o cheie de criptare pe care această aplicație nu o poate citi. Parola este corectă, deci reconectarea nu va ajuta. Verificați dacă există o actualizare a aplicației sau trimiteți un raport din setările aplicației.</string>
+    <string name="error_pqc_keys_unsupported">Acest cont are o cheie de criptare pe care această aplicație nu o poate citi. Parola este corectă, deci reconectarea nu va ajuta. Verificați dacă există o actualizare a aplicației sau trimiteți un raport dezvoltatorului.</string>
     <string name="error_fido2_not_supported">Contul dumneavoastră folosește o cheie de securitate hardware (FIDO2). Sync for Proton acceptă în prezent doar coduri din aplicații de autentificare (TOTP). Vă rugăm să adăugați un cod TOTP ca rezervă în setările web Proton, apoi conectați-vă aici.</string>
     <string name="error_login_verification_refused">Proton nu a acceptat verificarea. Conectați-vă din nou și finalizați încă o dată verificarea.</string>
     <string name="error_login_account_disabled">Proton raportează că acest cont este dezactivat. Conectați-vă pe proton.me sau contactați asistența Proton pentru a afla motivul.</string>
     <string name="error_login_session_limit">Acest cont Proton a atins numărul maxim de dispozitive conectate și sesiuni active (limită impusă de Proton, nu de Sync for Proton). Într-un browser, conectați-vă pe account.proton.me, deschideți „Securitate și intimitate” → „Gestionare sesiuni” și anulați sesiunile pe care nu le mai folosiți. De asemenea, puteți schimba planul Proton sau vă puteți adresa administratorului organizației. Apoi conectați-vă din nou aici.</string>
     <string name="error_login_username_refused">Proton nu acceptă acest nume pentru conectare. Introduceți în schimb numele de utilizator Proton sau adresa principală Proton.</string>
-    <string name="error_app_version">Proton nu mai acceptă această versiune Sync for Proton, deci o nouă încercare nu va ajuta. Verificați dacă există o actualizare a aplicației sau trimiteți un raport din setările aplicației.</string>
+    <string name="error_app_version">Proton nu mai acceptă această versiune Sync for Proton, deci o nouă încercare nu va ajuta. Verificați dacă există o actualizare a aplicației sau trimiteți un raport dezvoltatorului.</string>
     <string name="error_login_account_refused">Proton nu permite conectarea acestui cont aici, deci o nouă încercare nu va ajuta. Într-un browser, conectați-vă pe account.proton.me și finalizați configurarea contului, dacă Proton o cere. Dacă o organizație administrează contul, adresați-vă administratorului acesteia.</string>
     <string name="error_login_proton_answer">Răspunsul Proton: %1$s</string>
     <string name="error_login_old_account">Acest cont Proton folosește încă o metodă de conectare foarte veche, pe care Sync for Proton nu o acceptă, deci o nouă încercare nu va ajuta. Într-un browser, conectați-vă o dată pe account.proton.me. Proton actualizează atunci contul. Apoi conectați-vă din nou aici.</string>
@@ -55,10 +55,6 @@
     <string name="calendar_timeframe_future_title">Eve\u00ADni\u00ADmen\u00ADte vii\u00ADtoa\u00ADre</string>
     <string name="exclude_external_calendars_title">Excludere calendare externe</string>
     <string name="exclude_external_calendars_summary">Omitere calendare abonate/importate (de ex. din Google)</string>
-    <string name="label_expand">Extindere</string>
-    <string name="label_collapse">Restrângere</string>
-    <string name="label_state_expanded">Extins</string>
-    <string name="label_state_collapsed">Restrâns</string>
     <string name="label_display_name">Nume afi\u0219at</string>
     <string name="label_fallback_full_sync">Sincronizare complet\u0103 de rezerv\u0103</string>
     <string name="label_notify_on_failure">Notificare la e\u0219ec</string>
@@ -72,9 +68,6 @@
     <string name="label_send_email_replies">Trimiterea răspunsurilor mele către organizatori</string>
     <string name="label_invite_subject_include_title">Includere titlu eveniment în subiectul invitației</string>
     <string name="btn_sync_calendar">Sincronizare calendar</string>
-    <string name="btn_sync_all_now">Sincronizare total\u0103 acum</string>
-    <string name="label_long_press_hint">Ap\u0103sa\u021bi lung pe orice buton de sincronizare pentru re-sincronizare complet\u0103 for\u021bat\u0103</string>
-    <string name="btn_reauthenticate">Re-autentificare</string>
     <string name="btn_remove">Eliminare</string>
     <string name="btn_add_another_account">Ad\u0103ugare alt cont Proton</string>
     <string name="btn_sync_all_accounts">Sincronizare toate conturile</string>
@@ -110,8 +103,6 @@
     <string name="btn_auto_scroll">De\u00ADru\u00ADla\u00ADre au\u00ADto\u00ADma\u00ADt\u0103</string>
     <string name="btn_sign_in_with_proton">Conectare cu Proton</string>
     <string name="label_authentication_required">Autentificare necesar\u0103</string>
-    <string name="label_syncing_status">Se sincronizeaz\u0103: %s</string>
-    <string name="label_sync_disabled">Sincronizare dezactivat\u0103</string>
     <string name="label_never">Niciodat\u0103</string>
     <string name="label_off">Oprit</string>
     <string name="label_manual_only">Doar manual</string>
@@ -126,6 +117,7 @@
     <string name="dialog_title_remove_account">Eliminare cont</string>
     <string name="dialog_message_remove_account">Elimina\u021bi %s?\n\nToate contactele \u0219i evenimentele de calendar sincronizate vor fi \u0219terse de pe acest dispozitiv.</string>
     <string name="dialog_title_full_resync">Re-sincronizare complet\u0103 (%s)</string>
+    <string name="label_full_resync">Re-sincronizare complet\u0103</string>
     <string name="dialog_message_full_resync">Alege\u021bi direc\u021bia de sincronizare:\n\nServer \u2192 Local: \u0218terge\u021bi %1$s locale \u0219i desc\u0103rca\u021bi din nou de pe Proton.\n\nLocal \u2192 Server: \u00cenc\u0103rca\u021bi toate %2$s locale pe Proton (suprascrie serverul).</string>
     <string name="btn_remote_to_local">Server \u2192 Local</string>
     <string name="btn_local_to_remote">Local \u2192 Server</string>
@@ -142,6 +134,7 @@
     <string name="toast_resync_failed">Re-sincronizare e\u0219uat\u0103: %s</string>
     <string name="toast_preparing_resync">Se preg\u0103te\u0219te re-sincronizarea\u2026</string>
     <string name="toast_resync_in_flight">Re-sincronizare deja în curs, vă rugăm să așteptați</string>
+    <string name="full_resync_sync_running">O sincronizare este în curs. Porniți re-sincronizarea completă după ce se încheie.</string>
     <string name="label_contacts_lower">contacte</string>
     <string name="label_calendar_lower">calendar</string>
     <string name="label_all_data">toate datele</string>
@@ -204,7 +197,7 @@
     <string name="notification_auth_message">Sesiunea pentru %s a expirat. Atinge\u021bi pentru a v\u0103 reconecta.</string>
     <string name="notification_verification_title">Sync for Proton: Verificare necesară</string>
     <string name="notification_verification_message">Proton dorește să verifice contul %s, de exemplu printr-un CAPTCHA. Atingeți pentru a vă reconecta și a finaliza verificarea.</string>
-    <string name="error_verification_required">Proton dorește să verifice acest cont, de exemplu printr-un CAPTCHA. Atingeți Re-autentificare la acest cont pentru a vă reconecta și a finaliza verificarea.</string>
+    <string name="error_verification_required">Proton dorește să verifice acest cont, de exemplu printr-un CAPTCHA. Atingeți Conectați-vă din nou la acest cont pentru a vă reconecta și a finaliza verificarea.</string>
     <string name="info_2fa_after_captcha">Verificare finalizată. Introduceți codul actual de 6 cifre din aplicația de autentificare.</string>
     <string name="error_verification_session_approval">Proton solicită aprobarea acestei conectări pe un alt dispozitiv pe care v-ați conectat la Proton. Sync for Proton nu poate primi această aprobare, așa că conectarea a fost întreruptă. Ignorați acea solicitare pe celălalt dispozitiv și încercați din nou mai târziu.</string>
     <string name="error_verification_unsupported">Proton solicită un tip de verificare pe care Sync for Proton nu îl poate afișa. Conectați-vă pe proton.me într-un browser pentru a vedea de ce are nevoie Proton, apoi încercați din nou.</string>
@@ -375,7 +368,7 @@
         <item quantity="few">Încă %d evenimente așteaptă alegerea dumneavoastră</item>
         <item quantity="other">Încă %d de evenimente așteaptă alegerea dumneavoastră</item>
     </plurals>
-    <string name="info_new_event_holds_body">Când o aplicație care nu este o aplicație de calendar adaugă un eveniment într-un calendar pe care cineva l-a partajat cu dumneavoastră, evenimentul așteaptă pe acest telefon până când alegeți. „Mutați” îl pune în schimb în calendarul dumneavoastră implicit. „Publicați” îl trimite în calendarul partajat, unde îl pot vedea toți membrii acestuia. „Păstrați pe telefon” nu îl trimite niciodată către Proton: nu va exista în Proton Calendar, pe web, pe celelalte dispozitive ale dumneavoastră și nici în copiile de rezervă ale acestei aplicații, iar dacă eliminați această aplicație sau acest cont, evenimentul se pierde. Evenimentele păstrate rămân în lista de pe cardul acestui cont, de unde le puteți muta sau publica în continuare.</string>
+    <string name="info_new_event_holds_body">Când o aplicație care nu este o aplicație de calendar adaugă un eveniment într-un calendar pe care cineva l-a partajat cu dumneavoastră, evenimentul așteaptă pe acest telefon până când alegeți. „Mutați” îl pune în schimb în calendarul dumneavoastră implicit. „Publicați” îl trimite în calendarul partajat, unde îl pot vedea toți membrii acestuia. „Păstrați pe telefon” nu îl trimite niciodată către Proton: nu va exista în Proton Calendar, pe web, pe celelalte dispozitive ale dumneavoastră și nici în copiile de rezervă ale acestei aplicații, iar dacă eliminați această aplicație sau acest cont, evenimentul se pierde. Evenimentele păstrate rămân în lista de pe pagina „Calendar” a acestui cont, de unde le puteți muta sau publica în continuare.</string>
     <string name="info_sync_range_window_body">Câte zile înainte și după ziua de azi să sincronizeze când este selectat \"Interval personalizat\". Ferestrele mai mari afișează mai mult din calendarul dumneavoastră, dar durează mai mult să se sincronizeze. Nu are efect în modul \"Toate evenimentele\". Calendarele mici se sincronizează întotdeauna integral.</string>
     <string name="info_poll_attendee_body">Când este activată, aplicația reverifică periodic evenimentele care au participanți pentru a detecta răspunsurile de acceptare/refuz/provizoriu. Fluxul de modificări al Proton nu raportează schimbările RSVP, așa că aceasta necesită apeluri API suplimentare, merită activată doar dacă vă bazați pe vizualizarea răspunsurilor participanților pe telefonul dumneavoastră.</string>
     <string name="info_send_invites_body">Când adăugați participanți la un eveniment pe telefonul dumneavoastră, le trimite o invitație prin e-mail. Dezactivată implicit: activați doar dacă doriți ca aplicația să trimită e-mailuri participanților în numele dumneavoastră.</string>
@@ -389,7 +382,7 @@
     <string name="info_timezone_updates_text">Orele evenimentelor depind de regulile fusurilor orare, iar țările schimbă aceste reguli din când în când. Android le păstrează în datele de fus orar ale telefonului, care vin cu actualizările de sistem. Un telefon care nu le mai primește, de exemplu cu o versiune mai veche de Android sau fără actualizări de sistem Google Play, păstrează regulile vechi, iar evenimentele din locuri ale căror reguli s-au schimbat de atunci pot apărea la o oră greșită.\n\nDatele de fus orar de pe acest telefon: versiunea %1$s\n\nCând este dezactivată (implicit), aplicația folosește datele de fus orar ale telefonului și nu trimite nimic către www.tzurl.org.\n\nCând este activată, aplicația descarcă de pe www.tzurl.org, un serviciu terț, regulile actuale pentru fiecare fus orar folosit de evenimentele dumneavoastră, cel mult o dată pentru fiecare fus orar la fiecare pornire a aplicației, și le folosește doar dacă sunt mai noi decât cele ale telefonului. www.tzurl.org vede atunci adresa dumneavoastră IP și numele acestor fusuri orare, de exemplu Europe/Berlin. Nimic altceva despre evenimentele sau conturile dumneavoastră nu este trimis. Dacă www.tzurl.org nu poate fi accesat, se folosesc datele telefonului. Evenimentele recurente sunt calculate în continuare cu datele telefonului.\n\nDupă o modificare, evenimentele aflate deja pe telefon sunt verificate și corectate la următoarea sincronizare.</string>
     <string name="tz_data_version_unknown">necunoscută</string>
     <string name="tz_outdated_title">Datele de fus orar sunt învechite</string>
-    <string name="tz_outdated_body">Datele de fus orar de pe acest telefon au versiunea %1$s și se pare că nu mai sunt actualizate. Evenimentele din locuri care și-au schimbat de atunci regulile de oră pot apărea la o oră greșită.\n\nActivați „%2$s“ pentru a folosi în schimb regulile actuale de pe www.tzurl.org. Aplicația trimite atunci cereri către https://www.tzurl.org, care vede adresa dumneavoastră IP și numele fusurilor orare ale evenimentelor dumneavoastră, de exemplu Europe/Berlin. Nimic altceva despre evenimentele sau conturile dumneavoastră nu este trimis. Evenimentele recurente sunt calculate în continuare cu datele telefonului.\n\nPuteți schimba acest lucru oricând pe acest ecran.</string>
+    <string name="tz_outdated_body">Datele de fus orar de pe acest telefon au versiunea %1$s și se pare că nu mai sunt actualizate. Evenimentele din locuri care și-au schimbat de atunci regulile de oră pot apărea la o oră greșită.\n\nActivați „%2$s“ pentru a folosi în schimb regulile actuale de pe www.tzurl.org. Aplicația trimite atunci cereri către https://www.tzurl.org, care vede adresa dumneavoastră IP și numele fusurilor orare ale evenimentelor dumneavoastră, de exemplu Europe/Berlin. Nimic altceva despre evenimentele sau conturile dumneavoastră nu este trimis. Evenimentele recurente sunt calculate în continuare cu datele telefonului.\n\nPuteți schimba acest lucru oricând în „Aplicație și date“.</string>
     <string name="tz_outdated_turn_on">Activați</string>
     <string name="tz_outdated_keep_off">Lăsați dezactivat</string>
     <string name="info_btn_sync_contacts_body">Rulează acum o sincronizare a contactelor pentru acest cont, în loc să aștepte următoarea verificare programată. Apăsați lung pentru o re-sincronizare completă în care puteți alege direcția (Server → Local sau Local → Server).</string>
@@ -564,14 +557,10 @@
     </plurals>
     <string name="remote_deletion_delete">Șter\u00ADge\u00ADți de pe te\u00ADle\u00ADfon</string>
     <string name="remote_deletion_keep">Păs\u00ADtra\u00ADți pe te\u00ADle\u00ADfon</string>
-    <string name="sfp_group_account">Cont</string>
     <string name="sfp_group_contacts">Contacte</string>
     <string name="sfp_group_calendar">Calendar</string>
     <string name="sfp_event_loop_subtitle">Cât de des să se caute modificări la distanță, cu sincronizarea automată Android activată</string>
-    <string name="sfp_show_advanced">Afișare opțiuni de e-mail și avansate</string>
-    <string name="sfp_hide_advanced">Ascundere opțiuni de e-mail și avansate</string>
     <string name="sfp_group_email_attendees">E-mail către participanți</string>
-    <string name="sfp_section_accounts">Conturi</string>
     <string name="sfp_section_app">Aplicație și date</string>
     <string name="sfp_hero_ok">Totul este sincronizat</string>
     <string name="sfp_hero_warn">Sin\u00ADcro\u00ADni\u00ADza\u00ADrea necesită atenție</string>
@@ -582,8 +571,6 @@
     <string name="sfp_tile_logs">Jurnal de sin\u00ADcro\u00ADni\u00ADza\u00ADre</string>
     <string name="sfp_tile_backup">Copie de rezervă</string>
     <string name="sfp_tile_battery">Baterie</string>
-    <string name="sfp_stat_contacts">con\u00ADtac\u00ADte</string>
-    <string name="sfp_stat_events">eve\u00ADni\u00ADmen\u00ADte</string>
     <string name="sfp_login_title">Conectare la Proton</string>
     <string name="sfp_login_subtitle">Parola nu este trimisă niciodată către Proton: conectarea folosește SRP.</string>
     <string name="sfp_login_reassurance">Criptarea proprie Proton · zero urmărire</string>
@@ -883,7 +870,6 @@
     <string name="setup_choose_title">Ce ar trebui să sincronizeze acest cont?</string>
     <string name="setup_choose_body">Ambele sunt dezactivate la început, deci nu se copiază nimic pe acest telefon până când nu decideți dvs. Puteți schimba acest lucru oricând.</string>
     <string name="setup_choose_save">Începeți sincronizarea</string>
-    <string name="setup_choose_none">Nu acum</string>
     <string name="setup_choose_saved_inactive">Salvat. Sincronizarea începe după ce un abonament devine activ.</string>
     <string name="sfp_hero_nothing_enabled">Încă nu se sin\u00ADcro\u00ADni\u00ADzea\u00ADză nimic</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Alegeți contacte, calendar sau ambele în contul de mai jos</string>
@@ -932,4 +918,21 @@
     <string name="recovery_try_again">Încercați din nou</string>
 
     <string name="plural_rules_language">ro</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Ghid de configurare</string>
+    <string name="guide_step">Pasul %1$d din %2$d</string>
+    <string name="guide_done">Gata</string>
+    <string name="guide_battery_body">Android poate limita aplicațiile pentru a economisi bateria. Cu utilizarea nerestricționată a bateriei, contactele și evenimentele dvs. rămân actualizate.\n\nMerge\u021bi la Baterie \u2192 Nerestric\u021bionat.</string>
+    <string name="guide_what_title">Ce trebuie sincronizat?</string>
+    <string name="guide_what_off">Pentru a dezactiva ceva, deschideți contul pe ecranul principal.</string>
+    <string name="guide_battery_done">Utilizarea bateriei este deja nerestricționată. Nu aveți nimic de făcut aici.</string>
+    <string name="guide_apps_title">Vedeți-le în aplicațiile dvs.</string>
+    <string name="guide_apps_body">Ceea ce sincronizați este păstrat în spațiul de stocare al acestui telefon. Orice aplicație de contacte sau de calendar care îl folosește poate afișa aceste date. Prima sincronizare poate dura câteva minute.</string>
+    <string name="guide_apps_contacts">Lipsesc contactele din aplicația de contacte? Deschideți meniul ei de conturi sau de filtre și alegeți %1$s.</string>
+    <string name="guide_apps_calendar">Lipsesc evenimentele din aplicația de calendar? Unele aplicații afișează un cont nou numai după ce îl activați. În Google Calendar: Setări, Gestionați conturile.</string>
+    <string name="guide_apps_proton">Aplicația Proton Calendar nu folosește spațiul de stocare al telefonului. Dacă un widget sau ecranul de pornire o deschide și vedeți o eroare, alegeți acolo altă aplicație de calendar, de exemplu Google Calendar, aCalendar sau Business Calendar.</string>
+    <string name="guide_open_contacts">Deschideți contactele</string>
+    <string name="guide_open_calendar">Deschideți calendarul</string>
+    <string name="guide_no_app">Nicio aplicație de pe acest telefon nu poate afișa asta.</string>
+    <!-- /Setup guide -->
 </resources>

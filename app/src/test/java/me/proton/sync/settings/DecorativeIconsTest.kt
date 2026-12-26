@@ -85,28 +85,29 @@ class DecorativeIconsTest {
     }
 
     /**
-     * The account card's arrow is decorative and its header says the state (2.2.10): its state description ("Expanded",
-     * "Collapsed") and its click label ("Double-tap to collapse"), set wherever the arrow turns. Until then the arrow
-     * was named "Expand" in both states, so TalkBack read an open card as one to expand.
+     * The account's header on the overview opens its page (B-143): the arrow beside the name is decorative, and the header's
+     * click label says what a double-tap does. The buttons with only an icon are named, each with its account's name, since
+     * two accounts have two of each.
      */
     @Test
-    fun `the account card's header says whether it is open, the arrow is decorative`() {
-        val doc = parse(File("src/main/res/layout/settings_account_card.xml"))
-        val arrow = elements(doc).single { it.getAttributeNS(NS, "id") == "@+id/expand_icon" }
+    fun `the overview card's header says what it opens, the arrow is decorative, the icon buttons are named`() {
+        val doc = parse(File("src/main/res/layout/settings_overview_card.xml"))
+        val arrow = elements(doc).single { it.getAttributeNS(NS, "id") == "@+id/account_open_icon" }
         assertEquals("no", arrow.getAttributeNS(NS, "importantForAccessibility"))
         assertFalse(arrow.hasAttributeNS(NS, "contentDescription"))
         assertEquals("@+id/account_header", (arrow.parentNode as Element).getAttributeNS(NS, "id"))
         val activity = File("src/main/java/me/proton/sync/settings/SyncSettingsActivity.kt").readText().replace("\r\n", "\n")
-        val describe = activity.substringAfter("private fun showCardExpanded(").substringBefore("\n    }\n")
-        assertTrue(describe, describe.contains("ViewCompat.setStateDescription(header, getString(if (expanded) R.string.label_state_expanded else R.string.label_state_collapsed))"))
-        assertTrue(describe, describe.contains("AccessibilityActionCompat.ACTION_CLICK,\n            getString(if (expanded) R.string.label_collapse else R.string.label_expand), null,"))
-        // At the card's build and at each tap, before the arrow turns.
-        val cards = activity.substringAfter("// --- Expand/collapse:").substringBefore("// --- Advanced disclosure")
-        assertTrue(cards, cards.contains("cardBinding.expandIcon.rotation = if (expanded) 180f else 0f\n            showCardExpanded(cardBinding.accountHeader, expanded)"))
-        assertTrue(cards, cards.contains("expanded = !expanded\n                showCardExpanded(cardBinding.accountHeader, expanded)"))
-        assertEquals(2, Regex("showCardExpanded\\(").findAll(cards).count())
-        // No code names the arrow.
-        assertFalse(activity.contains("expandIcon.contentDescription"))
+        val cards = activity.substringAfter("private fun buildAccountCards()").substringBefore("\n    }\n")
+        assertTrue(cards.contains("overview.accountHeader.setOnClickListener { showPage(SettingsPage(PageKind.ACCOUNT, account.name)) }"))
+        assertTrue(cards.contains("AccessibilityActionCompat.ACTION_CLICK,\n                getString(R.string.btn_open_settings), null,"))
+        for (type in listOf("contacts", "calendar")) {
+            val button = elements(doc).single { it.getAttributeNS(NS, "id") == "@+id/btn_overview_sync_$type" }
+            assertEquals("@string/btn_sync_$type", button.getAttributeNS(NS, "contentDescription"))
+            val name = type.replaceFirstChar { it.uppercase() }
+            assertTrue(cards.contains("overview.btnOverviewSync$name.contentDescription = \"\${getString(R.string.btn_sync_$type)}, \$displayName\""))
+        }
+        // The page's name is read when it opens.
+        assertTrue(activity.contains("ViewCompat.setAccessibilityPaneTitle(binding.pageScroll, if (now != null) title else null)"))
     }
 
     @Test

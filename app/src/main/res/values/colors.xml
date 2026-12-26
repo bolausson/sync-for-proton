@@ -19,6 +19,7 @@
     <color name="sfp_text">#191922</color>
     <color name="sfp_text_secondary">#6B6B7B</color>
     <color name="sfp_text_faint">#9D9DAD</color>
+    <color name="sfp_switch_thumb_off">#FFFFFF</color>
 
     <!-- Status -->
     <color name="sfp_good">#16A06B</color>
@@ -41,4 +42,9 @@
     <color name="sfp_console_text_dim">#8A8A9B</color>
     <color name="sfp_console_selected">#2E2C63</color>
     <color name="sfp_console_text_selected">#E9E8FF</color>
+    <!-- The accounts' avatars on the settings overview: violet, the text colour, green -->
+    <color name="sfp_avatar_1">#6D4AFF</color>
+    <color name="sfp_on_avatar_1">#FFFFFF</color>
+    <color name="sfp_avatar_3">#0E7A50</color>
+    <color name="sfp_on_avatar_3">#FFFFFF</color>
 </resources>

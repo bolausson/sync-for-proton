@@ -2,7 +2,7 @@
 <resources>
     <string name="spp_btn_enter_subscription_id">Zadať ID predplatného</string>
     <string name="spp_subscribe_dialog_title">Zadajte ID predplatného</string>
-    <string name="spp_subscribe_dialog_message">Vložte svoje ID predplatného (začína sa na sub_ a zobrazí sa na stránke po dokončení platby) alebo ID transakcie z faktúry od Paddle (začína sa na txn_). Stratili ste obe? E-mail od Paddle o vašom predplatnom obsahuje odkaz na aktualizáciu platobnej metódy: skopírujte tento odkaz (nie odkaz na zrušenie) a vložte ho sem, obsahuje ID. Môžete vložiť aj adresu stránky vášho predplatného v zákazníckom portáli Paddle alebo ID transakcie zo zoznamu platieb v portáli. Ak ID stále nemôžete nájsť, ťuknite v Nastaveniach na \"Odoslať hlásenie vývojárovi\". Predplatné z Google Play funguje iba vo verzii tejto aplikácie z Google Play.</string>
+    <string name="spp_subscribe_dialog_message">Vložte svoje ID predplatného (začína sa na sub_ a zobrazí sa na stránke po dokončení platby) alebo ID transakcie z faktúry od Paddle (začína sa na txn_). Stratili ste obe? E-mail od Paddle o vašom predplatnom obsahuje odkaz na aktualizáciu platobnej metódy: skopírujte tento odkaz (nie odkaz na zrušenie) a vložte ho sem, obsahuje ID. Môžete vložiť aj adresu stránky vášho predplatného v zákazníckom portáli Paddle alebo ID transakcie zo zoznamu platieb v portáli. Ak ID stále nemôžete nájsť, ťuknite v časti \"Aplikácia a údaje\" na \"Odoslať hlásenie vývojárovi\". Predplatné z Google Play funguje iba vo verzii tejto aplikácie z Google Play.</string>
     <string name="spp_subscribe_hint">sub_…</string>
     <string name="spp_subscribe_save">Aktivovať</string>
     <string name="spp_subscribe_validating">Overuje sa predplatné…</string>

@@ -34,13 +34,13 @@
     <string name="btn_store_password">Aħżen u idħol</string>
     <string name="error_store_password_unsafe">L-app ma tistax taħżen il-password tiegħek b\'mod sigur, għax il-ħażna sigura ta\' Android mhix qed tirrispondi. Erġa\' ibda t-telefon tiegħek u erġa\' idħol, jew ibdel il-password fis-settings tal-kont Proton tiegħek fuq il-web.</string>
     <string name="error_unlock_failed">Ma setgħetx tiżblokka d-data Proton tiegħek. Jekk jogħġbok erġa\' idħol.</string>
-    <string name="error_pqc_keys_unsupported">Dan il-kont għandu ċavetta tal-kriptaġġ li din l-app ma tistax taqra. Il-password tiegħek hija korretta, għalhekk li terġa\' tidħol mhux se jgħin. Iċċekkja jekk hemmx aġġornament tal-app, jew ibgħat rapport mis-settings tal-app.</string>
+    <string name="error_pqc_keys_unsupported">Dan il-kont għandu ċavetta tal-kriptaġġ li din l-app ma tistax taqra. Il-password tiegħek hija korretta, għalhekk li terġa\' tidħol mhux se jgħin. Iċċekkja jekk hemmx aġġornament tal-app, jew ibgħat rapport lill-iżviluppatur.</string>
     <string name="error_fido2_not_supported">L-akkawnt tiegħek juża security key tal-hardware (FIDO2). Sync for Proton bħalissa jappoġġja biss kodiċijiet minn authenticator app (TOTP). Jekk jogħġbok żid kodiċi TOTP bħala backup fis-settings tal-web ta\' Proton, imbagħad idħol hawn.</string>
     <string name="error_login_verification_refused">Proton ma aċċettax il-verifika. Jekk jogħġbok erġa\' idħol u lesti l-verifika mill-ġdid.</string>
     <string name="error_login_account_disabled">Proton jirrapporta li dan il-kont huwa diżattivat. Idħol fuq proton.me jew ikkuntattja lill-appoġġ ta\' Proton biex issir taf għaliex.</string>
     <string name="error_login_session_limit">Dan il-kont Proton laħaq l-għadd massimu ta\' apparati konnessi u sessjonijiet attivi li jippermetti Proton (limitu ta\' Proton, mhux ta\' Sync for Proton). Fi browser, idħol fuq account.proton.me, iftaħ “Security and privacy” → “Session management” u rrevoka s-sessjonijiet li m\'għadekx tuża. Tista\' wkoll tibdel il-pjan Proton tiegħek jew tistaqsi lill-amministratur tal-organizzazzjoni tiegħek. Imbagħad erġa\' idħol hawn.</string>
     <string name="error_login_username_refused">Proton ma jaċċettax dan l-isem biex tidħol. Minflok, daħħal l-username Proton tiegħek jew l-indirizz Proton ewlieni tiegħek.</string>
-    <string name="error_app_version">Proton m\'għadux jaċċetta din il-verżjoni ta\' Sync for Proton, għalhekk li terġa\' tipprova mhux se jgħin. Iċċekkja jekk hemmx aġġornament tal-app, jew ibgħat rapport mis-settings tal-app.</string>
+    <string name="error_app_version">Proton m\'għadux jaċċetta din il-verżjoni ta\' Sync for Proton, għalhekk li terġa\' tipprova mhux se jgħin. Iċċekkja jekk hemmx aġġornament tal-app, jew ibgħat rapport lill-iżviluppatur.</string>
     <string name="error_login_account_refused">Proton ma jħallix lil dan il-kont jidħol hawn, għalhekk li terġa\' tipprova mhux se jgħin. Fi browser, idħol fuq account.proton.me u lesti l-issettjar tal-kont jekk Proton jitlob dan. Jekk il-kont tamministrah organizzazzjoni, staqsi lill-amministratur tagħha.</string>
     <string name="error_login_proton_answer">Ir-risposta ta\' Proton: %1$s</string>
     <string name="error_login_old_account">Dan il-kont Proton għadu juża metodu ta\' dħul antik ħafna li Sync for Proton ma jappoġġjax, għalhekk li terġa\' tipprova mhux se jgħin. Fi browser, idħol darba fuq account.proton.me. Proton imbagħad jaġġorna l-kont. Wara dan, erġa\' idħol hawn.</string>
@@ -55,10 +55,6 @@
     <string name="calendar_timeframe_future_title">Av\u00ADve\u00ADni\u00ADmen\u00ADti futuri</string>
     <string name="exclude_external_calendars_title">Eskludi kalendarji esterni</string>
     <string name="exclude_external_calendars_summary">Aqbeż kalendarji abbonati/importati (eż. minn Google)</string>
-    <string name="label_expand">Espandi</string>
-    <string name="label_collapse">Ikkollassa</string>
-    <string name="label_state_expanded">Espandut</string>
-    <string name="label_state_collapsed">Ikkollassat</string>
     <string name="label_display_name">Isem tal-wiri</string>
     <string name="label_fallback_full_sync">Sinkronizzazzjoni sħiħa ta\' riżerva</string>
     <string name="label_notify_on_failure">Avża meta jkun hemm żball</string>
@@ -72,9 +68,6 @@
     <string name="label_send_email_replies">Ibgħat ir-risposti tiegħi lill-organizzaturi</string>
     <string name="label_invite_subject_include_title">Inkludi t-titlu tal-avveniment fis-suġġett tal-istedina</string>
     <string name="btn_sync_calendar">Sinkronizza l-kalendarju</string>
-    <string name="btn_sync_all_now">Sinkronizza kollox issa</string>
-    <string name="label_long_press_hint">Agħfas fit-tul fuq kwalunkwe buttuna ta\' sinkronizzazzjoni għal ri-sinkronizzazzjoni sħiħa sfurzata</string>
-    <string name="btn_reauthenticate">Erġa\' awtentika</string>
     <string name="btn_remove">Neħħi</string>
     <string name="btn_add_another_account">Żid kont Proton ieħor</string>
     <string name="btn_sync_all_accounts">Sinkronizza l-kontijiet kollha</string>
@@ -114,8 +107,6 @@
     <string name="btn_auto_scroll">Scroll aw\u00ADto\u00ADma\u00ADti\u00ADku</string>
     <string name="btn_sign_in_with_proton">Idħol b\'Proton</string>
     <string name="label_authentication_required">Aw\u00ADten\u00ADti\u00ADkaz\u00ADzjo\u00ADni meħtieġa</string>
-    <string name="label_syncing_status">Qed jissinkronizza: %s</string>
-    <string name="label_sync_disabled">Sinkronizzazzjoni diżattivata</string>
     <string name="label_never">Qatt</string>
     <string name="label_off">Mitfi</string>
     <string name="label_manual_only">Manwali biss</string>
@@ -143,6 +134,7 @@
     <string name="dialog_title_remove_account">Neħħi l-kont</string>
     <string name="dialog_message_remove_account">Tneħħi %s?\n\nIl-kuntatti u l-avvenimenti tal-kalendarju kollha sinkronizzati jitħassru minn dan l-apparat.</string>
     <string name="dialog_title_full_resync">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa (%s)</string>
+    <string name="label_full_resync">Ri-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni sħiħa</string>
     <string name="dialog_message_full_resync">Agħżel id-direzzjoni tas-sinkronizzazzjoni:\n\nServer → Lokali: Ħassar %1$s lokali u erġa\' niżżel minn Proton.\n\nLokali → Server: Ittrasferixxi l-%2$s lokali kollha fuq Proton (jikteb fuq is-server).</string>
     <string name="btn_remote_to_local">Server → Lokali</string>
     <string name="btn_local_to_remote">Lokali → Server</string>
@@ -159,6 +151,7 @@
     <string name="toast_resync_failed">Ir-ri-sinkronizzazzjoni falliet: %s</string>
     <string name="toast_preparing_resync">Qed nipprepara r-ri-sinkronizzazzjoni…</string>
     <string name="toast_resync_in_flight">Ir-ri-sinkronizzazzjoni diġà għaddejja, jekk jogħġbok stenna</string>
+    <string name="full_resync_sync_running">Għaddejja sinkronizzazzjoni. Ibda r-ri-sinkronizzazzjoni sħiħa meta tkun lesta.</string>
     <string name="label_contacts_lower">kuntatti</string>
     <string name="label_calendar_lower">kalendarju</string>
     <string name="label_all_data">id-data kollha</string>
@@ -227,7 +220,7 @@
     <string name="notification_auth_message">Is-sessjoni għal %s skadiet. Tektek biex terġa\' tidħol.</string>
     <string name="notification_verification_title">Sync for Proton: Verifika meħtieġa</string>
     <string name="notification_verification_message">Proton irid jivverifika %s, pereżempju b\'CAPTCHA. Tektek biex terġa\' tidħol u tlesti l-verifika.</string>
-    <string name="error_verification_required">Proton irid jivverifika dan il-kont, pereżempju b\'CAPTCHA. Agħfas Erġa\' awtentika fuq dan il-kont biex terġa\' tidħol u tlesti l-verifika.</string>
+    <string name="error_verification_required">Proton irid jivverifika dan il-kont, pereżempju b\'CAPTCHA. Agħfas Erġa\' idħol fuq dan il-kont biex terġa\' tidħol u tlesti l-verifika.</string>
     <string name="info_2fa_after_captcha">Il-verifika tlestiet. Daħħal il-kodiċi attwali ta\' 6 ċifri mill-app tal-awtentikatur tiegħek.</string>
     <string name="error_verification_session_approval">Proton irid li dan id-dħul jiġi approvat fuq apparat ieħor fejn dħalt fil-kont Proton tiegħek. Sync for Proton ma jistax jirċievi dik l-approvazzjoni, għalhekk id-dħul twaqqaf. Injora dik it-talba fuq l-apparat l-ieħor u erġa\' pprova aktar tard.</string>
     <string name="error_verification_unsupported">Proton qed jitlob tip ta\' verifika li Sync for Proton ma jistax juri. Idħol fuq proton.me f\'browser biex tara x\'jeħtieġ Proton, imbagħad erġa\' pprova.</string>
@@ -396,7 +389,7 @@
         <item quantity="many">%d avveniment aktar qed jistennew l-għażla tiegħek</item>
         <item quantity="other">%d avveniment aktar qed jistennew l-għażla tiegħek</item>
     </plurals>
-    <string name="info_new_event_holds_body">Meta app li mhix app tal-kalendarju żżid avveniment f\'kalendarju li xi ħadd qasmu miegħek, l-avveniment jistenna fuq dan it-telefon sakemm tagħżel. B\'“Ċaqlaq” l-avveniment imur fil-kalendarju prestabbilit tiegħek minflok. B\'“Ippubblika” jintbagħat lill-kalendarju kondiviż, fejn jistgħu jarawh dawk kollha li jaqsmuh. B\'“Żomm fuq it-telefon” qatt ma jintbagħat lil Proton: ma jkunx fi Proton Calendar, fuq il-web, fuq l-apparati l-oħra tiegħek jew fil-kopji ta\' riżerva ta\' din l-app, u jintilef jekk tneħħi din l-app jew dan il-kont. L-avvenimenti miżmuma jibqgħu fil-lista fuq il-karta ta\' dan il-kont, fejn xorta tista\' tċaqlaqhom jew tippubblikahom.</string>
+    <string name="info_new_event_holds_body">Meta app li mhix app tal-kalendarju żżid avveniment f\'kalendarju li xi ħadd qasmu miegħek, l-avveniment jistenna fuq dan it-telefon sakemm tagħżel. B\'“Ċaqlaq” l-avveniment imur fil-kalendarju prestabbilit tiegħek minflok. B\'“Ippubblika” jintbagħat lill-kalendarju kondiviż, fejn jistgħu jarawh dawk kollha li jaqsmuh. B\'“Żomm fuq it-telefon” qatt ma jintbagħat lil Proton: ma jkunx fi Proton Calendar, fuq il-web, fuq l-apparati l-oħra tiegħek jew fil-kopji ta\' riżerva ta\' din l-app, u jintilef jekk tneħħi din l-app jew dan il-kont. L-avvenimenti miżmuma jibqgħu fil-lista fuq il-paġna “Kalendarju” ta\' dan il-kont, fejn xorta tista\' tċaqlaqhom jew tippubblikahom.</string>
     <string name="info_sync_range_window_body">Kemm-il jum qabel u wara llum għandhom jiġu sinkronizzati meta tkun magħżula „Firxa personalizzata\". Twieqi ikbar juru aktar mill-kalendarju tiegħek iżda jieħdu aktar ħin biex jissinkronizzaw. Ma għandha l-ebda effett fil-mod „L-avvenimenti kollha\". Il-kalendarji żgħar dejjem jissinkronizzaw sħaħ.</string>
     <string name="info_poll_attendee_body">Meta mixgħula, l-app tiċċekkja mill-ġdid perjodikament l-avvenimenti li għandhom parteċipanti biex tinduna bit-tweġibiet aċċetta/irrifjuta/proviżorju. Il-feed tal-bidliet ta\' Proton ma jirrappurtax il-bidliet tal-RSVP, għalhekk dan jeħtieġ sejħiet API addizzjonali, jiswa li tixegħlu biss jekk tiddependi milli tara t-tweġibiet tal-parteċipanti fuq it-telefon tiegħek.</string>
     <string name="info_send_invites_body">Meta żżid parteċipanti ma\' avveniment fuq it-telefon tiegħek, ibgħatilhom stedina bl-email. Mitfi b\'mod prestabbilit: ixegħel biss jekk trid li l-app tibgħat emails lill-parteċipanti f\'ismek.</string>
@@ -410,7 +403,7 @@
     <string name="info_timezone_updates_text">Il-ħinijiet tal-avvenimenti jiddependu fuq ir-regoli taż-żoni tal-ħin, u l-pajjiżi jibdlu dawn ir-regoli minn żmien għal żmien. Android iżommhom fid-data taż-żoni tal-ħin tat-telefon, li tasal mal-aġġornamenti tas-sistema. Telefon li ma jibqax jirċevihom, pereżempju b\'verżjoni eqdem ta\' Android jew mingħajr aġġornamenti tas-sistema ta\' Google Play, iżomm ir-regoli l-qodma, u avvenimenti f\'postijiet li r-regoli tagħhom inbidlu minn dakinhar jistgħu jidhru fil-ħin il-ħażin.\n\nData taż-żoni tal-ħin fuq dan it-telefon: verżjoni %1$s\n\nMeta mitfija (l-issettjar awtomatiku), l-app tuża d-data taż-żoni tal-ħin tat-telefon innifsu u ma tibgħat xejn lil www.tzurl.org.\n\nMeta mixgħula, l-app tniżżel ir-regoli attwali għal kull żona tal-ħin li jużaw l-avvenimenti tiegħek minn www.tzurl.org, servizz ta\' parti terza, mhux aktar minn darba għal kull żona tal-ħin kull darba li tibda l-app, u tużahom biss jekk ikunu aktar ġodda minn dawk tat-telefon. Imbagħad www.tzurl.org jara l-indirizz IP tiegħek u l-ismijiet ta\' dawk iż-żoni tal-ħin, pereżempju Europe/Berlin. Ma jintbagħat xejn aktar dwar l-avvenimenti jew il-kontijiet tiegħek. Jekk www.tzurl.org ma jkunx jista\' jintlaħaq, tintuża d-data tat-telefon. L-avvenimenti rikorrenti xorta jiġu kkalkulati bid-data tat-telefon.\n\nWara bidla, l-avvenimenti li diġà jinsabu fuq it-telefon jiġu ċċekkjati u kkoreġuti fis-sinkronizzazzjoni li jmiss.</string>
     <string name="tz_data_version_unknown">mhux magħrufa</string>
     <string name="tz_outdated_title">Id-data taż-żoni tal-ħin mhix aġġornata</string>
-    <string name="tz_outdated_body">Id-data taż-żoni tal-ħin fuq dan it-telefon hija l-verżjoni %1$s u jidher li ma għadhiex qed tiġi aġġornata. Avvenimenti f\'postijiet li biddlu r-regoli tal-ħin tagħhom minn dakinhar jistgħu jidhru fil-ħin il-ħażin.\n\nIxgħel “%2$s” biex minflok jintużaw ir-regoli attwali minn www.tzurl.org. L-app imbagħad tibgħat talbiet lil https://www.tzurl.org, li jara l-indirizz IP tiegħek u l-ismijiet taż-żoni tal-ħin li jużaw l-avvenimenti tiegħek, pereżempju Europe/Berlin. Ma jintbagħat xejn aktar dwar l-avvenimenti jew il-kontijiet tiegħek. L-avvenimenti rikorrenti xorta jiġu kkalkulati bid-data tat-telefon.\n\nTista\' tibdel dan meta trid f\'dan l-iskrin.</string>
+    <string name="tz_outdated_body">Id-data taż-żoni tal-ħin fuq dan it-telefon hija l-verżjoni %1$s u jidher li ma għadhiex qed tiġi aġġornata. Avvenimenti f\'postijiet li biddlu r-regoli tal-ħin tagħhom minn dakinhar jistgħu jidhru fil-ħin il-ħażin.\n\nIxgħel “%2$s” biex minflok jintużaw ir-regoli attwali minn www.tzurl.org. L-app imbagħad tibgħat talbiet lil https://www.tzurl.org, li jara l-indirizz IP tiegħek u l-ismijiet taż-żoni tal-ħin li jużaw l-avvenimenti tiegħek, pereżempju Europe/Berlin. Ma jintbagħat xejn aktar dwar l-avvenimenti jew il-kontijiet tiegħek. L-avvenimenti rikorrenti xorta jiġu kkalkulati bid-data tat-telefon.\n\nTista\' tibdel dan meta trid taħt “App u data”.</string>
     <string name="tz_outdated_turn_on">Ixgħel</string>
     <string name="tz_outdated_keep_off">Ħallih mitfi</string>
     <string name="info_btn_sync_contacts_body">Iħaddem sinkronizzazzjoni tal-kuntatti għal dan il-kont issa stess, minflok ma jistenna l-kontroll skedat li jmiss. Agħfas fit-tul għal ri-sinkronizzazzjoni sħiħa fejn tista\' tagħżel id-direzzjoni (Server → Lokali jew Lokali → Server).</string>
@@ -599,14 +592,10 @@
     </plurals>
     <string name="remote_deletion_delete">Ħas\u00ADsar mit-te\u00ADle\u00ADfon</string>
     <string name="remote_deletion_keep">Żomm fuq it-te\u00ADle\u00ADfon</string>
-    <string name="sfp_group_account">Kont</string>
     <string name="sfp_group_contacts">Kuntatti</string>
     <string name="sfp_group_calendar">Kalendarju</string>
     <string name="sfp_event_loop_subtitle">Kemm-il darba tfittex bidliet remoti dment li Android jissinkronizza b\'mod awtomatiku</string>
-    <string name="sfp_show_advanced">Uri l-email u l-għażliet avvanzati</string>
-    <string name="sfp_hide_advanced">Aħbi l-email u l-għażliet avvanzati</string>
     <string name="sfp_group_email_attendees">Email lill-parteċipanti</string>
-    <string name="sfp_section_accounts">Kontijiet</string>
     <string name="sfp_section_app">App u data</string>
     <string name="sfp_hero_ok">Kollox sin\u00ADkro\u00ADniz\u00ADzat</string>
     <string name="sfp_hero_warn">Is-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni teħtieġ attenzjoni</string>
@@ -617,8 +606,6 @@
     <string name="sfp_tile_logs">Log tas-sin\u00ADkro\u00ADniz\u00ADzaz\u00ADzjo\u00ADni</string>
     <string name="sfp_tile_backup">Backup</string>
     <string name="sfp_tile_battery">Bat\u00ADte\u00ADri\u00ADja</string>
-    <string name="sfp_stat_contacts">kuntatti</string>
-    <string name="sfp_stat_events">av\u00ADve\u00ADni\u00ADmen\u00ADti</string>
     <string name="sfp_login_title">Idħol f\'Proton</string>
     <string name="sfp_login_subtitle">Il-password tiegħek qatt ma tintbagħat lil Proton: id-dħul juża SRP.</string>
     <string name="sfp_login_reassurance">Il-kriptaġġ ta\' Proton stess · l-ebda traċċar</string>
@@ -940,7 +927,6 @@
     <string name="setup_choose_title">Xi għandu jissinkronizza dan il-kont?</string>
     <string name="setup_choose_body">It-tnejn jibdew diżattivati, għalhekk ma jiġi kkupjat xejn f\'dan it-telefon qabel ma tagħżel int. Tista\' tibdel dan fi kwalunkwe ħin.</string>
     <string name="setup_choose_save">Ibda s-sinkronizzazzjoni</string>
-    <string name="setup_choose_none">Mhux issa</string>
     <string name="setup_choose_saved_inactive">Ġie ssejvjat. Is-sinkronizzazzjoni tibda hekk kif ikun hemm abbonament attiv.</string>
     <string name="sfp_hero_nothing_enabled">Għadu xejn ma qed jiġi sin\u00ADkro\u00ADniz\u00ADzat</string>
     <string name="sfp_hero_subtitle_nothing_enabled">Agħżel kuntatti, kalendarju jew it-tnejn fil-kont hawn taħt</string>
@@ -989,4 +975,21 @@
     <string name="recovery_try_again">Erġa\' pprova</string>
 
     <string name="plural_rules_language">mt</string>
+    <!-- Setup guide (B-145, 2.3.3): after the first sign-in, and from App and data -->
+    <string name="guide_title">Gwida tas-setup</string>
+    <string name="guide_step">Pass %1$d minn %2$d</string>
+    <string name="guide_done">Lest</string>
+    <string name="guide_battery_body">Android jista’ jrażżan l-apps biex jiffranka l-batterija. B’użu tal-batterija bla restrizzjonijiet, il-kuntatti u l-avvenimenti tiegħek jibqgħu aġġornati.\n\nMur għal Batterija → Mingħajr restrizzjonijiet.</string>
+    <string name="guide_what_title">X’għandu jiġi sinkronizzat?</string>
+    <string name="guide_what_off">Biex titfi xi ħaġa, iftaħ il-kont fl-iskrin ewlieni ta’ din l-app.</string>
+    <string name="guide_battery_done">L-użu tal-batterija diġà bla restrizzjonijiet. Hawn m’hemm xejn x’tagħmel.</string>
+    <string name="guide_apps_title">Arahom fl-apps tiegħek</string>
+    <string name="guide_apps_body">Dak li tissinkronizza jinżamm fil-ħażna ta’ dan it-telefon stess. Kull app tal-kuntatti jew tal-kalendarju li tużaha tista’ turih. L-ewwel sinkronizzazzjoni tista’ tieħu ftit minuti.</string>
+    <string name="guide_apps_contacts">Il-kuntatti tiegħek huma nieqsa fl-app tal-kuntatti? Iftaħ il-menu tal-kontijiet jew tal-filtri tagħha u agħżel %1$s.</string>
+    <string name="guide_apps_calendar">L-avvenimenti tiegħek huma nieqsa fl-app tal-kalendarju? Xi apps juru kont ġdid biss meta tixgħelu. F’Google Calendar: Settings, Manage accounts.</string>
+    <string name="guide_apps_proton">L-app Proton Calendar ma tużax il-ħażna tat-telefon. Jekk widget jew l-iskrin ewlieni jiftaħha u tara żball, agħżel hemm app oħra tal-kalendarju, pereżempju Google Calendar, aCalendar jew Business Calendar.</string>
+    <string name="guide_open_contacts">Iftaħ il-kuntatti</string>
+    <string name="guide_open_calendar">Iftaħ il-kalendarju</string>
+    <string name="guide_no_app">L-ebda app fuq dan it-telefon ma tista’ turi dan.</string>
+    <!-- /Setup guide -->
 </resources>

@@ -29,23 +29,21 @@ class SoftHyphenStringsTest {
         val LABELS = setOf(
             "backup_btn_export_settings", "backup_btn_import_settings", "backup_data_button", "backup_data_title",
             "backup_decrypt_action", "backup_reminder_enable", "backup_reminder_optout_confirm", "backup_run_now",
-            "btn_auto_scroll", "btn_local_to_remote", "btn_open_battery_settings", "btn_reauthenticate",
-            "btn_remote_to_local", "btn_send_report", "btn_sync_all_accounts", "btn_sync_all_now", "btn_sync_calendar",
+            "btn_auto_scroll", "btn_local_to_remote", "btn_open_battery_settings", "label_full_resync",
+            "btn_remote_to_local", "btn_send_report", "btn_sync_all_accounts", "btn_sync_calendar",
             "btn_sync_contacts", "btn_sync_now", "btn_view_sync_logs", "contact_filter_preview", "contact_filter_save",
             "contact_filters_action_exclude", "contact_filters_add", "contact_filters_templates",
             "link_third_party_licences", "recovery_copy_contacts", "recovery_copy_events", "recovery_setup_button",
-            "recovery_try_again", "remote_deletion_delete", "remote_deletion_keep", "sfp_hide_advanced",
-            "sfp_show_advanced", "sfp_stat_contacts", "sfp_stat_events", "sfp_sync_all_now", "sfp_tile_backup",
+            "recovery_try_again", "remote_deletion_delete", "remote_deletion_keep", "sfp_sync_all_now", "sfp_tile_backup",
             "sfp_tile_battery", "sfp_tile_logs", "title_sync_logs",
         )
 
         /**
-         * Where the labels are narrowest: a third of the overview's width (the tiles), half of the hero card (the
-         * counts), what the log viewer's four icons leave for Auto-scroll, and the buttons that sit two side by side on
-         * the contact filter screens.
+         * Where the labels are narrowest: what the log viewer's four icons leave for Auto-scroll, the buttons that sit two
+         * side by side on the contact filter screens, and the overview's rows (until 2.3.2 tiles of a third its width).
          */
         val NARROWEST = setOf(
-            "sfp_tile_logs", "sfp_tile_backup", "sfp_tile_battery", "sfp_stat_contacts", "sfp_stat_events",
+            "sfp_tile_logs", "sfp_tile_backup", "sfp_tile_battery",
             "btn_auto_scroll", "contact_filters_add", "contact_filters_templates", "contact_filter_preview",
             "contact_filter_save", "remote_deletion_keep", "remote_deletion_delete",
         )
@@ -170,7 +168,7 @@ class SoftHyphenStringsTest {
                 "backup_reminder_optout_title", "backup_reminder_proton_export", "backup_reminder_title",
                 "backup_retention_label", "backup_section_title", "backup_set_passphrase",
                 "backup_test_passphrase_title", "backup_when_auto_sync_off_label", "btn_reauthenticate", "btn_remove",
-                "btn_sync_all_accounts", "btn_sync_all_now", "btn_sync_calendar", "btn_sync_contacts",
+                "btn_sync_all_accounts", "btn_sync_calendar", "btn_sync_contacts",
                 "calendar_timeframe_title", "contact_filter_preview_title", "contact_filter_tpl_auto_created",
                 "contact_filter_tpl_in_any_group", "contact_filter_tpl_name_and_email", "contact_filter_tpl_only_email",
                 "contact_filters_templates", "dialog_calibrate_photo_done_title", "dialog_calibrate_photo_title",
@@ -346,8 +344,6 @@ class SoftHyphenStringsTest {
         assertEquals("Au|to|prze|wi|ja|nie", text("pl", "btn_auto_scroll"))
         assertEquals("Synk|ro|noin|ti|lo|ki", text("fi", "sfp_tile_logs"))
         assertEquals("Var|muus|ko|pio", text("fi", "sfp_tile_backup"))
-        assertEquals("yh|teys|tie|toa", text("fi", "sfp_stat_contacts"))
-        assertEquals("ta|pah|tu|maa", text("fi", "sfp_stat_events"))
         // The labels' (2.2.10): the overview's title, Send email cancellations, Sync interval.
         assertEquals("Wszystko zsyn|chro|ni|zo|wa|ne", text("pl", "sfp_hero_ok"))
         assertEquals("Lähetä säh|kö|pos|ti|pe|ruu|tuk|sia", text("fi", "label_send_email_cancellations"))
@@ -416,14 +412,15 @@ class SoftHyphenStringsTest {
         val button = themes.substringAfter("<style name=\"Widget.SyncForProton.MaterialButton\"").substringBefore("</style>")
         assertTrue(button, button.contains("<item name=\"android:hyphenationFrequency\">normal</item>"))
         assertTrue(button, button.contains("<item name=\"android:breakStrategy\">simple</item>"))
-        // The overview's tiles and counts.
+        // The rows below the overview's accounts and on the app's page: Widget.SyncForProton.Label, whose hyphenation
+        // LabelHyphenationTest checks.
         val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
             .parse(File("src/main/res/layout/activity_settings.xml"))
         val ns = "http://schemas.android.com/apk/res/android"
         val views = doc.getElementsByTagName("TextView").let { list -> (0 until list.length).map { list.item(it) as Element } }
-        for (name in listOf("sfp_tile_logs", "sfp_tile_backup", "sfp_tile_battery", "sfp_stat_contacts", "sfp_stat_events")) {
+        for (name in listOf("sfp_tile_logs", "sfp_tile_backup", "sfp_tile_battery")) {
             val view = views.single { it.getAttributeNS(ns, "text") == "@string/$name" }
-            assertEquals(name, "normal", view.getAttributeNS(ns, "hyphenationFrequency"))
+            assertEquals(name, "@style/Widget.SyncForProton.Label", view.getAttribute("style"))
         }
         // The titles: the screens that show them let them wrap (ToolbarTitleTest), and a wrapped title hyphenates.
         assertTrue(File("src/main/java/me/proton/sync/settings/ToolbarTitle.kt").readText()
@@ -520,11 +517,11 @@ class SoftHyphenStringsTest {
         // spacing; the tiles, the counts, the Soft buttons and the titles the app's.
         assertTrue(tracked.toString(), tracked.containsAll(listOf(
             "activity_log_viewer.xml btn_auto_scroll", "activity_contact_filter_rules.xml remote_deletion_keep",
-            "activity_contact_filter_rules.xml contact_filters_add", "settings_account_card.xml sfp_show_advanced",
+            "activity_contact_filter_rules.xml contact_filters_add",
         )))
         assertTrue(plain.toString(), plain.containsAll(listOf(
-            "activity_settings.xml sfp_tile_logs", "activity_settings.xml sfp_stat_events",
-            "settings_account_card.xml btn_sync_all_now", "activity_log_viewer.xml title_sync_logs",
+            "activity_settings.xml sfp_tile_logs", "settings_account_card.xml label_full_resync",
+            "settings_account_card.xml btn_sync_now", "activity_log_viewer.xml title_sync_logs",
             "activity_backup_settings.xml backup_data_title", "activity_login.xml btn_view_sync_logs",
             // The short labels (2.2.10): row titles, a heading, the empty state's title.
             "settings_account_card.xml sync_interval_title", "activity_backup_settings.xml backup_section_folder",
@@ -535,7 +532,7 @@ class SoftHyphenStringsTest {
         val sections = listOf("activity_settings.xml", "settings_account_card.xml", "activity_contact_filter_rule_editor.xml")
             .flatMap { elements(File("src/main/res/layout/$it")) }
             .filter { it.tagName == "TextView" && SoftHyphens.widens(letterSpacing(it, styles)) }
-        assertTrue(sections.size.toString(), sections.size >= 10)
+        assertTrue(sections.size.toString(), sections.size >= 4)
 
         // Every such button gets its check: a screen's once its onCreate is done, an account card's as the settings
         // screen builds it, a dialog's when AppDialogBuilder creates it. Each one checks the spacing itself.
@@ -549,7 +546,7 @@ class SoftHyphenStringsTest {
         assertTrue(views.contains("override fun onPreDraw(): Boolean = !settle()"))
         val cards = code("settings/SyncSettingsActivity.kt").substringAfter("private fun buildAccountCards() {")
         val check = cards.indexOf("SoftHyphenViews.showWhenNeededIn(cardBinding.root)")
-        assertTrue(check in 0 until cards.indexOf("container.addView(cardBinding.root, container.childCount - 1)"))
+        assertTrue(check in 0 until cards.indexOf("pages.addView(cardBinding.root)"))
         assertTrue(code("settings/AppDialogBuilder.kt").contains(
             "for (which in BUTTONS) dialog.getButton(which)?.let { wrapLabel(it); SoftHyphenViews.showWhenNeeded(it) }"
         ))

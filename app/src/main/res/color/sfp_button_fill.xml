@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A filled button, paler while it cannot be pressed (a sync running) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.28" android:color="@color/sfp_primary" android:state_enabled="false" />
+    <item android:color="@color/sfp_primary" />
+</selector>

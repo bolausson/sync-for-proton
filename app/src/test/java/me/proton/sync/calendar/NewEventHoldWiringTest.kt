@@ -321,7 +321,7 @@ class NewEventHoldWiringTest {
         val create = squash(code(body(activity, "override fun onCreate(")))
         assertTrue(create, create.contains("openedForNewEventHold = savedInstanceState?.getBoolean(KEY_OPENED_FOR_NEW_EVENT_HOLD, false) == true"))
         val restored = create.indexOf("if (newEventHoldDialog.restoreState(savedInstanceState, accounts) { refreshNewEventHolds(it) }) openedForNewEventHold = true")
-        val battery = create.indexOf("batteryDialogShown = if (openedForNewEventHold || signsIn) false else requestBatteryOptimizationIfNeeded()")
+        val battery = create.indexOf("batteryDialogShown = if (openedForNewEventHold || signsIn || fromGuide) false else requestBatteryOptimizationIfNeeded()")
         assertTrue(create, restored >= 0 && battery > restored)
         val dialog = code(source("java/me/proton/sync/settings/NewEventHoldDialog.kt"))
         val restore = squash(dialog.substringAfter("fun restoreState(").substringBefore("\n    }\n"))
