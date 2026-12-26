@@ -110,11 +110,11 @@ class GuestEmailRulesTest {
     fun `a guest the download put on the record counts as reached, at the one-time look too (review of B-126)`() {
         val adapter = source("CalendarSyncAdapter.kt")
         val record = adapter.substringAfter("private fun recordGuestBaseline(").substringBefore(" private fun ")
-        assertTrue(record, record.contains("if (onlyIfAbsent && prefs.contains(key) && !owned) return"))
+        assertTrue(record, record.contains("val renews = onlyIfAbsent && prefs.contains(key) && !owned if (renews && !again) return"))
         assertTrue(record, record.contains("if (owned) edit.putStringSet(\"invite_sent_\${event.id}\", (sent + (record - current.orEmpty())) - (current.orEmpty() - record))"))
         // Only where the phone's guests are Proton's: not a list cut short, an event listed without its content, nor a guest edit of
         // the phone's that Proton refused, whose row is clean (second review).
-        assertTrue(record, record.contains("if (owned && !GuestBaseline.areProtons(phone, tokens, own, listOf(event.uid))) return"))
+        assertTrue(record, record.contains("if ((owned || renews) && !GuestBaseline.areProtons(phone, tokens, own, listOf(event.uid))) return"))
         assertTrue(record, record.contains("val tokens = event.effectiveAttendees?.takeUnless { event.attendeesInfo?.moreAttendees == 1 }?.map { it.token }"))
         assertTrue(record, record.contains("keep = own + prefs.getStringSet(\"invite_removed_\${event.id}\", null).orEmpty().map { normalizeGuestEmail(it) }"))
         val uid = "uid-1@example.test"

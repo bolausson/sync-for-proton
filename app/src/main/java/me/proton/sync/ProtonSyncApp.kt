@@ -713,6 +713,10 @@ class ProtonSyncApp : Application(), androidx.work.Configuration.Provider {
             val removed = SyncPreferences.keysOfRemovedAccounts(prefs.all.keys, activeNames)
             // And the keys whose account name is followed by a calendar's or a contact's id (2.2.10), which a re-added
             // account of the same name took over: no prefix reads them, so they go by the names that exist.
+            me.proton.sync.calendar.CalendarDownloads.of(this)?.apply {
+                dropOthers(activeNames)
+                dropOld()
+            }
             val idKeys = SyncPreferences.idKeysOfRemovedAccounts(prefs.all.keys, activeNames)
             if (removed.isEmpty() && idKeys.isEmpty()) return
             val stale = LinkedHashSet(removed.values)

@@ -77,7 +77,7 @@ class StartOverTest {
         "a pass done once, or what one found out about this phone" to listOf(
             "tz_retime_", "contact_date_rewrite_halted_", "contact_date_rewrite_late_", "filter_tel_uri_rejudged_", "blank_event_repair_",
             "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_", "contact_card_resign_stops_",
-            "cancelled_edit_repair_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_", "event_key_packets_forgotten_", "refused_calendar_key_",
+            "cancelled_edit_repair_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_", "event_guests_recorded_", "event_key_packets_forgotten_", "refused_calendar_key_",
             "filter_address_rejudged_", "filter_company_rejudged_", "contact_local_refusals_retried_", "contact_storage_created_",
         ),
         "the last failure's text, until the next sync" to listOf(

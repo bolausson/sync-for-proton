@@ -157,7 +157,7 @@ class DefaultRemindersTest {
         assertTrue(context, context.contains("AtomicBoolean(DefaultReminders.retriesDownload(settingsRead.known))"))
         val sync = squash(code(body(adapter, "private suspend fun syncCalendarEvents(")))
         // With B-017's retryFailed beside it since the 2.2.10 merge.
-        assertTrue(sync, sync.contains("fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get(),"))
+        assertTrue(sync, sync.contains("val triesAgain = fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get() ") && sync.contains("fetch.cursor ?: currentModelEventId, triesAgain,"))
         // The backfill of an unchanged event gives nothing while they are unknown, as before (and since 2.2.10, B-035, none
         // while the mark of reminders cleared on the phone is set).
         val unchanged = squash(code(body(adapter, "private fun finishUnchangedEvent(")))

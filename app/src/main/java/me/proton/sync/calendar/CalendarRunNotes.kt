@@ -82,7 +82,10 @@ internal class CalendarRunNotes(
         val givenUp: MutableSet<String>,
         /** The calendar took its unchanged-skip ([unchanged]): what is known of it is from its last complete download. */
         val skipped: Boolean
-    )
+    ) {
+        /** The unchanged events the phone refused a write of ([unsettled]). */
+        val unsettled: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    }
 
     private val looks = ConcurrentHashMap<String, Look>()
 
@@ -145,6 +148,23 @@ internal class CalendarRunNotes(
     fun taken(calendarId: String, eventId: String) {
         looks[calendarId]?.open?.remove(eventId)
     }
+
+    /**
+     * The phone refused what an unchanged event [eventId] of calendar [calendarId] still needed (new default reminders, a colour, the
+     * record of its guests): the next run looks at it again (2.3.4). Its text is Proton's all the same ([isCurrent]).
+     */
+    fun unsettled(calendarId: String, eventId: String) {
+        looks[calendarId]?.unsettled?.add(eventId)
+    }
+
+    /** Whether [unsettled] was said of event [eventId] of calendar [calendarId] in this run. */
+    fun isUnsettled(calendarId: String, eventId: String): Boolean = looks[calendarId]?.unsettled?.contains(eventId) == true
+
+    /**
+     * The events of the calendar this run fetched, or tried to, that are not on the phone as Proton has them, the ones it gave up
+     * on included, for the next run to fetch (CalendarChanges, 2.3.4, B-146); null when it listed none of the calendar.
+     */
+    fun notBrought(calendarId: String): Set<String>? = looks[calendarId]?.takeIf { !it.skipped }?.let { it.open + it.givenUp + it.unsettled }
 
     /**
      * Whether the phone's record of event [eventId] is Proton's version as far as this run knows: it came down, or its

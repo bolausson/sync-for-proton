@@ -81,6 +81,24 @@ data class CalendarEventListResponse(
     @SerializedName("More") val more: Int? = null
 )
 
+/** One page of a calendar's changes (ProtonApiClient.getCalendarModelEvents). Its other lists (keys, members, alarms, ...) are not read. */
+data class CalendarModelEventsResponse(
+    @SerializedName("CalendarModelEventID") val next: String?,
+    /** Not 0: load everything anew. */
+    @SerializedName("Refresh") val refresh: Int = 0,
+    /** 1: another page follows, from [next] on. */
+    @SerializedName("More") val more: Int = 0,
+    @SerializedName("CalendarEvents") val events: List<CalendarModelEvent>?,
+    /** The calendar's settings, its default reminders among them, when they changed; no event that uses them is named for it. */
+    @SerializedName("CalendarSettings") val settings: List<Any>? = null
+)
+
+/** One changed event: [action] 0 deleted, 1 made, 2 changed. */
+data class CalendarModelEvent(
+    @SerializedName("ID") val id: String?,
+    @SerializedName("Action") val action: Int = 0
+)
+
 data class CalendarEventDetailResponse(
     @SerializedName("Code") val code: Int,
     @SerializedName("Event") val event: CalendarEventDetail?

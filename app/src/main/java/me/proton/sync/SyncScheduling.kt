@@ -221,7 +221,8 @@ object SyncScheduling {
 
     /**
      * Ask for the calendar sync that applies a changed calendar setting of [account]; [change] names it for the log.
-     * The callers: the calendar range, "Include external calendars", "Remove older events from this phone", a settings
+     * The callers: the calendar range, "Include external calendars", "Remove older events from this phone", the first switch
+     * for emails to guests (2.3.4), a settings
      * restore of an account already on this phone, a change made on 2.1.0 whose sync had not run before the update
      * ([removeEventLoopLeftovers]), and the Default calendar row (DefaultCalendarService.save) when Proton confirmed a
      * new default calendar that has no row on this phone yet, so the sync brings it down and marks it.

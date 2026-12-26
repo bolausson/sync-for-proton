@@ -3519,19 +3519,19 @@ class SyncSettingsActivity : AppCompatActivity() {
             val sendInvitesKey = SyncPreferences.sendCalendarInvitesKey(account.name)
             cardBinding.switchSendInvites.isChecked = prefs.getBoolean(sendInvitesKey, false)
             cardBinding.switchSendInvites.setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(sendInvitesKey, checked).apply()
+                setSendsToGuests(account, sendInvitesKey, checked)
             }
 
             val sendUpdatesKey = SyncPreferences.sendCalendarUpdatesKey(account.name)
             cardBinding.switchSendUpdates.isChecked = prefs.getBoolean(sendUpdatesKey, false)
             cardBinding.switchSendUpdates.setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(sendUpdatesKey, checked).apply()
+                setSendsToGuests(account, sendUpdatesKey, checked)
             }
 
             val sendCancellationsKey = SyncPreferences.sendCalendarCancellationsKey(account.name)
             cardBinding.switchSendCancellations.isChecked = prefs.getBoolean(sendCancellationsKey, false)
             cardBinding.switchSendCancellations.setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(sendCancellationsKey, checked).apply()
+                setSendsToGuests(account, sendCancellationsKey, checked)
             }
 
             val sendRepliesKey = SyncPreferences.sendCalendarRepliesKey(account.name)
@@ -4236,6 +4236,17 @@ class SyncSettingsActivity : AppCompatActivity() {
         PreferenceManager.getDefaultSharedPreferences(this).edit()
             .putBoolean(SyncPreferences.includeExternalCalendarsKey(account.name), include).apply()
         onCalendarSettingStored(account, "external calendars")
+    }
+
+    /**
+     * One of the switches for emails to guests ([key]). The first one switched on asks for the calendar sync (2.3.4, B-146): it records the guests
+     * of the events that are here (CalendarSyncAdapter.lookAtEveryEventOnce), and a guest taken off before that is never told.
+     */
+    private fun setSendsToGuests(account: Account, key: String, on: Boolean) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val before = SyncPreferences.sendsToGuests(prefs, account.name)
+        prefs.edit().putBoolean(key, on).apply()
+        if (on && !before) onCalendarSettingStored(account, "emails to guests")
     }
 
     /**

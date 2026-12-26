@@ -392,6 +392,7 @@ class CalendarSyncAdapter(
         // A removal of older events that was interrupted: finished first, whatever the setting is now, so that no step
         // after it sees a mapping whose row the removal already took.
         RangeTrimRunner.recover(context, provider, account, calendarEventSyncDao)
+        CalendarDownloads.of(context)?.dropOld()
 
         applyBulkDeletionRestore(
             account = account,
@@ -2089,7 +2090,7 @@ class CalendarSyncAdapter(
         ).toInt()
 
         if (syncMode == SyncPreferences.SYNC_MODE_ALL) {
-            SyncLog.d(TAG, "$calLogName: fetch window mode=all (all-time start=$syncStart end=$syncEnd, tz=${java.util.TimeZone.getDefault().id}) - every event is fetched")
+            SyncLog.d(TAG, "$calLogName: fetch window mode=all (all-time start=$syncStart end=$syncEnd, tz=${java.util.TimeZone.getDefault().id}) - every event, whatever its date")
         } else {
             SyncLog.d(TAG, "$calLogName: fetch window mode=$syncMode start=$syncStart end=$syncEnd (pastDays=$pastDays futureDays=$futureDays, tz=${java.util.TimeZone.getDefault().id}) - only a calendar of more than $sparseThreshold events is fetched by this range, a smaller one whole")
         }
@@ -2191,7 +2192,7 @@ class CalendarSyncAdapter(
                 }
                 if (wouldSkip) {
                     if (triggerType == SyncTriggerType.UserSyncNow) {
-                        // An explicit user tap on "Sync now" runs a real incremental sweep even when
+                        // An explicit user tap on "Sync now" lists the calendar and fetches what is new, changed or left even when
                         // the cursor says unchanged — the non-destructive recovery for anything the
                         // cursor missed (absorption race, server-side gaps). Only the user-facing
                         // buttons set EXTRA_USER_SYNC_NOW; scheduled/worker syncs and internal
@@ -2249,7 +2250,7 @@ class CalendarSyncAdapter(
         // Only the windowed dense fetch leaves events outside the range unfetched; the deletion pass is told its range.
         val fetchedRange = if (syncMode == SyncPreferences.SYNC_MODE_ALL || totalEventCount in 0..sparseThreshold) null else syncStart..syncEnd
         val fetch = if (fetchedRange == null) {
-            fetchEventsFlat(account, calInfo, calLogName, totalEventCount, plan)
+            fetchEventsFlat(account, calInfo, calLogName, totalEventCount, plan, existingEventMappings, storedModelEventId, currentModelEventId, triggerType == SyncTriggerType.UserSyncNow)
         } else {
             fetchEventsDense(account, provider, calInfo, androidCalId, calLogName, plan, existingEventMappings)
         } ?: run {
@@ -2336,12 +2337,15 @@ class CalendarSyncAdapter(
         // 2.2.10 defaults that could not be read and a reset event that could not be fetched ([EventApplyContext.retryCalendar]),
         // and an event whose write failed while that still fails the run (B-017: EventDownloadFailures), or whose removal
         // did (B-018: removalRetryCalendars, which persistModelEventId reads itself).
+        val triesAgain = fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get()
+        noteForNextFetch(prefs, account, calInfo, whole = fetchedRange == null, fetch.lookedAtAll, settingsRead, triesAgain)
         val left = persistModelEventId(
             account, calInfo, calLogName,
-            calMapping, currentModelEventId,
-            fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get(),
+            calMapping, if (currentModelEventId == null) null else fetch.cursor ?: currentModelEventId,
+            triesAgain,
             backfilledReminders
         )
+        if (!left && fetch.keptDownload) CalendarDownloads.of(context)?.drop(account.name, calInfo.id)
 
         // A run that failed and left something behind stores nothing that says "done" (2.3.2, B-039): Proton's counter may be
         // the stored one still, as after a change of the sync range alone, and the next sync then took the calendar for read.
@@ -2360,8 +2364,39 @@ class CalendarSyncAdapter(
     private fun forgetCompleteRun(prefs: android.content.SharedPreferences, account: Account, calendarId: String) {
         prefs.edit().remove(SyncPreferences.lastSyncRangeKey(account.name, calendarId))
             .remove(SyncPreferences.lastSweepDayKey(account.name, calendarId))
-            .remove(SyncPreferences.fetchedWholeKey(account.name, calendarId)).apply()
+            .remove(SyncPreferences.fetchedWholeKey(account.name, calendarId))
+            .remove(SyncPreferences.fetchAgainKey(account.name, calendarId))
+            .remove(SyncPreferences.feedUnansweredKey(account.name, calendarId))
+            .remove(SyncPreferences.feedUnansweredKeptKey(account.name, calendarId)).apply()
     }
+
+    /**
+     * What the next flat fetch of calendar [calInfo] starts from (CalendarChanges.Stand, 2.3.4, B-146): the events this run listed and
+     * did not bring to the phone as Proton has them. [lookedAtAll]: it went through every event, not the changed ones alone.
+     * Nothing, which makes the next one fetch every event, after a windowed run ([whole] false: it went through the range's
+     * events alone). A run that [triesAgain] leaves the calendar's counter as it was; where it cannot tell what it left (the
+     * calendar's default reminders could not be read, which events without a change of their own wait for: DefaultReminders,
+     * B-012; or too many events), what stood before it still does, beside that counter. On the disk before the counter is
+     * saved: the process ending in between must not leave the new counter with the older list, or the events this run could not
+     * bring would stay old. Off syncCalendarEvents, for the ART limits. Non-suspend.
+     */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private fun noteForNextFetch(
+        prefs: android.content.SharedPreferences, account: Account, calInfo: CalendarInfo, whole: Boolean, lookedAtAll: Boolean,
+        settingsRead: CalendarSettingsRead, triesAgain: Boolean
+    ) {
+        val key = SyncPreferences.fetchAgainKey(account.name, calInfo.id)
+        val stored = prefs.getString(key, null)
+        val left = if (whole && !DefaultReminders.retriesDownload(settingsRead.known)) runNotes?.notBrought(calInfo.id) else null
+        val lookedAt = if (lookedAtAll) System.currentTimeMillis() else CalendarChanges.Stand.of(stored)?.lookedAt
+        val text = if (left == null || lookedAt == null) null else CalendarChanges.Stand(lookedAt, CalendarChanges.Stand.marks(left)).text()
+        if (text == stored || (text == null && whole && triesAgain)) return
+        prefs.edit().apply { if (text == null) remove(key) else putString(key, text) }.commit()
+    }
+
+    /** Whether the guests of the account's events are recorded ([recordGuestBaseline]): only while one of its emails to guests is switched on. */
+    private fun recordsGuests(prefs: android.content.SharedPreferences, account: Account): Boolean =
+        SyncPreferences.sendsToGuests(prefs, account.name)
 
     /**
      * The download counts of calendar [calInfo] for this run (EventDownloadStrikes, B-017), told whether [fetch]'s listing
@@ -4386,7 +4421,7 @@ class CalendarSyncAdapter(
         }
         // Never for a row with unsent edits: its guest list may be the user's, not Proton's.
         if (localId != null && localId !in locallyDirtyIds) {
-            recordGuestBaseline(provider, account, calInfo, event, localId, onlyIfAbsent = true)
+            recordGuestBaseline(provider, account, calInfo, event, localId, onlyIfAbsent = true, again = (existing.cachedModifyTime ?: 0) < 0)
         }
         settleUnchangedMapping(provider, account, calInfo, existing, event, locallyDirtyIds)
         val record = settleUnchangedPersonalPart(provider, account, calInfo, existing, event, toBackfill, personal, locallyDirtyIds, calendarSettings)
@@ -4396,7 +4431,8 @@ class CalendarSyncAdapter(
             (settingsRead.failedForNow || PersonalBaseline.recorded(calInfo.type) && record == null && localId in locallyDirtyIds)
         // The ModifyTime this event has now, so the windowed listing does not fetch it again for a change the gate
         // keeps out (a guest's answer, a member's own reminders: listingSaysChanged).
-        if (event.modifyTime > 0 && existing.cachedModifyTime != event.modifyTime && !lookWaits) {
+        // Nor when the phone refused to take it: the next run has to see that Proton changed it (2.3.4).
+        if (event.modifyTime > 0 && existing.cachedModifyTime != event.modifyTime && !lookWaits && runNotes?.isUnsettled(calInfo.id, event.id) != true) {
             try {
                 runBlocking { calendarEventSyncDao.setModifyTime(account.name, existing.protonEventId, event.modifyTime) }
             } catch (e: Exception) {
@@ -4524,6 +4560,7 @@ class CalendarSyncAdapter(
             }
         } catch (e: Exception) {
             SyncLog.w(TAG, "Could not settle this member's reminders and colour of unchanged event ${event.id}: ${e.message}")
+            runNotes?.unsettled(calInfo.id, event.id)
         }
         return record
     }
@@ -5244,7 +5281,12 @@ class CalendarSyncAdapter(
         /** Every per-event GET that failed, with why (2.2.10, B-017): the run reports them (noteFailedEventGets). */
         val failedGets: List<EventDownloadFailures.FailedGet> = emptyList(),
         /** The windowed fetch's all-time id list failed: [hadFailures] for a reason no GET gives up on. */
-        val idsIncomplete: Boolean = false
+        val idsIncomplete: Boolean = false,
+        /** The flat path only (2.3.4, B-146): every event was looked at, not the changed ones alone; where Proton's feed of changes ended, the
+         *  counter to save then; and whether what it fetched is kept until the run is through (CalendarDownloads). */
+        val lookedAtAll: Boolean = false,
+        val cursor: String? = null,
+        val keptDownload: Boolean = false
     )
 
     /**
@@ -5276,8 +5318,8 @@ class CalendarSyncAdapter(
     }
 
     /**
-     * FLAT / SPARSE fetch path: page /events/ids with cursor pagination, then parallel-GET each
-     * event by id under a semaphore.
+     * FLAT / SPARSE fetch path: page /events/ids with cursor pagination, then parallel-GET by id, under a
+     * semaphore, the events the phone lacks or has in an older version ([flatFetchOf]); all of them where that is not known.
      *
      * Window-free and complete by construction, so its id set is authoritative. Taken by "All" mode
      * always, and by bounded ranges whose event count sits under the break-even in
@@ -5291,7 +5333,13 @@ class CalendarSyncAdapter(
         calInfo: CalendarInfo,
         calLogName: String,
         totalEventCount: Int,
-        plan: CalendarFetchPlan
+        plan: CalendarFetchPlan,
+        existingEventMappings: Map<String, CalendarEventSyncEntity>,
+        /** The calendar's counter as of its last run that left nothing behind, and the one from before this run. */
+        storedModelEventId: String?,
+        currentModelEventId: String?,
+        /** The user pressed "Sync now" and waits. */
+        byUser: Boolean
     ): CalendarFetchResult? {
         val syncMode = plan.syncMode
         val sparseThreshold = plan.sparseThreshold
@@ -5302,13 +5350,21 @@ class CalendarSyncAdapter(
 
             // ---- FLAT / SPARSE PATH ----
             // 1) Page through /events/ids with cursor pagination
-            // 2) Parallel-fetch each event by ID with a concurrency cap
-            // 3) No client-side date filter — compare to existingEventMappings
+            // 2) Parallel-fetch by ID, with a concurrency cap, the events that are new or changed
+            // 3) No client-side date filter
             val flatReason = if (syncMode == SyncPreferences.SYNC_MODE_ALL)
-                "All-mode flat full-fetch ($totalEventCount events)"
+                "All-mode flat fetch ($totalEventCount events)"
             else
                 "sparse ($totalEventCount events ≤ threshold $sparseThreshold for $rangeWindows window(s))"
             SyncLog.i(TAG, "$calLogName: $flatReason - using /events/ids + per-event GET")
+            // Before the list of ids: an event made or deleted after the feed was read, and before the list, is named by the feed
+            // the next time; read the other way round, the counter saved would lie behind it.
+            val start = try {
+                flatStartOf(account, calInfo, calLogName, plan, storedModelEventId, byUser)
+            } catch (e: CalendarChanges.Unanswered) {
+                recordEventListingFailed(account, calInfo, e.httpCode, e.cause)
+                return null
+            }
             val allIds = mutableListOf<String>()
             val known = HashSet<String>()
             var afterId: String? = null
@@ -5358,9 +5414,16 @@ class CalendarSyncAdapter(
                 SyncConstants.CALENDAR_FULLFETCH_GET_PERMITS else SyncConstants.CALENDAR_PARALLEL_GET_PERMITS
             val sem = Semaphore(sparsePermits)
             val failedGets = java.util.concurrent.ConcurrentLinkedQueue<EventDownloadFailures.FailedGet>()
-            val fetched = mutableListOf<CalendarEventDetail>()
-            var fetchedSoFar = 0
-            for (idBatch in allIds.chunked(100)) {
+            val flat = try {
+                flatFetchOf(account, calInfo, calLogName, start, allIds, existingEventMappings, currentModelEventId)
+            } catch (e: CalendarChanges.Unanswered) {
+                recordEventListingFailed(account, calInfo, e.httpCode, e.cause)
+                return null
+            }
+            val fetched = flat.kept.toMutableList()
+            var fetchedSoFar = fetched.size
+            val toFetch = fetchedSoFar + flat.ids.size
+            for (idBatch in flat.ids.chunked(100)) {
                 val batch = coroutineScope {
                     idBatch.map { id ->
                         async {
@@ -5368,9 +5431,9 @@ class CalendarSyncAdapter(
                         }
                     }.awaitAll()
                 }
-                fetched.addAll(batch.filterNotNull())
+                batch.filterNotNull().let { got -> fetched.addAll(got); flat.download?.add(got) }
                 fetchedSoFar += idBatch.size
-                SyncNotificationHelper.updateProgress(context, account.name, "calendar", "downloading", fetchedSoFar, allIds.size)
+                SyncNotificationHelper.updateProgress(context, account.name, "calendar", "downloading", fetchedSoFar, toFetch)
             }
             if (failedGets.isNotEmpty()) {
                 fetchHadFailures = true
@@ -5392,7 +5455,104 @@ class CalendarSyncAdapter(
             // locally. (filteredEvents stays = the events we actually fetched, to upsert this round.)
             serverEventIds = allIds.toMutableSet()
 
-        return CalendarFetchResult(filteredEvents, serverEventIds, fetchHadFailures, failedGets = failedGets.toList())
+        return CalendarFetchResult(
+            filteredEvents, serverEventIds, fetchHadFailures, failedGets = failedGets.toList(),
+            lookedAtAll = start == null, cursor = start?.changes?.next, keptDownload = flat.download != null
+        )
+    }
+
+    /** A flat fetch of changes alone: what stands behind the phone's copy, and what Proton changed since. */
+    private class FlatStart(val stand: CalendarChanges.Stand, val changes: CalendarChanges.Changes)
+
+    /** What a flat fetch gets: [ids] one by one, beside [kept], which an unfinished run left; [download] keeps them for the next. */
+    private class FlatFetch(val ids: List<String>, val kept: List<CalendarEventDetail>, val download: CalendarDownloads.Kept?)
+
+    /**
+     * Whether a flat fetch may leave out what did not change (2.3.4, B-146): when the last run of this kind stands behind the
+     * phone's events (CalendarChanges.Stand) and Proton's feed tells what changed since ([storedModelEventId]). Null, for every
+     * event, on a calendar's first run, after its sync range or its settings on Proton (the default reminders) changed, after a full
+     * re-sync, once a week, or when the feed does not tell. Throws CalendarChanges.Unanswered.
+     */
+    private suspend fun flatStartOf(
+        account: Account, calInfo: CalendarInfo, calLogName: String, plan: CalendarFetchPlan, storedModelEventId: String?, byUser: Boolean
+    ): FlatStart? {
+        if (storedModelEventId == null || plan.forceRefetch) return null
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val stand = CalendarChanges.Stand.of(prefs.getString(SyncPreferences.fetchAgainKey(account.name, calInfo.id), null)) ?: return null
+        if (stand.needsLook(System.currentTimeMillis(), lookEvery(prefs, account, byUser))) {
+            SyncLog.i(TAG, "$calLogName: time to look at every event again")
+            return null
+        }
+        return changesSince(account, calInfo, calLogName, storedModelEventId, SyncPreferences.feedUnansweredKey(account.name, calInfo.id))?.takeIf { !it.settings }?.let { FlatStart(stand, it) }
+    }
+
+    /**
+     * How long after the last look at every event the next is due: a week, a month for the user who waits for their "Sync now", and with
+     * "Fallback full sync" on for the calendar its interval, as that setting promises a complete re-check.
+     */
+    private fun lookEvery(prefs: android.content.SharedPreferences, account: Account, byUser: Boolean): Long = when {
+        byUser -> CalendarChanges.LOOK_LATEST_MILLIS
+        prefs.getBoolean(SyncPreferences.fallbackCalendarEnabledKey(account.name), false) -> {
+            val seconds = prefs.getString(SyncPreferences.fallbackCalendarIntervalKey(account.name), null)?.toLongOrNull()
+                ?: SyncPreferences.DEFAULT_FALLBACK_INTERVAL_SECONDS.toLong()
+            // A little less: the look ends minutes after its run began, and the next run would come just before it is due.
+            if (seconds > 0) minOf(CalendarChanges.LOOK_MILLIS, seconds * 750) else CalendarChanges.LOOK_MILLIS
+        }
+        else -> CalendarChanges.LOOK_MILLIS
+    }
+
+    /**
+     * Which events of [listed], Proton's whole list, a flat fetch has to get (2.3.4, B-146): what is new or changed ([start]), or all of
+     * them. Of a large number what an unfinished run has fetched already is taken from its folder, less what changed on
+     * Proton since, and what comes now is kept there too. Throws CalendarChanges.Unanswered.
+     */
+    private suspend fun flatFetchOf(
+        account: Account,
+        calInfo: CalendarInfo,
+        calLogName: String,
+        start: FlatStart?,
+        listed: List<String>,
+        mappings: Map<String, CalendarEventSyncEntity>,
+        currentModelEventId: String?
+    ): FlatFetch {
+        val ids = if (start == null) listed else CalendarChanges.toFetch(listed, mappings, start.changes.ids, start.stand)
+        if (start == null) SyncLog.i(TAG, "$calLogName: every one of ${listed.size} events to fetch")
+        else SyncLog.i(TAG, "$calLogName: ${ids.size} of ${listed.size} events to fetch (${listed.count { it in start.changes.ids }} changed on Proton, " +
+            "${listed.count { it !in mappings }} not on this phone, ${listed.count { start.stand.isLeft(it) }} left by an earlier sync)")
+        val downloads = if (ids.size > CalendarDownloads.worthKeeping) CalendarDownloads.of(context) else null
+        val unfinished = downloads?.kept(account.name, calInfo.id)
+        val since = unfinished?.let { changesSince(account, calInfo, calLogName, it.cursor, SyncPreferences.feedUnansweredKeptKey(account.name, calInfo.id)) }
+        if (unfinished != null && since != null) {
+            val wanted = ids.toHashSet()
+            val kept = unfinished.events().filterKeys { it in wanted && it !in since.ids }
+            SyncLog.i(TAG, "$calLogName: going on with an unfinished download: ${kept.size} of ${ids.size} events are here already")
+            return FlatFetch(ids.filter { it !in kept }, kept.values.toList(), unfinished)
+        }
+        return FlatFetch(ids, emptyList(), if (currentModelEventId == null) null else downloads?.begin(account.name, calInfo.id, currentModelEventId))
+    }
+
+    /**
+     * The events changed on Proton since [cursor] (CalendarChanges.since), or null when Proton does not tell. Throws
+     * CalendarChanges.Unanswered when it only did not answer: the run fails and is tried again, as when the list of ids does
+     * not come. From the third such run in a row on, counted under [key], everything is fetched instead, until it answers again.
+     */
+    private suspend fun changesSince(account: Account, calInfo: CalendarInfo, calLogName: String, cursor: String, key: String): CalendarChanges.Changes? {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        try {
+            val changes = CalendarChanges.since(cursor) { apiClient.getCalendarModelEvents(account.name, calInfo.id, it) }
+            if (prefs.contains(key)) prefs.edit().remove(key).apply()
+            if (changes == null) SyncLog.i(TAG, "$calLogName: Proton does not say what changed since the last sync")
+            return changes
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SyncLog.w(TAG, "$calLogName: could not read what changed since the last sync: ${e.message}")
+            if (e !is CalendarChanges.Unanswered && e !is java.io.IOException && me.proton.sync.NetworkCause.of(e) == null) return null
+            val failed = prefs.getInt(key, 0) + 1
+            prefs.edit().putInt(key, failed).apply()
+            if (failed >= CalendarChanges.MOST_UNANSWERED) return null
+            throw e as? CalendarChanges.Unanswered ?: CalendarChanges.Unanswered(null, e)
+        }
     }
 
     /**
@@ -10849,19 +11009,33 @@ class CalendarSyncAdapter(
      * (PersonalBaseline.missedWeeks), and the first record of an event last seen by 2.2.9 (firstLook). An unchanged calendar is
      * skipped and a windowed listing fetches only what moved since the ModifyTime kept, so neither came before the event changed
      * on Proton. A run that breaks off goes on with the next one: only an event looked at gets its ModifyTime back.
+     *
+     * And each time emails to guests are switched on (2.3.4, B-146, SyncPreferences.guestsRecordedKey): only while one is on are the guests of
+     * the events recorded, and without that record a guest taken off a meeting made in Proton web is never told. The runs of the time
+     * before 2.3.4 caught up on it with their look at every event; of a large calendar in a custom range they did not either.
      */
     private suspend fun lookAtEveryEventOnce(account: Account, calendars: List<CalendarInfo>) {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         forgetKeyPacketsOnce(account, prefs)
         val key = SyncPreferences.everyEventLookedAtKey(account.name)
-        if (prefs.getBoolean(key, false)) return
+        val guestsKey = SyncPreferences.guestsRecordedKey(account.name)
+        val guests = recordsGuests(prefs, account)
+        val switchedOn = guests && !prefs.getBoolean(guestsKey, false)
+        if (prefs.getBoolean(key, false) && !switchedOn) {
+            if (!guests && prefs.contains(guestsKey)) prefs.edit().remove(guestsKey).apply()
+            return
+        }
+        // Without the account's addresses no calendar counts as its own (ownsCalendar), and the look would be ticked off without having run.
+        if (prefs.getBoolean(key, false) && keyManager.getAddressEmails(account.name).isEmpty()) return
         try {
-            for (calendar in calendars) {
+            // For the guests' record only the calendars it is kept for: the look would bring reminders back that were taken off a holiday.
+            val looked = if (prefs.getBoolean(key, false)) calendars.filter { it.type == 0 && ownsCalendar(account, it) } else calendars
+            for (calendar in looked) {
                 calendarEventSyncDao.forgetModifyTimes(account.name, calendar.id)
                 resetCalendarCursor(account, calendar.id)
             }
-            prefs.edit().putBoolean(key, true).apply()
-            SyncLog.i(TAG, "Every event of ${account.name}'s calendars is looked at once more, for reminders in weeks and first records")
+            prefs.edit().putBoolean(key, true).putBoolean(guestsKey, guests).apply()
+            SyncLog.i(TAG, "Every event of ${account.name}'s calendars is looked at once more" + if (switchedOn) ", as emails to guests were switched on" else ", for reminders in weeks and first records")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -13563,7 +13737,8 @@ class CalendarSyncAdapter(
      * ([downloadedGuestRecord]), so the first phone edit of an event created in Proton can tell a guest
      * the phone added from one Proton already invited. Only while an invitation switch is on (the record
      * is unused otherwise), only on calendars this account owns. [onlyIfAbsent]: an unchanged event
-     * keeps a record it already has. Non-suspend, never throws.
+     * keeps a record it already has, but for a look at every event [again] ([lookAtEveryEventOnce], 2.3.4): with the switches
+     * off for a while, that record may be of a guest list Proton has changed since. Non-suspend, never throws.
      */
     private fun recordGuestBaseline(
         provider: ContentProviderClient,
@@ -13571,27 +13746,26 @@ class CalendarSyncAdapter(
         calInfo: CalendarInfo,
         event: CalendarEventDetail,
         androidEventId: Long,
-        onlyIfAbsent: Boolean
+        onlyIfAbsent: Boolean,
+        again: Boolean = false
     ) {
         try {
             if (event.isOrganizer != 1 || !ownsCalendar(account, calInfo)) return
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-            if (!prefs.getBoolean(SyncPreferences.sendCalendarInvitesKey(account.name), false) &&
-                !prefs.getBoolean(SyncPreferences.sendCalendarUpdatesKey(account.name), false) &&
-                !prefs.getBoolean(SyncPreferences.sendCalendarCancellationsKey(account.name), false)
-            ) return
+            if (!recordsGuests(prefs, account)) return
             val key = SyncPreferences.eventAttendeesKey(event.id)
             // Once the app keeps the record itself, an unchanged event is looked at too: a guest may have been added before 2.2.11.
             val sent = prefs.getStringSet("invite_sent_${event.id}", null).orEmpty().map { normalizeGuestEmail(it) }.toSet()
             val owned = prefs.contains("invite_sent_${event.id}")
-            if (onlyIfAbsent && prefs.contains(key) && !owned) return
+            val renews = onlyIfAbsent && prefs.contains(key) && !owned
+            if (renews && !again) return
             val current = prefs.getStringSet(key, null)?.map { normalizeGuestEmail(it) }?.toSet()
             // Followed only where the phone's guests are Proton's, by their tokens: not a list cut short, an event listed without its
             // content, or a guest edit Proton refused, whose row is clean.
             val own = guestOwnAddresses(account.name).map { normalizeGuestEmail(it) }.toSet()
             val tokens = event.effectiveAttendees?.takeUnless { event.attendeesInfo?.moreAttendees == 1 }?.map { it.token }
-            val phone = if (owned) readAttendees(provider, androidEventId).map { normalizeGuestEmail(it.email) }.toSet() - own else emptySet()
-            if (owned && !GuestBaseline.areProtons(phone, tokens, own, listOf(event.uid))) return
+            val phone = if (owned || renews) readAttendees(provider, androidEventId).map { normalizeGuestEmail(it.email) }.toSet() - own else emptySet()
+            if ((owned || renews) && !GuestBaseline.areProtons(phone, tokens, own, listOf(event.uid))) return
             val record = downloadedGuestRecord(
                 hasGuests = !event.effectiveAttendees.isNullOrEmpty(),
                 readGuests = { readAttendees(provider, androidEventId).map { it.email } },
@@ -13610,6 +13784,7 @@ class CalendarSyncAdapter(
             SyncLog.d(TAG, "Recorded ${record.size} guest(s) of event ${event.id} as Proton lists them")
         } catch (e: Exception) {
             SyncLog.w(TAG, "Could not record the guests of event ${event.id}: ${e.message}")
+            runNotes?.unsettled(calInfo.id, event.id)
         }
     }
 

@@ -107,8 +107,10 @@ class EventListingFailureTest {
     @Test
     fun `every way the flat listing fails records its cause before it stops`() {
         val flat = squash(code(body("private suspend fun fetchEventsFlat(")))
-        // The third: a list shorter than Proton's count, of which it cannot be told what it lacks (2.3.2).
-        assertEquals(flat, 3, Regex(Regex.escape("return null")).findAll(flat).count())
+        // The third: a list shorter than Proton's count, of which it cannot be told what it lacks (2.3.2). Two more: the feed of
+        // changes did not answer (2.3.4, B-146).
+        assertEquals(flat, 2, Regex(Regex.escape("catch (e: CalendarChanges.Unanswered) { recordEventListingFailed(account, calInfo, e.httpCode, e.cause) return null }")).findAll(flat).count())
+        assertEquals(flat, 5, Regex(Regex.escape("return null")).findAll(flat).count())
         assertTrue(flat, flat.contains("?: run { recordEventListingFailed(account, calInfo, null, null) return null }"))
         assertTrue(flat, flat.contains(
             "} catch (e: Exception) { SyncLog.e(TAG, \"Failed to fetch event IDs for \$calLogName: \${e.message}, aborting sync\") " +

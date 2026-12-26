@@ -362,7 +362,7 @@ class PersonalBaselineTest {
     fun `the look waits for an event it could not look at, and brings the weeks to a calendar the app only reads (full review)`() {
         val finish = body("private fun finishUnchangedEvent(")
         assertTrue(finish, finish.contains("val lookWaits = (existing.cachedModifyTime ?: 0) < 0 && (settingsRead.failedForNow || PersonalBaseline.recorded(calInfo.type) && record == null && localId in locallyDirtyIds)"))
-        assertTrue(finish, finish.contains("existing.cachedModifyTime != event.modifyTime && !lookWaits)"))
+        assertTrue(finish, finish.contains("existing.cachedModifyTime != event.modifyTime && !lookWaits && runNotes?.isUnsettled(calInfo.id, event.id) != true)"))
         assertTrue(CalendarSettingsRead(null, httpCode = 503).failedForNow && CalendarSettingsRead(null, httpCode = 429).failedForNow && CalendarSettingsRead(null, cause = java.io.IOException()).failedForNow)
         // One that can never be read would have the whole calendar fetched at every sync.
         assertFalse(CalendarSettingsRead(null, httpCode = 403).failedForNow)
@@ -384,8 +384,11 @@ class PersonalBaselineTest {
         val look = sync.indexOf("lookAtEveryEventOnce(account, calendars)")
         assertTrue(sync, look > sync.indexOf("val calendars = fetchCalendarList(") && look < sync.indexOf("linkSentCreates("))
         val once = body("private suspend fun lookAtEveryEventOnce(")
-        assertTrue(once, once.contains("if (prefs.getBoolean(key, false)) return"))
-        assertTrue(once, once.contains("for (calendar in calendars) { calendarEventSyncDao.forgetModifyTimes(account.name, calendar.id) resetCalendarCursor(account, calendar.id) }"))
+        // And again once emails to guests are switched on (2.3.4, B-146), in the calendars whose guests are recorded.
+        assertTrue(once, once.contains("if (prefs.getBoolean(key, false) && !switchedOn) {"))
+        assertTrue(once, once.contains("val looked = if (prefs.getBoolean(key, false)) calendars.filter { it.type == 0 && ownsCalendar(account, it) } else calendars"))
+        assertTrue("not ticked off while the addresses cannot be read", once.indexOf("keyManager.getAddressEmails(account.name).isEmpty()) return") in 0 until once.indexOf("putBoolean(guestsKey, guests)"))
+        assertTrue(once, once.contains("for (calendar in looked) { calendarEventSyncDao.forgetModifyTimes(account.name, calendar.id) resetCalendarCursor(account, calendar.id) }"))
         assertTrue(body("private fun settleUnchangedPersonalPart(").contains("protonReminders, event.color, inherits, moved && seen > 0)"))
         assertTrue(body("private fun buildIcalParts(").contains("trigger = ReminderTriggers.of(minutes, allDay == 1)"))
     }

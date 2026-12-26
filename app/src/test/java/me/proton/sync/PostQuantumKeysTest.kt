@@ -170,8 +170,10 @@ class PostQuantumKeysTest {
         // since 2.2.10, defaults that could not be read or a reset event not fetched, retryCalendar: DefaultReminders and
         // RepairHold; and one whose write failed while that fails the run: B-017).
         assertTrue(adapter.contains(
-            "fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get(),\n" +
-                "            backfilledReminders"
+            "val triesAgain = fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get()\n"
+        ))
+        assertTrue(adapter.contains(
+            "            triesAgain,\n            backfilledReminders"
         ))
         // And the decryptor is still the singleton it was: the exception class sits before its annotation.
         assertTrue(source(DECRYPTOR).contains("@Singleton\nclass CalendarDecryptor @Inject constructor("))

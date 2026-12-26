@@ -169,6 +169,23 @@ object SyncPreferences {
         lastSyncRangeKey(accountName, calId) + "_whole"
 
     /**
+     * What stands behind the phone's copy of the calendar (calendar.CalendarChanges.Stand, 2.3.4, B-146): when its events were last
+     * looked at one by one, and the ones a run did not bring to the phone as they are on Proton, which the next one fetches
+     * whatever Proton's feed of changes says. While it is there, every other event is known to be on the phone as of the calendar's
+     * counter, so only changes are fetched; without it a run fetches everything. On [lastSyncRangeKey] like the ones above.
+     */
+    fun fetchAgainKey(accountName: String, calId: String) =
+        lastSyncRangeKey(accountName, calId) + "_again"
+
+    /** How many runs in a row could not read the calendar's feed of changes (calendar.CalendarChanges.MOST_UNANSWERED). On [lastSyncRangeKey] too. */
+    fun feedUnansweredKey(accountName: String, calId: String) =
+        lastSyncRangeKey(accountName, calId) + "_feed"
+
+    /** The same for the request that goes on with an unfinished download (calendar.CalendarDownloads): one counted with the other would block both. */
+    fun feedUnansweredKeptKey(accountName: String, calId: String) =
+        lastSyncRangeKey(accountName, calId) + "_feedkept"
+
+    /**
      * Whether the calendar is a holiday or subscribed one (a Proton type other than 0), noted by every sync, also one
      * that finds "Include external calendars" off: "Remove older events" leaves such a calendar out from the moment the
      * switch goes off, as the next sync takes it off the phone whole (calendar.RangeTrimRunner.skippedBySync). On [lastSyncRangeKey] like the ones
@@ -940,6 +957,14 @@ object SyncPreferences {
     /** Set once every event of the account's own calendars was marked to be looked at again (2.2.11, CalendarSyncAdapter.lookAtEveryEventOnce). */
     fun everyEventLookedAtKey(accountName: String) = "every_event_looked_at_$accountName"
 
+    /** Whether one of the account's emails to guests is switched on: invitations, updates or cancellations. */
+    fun sendsToGuests(prefs: android.content.SharedPreferences, accountName: String): Boolean =
+        prefs.getBoolean(sendCalendarInvitesKey(accountName), false) || prefs.getBoolean(sendCalendarUpdatesKey(accountName), false) ||
+            prefs.getBoolean(sendCalendarCancellationsKey(accountName), false)
+
+    /** Whether the account's last calendar sync recorded the guests of its events (2.3.4, CalendarSyncAdapter.recordGuestBaseline): once it does, it looks at each again. */
+    fun guestsRecordedKey(accountName: String) = "event_guests_recorded_$accountName"
+
     /**
      * Whether [accountName]'s last calendar sync that could tell refused a calendar's own key (CalendarSyncAdapter.noteKeysInDoubt, 2.2.12): a Remote to Local
      * re-sync then leaves the calendars alone. Kept across the app's end, as the user may answer the notification hours later.
@@ -1216,7 +1241,7 @@ object SyncPreferences {
         "relogin_posted_at_", "filter_tel_uri_rejudged_", "filter_address_rejudged_", "filter_company_rejudged_", "contact_local_refusals_retried_", "blank_event_repair_",
         "contact_card_resign_scanned_", "contact_card_resign_owed_", "contact_card_resign_page_", "contact_card_resign_seen_",
         "contact_card_resign_stops_", "contact_read_strikes_", "contact_read_noticed_", "contact_storage_created_",
-        "cancelled_edit_repair_", "cancelled_edit_quiet_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_", "event_key_packets_forgotten_", "refused_calendar_key_",
+        "cancelled_edit_repair_", "cancelled_edit_quiet_", "contact_groups_given_back_", "dates_given_up_named_", "every_event_looked_at_", "event_guests_recorded_", "event_key_packets_forgotten_", "refused_calendar_key_",
         "start_over_events_", "start_over_contacts_", "start_over_answered_",
         "contact_name_mode_", "contact_name_mode_reapply_",
         "last_contacts_sync_", "last_contacts_sync_failed_", "last_calendar_sync_", "last_calendar_sync_failed_",

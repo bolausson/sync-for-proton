@@ -259,6 +259,17 @@ interface ProtonApiClient {
         @Path("calendarId") calendarId: String
     ): Response<Map<String, Any>>
 
+    /**
+     * What changed in a calendar since [cursor], a counter [getCalendarModelEventLatest] or this gave: the feed Proton's web and
+     * Android calendars read (calendar.CalendarChanges, 2.3.4, B-146). HTTP 400 for a cursor Proton does not know.
+     */
+    @GET("calendar/v1/{calendarId}/modelevents/{cursor}")
+    suspend fun getCalendarModelEvents(
+        @Tag accountName: String,
+        @Path("calendarId") calendarId: String,
+        @Path("cursor") cursor: String
+    ): Response<CalendarModelEventsResponse>
+
     @GET("calendar/v1/{calendarId}/events/{eventId}")
     suspend fun getCalendarEvent(
         @Tag accountName: String,

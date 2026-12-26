@@ -985,9 +985,10 @@ class DeletionPassRefusalsTest {
         ))
         assertTrue(events, events.contains("val wouldSkip = quiet && !dailySweepDue"))
         assertTrue(events, events.indexOf("if (wouldSkip) {") > events.indexOf("val wouldSkip = quiet && !dailySweepDue"))
-        // Every event the listing has is fetched in "All" mode and in a calendar small enough for the flat path, whatever
-        // is mapped; the windowed path fetches the sync range, as for any event.
-        assertTrue(events, events.contains("fetchEventsFlat(account, calInfo, calLogName, totalEventCount, plan)"))
+        // In "All" mode and in a calendar small enough for the flat path an event of the listing without a mapping is fetched
+        // even when Proton names no change (2.3.4, B-146); the windowed path fetches the sync range, as for any event.
+        assertTrue(events, events.contains("fetchEventsFlat(account, calInfo, calLogName, totalEventCount, plan, existingEventMappings, "))
+        assertEquals(listOf("gone"), CalendarChanges.toFetch(listOf("gone"), emptyMap(), emptySet(), CalendarChanges.Stand(1, emptySet())))
         // Its mapping is gone, so the per-event skip, which needs one, does not take it; nothing on the phone collides
         // with it, and no row carries its id to be taken over: it is written as a new row and mapped to it.
         val apply = squash(code(body("private suspend fun applyFetchedEvents(")))

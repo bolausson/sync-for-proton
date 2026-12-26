@@ -229,6 +229,7 @@ object SyncedDataRemover {
      * of an account whose name starts with this one's and an underscore (2.2.10, SyncPreferences.rangeKeysOf).
      */
     private fun clearRangePrefs(context: Context, accountName: String) {
+        me.proton.sync.calendar.CalendarDownloads.of(context)?.dropAccount(accountName)
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
         val names = android.accounts.AccountManager.get(context).getAccountsByType(ProtonSyncApp.ACCOUNT_TYPE).map { it.name }
         val stale = SyncPreferences.rangeKeysOf(prefs.all.keys, accountName, names)

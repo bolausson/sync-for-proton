@@ -260,7 +260,7 @@ class EventDownloadFailuresTest {
         // The deletion pass and the cursor read that, as before.
         assertTrue(sync, sync.contains("serverEventIds, existingEventMappings, fetchHadFailures, androidCalId, calInfo.id, isExternalCalendar,"))
         // With B-012's and B-113's retryCalendar beside it since the 2.2.10 merge.
-        assertTrue(sync, sync.contains("fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get(),"))
+        assertTrue(sync, sync.contains("val triesAgain = fetchHadFailures || applyCtx.retryUndecryptable.get() || applyCtx.retryCalendar.get() || applyCtx.retryFailed.get() ") && sync.contains("fetch.cursor ?: currentModelEventId, triesAgain,"))
         val gets = squash(code(body("private fun noteFailedEventGets(")))
         assertTrue(gets, gets.contains("var incomplete = fetch.idsIncomplete"))
         // A GET that threw is judged with how many of the fetch threw: several are a fault no event is given up for.

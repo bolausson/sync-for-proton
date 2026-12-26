@@ -53,6 +53,9 @@ class AccountKeyPrefixesTest {
         "serverTotalKey" to "built on lastSyncRangeKey",
         "shortListKey" to "built on lastSyncRangeKey",
         "fetchedWholeKey" to "built on lastSyncRangeKey",
+        "fetchAgainKey" to "built on lastSyncRangeKey",
+        "feedUnansweredKey" to "built on lastSyncRangeKey",
+        "feedUnansweredKeptKey" to "built on lastSyncRangeKey",
         "calendarExternalKey" to "built on lastSyncRangeKey",
     )
 
@@ -178,7 +181,8 @@ class AccountKeyPrefixesTest {
         val own = listOf(
             SyncPreferences.lastSyncRangeKey("work", "cal_1"), SyncPreferences.lastSweepDayKey("work", "cal_1"),
             SyncPreferences.replacementTrustedKey("work", "cal_1"), SyncPreferences.serverTotalKey("work", "cal_1"),
-            SyncPreferences.fetchedWholeKey("work", "cal_1"), SyncPreferences.calendarExternalKey("work", "cal_1"),
+            SyncPreferences.fetchedWholeKey("work", "cal_1"), SyncPreferences.fetchAgainKey("work", "cal_1"),
+            SyncPreferences.calendarExternalKey("work", "cal_1"), SyncPreferences.feedUnansweredKey("work", "cal_1"), SyncPreferences.feedUnansweredKeptKey("work", "cal_1"),
         )
         val nested = listOf(SyncPreferences.lastSyncRangeKey("work_personal", "cal_2"), SyncPreferences.fetchedWholeKey("work_personal", "cal_2"))
         val unrelated = listOf(SyncPreferences.lastSyncRangeKey("workshop", "cal_3"), SyncPreferences.lastSyncKey("work", "calendar"))
