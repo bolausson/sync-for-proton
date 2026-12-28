@@ -1,0 +1,14 @@
+<!-- A light bulb: a tip, nothing that is wrong (the triangle of ic_sfp_alert says so). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path android:strokeColor="#FF101018" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M9.3 16C9.3 14.2 6.2 12.8 6.2 8.8a5.8 5.8 0 0 1 11.6 0C17.8 12.8 14.7 14.2 14.7 16z"/>
+    <path android:strokeColor="#FF101018" android:strokeWidth="1.8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M9.6 18.8h4.8M11 21.3h2"/>
+</vector>
