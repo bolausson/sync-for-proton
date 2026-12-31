@@ -258,6 +258,7 @@
     <string name="plan_monthly_subtitle">7 Tage gratis, danach %1$s/Monat</string>
     <string name="plan_annual_title">Jährlich: %1$s</string>
     <string name="plan_annual_subtitle">7 Tage gratis, danach %1$s/Jahr</string>
+    <string name="subscription_needed">Für diese App ist ein Abonnement erforderlich. Beim ersten Abonnement sind die ersten 7 Tage kostenlos. Der genaue Preis wird vor dem Kauf angezeigt.</string>
     <string name="plan_picker_disclosure">Sie können jederzeit in Google Play → Abos kündigen. Keine Abbuchung vor Tag 7.</string>
     <string name="dialog_title_choose_plan_plain">Wählen Sie Ihren Tarif</string>
     <string name="plan_monthly_price">%1$s/Monat</string>

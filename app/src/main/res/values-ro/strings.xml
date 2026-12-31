@@ -252,6 +252,7 @@
     <string name="plan_monthly_subtitle">Gratuit timp de 7 zile, apoi %1$s/lun\u0103</string>
     <string name="plan_annual_title">Anual: %1$s</string>
     <string name="plan_annual_subtitle">Gratuit timp de 7 zile, apoi %1$s/an</string>
+    <string name="subscription_needed">Această aplicație necesită un abonament. Pentru abonații noi, primele 7 zile sunt gratuite. Prețul exact este afișat înainte de cumpărare.</string>
     <string name="plan_picker_disclosure">Puteți anula oricând din Google Play → Abonamente. Fără costuri înainte de ziua 7.</string>
     <string name="dialog_title_choose_plan_plain">Alegeți-vă planul</string>
     <string name="plan_monthly_price">%1$s/lun\u0103</string>

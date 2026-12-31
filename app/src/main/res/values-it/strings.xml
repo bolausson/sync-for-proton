@@ -264,6 +264,7 @@
     <string name="plan_monthly_subtitle">Gratis per 7 giorni, poi %1$s/mese</string>
     <string name="plan_annual_title">Annuale: %1$s</string>
     <string name="plan_annual_subtitle">Gratis per 7 giorni, poi %1$s/anno</string>
+    <string name="subscription_needed">Questa app richiede un abbonamento. Per i nuovi abbonati i primi 7 giorni sono gratuiti. Il prezzo esatto viene mostrato prima dell\'acquisto.</string>
     <string name="plan_picker_disclosure">Puoi annullare in qualsiasi momento in Google Play → Abbonamenti. Nessun addebito prima del 7° giorno.</string>
     <string name="dialog_title_choose_plan_plain">Scegli il tuo piano</string>
     <string name="plan_monthly_price">%1$s/mese</string>

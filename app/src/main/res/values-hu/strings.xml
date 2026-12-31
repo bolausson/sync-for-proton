@@ -240,6 +240,7 @@
     <string name="plan_monthly_subtitle">Ingyenes 7 napig, utána %1$s/hónap</string>
     <string name="plan_annual_title">Éves: %1$s</string>
     <string name="plan_annual_subtitle">Ingyenes 7 napig, utána %1$s/év</string>
+    <string name="subscription_needed">Ehhez az alkalmazáshoz előfizetés szükséges. Új előfizetőknek az első 7 nap ingyenes. A pontos ár a vásárlás előtt látható.</string>
     <string name="plan_picker_disclosure">Bármikor lemondhatja a Google Play → Előfizetések menüpontban. A 7. nap előtt nincs terhelés.</string>
     <string name="dialog_title_choose_plan_plain">Válasszon csomagot</string>
     <string name="plan_monthly_price">%1$s/hónap</string>

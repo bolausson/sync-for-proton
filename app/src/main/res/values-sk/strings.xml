@@ -258,6 +258,7 @@
     <string name="plan_monthly_subtitle">Bezplatne 7 dní, potom %1$s/mes.</string>
     <string name="plan_annual_title">Ročne: %1$s</string>
     <string name="plan_annual_subtitle">Bezplatne 7 dní, potom %1$s/rok</string>
+    <string name="subscription_needed">Táto aplikácia vyžaduje predplatné. Noví predplatitelia majú prvých 7 dní zadarmo. Presná cena sa zobrazí pred nákupom.</string>
     <string name="plan_picker_disclosure">Môžete kedykoľvek zrušiť v Google Play → Predplatné. Žiadne poplatky pred 7. dňom.</string>
     <string name="dialog_title_choose_plan_plain">Vyberte si plán</string>
     <string name="plan_monthly_price">%1$s/mes.</string>

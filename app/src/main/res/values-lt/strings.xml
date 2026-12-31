@@ -270,6 +270,7 @@
     <string name="plan_monthly_subtitle">Nemokamai 7 dienas, vėliau %1$s/mėn.</string>
     <string name="plan_annual_title">Metinis: %1$s</string>
     <string name="plan_annual_subtitle">Nemokamai 7 dienas, vėliau %1$s/metai</string>
+    <string name="subscription_needed">Šiai programėlei reikalinga prenumerata. Naujiems prenumeratoriams pirmosios 7 dienos nemokamos. Tiksli kaina rodoma prieš perkant.</string>
     <string name="plan_picker_disclosure">Bet kada galite atšaukti „Google Play“ → Prenumeratos. Jokių mokesčių iki 7-os dienos.</string>
     <string name="dialog_title_choose_plan_plain">Pasirinkite planą</string>
     <string name="plan_monthly_price">%1$s/mėn.</string>

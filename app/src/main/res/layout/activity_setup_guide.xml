@@ -68,6 +68,17 @@
                     android:textColor="@color/sfp_text_secondary"
                     android:textSize="16sp" />
 
+                <!-- Said before the choice to somebody without a subscription (B-149) -->
+                <TextView
+                    android:id="@+id/text_guide_subscription"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:textColor="@color/sfp_text"
+                    android:textSize="16sp"
+                    android:text="@string/subscription_needed"
+                    android:visibility="gone" />
+
                 <LinearLayout
                     android:id="@+id/guide_accounts"
                     android:layout_width="match_parent"

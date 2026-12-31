@@ -62,6 +62,18 @@
                 android:textSize="14.5sp"
                 android:textAlignment="center" />
 
+            <!-- Said before the sign-in while no subscription lets the app sync (B-149); LoginActivity.drawSubscriptionNotice. -->
+            <TextView
+                android:id="@+id/text_subscription_needed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:textColor="@color/sfp_text"
+                android:textSize="14.5sp"
+                android:textAlignment="center"
+                android:text="@string/subscription_needed"
+                android:visibility="gone" />
+
             <!-- Login fields group -->
             <LinearLayout
                 android:id="@+id/login_fields"

@@ -1,5 +1,9 @@
 package me.proton.sync.settings
 
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import me.proton.sync.billing.SubscriptionNotice
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.content.ActivityNotFoundException
@@ -116,6 +120,19 @@ class SetupGuideActivity : AppCompatActivity() {
             open(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath("${System.currentTimeMillis()}").build()))
         }
         draw()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                subscriptionManager.state.collect { drawSubscriptionNotice() }
+            }
+        }
+    }
+
+    /** That the app requires a subscription, while there is none (B-149). */
+    private fun drawSubscriptionNotice() {
+        binding.textGuideSubscription.visibility = if (SubscriptionNotice.isFor(subscriptionManager.currentState())) View.VISIBLE else View.GONE
+        // A subscription found while the guide is open: neither the button nor its last page speaks of a missing one.
+        drawButton()
+        if (subscriptionManager.isSyncAllowed()) binding.textGuideNoSubscription.visibility = View.GONE
     }
 
     override fun onResume() {

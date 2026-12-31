@@ -52,7 +52,7 @@ class IcalGolden(private val everything: Boolean) : java.util.function.Supplier<
 
         fun put(key: String, value: () -> Any?) {
             val read = try { value() } catch (_: Exception) { "!" } catch (e: Error) { "!! ${e.javaClass.simpleName}" }
-            if (read != null) all[key] = shown(NOW.replace(read.toString()) { stamp -> if (abs(millis(stamp.value) - System.currentTimeMillis()) < 86_400_000L) "<now>" else stamp.value })
+            if (read != null) all[key] = shown(NOW.replace(read.toString()) { stamp -> if (abs(millis(stamp.value) - System.currentTimeMillis()) < NOW_WITHIN_MS) "<now>" else stamp.value })
         }
 
         /** The event as the download reads it (CalendarSyncAdapter.decryptAndParseVEvent, CalendarMapper), with ical4j's own times. */
@@ -151,6 +151,8 @@ class IcalGolden(private val everything: Boolean) : java.util.function.Supplier<
     private companion object {
         /** A UTC time: ical4j 3.2.14 took the present moment for some empty values. */
         val NOW = Regex("\\d{8}T\\d{6}Z")
+        /** A time this near the clock is the clock's. A day took a corpus series ending on 2026-12-31 for it, on that day only. */
+        const val NOW_WITHIN_MS = 600_000L
         val REMINDERS = listOf(EventNotification(1, "-PT15M"), EventNotification(0, "-P1D"), EventNotification(1, " PT0S "), EventNotification(1, "soon"), EventNotification(0, "-P1W"))
         val STATUSES = mapOf("abcdef0123456789abcdef0123456789abcdef01" to 3, "abc" to 2)
 

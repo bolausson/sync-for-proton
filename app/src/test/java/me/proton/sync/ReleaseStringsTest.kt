@@ -50,6 +50,8 @@ class ReleaseStringsTest {
         "error_login_proton_refused",
         "error_login_unexpected",
         "label_subscription_none",
+        // B-149: that a subscription is required, on the sign-in screen and in the guide
+        "subscription_needed",
         "label_subscription_trial_days",
         "label_subscription_required",
         "setup_choose_saved_inactive",

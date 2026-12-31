@@ -253,6 +253,7 @@
     <string name="plan_monthly_subtitle">Brezplačno 7 dni, nato %1$s/mesec</string>
     <string name="plan_annual_title">Letno: %1$s</string>
     <string name="plan_annual_subtitle">Brezplačno 7 dni, nato %1$s/leto</string>
+    <string name="subscription_needed">Ta aplikacija zahteva naročnino. Za nove naročnike je prvih 7 dni brezplačnih. Točna cena je prikazana pred nakupom.</string>
     <string name="plan_picker_disclosure">Kadar koli lahko prekličete v Google Play → Naročnine. Pred 7. dnem ni obračuna.</string>
     <string name="dialog_title_choose_plan_plain">Izberite svoj paket</string>
     <string name="plan_monthly_price">%1$s/mesec</string>

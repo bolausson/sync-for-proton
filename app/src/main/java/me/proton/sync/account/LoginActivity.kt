@@ -1,5 +1,9 @@
 package me.proton.sync.account
 
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import me.proton.sync.billing.SubscriptionNotice
 import android.Manifest
 import android.accounts.Account
 import android.accounts.AccountAuthenticatorResponse
@@ -185,6 +189,12 @@ class LoginActivity : AppCompatActivity() {
             startActivity(Intent(this, me.proton.sync.settings.LogViewerActivity::class.java))
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                subscriptionManager.state.collect { drawSubscriptionNotice() }
+            }
+        }
+
         // A screen Android recreated (a change it does not handle itself: dark mode, font size, language) shows the step
         // it was on: the second factor or the mailbox password, kept in LoginStepState. A verification that was on screen
         // delivers its answer to this new screen, which still knows what to retry.
@@ -192,6 +202,11 @@ class LoginActivity : AppCompatActivity() {
 
         // Request runtime permissions for contacts and calendar
         requestSyncPermissions()
+    }
+
+    /** That the app requires a subscription, while there is none (B-149). */
+    private fun drawSubscriptionNotice() {
+        binding.textSubscriptionNeeded.visibility = if (binding.loginFields.visibility == View.VISIBLE && SubscriptionNotice.isFor(subscriptionManager.currentState())) View.VISIBLE else View.GONE
     }
 
     /**
@@ -594,6 +609,7 @@ class LoginActivity : AppCompatActivity() {
         binding.totpFields.visibility = View.GONE
         binding.mailboxPasswordFields.visibility = View.VISIBLE
         binding.importRow.visibility = View.GONE
+        drawSubscriptionNotice()
         binding.btnLogin.text = getString(R.string.btn_unlock)
         binding.inputMailboxPassword.requestFocus()
     }
@@ -874,6 +890,7 @@ class LoginActivity : AppCompatActivity() {
         binding.loginFields.visibility = View.GONE
         binding.totpFields.visibility = View.VISIBLE
         binding.importRow.visibility = View.GONE
+        drawSubscriptionNotice()
         binding.btnLogin.text = getString(R.string.btn_verify)
         binding.inputTotp.requestFocus()
     }
@@ -1052,6 +1069,7 @@ class LoginActivity : AppCompatActivity() {
         binding.mailboxPasswordFields.visibility = View.GONE
         binding.loginFields.visibility = View.VISIBLE
         binding.importRow.visibility = if (allowImport) View.VISIBLE else View.GONE
+        drawSubscriptionNotice()
         binding.btnLogin.text = getString(R.string.btn_sign_in)
         binding.inputTotp.text?.clear()
         binding.inputMailboxPassword.text?.clear()

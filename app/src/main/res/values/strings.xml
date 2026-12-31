@@ -50,7 +50,7 @@
     <string name="error_login_proton_refused">Proton could not complete the sign-in. Please try again in a moment.</string>
     <!-- %1$s is the name of the error type, for example IllegalStateException; keep it untranslated -->
     <string name="error_login_unexpected">Sign-in failed because of an unexpected error (%1$s). Please try again.</string>
-    <string name="version_label" translatable="false">v2.3.5</string>
+    <string name="version_label" translatable="false">v2.3.6</string>
 
     <!-- Legal footer (settings, just above the brand/version line) -->
     <string name="link_privacy_policy">Privacy Policy</string>
@@ -676,6 +676,8 @@
     <string name="plan_monthly_subtitle">Free for 7 days, then %1$s/month</string>
     <string name="plan_annual_title">Annual: %1$s</string>
     <string name="plan_annual_subtitle">Free for 7 days, then %1$s/year</string>
+    <!-- B-149: on the sign-in screen and in the setup guide. No amount here: prices differ by country (the owner). -->
+    <string name="subscription_needed">This app requires a subscription. New subscribers get the first 7 days free. The exact price is shown before you buy.</string>
     <string name="plan_picker_disclosure">You can cancel anytime in Google Play → Subscriptions. No charge before day 7.</string>
     <string name="dialog_title_choose_plan_plain">Choose your plan</string>
     <string name="plan_monthly_price">%1$s/month</string>

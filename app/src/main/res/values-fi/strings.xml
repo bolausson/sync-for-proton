@@ -255,6 +255,7 @@
     <string name="plan_monthly_subtitle">Ilmainen 7 päivää, sen jälkeen %1$s/kk</string>
     <string name="plan_annual_title">Vuosittain: %1$s</string>
     <string name="plan_annual_subtitle">Ilmainen 7 päivää, sen jälkeen %1$s/vuosi</string>
+    <string name="subscription_needed">Tämä sovellus vaatii tilauksen. Uusille tilaajille ensimmäiset 7 päivää ovat ilmaisia. Tarkka hinta näytetään ennen ostoa.</string>
     <string name="plan_picker_disclosure">Voit peruuttaa milloin tahansa kohdassa Google Play → Tilaukset. Ei veloitusta ennen päivää 7.</string>
     <string name="dialog_title_choose_plan_plain">Valitse pakettisi</string>
     <string name="plan_monthly_price">%1$s/kk</string>

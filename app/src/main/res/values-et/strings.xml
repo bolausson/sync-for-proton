@@ -253,6 +253,7 @@
     <string name="plan_monthly_subtitle">Tasuta 7 päeva, seejärel %1$s/kuu</string>
     <string name="plan_annual_title">Aastane: %1$s</string>
     <string name="plan_annual_subtitle">Tasuta 7 päeva, seejärel %1$s/aasta</string>
+    <string name="subscription_needed">Selle rakenduse jaoks on vaja tellimust. Uutele tellijatele on esimesed 7 päeva tasuta. Täpne hind kuvatakse enne ostu.</string>
     <string name="plan_picker_disclosure">Saate igal ajal tühistada Google Play → Tellimused. Enne 7. päeva tasu ei võeta.</string>
     <string name="dialog_title_choose_plan_plain">Valige oma pakett</string>
     <string name="plan_monthly_price">%1$s/kuu</string>

@@ -46,7 +46,7 @@ class LabelHyphenationTest {
             // The line count is a measurement, placed by LogViewerActivity.placeLogCount.
             "activity_log_viewer.xml" to setOf("@+id/text_log_count", "@string/label_share_sends_full_log"),
             "activity_login.xml" to setOf(
-                "@string/sfp_login_subtitle", "@string/label_2fa_prompt", "@string/label_mailbox_password_prompt",
+                "@string/sfp_login_subtitle", "@+id/text_subscription_needed", "@string/label_2fa_prompt", "@string/label_mailbox_password_prompt",
                 "@+id/text_error", "@string/sfp_login_reassurance", "@string/sfp_login_import_hint", "@string/version_label",
             ),
             "activity_settings.xml" to setOf(
@@ -78,7 +78,7 @@ class LabelHyphenationTest {
             ),
             // The setup guide (B-145): running text, and an account's name.
             "activity_setup_guide.xml" to setOf(
-                "@+id/text_guide_step", "@+id/text_guide_what", "@+id/text_guide_no_subscription", "@+id/text_guide_battery",
+                "@+id/text_guide_step", "@+id/text_guide_what", "@+id/text_guide_subscription", "@+id/text_guide_no_subscription", "@+id/text_guide_battery",
                 "@+id/text_guide_apps", "@+id/text_guide_no_access", "@+id/text_guide_contacts", "@string/guide_apps_calendar", "@string/guide_apps_proton",
             ),
             "item_guide_account.xml" to setOf("@+id/guide_account_name"),

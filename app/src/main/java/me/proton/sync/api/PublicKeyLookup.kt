@@ -22,7 +22,7 @@ internal class OlderKey(val armored: String, val flags: Int?) {
  * [recipientType], null where it says none, and the [keys] in Proton's order.
  *
  * Whether somebody is a Proton guest is the type's to say, exactly as Proton's web client decides it (`getIsInternalUser` in
- * WebClients `packages/shared/lib/keys/publicKeys.ts`), never "the answer has keys": an external domain that publishes WKD keys
+ * WebClients `packages/mail-message/src/helpers/encryptionPreferences/contactPublicKeyModel.ts`), never "the answer has keys": an external domain that publishes WKD keys
  * puts those into the same `Keys` array.
  */
 internal class OlderAnswer(val recipientType: Int?, val keys: List<OlderKey>)

@@ -255,6 +255,7 @@
     <string name="plan_monthly_subtitle">Δωρεάν για 7 ημέρες, μετά %1$s/μήνα</string>
     <string name="plan_annual_title">Ετήσια: %1$s</string>
     <string name="plan_annual_subtitle">Δωρεάν για 7 ημέρες, μετά %1$s/έτος</string>
+    <string name="subscription_needed">Για αυτήν την εφαρμογή απαιτείται συνδρομή. Για νέους συνδρομητές οι πρώτες 7 ημέρες είναι δωρεάν. Η ακριβής τιμή εμφανίζεται πριν από την αγορά.</string>
     <string name="plan_picker_disclosure">Μπορείτε να ακυρώσετε ανά πάσα στιγμή στο Google Play → Συνδρομές. Καμία χρέωση πριν από την 7η ημέρα.</string>
     <string name="dialog_title_choose_plan_plain">Επιλέξτε το πλάνο σας</string>
     <string name="plan_monthly_price">%1$s/μήνα</string>

@@ -264,6 +264,7 @@
     <string name="plan_monthly_subtitle">Bez maksas 7 dienas, pēc tam %1$s/mēnesī</string>
     <string name="plan_annual_title">Gada: %1$s</string>
     <string name="plan_annual_subtitle">Bez maksas 7 dienas, pēc tam %1$s/gadā</string>
+    <string name="subscription_needed">Šai lietotnei ir nepieciešams abonements. Jauniem abonentiem pirmās 7 dienas ir bez maksas. Precīza cena tiek parādīta pirms pirkuma.</string>
     <string name="plan_picker_disclosure">Varat atcelt jebkurā laikā Google Play → Abonementi. Nekādu maksājumu pirms 7. dienas.</string>
     <string name="dialog_title_choose_plan_plain">Izvēlieties savu plānu</string>
     <string name="plan_monthly_price">%1$s/mēnesī</string>

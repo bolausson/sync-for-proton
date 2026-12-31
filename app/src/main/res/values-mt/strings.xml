@@ -276,6 +276,7 @@
     <string name="plan_monthly_subtitle">Bla ħlas għal 7 ijiem, imbagħad %1$s/xahar</string>
     <string name="plan_annual_title">Fis-sena: %1$s</string>
     <string name="plan_annual_subtitle">Bla ħlas għal 7 ijiem, imbagħad %1$s/sena</string>
+    <string name="subscription_needed">Din l-app teħtieġ abbonament. Għall-abbonati ġodda l-ewwel 7 ijiem huma bla ħlas. Il-prezz eżatt jintwera qabel ix-xiri.</string>
     <string name="plan_picker_disclosure">Tista\' tikkanċella f\'kull ħin f\'Google Play → Abbonamenti. L-ebda ħlas qabel is-7 jum.</string>
     <string name="dialog_title_choose_plan_plain">Agħżel il-pjan tiegħek</string>
     <string name="plan_monthly_price">%1$s/xahar</string>

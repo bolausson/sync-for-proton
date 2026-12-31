@@ -276,6 +276,7 @@
     <string name="plan_monthly_subtitle">Saor in aisce ar feadh 7 lá, ansin %1$s/mí</string>
     <string name="plan_annual_title">Bliantúil: %1$s</string>
     <string name="plan_annual_subtitle">Saor in aisce ar feadh 7 lá, ansin %1$s/bliain</string>
+    <string name="subscription_needed">Tá síntiús ag teastáil don aip seo. Bíonn an chéad 7 lá saor in aisce do shíntiúsóirí nua. Taispeántar an praghas cruinn sula gceannaíonn tú.</string>
     <string name="plan_picker_disclosure">Is féidir leat cealú am ar bith in Google Play → Síntiúis. Gan aon mhuirear roimh an 7ú lá.</string>
     <string name="dialog_title_choose_plan_plain">Roghnaigh do phlean</string>
     <string name="plan_monthly_price">%1$s/mí</string>

@@ -269,6 +269,7 @@
     <string name="plan_monthly_subtitle">7 dagen gratis, daarna %1$s/maand</string>
     <string name="plan_annual_title">Jaarlijks: %1$s</string>
     <string name="plan_annual_subtitle">7 dagen gratis, daarna %1$s/jaar</string>
+    <string name="subscription_needed">Voor deze app is een abonnement vereist. Nieuwe abonnees krijgen de eerste 7 dagen gratis. De exacte prijs wordt getoond vóór de aankoop.</string>
     <string name="plan_picker_disclosure">U kunt op elk moment annuleren in Google Play → Abonnementen. Geen kosten vóór dag 7.</string>
     <string name="dialog_title_choose_plan_plain">Kies uw abonnement</string>
     <string name="plan_monthly_price">%1$s/maand</string>

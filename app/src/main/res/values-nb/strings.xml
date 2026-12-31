@@ -251,6 +251,7 @@
     <string name="plan_monthly_subtitle">Gratis i 7 dager, deretter %1$s/md.</string>
     <string name="plan_annual_title">Årlig: %1$s</string>
     <string name="plan_annual_subtitle">Gratis i 7 dager, deretter %1$s/år</string>
+    <string name="subscription_needed">Denne appen krever et abonnement. Nye abonnenter får de første 7 dagene gratis. Den nøyaktige prisen vises før du kjøper.</string>
     <string name="plan_picker_disclosure">Du kan avbryte når som helst i Google Play → Abonnementer. Ingen belastning før dag 7.</string>
     <string name="dialog_title_choose_plan_plain">Velg abonnement</string>
     <string name="plan_monthly_price">%1$s/md.</string>

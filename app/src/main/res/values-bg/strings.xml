@@ -240,6 +240,7 @@
     <string name="plan_monthly_subtitle">Безплатно за 7 дни, след това %1$s/месец</string>
     <string name="plan_annual_title">Годишен: %1$s</string>
     <string name="plan_annual_subtitle">Безплатно за 7 дни, след това %1$s/година</string>
+    <string name="subscription_needed">За това приложение е необходим абонамент. За нови абонати първите 7 дни са безплатни. Точната цена се показва преди покупката.</string>
     <string name="plan_picker_disclosure">Можете да откажете по всяко време в Google Play → Абонаменти. Без такса преди 7-ия ден.</string>
     <string name="dialog_title_choose_plan_plain">Изберете вашия план</string>
     <string name="plan_monthly_price">%1$s/месец</string>

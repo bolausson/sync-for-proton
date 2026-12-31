@@ -259,6 +259,7 @@
     <string name="plan_monthly_subtitle">Besplatno 7 dana, zatim %1$s/mjesec</string>
     <string name="plan_annual_title">Godišnje: %1$s</string>
     <string name="plan_annual_subtitle">Besplatno 7 dana, zatim %1$s/godina</string>
+    <string name="subscription_needed">Za ovu aplikaciju potrebna je pretplata. Novim pretplatnicima prvih 7 dana je besplatno. Točna cijena prikazuje se prije kupnje.</string>
     <string name="plan_picker_disclosure">Možete otkazati u bilo kojem trenutku u Google Play → Pretplate. Bez naplate prije 7. dana.</string>
     <string name="dialog_title_choose_plan_plain">Odaberite svoj plan</string>
     <string name="plan_monthly_price">%1$s/mjesec</string>
